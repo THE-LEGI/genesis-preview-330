@@ -2495,7 +2495,8 @@ public class MainActivity extends Activity {
             try{answer=Eyes.look(getApplicationContext(),picture,prompt,false,(stage,value)->runOnUiThread(()->{if(busy)status.setText(stage==1?Lang.t("Looking at the picture…","Sehe mir das Bild an…"):stage==2?Lang.t("Writing what I see…","Schreibe auf, was ich sehe…"):Lang.t("Writing what I see… ","Schreibe auf, was ich sehe… ")+value);}));}
             catch(IOException e){return new JSONObject().put("error",String.valueOf(e.getMessage()));}
             finally{picture.recycle();}
-            return saveChatResult(text,new JSONObject().put("answer",answer).put("native_model",true).put("model_name",model));
+            // Stop while she writes keeps what was written so far.
+            return saveChatResult(text,new JSONObject().put("answer",answer).put("native_model",true).put("model_name",model).put("stopped",IMPORT_CANCELLED.get()));
         },r->{clearLive();if(r.has("error")){if(body.getChildCount()==0)showWelcome();error(r.optString("error"));return;}finishChat(text,r);});
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Loading the vision model…","Lade das Sehmodell…"));
     }
