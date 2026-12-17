@@ -1,0 +1,479 @@
+// GENESIS native inference engine (Update 30).
+// - One cached chat model and one persistent context: tokens already evaluated for the previous
+//   turn (system prompt, earlier exchanges) stay in the KV memory; only the changed suffix is
+//   evaluated for a new message.
+// - Context size follows the model's real KV cost and the memory budget supplied by Java.
+// - Per-request sampling (temperature) and an optional reasoning ("<think>") budget.
+// - A separate cached embedding model for on-device semantic memory.
+// All inputs are bounded; every request is serialized by one engine mutex.
+#include <jni.h>
+#include <llama.h>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <mutex>
+#include <memory>
+#include <string>
+#include <vector>
+#include <algorithm>
+#include <stdexcept>
+#include <sys/stat.h>
+#include <functional>
+#if defined(__aarch64__) && defined(GENESIS_REQUIRE_DOTPROD)
+#include <sys/auxv.h>
+#include <asm/hwcap.h>
+#endif
+
+namespace {
+using Clock = std::chrono::steady_clock;
+std::atomic<bool> cancelled{false};
+std::mutex engine_mutex;
+std::once_flag backend;
+struct Deadline { Clock::time_point end; };
+// Guarded by engine_mutex. The persistent context's abort callback reads it only while a request runs.
+Deadline active_deadline{Clock::now()};
+bool stopped(void *p) { return cancelled.load() || Clock::now() >= static_cast<Deadline*>(p)->end; }
+bool progress(float, void *p) { return !stopped(p); }
+
+// Errors that leave the loaded weights usable (cancel, deadline, prompt too long) keep the model;
+// only the KV state is discarded. Other errors free everything.
+struct SoftError : std::runtime_error { using std::runtime_error::runtime_error; };
+void require(bool ok, const char *why) { if (!ok) throw std::runtime_error(why); }
+void soft_require(bool ok, const char *why) { if (!ok) throw SoftError(why); }
+
+using ModelPtr = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
+using ContextPtr = std::unique_ptr<llama_context, decltype(&llama_free)>;
+using BatchPtr = std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)>;
+using SamplerPtr = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>;
+
+struct Slot {
+    ModelPtr model{nullptr, llama_model_free};
+    ContextPtr ctx{nullptr, llama_free};
+    BatchPtr batch{nullptr, llama_batch_ext_free};
+    std::vector<llama_token> tokens;   // tokens currently held in KV memory, sequence 0
+    int n_ctx = 0;
+    std::string path;
+    struct stat st{};
+    void drop_context() { batch.reset(); ctx.reset(); tokens.clear(); n_ctx = 0; }
+    void release() { drop_context(); model.reset(); path.clear(); }
+    bool matches(const std::string &p, const struct stat &s) const {
+        return model && path == p && st.st_dev == s.st_dev && st.st_ino == s.st_ino && st.st_size == s.st_size && st.st_mtime == s.st_mtime;
+    }
+};
+Slot chat;    // generative chat model
+Slot embed;   // optional embedding model
+
+void release_all_locked() { chat.release(); embed.release(); }
+
+using Notify = std::function<void(const std::string &, int, int, long, bool, int)>;
+
+void ensure_backend() {
+#if defined(__aarch64__) && defined(GENESIS_REQUIRE_DOTPROD)
+    // The arm64 engine is compiled for ARMv8.2 dot-product instructions (much faster int8 math).
+    // Refuse cleanly on processors without them instead of crashing with SIGILL.
+    require((getauxval(AT_HWCAP) & HWCAP_ASIMDDP) != 0, "This processor lacks the ARMv8.2 dot-product instructions the GENESIS engine needs.");
+#endif
+    std::call_once(backend, []{
+        llama_log_set([](enum ggml_log_level, const char *, void *) {}, nullptr);
+        llama_backend_init();
+    });
+}
+
+void load_model(Slot &slot, const std::string &path, const struct stat &st) {
+    slot.release();
+    auto mp = llama_model_default_params();
+    mp.n_gpu_layers = 0;
+    mp.load_mode = LLAMA_LOAD_MODE_MMAP;   // weights stay file-backed: lower resident memory, fast reload
+    mp.progress_callback = progress;
+    mp.progress_callback_user_data = &active_deadline;
+    ModelPtr model(llama_model_load_from_file(path.c_str(), mp), llama_model_free);
+    soft_require(!stopped(&active_deadline), cancelled.load() ? "Cancelled." : "Model preparation time limit reached. Try a smaller model.");
+    require(bool(model), "Model load failed. Check compatibility and RAM.");
+    require(!llama_model_has_encoder(model.get()) || !llama_model_has_decoder(model.get()), "Encoder-decoder models are not supported.");
+    slot.model = std::move(model); slot.path = path; slot.st = st;
+}
+
+std::string meta(const llama_model *m, const std::string &key) {
+    char buf[256];
+    int n = llama_model_meta_val_str(m, key.c_str(), buf, sizeof(buf));
+    return n > 0 ? std::string(buf, std::min<int>(n, sizeof(buf) - 1)) : std::string();
+}
+
+// Bytes of f16 K+V cache per context token for this model.
+long long kv_bytes_per_token(const llama_model *m) {
+    const long long layers = std::max(1, llama_model_n_layer(m));
+    const long long heads = std::max(1, llama_model_n_head(m));
+    const long long kv_heads = std::max(1, llama_model_n_head_kv(m));
+    long long k_dim = std::max<long long>(1, llama_model_n_embd(m) / heads), v_dim = k_dim;
+    const std::string arch = meta(m, "general.architecture");
+    if (!arch.empty()) {
+        auto k = meta(m, arch + ".attention.key_length"), v = meta(m, arch + ".attention.value_length");
+        if (!k.empty()) k_dim = std::max(1LL, std::atoll(k.c_str()));
+        if (!v.empty()) v_dim = std::max(1LL, std::atoll(v.c_str()));
+    }
+    return layers * kv_heads * (k_dim + v_dim) * 2;
+}
+
+// Largest context (multiple of 256) whose KV cache fits the budget, within [1024, min(8192, trained)].
+int choose_context(const llama_model *m, int kv_budget_mb) {
+    const int trained = llama_model_n_ctx_train(m) > 0 ? llama_model_n_ctx_train(m) : 4096;
+    const int ceiling = std::max(512, std::min(8192, trained));
+    const long long budget = static_cast<long long>(std::clamp(kv_budget_mb, 16, 4096)) * 1024 * 1024;
+    long long fit = budget / std::max(1LL, kv_bytes_per_token(m));
+    int n = static_cast<int>(std::min<long long>(fit, ceiling)) / 256 * 256;
+    return std::clamp(n, std::min(1024, ceiling), ceiling);
+}
+
+void ensure_chat_context(int n_ctx) {
+    if (chat.ctx && chat.n_ctx == n_ctx) return;
+    chat.drop_context();
+    auto cp = llama_context_default_params();
+    cp.n_ctx = n_ctx;
+    cp.n_batch = 256;
+    cp.n_ubatch = 128;
+    cp.n_seq_max = 1;
+    cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+    cp.no_perf = true;
+    cp.abort_callback = stopped;
+    cp.abort_callback_data = &active_deadline;
+    ContextPtr ctx(llama_init_from_model(chat.model.get(), cp), llama_free);
+    require(bool(ctx), "Context allocation failed. Not enough memory for this model.");
+    BatchPtr batch(llama_batch_ext_init(ctx.get()), llama_batch_ext_free);
+    require(bool(batch), "Batch allocation failed.");
+    chat.ctx = std::move(ctx); chat.batch = std::move(batch); chat.n_ctx = n_ctx; chat.tokens.clear();
+}
+
+// Evaluate tokens [from, to) at positions from..to-1; only the last token of the final chunk outputs logits.
+void evaluate(const std::vector<llama_token> &tokens, size_t from, size_t to) {
+    const size_t chunk = 256;
+    for (size_t off = from; off < to; off += chunk) {
+        soft_require(!stopped(&active_deadline), cancelled.load() ? "Cancelled." : "Prompt evaluation time limit reached. Try a shorter message.");
+        const size_t n = std::min(chunk, to - off);
+        llama_batch_ext_clear(chat.batch.get());
+        for (size_t i = 0; i < n; ++i) {
+            const int idx = llama_batch_ext_add_token(chat.batch.get(), 0, tokens[off + i]);
+            require(idx >= 0, "Batch preparation failed.");
+            const llama_pos pos = static_cast<llama_pos>(off + i);
+            require(llama_batch_ext_set_pos(chat.batch.get(), idx, &pos), "Batch position failed.");
+        }
+        llama_batch_ext_set_output_logits(chat.batch.get(), static_cast<int32_t>(n - 1), off + n == to);
+        const int ret = llama_process(chat.ctx.get(), LLAMA_PROCESS_TYPE_DECODE, chat.batch.get());
+        if (ret != 0) {
+            soft_require(!cancelled.load(), "Cancelled.");
+            soft_require(!stopped(&active_deadline), "Prompt evaluation time limit reached. Try a shorter message.");
+            throw std::runtime_error("Prompt evaluation failed. Try a shorter message or smaller model.");
+        }
+        chat.tokens.insert(chat.tokens.end(), tokens.begin() + static_cast<long>(off), tokens.begin() + static_cast<long>(off + n));
+    }
+}
+
+std::string format_prompt(const char *tmpl, const std::string &system, const std::vector<std::string> &history, size_t skip, const std::string &question) {
+    std::vector<llama_chat_message> msgs = {{"system", system.c_str()}};
+    for (size_t i = skip; i < history.size(); ++i) msgs.push_back({i % 2 ? "assistant" : "user", history[i].c_str()});
+    msgs.push_back({"user", question.c_str()});
+    std::vector<char> buf(16384);
+    int n = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, buf.data(), static_cast<int>(buf.size()));
+    if (n > static_cast<int>(buf.size())) {
+        require(n <= 512 * 1024, "Conversation too long.");
+        buf.resize(static_cast<size_t>(n));
+        n = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, buf.data(), static_cast<int>(buf.size()));
+    }
+    require(n > 0, "Model chat template could not be applied. Use a compatible instruction model.");
+    return std::string(buf.data(), static_cast<size_t>(n));
+}
+
+std::vector<llama_token> tokenize(const llama_vocab *vocab, const std::string &text, bool add_special) {
+    int n = -llama_tokenize(vocab, text.c_str(), static_cast<int32_t>(text.size()), nullptr, 0, add_special, true);
+    require(n > 0 && n <= 1000000, "Tokenization failed.");
+    std::vector<llama_token> out(static_cast<size_t>(n));
+    require(llama_tokenize(vocab, text.c_str(), static_cast<int32_t>(text.size()), out.data(), n, add_special, true) == n, "Tokenization failed.");
+    return out;
+}
+
+// think_budget: < 0 model default, 0 suppress reasoning (where the template supports it), > 0 allow up to N reasoning tokens.
+std::string generate(const std::string &path, const std::string &question, const std::vector<std::string> &history,
+                     const std::string &system, int threads, int batch_threads, int requested_tokens, int generation_seconds,
+                     float temperature, int think_budget, int kv_budget_mb, const Notify &notify) {
+    std::lock_guard<std::mutex> serial(engine_mutex);
+    active_deadline.end = Clock::now() + std::chrono::seconds(150);
+    soft_require(!stopped(&active_deadline), "Cancelled.");
+    ensure_backend();
+    const auto started = Clock::now();
+    auto elapsed = [&] { return static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - started).count()); };
+    struct stat st{};
+    require(stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode), "Model file missing.");
+    const bool warm = chat.matches(path, st);
+    notify("", 0, 0, elapsed(), warm, 0);
+    if (!warm) load_model(chat, path, st);
+    auto *model = chat.model.get();
+    auto *vocab = llama_model_get_vocab(model);
+    const char *tmpl = llama_model_chat_template(model, nullptr);
+    require(vocab && tmpl, "Model has no supported chat template. Use a compatible instruction model.");
+    const bool thinking_template = std::strstr(tmpl, "<think>") != nullptr;
+    const int answer_budget = std::clamp(requested_tokens, 32, 2048);
+    const int reasoning_budget = think_budget > 0 ? std::min(think_budget, 4096) : 0;
+    int max_new = answer_budget + (thinking_template ? std::max(reasoning_budget, 64) : 0);
+
+    // Drop complete oldest exchanges until the real tokenizer result fits with the output allowance.
+    std::vector<llama_token> tokens;
+    bool opens_reasoning = false;   // the template itself already opened "<think>" for the reply
+    const int wanted_new = max_new;
+    auto fit = [&](int n_ctx) -> size_t {   // returns the number of dropped history entries
+        max_new = wanted_new;
+        for (size_t skip = 0;; skip += 2) {
+            std::string prompt = format_prompt(tmpl, system, history, std::min(skip, history.size()), question);
+            const size_t tail = prompt.find_last_not_of(" \t\r\n");
+            opens_reasoning = thinking_template && tail != std::string::npos && tail >= 6 && prompt.compare(tail - 6, 7, "<think>") == 0;
+            // Qwen3-style templates: an empty reasoning block switches reasoning off for this reply.
+            if (think_budget == 0 && thinking_template) { prompt += opens_reasoning ? "\n</think>\n\n" : "<think>\n\n</think>\n\n"; opens_reasoning = false; }
+            tokens = tokenize(vocab, prompt, true);
+            const int nt = static_cast<int>(tokens.size());
+            if (nt + max_new + 8 <= n_ctx) return skip;
+            if (skip >= history.size()) {
+                soft_require(nt + 72 <= n_ctx, "Message is too long for the local context. Shorten it.");
+                max_new = n_ctx - nt - 8;
+                return skip;
+            }
+        }
+    };
+    // Keep the existing context (and its cached tokens) while the whole conversation still fits and the
+    // memory budget still allows it; otherwise size a new one from the budget.
+    const int ceiling = choose_context(model, kv_budget_mb);
+    int n_ctx = ceiling;
+    if (chat.ctx && chat.n_ctx < ceiling) {
+        bool fits = false;
+        try { fits = fit(chat.n_ctx) == 0 && max_new == wanted_new; } catch (const SoftError &) { fits = false; }
+        if (fits) n_ctx = chat.n_ctx;
+    }
+    fit(n_ctx);
+    ensure_chat_context(n_ctx);
+    soft_require(!stopped(&active_deadline), cancelled.load() ? "Cancelled." : "Model preparation time limit reached. Try a smaller model.");
+    llama_set_n_threads(chat.ctx.get(), std::clamp(threads, 1, 8), std::clamp(batch_threads, 1, 8));
+
+    // Reuse the longest common prefix already in KV memory; at least one token must be evaluated for logits.
+    size_t reuse = 0;
+    while (reuse < chat.tokens.size() && reuse < tokens.size() && chat.tokens[reuse] == tokens[reuse]) ++reuse;
+    if (reuse == tokens.size()) --reuse;
+    if (reuse < chat.tokens.size()) {
+        auto *mem = llama_get_memory(chat.ctx.get());
+        if (!llama_memory_seq_rm(mem, 0, static_cast<llama_pos>(reuse), -1)) { llama_memory_clear(mem, true); reuse = 0; }
+        chat.tokens.resize(reuse);
+    }
+    const int nt = static_cast<int>(tokens.size());
+    notify("", 1, nt, elapsed(), warm, static_cast<int>(reuse));
+    active_deadline.end = Clock::now() + std::chrono::seconds(300);
+    evaluate(tokens, reuse, tokens.size());
+
+    SamplerPtr sampler(llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
+    require(bool(sampler), "Sampler initialization failed.");
+    const float temp = std::clamp(std::isfinite(temperature) ? temperature : 0.7f, 0.0f, 1.5f);
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.05f, 0.0f, 0.0f));
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(40));
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(temp <= 0.35f ? 0.9f : 0.95f, 1));
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_min_p(0.05f, 1));
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(temp));
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+
+    active_deadline.end = Clock::now() + std::chrono::seconds(std::clamp(generation_seconds, 30, 600));
+    // When the template opened the reasoning block, the output starts inside it; mark that in the
+    // returned text so the app can separate reasoning from the answer the same way in every case.
+    std::string out = opens_reasoning ? "<think>\n" : "";
+    int generated = 0, answer_tokens = 0, reasoning_tokens = 0, finish = 4;
+    bool in_reasoning = opens_reasoning, reasoning_seen = opens_reasoning;
+    size_t scan = 0;   // tag search restarts a few bytes before the newest piece
+    long last = -1000;
+    llama_pos pos = static_cast<llama_pos>(chat.tokens.size());
+    auto feed = [&](const std::vector<llama_token> &extra) -> bool {
+        for (llama_token t : extra) {
+            if (static_cast<int>(pos) + 1 >= n_ctx) return false;
+            llama_batch_ext_clear(chat.batch.get());
+            const int idx = llama_batch_ext_add_token(chat.batch.get(), 0, t);
+            if (idx < 0 || !llama_batch_ext_set_pos(chat.batch.get(), idx, &pos)) return false;
+            llama_batch_ext_set_output_logits(chat.batch.get(), idx, true);
+            if (llama_process(chat.ctx.get(), LLAMA_PROCESS_TYPE_DECODE, chat.batch.get()) != 0) return false;
+            chat.tokens.push_back(t); ++pos;
+        }
+        return true;
+    };
+    while (generated < max_new) {
+        soft_require(!cancelled.load(), "Cancelled.");
+        if (stopped(&active_deadline)) { finish = 5; break; }
+        if (static_cast<int>(pos) + 2 >= n_ctx) { finish = 4; break; }
+        const llama_token token = llama_sampler_sample(sampler.get(), chat.ctx.get(), -1);
+        if (llama_vocab_is_eog(vocab, token)) { finish = 3; break; }
+        char piece[4096];
+        const int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
+        if (n < 0 || n > static_cast<int>(sizeof(piece))) { finish = 6; break; }
+        if (out.size() + static_cast<size_t>(n) > 64000) { finish = 7; break; }
+        scan = out.size() > 8 ? out.size() - 8 : 0;
+        out.append(piece, static_cast<size_t>(n)); ++generated;
+        // Reasoning detection: "<think>" opens, "</think>" closes (only the first block counts).
+        if (!reasoning_seen && out.find("<think>", scan) != std::string::npos) { reasoning_seen = true; in_reasoning = true; }
+        if (in_reasoning && out.find("</think>", scan) != std::string::npos) in_reasoning = false;
+        else if (!reasoning_seen && out.find("</think>", scan) != std::string::npos) { reasoning_seen = true; reasoning_tokens += answer_tokens; answer_tokens = 0; }
+        if (in_reasoning) ++reasoning_tokens; else ++answer_tokens;
+        const long now = elapsed();
+        if (now - last >= 200) { notify(out, 2, generated, now, warm, static_cast<int>(reuse)); last = now; }
+        if (!feed({token})) { finish = stopped(&active_deadline) ? 5 : 6; break; }
+        // Reasoning budget exhausted: close the block so the model answers within its answer budget.
+        if (in_reasoning && reasoning_tokens >= std::max(reasoning_budget, 64)) {
+            const std::string close = "\n</think>\n\n";
+            auto extra = tokenize(vocab, close, false);
+            if (static_cast<int>(pos) + static_cast<int>(extra.size()) + 2 >= n_ctx) { finish = 4; break; }
+            out += close; in_reasoning = false;
+            if (!feed(extra)) { finish = stopped(&active_deadline) ? 5 : 6; break; }
+        }
+        if (!in_reasoning && answer_tokens >= answer_budget) { finish = 4; break; }
+    }
+    soft_require(!cancelled.load(), "Cancelled.");
+    // The answer is the text after the reasoning block; an unfinished block means there is no answer yet.
+    const size_t close_at = reasoning_seen ? out.find("</think>") : std::string::npos;
+    const std::string answer = !reasoning_seen ? out : close_at == std::string::npos ? std::string() : out.substr(close_at + 8);
+    if (answer.find_first_not_of(" \t\r\n") == std::string::npos) {
+        soft_require(!(reasoning_seen && finish == 5), "Time limit reached while the model was still thinking. Ask again for a direct answer.");
+        soft_require(finish != 5, "Generation time limit reached before text appeared. Try a shorter prompt or smaller model.");
+        require(finish != 6, "Local generation failed before text appeared. Try again or use a smaller model.");
+        soft_require(false, "The model returned no usable text. Try again.");
+    }
+    notify(out, finish, generated, elapsed(), warm, static_cast<int>(reuse));
+    if (finish == 6) release_all_locked();  // free suspect state after an engine error
+    return out;
+}
+
+std::vector<float> embed_text(const std::string &path, const std::string &text, int threads) {
+    std::lock_guard<std::mutex> serial(engine_mutex);
+    active_deadline.end = Clock::now() + std::chrono::seconds(60);
+    soft_require(!stopped(&active_deadline), "Cancelled.");
+    ensure_backend();
+    struct stat st{};
+    require(stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode), "Embedding model file missing.");
+    if (!embed.matches(path, st)) load_model(embed, path, st);
+    auto *model = embed.model.get();
+    if (!embed.ctx) {
+        auto cp = llama_context_default_params();
+        cp.n_ctx = 512; cp.n_batch = 512; cp.n_ubatch = 512; cp.n_seq_max = 1;
+        cp.embeddings = true; cp.no_perf = true;
+        cp.abort_callback = stopped; cp.abort_callback_data = &active_deadline;
+        ContextPtr ctx(llama_init_from_model(model, cp), llama_free);
+        require(bool(ctx), "Embedding context allocation failed.");
+        require(llama_pooling_type(ctx.get()) != LLAMA_POOLING_TYPE_NONE && llama_pooling_type(ctx.get()) != LLAMA_POOLING_TYPE_RANK, "Not a sentence-embedding model.");
+        BatchPtr batch(llama_batch_ext_init(ctx.get()), llama_batch_ext_free);
+        require(bool(batch), "Batch allocation failed.");
+        embed.ctx = std::move(ctx); embed.batch = std::move(batch); embed.n_ctx = 512;
+    }
+    llama_set_n_threads(embed.ctx.get(), std::clamp(threads, 1, 8), std::clamp(threads, 1, 8));
+    auto tokens = tokenize(llama_model_get_vocab(model), text, true);
+    require(!tokens.empty(), "Nothing to embed.");
+    // Keep the final token (EOS for last-token pooling models such as Qwen3-Embedding) when truncating.
+    if (tokens.size() > 512) { const llama_token last = tokens.back(); tokens.resize(512); tokens[511] = last; }
+    auto *mem = llama_get_memory(embed.ctx.get());
+    if (mem) llama_memory_clear(mem, true);
+    llama_batch_ext_clear(embed.batch.get());
+    for (size_t i = 0; i < tokens.size(); ++i) {
+        const int idx = llama_batch_ext_add_token(embed.batch.get(), 0, tokens[i]);
+        require(idx >= 0, "Batch preparation failed.");
+        const llama_pos p = static_cast<llama_pos>(i);
+        require(llama_batch_ext_set_pos(embed.batch.get(), idx, &p), "Batch position failed.");
+        llama_batch_ext_set_output_embd(embed.batch.get(), idx, true);
+    }
+    const int ret = llama_process(embed.ctx.get(), LLAMA_PROCESS_TYPE_DECODE, embed.batch.get());
+    soft_require(!cancelled.load(), "Cancelled.");
+    require(ret == 0, "Embedding computation failed.");
+    const float *e = llama_get_embeddings_seq(embed.ctx.get(), 0);
+    require(e != nullptr, "Embedding output unavailable.");
+    const int dim = llama_model_n_embd_out(model);
+    require(dim > 0 && dim <= 8192, "Unexpected embedding size.");
+    std::vector<float> v(e, e + dim);
+    double norm = 0; for (float x : v) norm += static_cast<double>(x) * x;
+    norm = std::sqrt(norm);
+    require(norm > 0 && std::isfinite(norm), "Invalid embedding.");
+    for (float &x : v) x = static_cast<float>(x / norm);
+    return v;
+}
+
+std::string bytes(JNIEnv *env, jbyteArray value, int limit) {
+    require(value != nullptr, "Missing input.");
+    int n = env->GetArrayLength(value);
+    require(n > 0 && n <= limit, "Input length not supported.");
+    std::string s(static_cast<size_t>(n), '\0');
+    env->GetByteArrayRegion(value, 0, n, reinterpret_cast<jbyte*>(s.data()));
+    require(!env->ExceptionCheck() && s.find('\0') == std::string::npos, "Invalid input.");
+    return s;
+}
+
+void throw_java(JNIEnv *env, const char *what) {
+    if (!env->ExceptionCheck()) env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), what);
+}
+}  // namespace
+
+extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_resetCancel(JNIEnv *, jclass) { cancelled.store(false); }
+extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_cancel(JNIEnv *, jclass) { cancelled.store(true); }
+extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_release(JNIEnv *, jclass) {
+    std::lock_guard<std::mutex> serial(engine_mutex); release_all_locked();
+}
+extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_releaseEmbedding(JNIEnv *, jclass) {
+    std::lock_guard<std::mutex> serial(engine_mutex); embed.release();
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_org_genesis_preview_NativeChat_isCached(JNIEnv *env, jclass, jbyteArray value) {
+    try { auto path = bytes(env, value, 4096); struct stat st{}; std::lock_guard<std::mutex> serial(engine_mutex);
+        return stat(path.c_str(), &st) == 0 && chat.matches(path, st); } catch (...) { return false; }
+}
+extern "C" JNIEXPORT jint JNICALL Java_org_genesis_preview_NativeChat_cachedTokens(JNIEnv *, jclass) {
+    std::lock_guard<std::mutex> serial(engine_mutex); return static_cast<jint>(chat.tokens.size());
+}
+extern "C" JNIEXPORT jint JNICALL Java_org_genesis_preview_NativeChat_contextTokens(JNIEnv *, jclass) {
+    std::lock_guard<std::mutex> serial(engine_mutex); return static_cast<jint>(chat.n_ctx);
+}
+extern "C" JNIEXPORT jbyteArray JNICALL Java_org_genesis_preview_NativeChat_generate(JNIEnv *env, jclass, jbyteArray path, jbyteArray prompt, jobjectArray previous,
+        jbyteArray system, jint threads, jint batch_threads, jint max_tokens, jint seconds, jfloat temperature, jint think_budget, jint kv_budget_mb, jobject listener) {
+    try {
+        std::vector<std::string> history;
+        if (previous) {
+            int n = env->GetArrayLength(previous); require(n <= 32 && n % 2 == 0, "Invalid conversation context.");
+            for (int i = 0; i < n; ++i) { auto item = static_cast<jbyteArray>(env->GetObjectArrayElement(previous, i)); history.push_back(bytes(env, item, 8192)); env->DeleteLocalRef(item); }
+        }
+        jmethodID method = nullptr;
+        if (listener) { auto cls = env->GetObjectClass(listener); method = env->GetMethodID(cls, "onProgress", "([BIIJZI)V"); env->DeleteLocalRef(cls); require(method != nullptr, "Progress callback unavailable."); }
+        auto notify = [&](const std::string &text, int stage, int tokens, long millis, bool reused, int cached) {
+            if (!listener) return;
+            auto array = env->NewByteArray(static_cast<jsize>(text.size()));
+            require(array != nullptr, "Progress allocation failed.");
+            if (!text.empty()) env->SetByteArrayRegion(array, 0, static_cast<jsize>(text.size()), reinterpret_cast<const jbyte*>(text.data()));
+            env->CallVoidMethod(listener, method, array, static_cast<jint>(stage), static_cast<jint>(tokens), static_cast<jlong>(millis), static_cast<jboolean>(reused), static_cast<jint>(cached));
+            env->DeleteLocalRef(array); require(!env->ExceptionCheck(), "Progress callback failed.");
+        };
+        auto out = generate(bytes(env, path, 4096), bytes(env, prompt, 16384), history, bytes(env, system, 8192), threads, batch_threads,
+                            max_tokens, seconds, temperature, think_budget, kv_budget_mb, notify);
+        auto a = env->NewByteArray(static_cast<jsize>(out.size()));
+        if (a) env->SetByteArrayRegion(a, 0, static_cast<jsize>(out.size()), reinterpret_cast<const jbyte*>(out.data()));
+        return a;
+    } catch (const SoftError &e) {
+        // Weights stay usable; the KV state is unknown after an interrupted evaluation.
+        { std::lock_guard<std::mutex> serial(engine_mutex); chat.drop_context(); }
+        throw_java(env, e.what()); return nullptr;
+    } catch (const std::exception &e) {
+        { std::lock_guard<std::mutex> serial(engine_mutex); release_all_locked(); }
+        throw_java(env, e.what()); return nullptr;
+    } catch (...) {
+        { std::lock_guard<std::mutex> serial(engine_mutex); release_all_locked(); }
+        throw_java(env, "Native inference failed."); return nullptr;
+    }
+}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_org_genesis_preview_NativeChat_embed(JNIEnv *env, jclass, jbyteArray path, jbyteArray text, jint threads) {
+    try {
+        auto v = embed_text(bytes(env, path, 4096), bytes(env, text, 8192), threads);
+        auto a = env->NewFloatArray(static_cast<jsize>(v.size()));
+        if (a) env->SetFloatArrayRegion(a, 0, static_cast<jsize>(v.size()), v.data());
+        return a;
+    } catch (const SoftError &e) {
+        throw_java(env, e.what()); return nullptr;
+    } catch (const std::exception &e) {
+        { std::lock_guard<std::mutex> serial(engine_mutex); embed.release(); }
+        throw_java(env, e.what()); return nullptr;
+    } catch (...) {
+        { std::lock_guard<std::mutex> serial(engine_mutex); embed.release(); }
+        throw_java(env, "Embedding failed."); return nullptr;
+    }
+}

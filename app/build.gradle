@@ -1,0 +1,46 @@
+plugins { id 'com.android.application'; id 'com.chaquo.python' }
+android {
+    namespace 'org.genesis.preview'
+    compileSdk 35
+    // Bundle a trusted source copy as an ordinary Android asset for file-based core loading.
+    sourceSets.main.assets.srcDir('src/main/python')
+    // Update 30: only genesis_core.py is read from assets; the native_* modules already ship inside
+    // Chaquopy's own package, so their second copy is left out (defaults kept, see aapt ignore rules).
+    androidResources { ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!native_*' }
+    ndkVersion "27.2.12479018"
+    externalNativeBuild { cmake { path "src/main/cpp/CMakeLists.txt"; version "3.22.1" } }
+    defaultConfig {
+        applicationId 'org.genesis.preview'
+        minSdk 24
+        targetSdk 35
+        versionCode 340001
+        versionName '34.0.1'
+        ndk {
+            if (project.findProperty('genesisArm64Only') == 'true') { abiFilters 'arm64-v8a' }
+            else { abiFilters 'arm64-v8a', 'x86_64' }
+        }
+        externalNativeBuild { cmake { arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON' } }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildTypes {
+        // Owner release (30.0.0+): not debuggable, so USB debugging cannot read private app data.
+        // No signing key lives in this repository: CI signs with the owner's key (scripts/sign-preview.sh).
+        // No code shrinking: Python (Chaquopy) and JNI call Java members by name.
+        release { debuggable false; minifyEnabled false; shrinkResources false }
+    }
+}
+chaquopy {
+    defaultConfig {
+        version = '3.11'
+        // Retain source for the core integrity check when loaded from APK assets.
+        pyc { src = false }
+        if (System.getenv('GENESIS_BUILD_PYTHON')) { buildPython System.getenv('GENESIS_BUILD_PYTHON') }
+        pip {
+            install 'cryptography==42.0.8'
+            install 'sympy==1.14.0'
+            install 'mpmath==1.3.0'
+            install 'networkx==3.6.1'
+            install 'packaging==25.0'
+        }
+    }
+}

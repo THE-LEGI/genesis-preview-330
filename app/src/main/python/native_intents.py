@@ -1,0 +1,76 @@
+"""Conservative, local-only intent routing. Never performs network or writes data."""
+import re, unicodedata
+
+def key(text):
+    s=unicodedata.normalize('NFKC',text).casefold().strip()
+    s=re.sub(r'[^\w\säöüß]', ' ', s)
+    s=' '.join(s.split())
+    if s in {'hello genesis','hi genesis','hey genesis','hallo genesis'}:return s
+    return re.sub(r'^(?:hey|hi|hello|hallo|please|bitte)\s+(?:genesis\s+)?','',s).removesuffix(' please').removesuffix(' bitte')
+
+_ID={'who are you','who are','who r u','who are u','who r you','who ar you','who are yuo','what are you','what is your name','whats your name','what s your name','who are you genesis','introduce yourself','tell me about yourself','wer bist du','was bist du','wie heißt du','stell dich vor','wer hat dich entwickelt','who created you','who made you','who developed you','are you claude','are you chatgpt','are you made by anthropic'}
+_CAP={'what can you do','what are your capabilities','what can you currently do','what are you currently capable of','was kannst du','was kannst du alles','what tools do you have','which tools can you use','welche werkzeuge hast du'}
+_WEB={'can you access the internet','can you use the internet','can you search the internet','can you search the web','do you have internet access','do you have access to the internet','are you online','is the internet on','is web on','can you browse','can you browse the web','can you use external tools','kannst du ins internet','hast du internetzugang','kannst du im internet suchen','bist du online','now i turned the internet on','now i turned the interent on','i turned the internet on','i turned on the internet','internet is on now','jetzt ist das internet an','internet ist an'}
+_SOURCE_FOLLOW={'what did you find','show sources','show me the sources','sources','your sources','what are your sources','what sources did you use','welche quellen','zeige die quellen','was hast du gefunden'}
+_FOLLOW={'now','and now','what about now','jetzt','und jetzt','why','why not','warum','wieso'}
+
+# Update 33: questions about her own internet abilities, asked in free wording. A question that
+# names a topic ("search the internet for …") is a research request and is routed before this.
+_WEB_ABILITY=re.compile(r"(?:where|how|what|which|can|could|are|do|wie|wo|was|kannst|darfst|bist|hast)\b.{0,60}\b(?:you|u|du)\b.{0,60}"
+    r"(?:(?:research|search|browse|access|use|surf|look|read|open|reach|go|recherchieren|recherchierst|suchen|suchst|zugreifen|nutzen|lesen|öffnen|surfen|gehen|kommen)\b.{0,30}\b(?:internet|web|online|websites?|webseiten|netz)"
+    r"|(?:internet|web|online|websites?|webseiten|netz)\b.{0,30}\b(?:research|search|browse|access|use|surf|look|read|open|recherchieren|suchen|zugreifen|nutzen|lesen|öffnen|surfen|gehen|kommen))\b(?:\s+\w+){0,3}")
+
+def web_ability_question(text):
+    k=key(text)
+    return len(k)<=110 and bool(_WEB_ABILITY.fullmatch(k))
+
+def self_intent(text):
+    k=key(text)
+    if k in _ID or k in {'who are you and what are your skills','who are you and what can you do','who are you and what are your capabilities','wer bist du und was kannst du'}:return 'identity'
+    if k in _CAP or k in {'what are your skills','what skills do you have','what are you able to do','was sind deine fähigkeiten','show genesis capabilities'}:return 'capabilities'
+    if k in _WEB or web_ability_question(text):return 'web'
+    return None
+
+def is_follow(text):return key(text) in _FOLLOW
+def is_source_follow(text):return key(text) in _SOURCE_FOLLOW
+
+# Direct owner delegation only. No arbitrary quoted or embedded command execution.
+_SELF_RESEARCH = re.compile(r"(?:take research on|do research on|research|investigate|learn about) (?:something|a topic|anything) (?:you (?:want to know more about|want to learn about|are interested in|choose|find interesting)|of your (?:own )?choice)(?: (?:after that|then|and then|and) (?:share|tell me|report) what you(?: ve| have)? learned)?|(?:choose|pick) (?:a|your own) (?:research )?topic and research it|research something on your own|research your own topic|recherchiere ein thema deiner wahl|recherchiere etwas das dich interessiert")
+
+def self_research_intent(text):
+    if not isinstance(text,str) or not text.strip() or len(text)>400 or any(c in text for c in ('\n','\r',';',':','/','@','"','“','`')) or text.lstrip().startswith("'"):return False
+    return bool(_SELF_RESEARCH.fullmatch(key(text)))
+
+def research_intent(text):
+    # Full anchored request, not quotes, fictional dialogue or tool commands embedded in text.
+    s=unicodedata.normalize('NFKC',text).strip()
+    if '\n' in s or '\r' in s or s.startswith(('"',"'",'“','`')):return None
+    s=re.sub(r'^(?:hey[, ]+|hello[, ]+|hi[, ]+|hallo[, ]+)?(?:genesis[, ]+)?(?:please\s+|bitte\s+)?(?:can you\s+|could you\s+|kannst du\s+)?','',s,flags=re.I)
+    dossier=re.fullmatch(r'(research dossier|learn dossier)\s*:\s*(.+)',s,re.I)
+    if dossier:return ('dossier_learn' if dossier[1].casefold()=='learn dossier' else 'dossier',dossier[2].strip().rstrip('?!.,'))
+    # Deep and learning modes are explicit, separately confirmed by the owner.
+    special=re.fullmatch(r'(deep research|deep search|learn about|learn from sources|vertiefte recherche|lerne über)\s*[: ]\s*(.+)',s,re.I)
+    if special:
+        mode='learn' if special[1].casefold() in {'learn about','learn from sources','lerne über'} else 'deep'
+        return mode,special[2].strip().rstrip('?!.,')
+    patterns=(r'(?:search|serach|look up|research)\s+(?:the\s+)?(?:internet|interent|web|online)(?:\s+(?:for|about))?\s+(.+)',r'(?:web search|online research|research online|search online|look online)\s*[: ]\s*(.+)',r'(?:recherchiere|suche)\s+(?:im\s+internet|online|im\s+web)(?:\s+(?:nach|über))?\s+(.+)',r'(?:find|look up)\s+(?:public\s+)?(?:sources|information)\s+(?:on|about|for)\s+(.+)',r'(?:research|recherchiere)\s*:\s*(.+)')
+    for pat in patterns:
+        m=re.fullmatch(pat,s,re.I)
+        if m:
+            topic=m[1].strip().rstrip('?!.,')
+            topic=re.sub(r'^(?:information|info|sources)\s+(?:about|on|for)\s+','',topic,flags=re.I)
+            topic=re.sub(r'\s+(?:and\s+(?:provide|cite|list|include|show)(?:\s+me)?\s+(?:your\s+|the\s+)?sources|with\s+sources|mit\s+quellen|und\s+(?:nenne|zeige)\s+(?:die\s+)?quellen)\s*$','',topic,flags=re.I)
+            return ('search',topic.strip())
+    m=re.fullmatch(r'(?:(?:read|open|summarize|summarise|check|visit|browse|go to|what does|what is on|lies|öffne|fasse|besuche|was steht auf)\s+)?(?:this\s+|diese\s+)?(?:public\s+)?(?:page\s+|link\s+|website\s+|site\s+|seite\s+)?(https://[^\s]+?)[?!.]?(?:\s+(?:say|zusammen|for me|bitte))?[?!.]?',s,re.I)
+    if m:return ('read',m[1])
+    # Update 33: everyday wording. The owner still confirms the exact public query before anything is sent.
+    m=re.fullmatch(r'(?:search for|google|browse for|search up|look up online|find out about|suche nach|such nach|google nach|finde heraus)\s+(.{2,200})',s,re.I)
+    if m and not re.match(r'(?:my|mein|meine|meinen|meiner|our|unser|the chat|memory|memories|notes?|notizen|chats?|past|old|saved|files?|dateien)\b',m[1],re.I):
+        return ('search',m[1].strip().rstrip('?!.,'))
+    return None
+
+def memory_intent(text):
+    # Only explicit local lookups; never silently store or upload a user message.
+    m=re.fullmatch(r'(?is)(?:please\s+)?(?:search|look up|check)\s+(?:my\s+)?(?:saved\s+)?(memory|memories|past chats|old chats)\s+(?:for|about)\s+(.{1,300})',text.strip())
+    if not m:return None
+    return ('Search past chats: ' if 'chats' in m[1].lower() else 'Search memory: ')+m[2].strip().rstrip('?')

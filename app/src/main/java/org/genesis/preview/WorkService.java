@@ -1,0 +1,81 @@
+package org.genesis.preview;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+
+/**
+ * Keeps one owner-started answer or research job alive while GENESIS is not on screen.
+ * It is always visible as a notification with a Stop action, starts only while the app is open,
+ * and ends as soon as the job ends. It never starts work by itself.
+ */
+public final class WorkService extends Service {
+    static final String RUN="org.genesis.preview.work.RUN",STOP="org.genesis.preview.work.STOP";
+    private static final String CHANNEL="genesis_background_work";
+    private static final int NOTICE=27101;
+    /** Longest job this service may hold the processor awake for; generation itself is limited to 15 minutes. */
+    static final long WAKE_LIMIT_MS=20L*60*1000;
+    private static volatile Runnable cancel;
+    private static volatile boolean wanted;
+    private static WorkService live; // main thread only
+    private boolean foreground;
+    private PowerManager.WakeLock wake;
+
+    /** Called on the main thread while the app is visible. Returns false when Android refuses the service. */
+    static boolean begin(Context c,Runnable onStop){
+        cancel=onStop;wanted=true;
+        try{Intent i=new Intent(c,WorkService.class).setAction(RUN);if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i);else c.startService(i);return true;}
+        catch(RuntimeException e){wanted=false;cancel=null;return false;}
+    }
+    static void end(Context c){
+        wanted=false;cancel=null;
+        // Never stopService() here: Android ends the app if a service requested with startForegroundService()
+        // is stopped before it went to the foreground (a quick answer finishes within milliseconds).
+        // A service that has not started yet sees wanted=false in onStartCommand and ends itself.
+        WorkService s=live;if(s!=null&&s.foreground)s.finish();
+    }
+    static boolean wanted(){return wanted;}
+
+    @Override public void onCreate(){
+        super.onCreate();live=this;
+        if(Build.VERSION.SDK_INT>=26){NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.createNotificationChannel(new NotificationChannel(CHANNEL,Lang.t("GENESIS is working","GENESIS arbeitet"),NotificationManager.IMPORTANCE_LOW));}
+    }
+    private Notification notification(){
+        PendingIntent show=PendingIntent.getActivity(this,NOTICE,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop=PendingIntent.getService(this,NOTICE+1,new Intent(this,WorkService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
+        // The notification never shows the question or the answer.
+        return b.setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle(Lang.t("GENESIS is working","GENESIS arbeitet"))
+            .setContentText(Lang.t("Finishing your request in the background. Tap to open.","Deine Anfrage wird im Hintergrund fertiggestellt. Tippen zum Öffnen."))
+            .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel,Lang.t("Stop","Stopp"),stop).build();
+    }
+    @Override public int onStartCommand(Intent intent,int flags,int startId){
+        // Android requires startForeground after startForegroundService, also when the job is already over.
+        try{if(Build.VERSION.SDK_INT>=34)startForeground(NOTICE,notification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(NOTICE,notification());}
+        catch(RuntimeException e){finish();return START_NOT_STICKY;}
+        foreground=true;
+        if(intent==null||STOP.equals(intent.getAction())){Runnable c=cancel;if(c!=null)c.run();finish();return START_NOT_STICKY;}
+        if(!wanted){finish();return START_NOT_STICKY;}
+        if(wake==null)try{
+            PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
+            if(pm!=null){wake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"genesis:work");wake.setReferenceCounted(false);wake.acquire(WAKE_LIMIT_MS);}
+        }catch(RuntimeException ignored){wake=null;}
+        return START_NOT_STICKY;
+    }
+    private void finish(){
+        releaseWake();foreground=false;
+        try{if(Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE);else stopForeground(true);}catch(RuntimeException ignored){}
+        stopSelf();
+    }
+    private void releaseWake(){if(wake!=null){try{if(wake.isHeld())wake.release();}catch(RuntimeException ignored){}wake=null;}}
+    @Override public void onDestroy(){releaseWake();if(live==this)live=null;super.onDestroy();}
+    @Override public IBinder onBind(Intent intent){return null;}
+}

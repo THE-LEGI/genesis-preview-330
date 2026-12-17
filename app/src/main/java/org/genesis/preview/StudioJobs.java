@@ -1,0 +1,148 @@
+package org.genesis.preview;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * The creation queue (Update 31). The owner starts every job explicitly; jobs run one after another on the phone,
+ * each with a visible notification and a cancel button. Nothing here runs on its own and nothing is retried
+ * secretly: a failed job stays failed until the owner starts it again. Pure Java so host tests can check it.
+ */
+final class StudioJobs {
+    static final String PICTURE = "picture", UPSCALE = "upscale", DOWNLOAD = "download", VIDEO = "video";
+    enum State { QUEUED, RUNNING, DONE, FAILED, CANCELLED }
+
+    static final int MAX_WAITING = 8, MAX_KEPT = 30;
+
+    static final class Job {
+        final long id; final String kind, title; final Object payload; final long created;
+        final AtomicBoolean cancel = new AtomicBoolean();
+        volatile State state = State.QUEUED;
+        volatile String stage = "", error = "", resultId = "";
+        volatile float progress;           // 0..1, or -1 while unknown
+        volatile long startedAt, finishedAt;
+        volatile byte[] previewRgb; volatile int previewWidth, previewHeight;
+        Job(long id, String kind, String title, Object payload, long created) {
+            this.id = id; this.kind = kind; this.title = title; this.payload = payload; this.created = created;
+        }
+        boolean finished() { return state == State.DONE || state == State.FAILED || state == State.CANCELLED; }
+        /** Seconds left, estimated from the progress so far; -1 when unknown. */
+        long etaSeconds(long now) {
+            if (state != State.RUNNING || progress <= 0.02f || progress >= 1f || startedAt <= 0) return -1;
+            double spent = (now - startedAt) / 1000.0;
+            return Math.max(0, Math.round(spent / progress - spent));
+        }
+    }
+
+    interface Listener { void changed(Job job); }
+
+    private final List<Job> jobs = new ArrayList<>();
+    private final List<Listener> listeners = new ArrayList<>();
+    private long nextId = 1;
+
+    synchronized void listen(Listener l) { if (l != null && !listeners.contains(l)) listeners.add(l); }
+    synchronized void unlisten(Listener l) { listeners.remove(l); }
+
+    /** Adds a job; returns null when too many jobs are already waiting. */
+    Job add(String kind, String title, Object payload, long now) {
+        Job j;
+        synchronized (this) {
+            int waiting = 0;
+            for (Job x : jobs) if (x.state == State.QUEUED) waiting++;
+            if (waiting >= MAX_WAITING) return null;
+            j = new Job(nextId++, kind, title == null ? "" : title, payload, now);
+            jobs.add(j);
+            trim();
+        }
+        notify(j);
+        return j;
+    }
+
+    /** The next queued job, marked running; null when nothing waits or a job already runs. */
+    Job start(long now) {
+        Job j = null;
+        synchronized (this) {
+            for (Job x : jobs) if (x.state == State.RUNNING) return null;
+            for (Job x : jobs) if (x.state == State.QUEUED) { j = x; break; }
+            if (j == null) return null;
+            j.state = State.RUNNING; j.startedAt = now; j.progress = -1;
+        }
+        notify(j);
+        return j;
+    }
+
+    void progress(Job j, String stage, float progress) {
+        if (j.finished()) return;
+        j.stage = stage == null ? "" : stage; j.progress = progress;
+        notify(j);
+    }
+
+    void preview(Job j, byte[] rgb, int w, int h) {
+        if (j.finished() || rgb == null || rgb.length != w * h * 3) return;
+        j.previewRgb = rgb; j.previewWidth = w; j.previewHeight = h;
+        notify(j);
+    }
+
+    void done(Job j, String resultId, long now) { finish(j, State.DONE, "", resultId, now); }
+
+    void fail(Job j, String error, long now) { finish(j, j.cancel.get() ? State.CANCELLED : State.FAILED, error, "", now); }
+
+    /** Cancels a waiting job at once, or asks a running job to stop. Returns false for unknown or finished jobs. */
+    boolean cancel(long id, long now) {
+        Job j = find(id);
+        if (j == null || j.finished()) return false;
+        j.cancel.set(true);
+        if (j.state == State.QUEUED) finish(j, State.CANCELLED, "", "", now);
+        return true;
+    }
+
+    void cancelAll(long now) { for (Job j : snapshot()) cancel(j.id, now); }
+
+    private void finish(Job j, State s, String error, String resultId, long now) {
+        synchronized (this) {
+            if (j.finished()) return;
+            j.state = s; j.error = error == null ? "" : error; j.resultId = resultId == null ? "" : resultId; j.finishedAt = now;
+            if (s == State.DONE) j.progress = 1f;
+            j.previewRgb = null;
+        }
+        notify(j);
+    }
+
+    synchronized Job find(long id) { for (Job j : jobs) if (j.id == id) return j; return null; }
+
+    synchronized List<Job> snapshot() { return new ArrayList<>(jobs); }
+
+    synchronized Job running() { for (Job j : jobs) if (j.state == State.RUNNING) return j; return null; }
+
+    synchronized boolean busy() { for (Job j : jobs) if (!j.finished()) return true; return false; }
+
+    synchronized int waiting() { int n = 0; for (Job j : jobs) if (j.state == State.QUEUED) n++; return n; }
+
+    /** Removes finished jobs from the list (results stay in the gallery). */
+    synchronized void clearFinished() { jobs.removeIf(Job::finished); }
+
+    private void trim() {
+        while (jobs.size() > MAX_KEPT) {
+            Job oldest = null;
+            for (Job j : jobs) if (j.finished()) { oldest = j; break; }
+            if (oldest == null) return;
+            jobs.remove(oldest);
+        }
+    }
+
+    private void notify(Job j) {
+        List<Listener> copy;
+        synchronized (this) { copy = new ArrayList<>(listeners); }
+        for (Listener l : copy) { try { l.changed(j); } catch (RuntimeException ignored) {} }
+    }
+
+    /** "3 min 20 s" / "3 Min. 20 s". */
+    static String duration(long seconds) {
+        if (seconds < 0) return "";
+        if (seconds < 60) return seconds + " s";
+        long m = seconds / 60, s = seconds % 60;
+        if (m >= 60) return (m / 60) + " h " + (m % 60) + Lang.t(" min", " Min.");
+        return m + Lang.t(" min ", " Min. ") + s + " s";
+    }
+}

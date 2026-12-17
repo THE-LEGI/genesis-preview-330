@@ -1,0 +1,54 @@
+# Install this exact file once at .github/workflows/genesis-free-development.yml on main.
+name: GENESIS free development
+run-name: GENESIS free ${{ inputs.job_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: GENESIS job ID
+        required: true
+        type: string
+      task:
+        description: Owner-submitted development task (no credentials)
+        required: true
+        type: string
+      base:
+        description: Installed version
+        required: true
+        type: string
+      base_commit:
+        description: Expected main commit
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: genesis-free-development
+  cancel-in-progress: false
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/main' && github.sha == inputs.base_commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build isolated host-test image
+        run: docker build --iidfile "$RUNNER_TEMP/genesis-image-id" -f host-tests/nexus_worker.Dockerfile host-tests
+      - name: Prepare and test candidate (bounded Groq calls)
+        env:
+          GENESIS_GROQ_KEY: ${{ secrets.GENESIS_GROQ_KEY }}
+          GENESIS_JOB_ID: ${{ inputs.job_id }}
+          GENESIS_TASK: ${{ inputs.task }}
+          GENESIS_BASE: ${{ inputs.base }}
+          GENESIS_BASE_COMMIT: ${{ inputs.base_commit }}
+        run: python3 host-tests/free_actions_worker.py --repo "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/genesis-candidate" --image "$(cat "$RUNNER_TEMP/genesis-image-id")"
+      - name: Preserve candidate and report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: genesis-free-${{ inputs.job_id }}
+          path: ${{ runner.temp }}/genesis-candidate/
+          if-no-files-found: warn
+          retention-days: 3

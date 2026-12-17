@@ -1,0 +1,40 @@
+import sys,pathlib,tempfile,json,time
+root=pathlib.Path(__file__).resolve().parents[1];sys.path.insert(0,str(root/'app/src/main/python'))
+import native_bridge as b
+n=0
+def c(op,**d):return json.loads(b.dispatch(op,json.dumps(d)))
+def ok(condition,label):
+ global n
+ assert condition,label;n+=1;print('PASS',label,flush=True)
+with tempfile.TemporaryDirectory() as t:
+ p=pathlib.Path(t);b.configure(p);pw='Storage-Owner-123456'
+ ok('error' in c('native_context',text='Cedar engine',recall_owner_notes=True),'locked note recall denied')
+ ok('error' in c('verify_backup',password=pw,confirmed=True),'locked verification denied')
+ ok(c('create',password=pw,confirm=pw)['unlocked'],'vault created')
+ c('remember',text='Cedar engine uses a green battery.')
+ b._core.save_memory_text('Cedar engine published research uses a yellow switch.',origin='research')
+ b._core.save_memory_text('Cedar engine password confidential.',origin='owner')
+ ok('owner_note_context' not in c('native_context',text='Cedar engine'),'default recall disabled')
+ ok('owner_note_context' not in c('native_context',text='Cedar engine',recall_owner_notes='true'),'nonboolean permission rejected')
+ ok('owner_note_context' not in c('native_context',text='Cedar engine',recall_owner_notes=True),'caller flag cannot grant consent')
+ ok('error' in c('recall_enable',password=pw,confirmed=False),'owner confirmation required')
+ ok(c('recall_enable',password=pw,confirmed=True).get('authorized'),'owner consent recorded')
+ r=c('native_context',text='Cedar engine',recall_owner_notes=True);notes=json.loads(r['owner_note_context']);ok(len(notes)==1 and 'green battery' in notes[0]['excerpt'],'owner notes only; private and research excluded')
+ ok(not c('native_context',text='Cedar',recall_owner_notes=True).get('owner_note_context'),'single-term match rejected')
+ ok(not c('native_context',text='quantum mechanics',recall_owner_notes=True).get('owner_note_context'),'irrelevant memories not injected')
+ for i in range(6):c('remember',text=f'Cedar engine owner note number {i}.')
+ r=c('native_context',text='Cedar engine',recall_owner_notes=True);notes=json.loads(r['owner_note_context']);ok(len(notes)==3 and all(len(x['excerpt'])<=300 for x in notes),'bounded context')
+ ok('owner_note_context' not in c('native_context',text='Cedar engine'),'opt-in not sticky in bridge')
+ ok('error' in c('verify_backup',password=pw,confirmed=False),'verification consent required')
+ ok('error' in c('verify_backup',password=pw,confirmed=True),'missing backup rejected')
+ r=c('export_backup',password=pw,confirmed=True);ok(r.get('integrity')=='ok','encrypted backup created')
+ file=p/'native-verify.gvault';file.write_bytes((p/'native-backup.gvault').read_bytes())
+ before=file.read_bytes();r=c('verify_backup',password=pw,confirmed=True);ok('authenticated' in r.get('answer',''),'vault authenticated without restore')
+ ok(file.read_bytes()==before,'verify does not change archive')
+ corrupted=bytearray(before);corrupted[-1]^=1;file.write_bytes(corrupted)
+ ok('error' in c('verify_backup',password=pw,confirmed=True),'tampered vault rejected')
+ ok(c('status')['unlocked'] and 'Cedar engine' in c('search',text='Cedar engine').get('answer',''),'live vault preserved')
+ ok(c('recall_disable').get('authorized') is False,'explicit consent revocation')
+ ok('owner_note_context' not in c('native_context',text='Cedar engine',recall_owner_notes=True),'revoked recall disabled')
+ c('lock');ok('error' in c('native_context',text='Cedar engine',recall_owner_notes=True),'recall denied after lock')
+print(n,'personal storage checks passed')

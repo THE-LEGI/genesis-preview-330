@@ -1,0 +1,219 @@
+// Host-only fake of the llama.cpp b13000 API subset used by native_chat.cpp.
+// Never compiled into the APK. No real inference: the "model" emits a scripted token stream.
+// The fake enforces the rules the real engine relies on: batch capacity, contiguous KV positions,
+// at least one output per decode, n_ctx limits, and the abort callback.
+#pragma once
+#include <algorithm>
+#include <cstdint>
+#include <cstddef>
+#include <cstring>
+#include <string>
+#include <vector>
+using llama_token = int32_t;
+using llama_pos = int32_t;
+using llama_seq_id = int32_t;
+enum ggml_log_level { GGML_LOG_LEVEL_NONE = 0 };
+typedef void (*ggml_log_callback)(enum ggml_log_level, const char *, void *);
+typedef bool (*ggml_abort_callback)(void *);
+enum llama_flash_attn_type { LLAMA_FLASH_ATTN_TYPE_AUTO = -1, LLAMA_FLASH_ATTN_TYPE_DISABLED = 0, LLAMA_FLASH_ATTN_TYPE_ENABLED = 1 };
+enum llama_pooling_type { LLAMA_POOLING_TYPE_UNSPECIFIED = -1, LLAMA_POOLING_TYPE_NONE = 0, LLAMA_POOLING_TYPE_MEAN = 1, LLAMA_POOLING_TYPE_CLS = 2, LLAMA_POOLING_TYPE_LAST = 3, LLAMA_POOLING_TYPE_RANK = 4 };
+enum llama_process_type { LLAMA_PROCESS_TYPE_ENCODE, LLAMA_PROCESS_TYPE_DECODE };
+enum llama_load_mode { LLAMA_LOAD_MODE_AUTO = -1, LLAMA_LOAD_MODE_NONE = 0, LLAMA_LOAD_MODE_MMAP = 1 };
+#define LLAMA_DEFAULT_SEED 0xffffffffu
+
+// Token ids: 2 = end of generation, 5000 "<think>", 5001 "</think>", 1000 + byte for every other byte.
+namespace mock {
+constexpr llama_token EOG = 2, THINK = 5000, END_THINK = 5001;
+enum Mode { NORMAL, LENGTH, DECODE, OUTPUT, EMPTY, THINK_MODEL, THINK_OPEN, EMBED, LARGE };
+inline Mode mode_of(const std::string &path) {
+    const std::string name = path.substr(path.find_last_of('/') + 1);
+    if (name.rfind("length-", 0) == 0) return LENGTH;
+    if (name.rfind("decode-", 0) == 0) return DECODE;
+    if (name.rfind("output-", 0) == 0) return OUTPUT;
+    if (name.rfind("empty-", 0) == 0) return EMPTY;
+    if (name.rfind("thinkopen-", 0) == 0) return THINK_OPEN;
+    if (name.rfind("think-", 0) == 0) return THINK_MODEL;
+    if (name.rfind("embed-", 0) == 0) return EMBED;
+    if (name.rfind("large-", 0) == 0) return LARGE;
+    return NORMAL;
+}
+inline long long &total_evaluated() { static long long n = 0; return n; }   // tokens processed by all contexts
+}  // namespace mock
+
+struct llama_model { mock::Mode mode; };
+struct llama_vocab { mock::Mode mode; };
+struct llama_model_params { int n_gpu_layers; enum llama_load_mode load_mode; bool (*progress_callback)(float, void *); void *progress_callback_user_data; };
+struct llama_context_params {
+    uint32_t n_ctx, n_batch, n_ubatch, n_seq_max;
+    enum llama_flash_attn_type flash_attn_type;
+    ggml_abort_callback abort_callback; void *abort_callback_data;
+    bool embeddings, no_perf;
+};
+struct llama_context {
+    mock::Mode mode; uint32_t n_ctx, n_batch; bool embeddings; ggml_abort_callback abort; void *abort_data;
+    std::vector<llama_token> kv;      // sequence 0, position i holds kv[i]
+    int single_decodes = 0;           // single-token decodes since the last prompt batch
+    bool logits = false;              // the last decode produced logits for its final token
+    std::vector<float> embd;
+};
+struct llama_memory_i { llama_context *ctx; };
+typedef struct llama_memory_i *llama_memory_t;
+struct llama_batch_ext {
+    llama_context *ctx; std::vector<llama_token> tok; std::vector<llama_pos> pos; std::vector<bool> out, posset;
+};
+struct llama_sampler { int count = 0; int phase = 0; size_t start = 0; int answer = 0; };
+struct llama_sampler_chain_params {};
+struct llama_chat_message { const char *role; const char *content; };
+
+inline void llama_log_set(ggml_log_callback, void *) {}
+inline void llama_backend_init() {}
+inline llama_model_params llama_model_default_params() { return {}; }
+inline llama_model *llama_model_load_from_file(const char *path, llama_model_params p) {
+    if (p.progress_callback && !p.progress_callback(0, p.progress_callback_user_data)) return nullptr;
+    return new llama_model{mock::mode_of(path)};
+}
+inline void llama_model_free(llama_model *m) { delete m; }
+inline bool llama_model_has_encoder(const llama_model *) { return false; }
+inline bool llama_model_has_decoder(const llama_model *) { return true; }
+inline const llama_vocab *llama_model_get_vocab(const llama_model *m) {
+    static llama_vocab v[9]; v[m->mode].mode = m->mode; return &v[m->mode];
+}
+// LARGE resembles a 1.7B Qwen3 (28 layers, 8 KV heads, head size 128); others a tiny model.
+inline int32_t llama_model_n_layer(const llama_model *m) { return m->mode == mock::LARGE ? 28 : 2; }
+inline int32_t llama_model_n_head(const llama_model *m) { return m->mode == mock::LARGE ? 16 : 2; }
+inline int32_t llama_model_n_head_kv(const llama_model *m) { return m->mode == mock::LARGE ? 8 : 1; }
+inline int32_t llama_model_n_embd(const llama_model *m) { return m->mode == mock::LARGE ? 2048 : 64; }
+inline int32_t llama_model_n_embd_out(const llama_model *m) { return m->mode == mock::EMBED ? 8 : llama_model_n_embd(m); }
+inline int32_t llama_model_n_ctx_train(const llama_model *m) { return m->mode == mock::LARGE ? 40960 : 2048; }
+inline int32_t llama_model_meta_val_str(const llama_model *m, const char *key, char *buf, size_t size) {
+    std::string value;
+    if (m->mode == mock::LARGE && std::strcmp(key, "general.architecture") == 0) value = "qwen3";
+    else if (m->mode == mock::LARGE && (std::strcmp(key, "qwen3.attention.key_length") == 0 || std::strcmp(key, "qwen3.attention.value_length") == 0)) value = "128";
+    else return -1;
+    if (size > 0) { size_t n = std::min(value.size(), size - 1); std::memcpy(buf, value.data(), n); buf[n] = 0; }
+    return static_cast<int32_t>(value.size());
+}
+inline int32_t llama_vocab_n_tokens(const llama_vocab *) { return 6000; }
+inline const char *llama_model_chat_template(const llama_model *m, const char *) {
+    if (m->mode == mock::THINK_MODEL) return "mock {% if reasoning %}<think>{% endif %}";
+    if (m->mode == mock::THINK_OPEN) return "mock opens <think>";
+    return "mock";
+}
+// Concatenates the contents; a THINK_OPEN template opens the reasoning block for the reply.
+inline int32_t llama_chat_apply_template(const char *tmpl, const llama_chat_message *m, size_t n, bool add_ass, char *out, int32_t len) {
+    std::string s;
+    for (size_t i = 0; i < n; ++i) s += m[i].content;
+    if (add_ass && std::strstr(tmpl, "opens <think>")) s += "<think>\n";
+    if (s.size() <= static_cast<size_t>(len)) std::copy(s.begin(), s.end(), out);
+    return static_cast<int32_t>(s.size());
+}
+inline int32_t llama_tokenize(const llama_vocab *, const char *text, int32_t n, llama_token *out, int32_t cap, bool, bool parse_special) {
+    std::vector<llama_token> t;
+    for (int32_t i = 0; i < n;) {
+        if (parse_special && n - i >= 7 && std::memcmp(text + i, "<think>", 7) == 0) { t.push_back(mock::THINK); i += 7; continue; }
+        if (parse_special && n - i >= 8 && std::memcmp(text + i, "</think>", 8) == 0) { t.push_back(mock::END_THINK); i += 8; continue; }
+        t.push_back(1000 + static_cast<unsigned char>(text[i])); ++i;
+    }
+    if (static_cast<int32_t>(t.size()) > cap) return -static_cast<int32_t>(t.size());
+    std::copy(t.begin(), t.end(), out);
+    return static_cast<int32_t>(t.size());
+}
+inline int32_t llama_token_to_piece(const llama_vocab *v, llama_token t, char *piece, int32_t len, int32_t, bool special) {
+    if (v->mode == mock::OUTPUT) { std::fill(piece, piece + std::min(len, 4096), 'x'); return 4096; }
+    std::string s = t == mock::THINK ? (special ? "<think>" : "") : t == mock::END_THINK ? (special ? "</think>" : "") : std::string(1, static_cast<char>(t - 1000));
+    if (static_cast<int32_t>(s.size()) > len) return -static_cast<int32_t>(s.size());
+    std::memcpy(piece, s.data(), s.size());
+    return static_cast<int32_t>(s.size());
+}
+inline bool llama_vocab_is_eog(const llama_vocab *, llama_token t) { return t == mock::EOG; }
+
+inline llama_context_params llama_context_default_params() { llama_context_params p{}; p.n_ctx = 512; p.n_batch = 2048; p.n_ubatch = 512; p.n_seq_max = 1; return p; }
+inline llama_context *llama_init_from_model(llama_model *m, llama_context_params p) {
+    if (!p.n_batch || p.n_ubatch > p.n_batch || p.n_seq_max != 1 || p.n_ctx < 256 || p.n_ctx > 8192 || p.n_ctx % 256) return nullptr;
+    if (!p.embeddings && p.n_batch > p.n_ctx) return nullptr;
+    return new llama_context{m->mode, p.n_ctx, p.n_batch, p.embeddings, p.abort_callback, p.abort_callback_data, {}, 0, false, {}};
+}
+inline void llama_free(llama_context *c) { delete c; }
+inline void llama_set_n_threads(llama_context *, int32_t t, int32_t b) { if (t < 1 || b < 1) std::abort(); }
+inline enum llama_pooling_type llama_pooling_type(const llama_context *c) { return c->mode == mock::EMBED ? LLAMA_POOLING_TYPE_MEAN : LLAMA_POOLING_TYPE_NONE; }
+inline llama_memory_t llama_get_memory(const llama_context *c) { static llama_memory_i m; m.ctx = const_cast<llama_context *>(c); return &m; }
+inline void llama_memory_clear(llama_memory_t m, bool) { m->ctx->kv.clear(); }
+inline bool llama_memory_seq_rm(llama_memory_t m, llama_seq_id seq, llama_pos p0, llama_pos p1) {
+    if (seq != 0 || p1 >= 0 || p0 < 0) return false;
+    if (static_cast<size_t>(p0) < m->ctx->kv.size()) m->ctx->kv.resize(static_cast<size_t>(p0));
+    return true;
+}
+
+inline llama_batch_ext *llama_batch_ext_init(llama_context *c) { return new llama_batch_ext{c, {}, {}, {}, {}}; }
+inline void llama_batch_ext_free(llama_batch_ext *b) { delete b; }
+inline void llama_batch_ext_clear(llama_batch_ext *b) { b->tok.clear(); b->pos.clear(); b->out.clear(); b->posset.clear(); }
+inline int32_t llama_batch_ext_add_token(llama_batch_ext *b, llama_seq_id seq, llama_token id) {
+    if (seq != 0) return -3;
+    if (b->tok.size() >= b->ctx->n_batch) return -1;
+    b->tok.push_back(id); b->pos.push_back(-1); b->out.push_back(false); b->posset.push_back(false);
+    return static_cast<int32_t>(b->tok.size() - 1);
+}
+inline bool llama_batch_ext_set_pos(llama_batch_ext *b, int32_t idx, const llama_pos *pos) {
+    if (idx < 0 || static_cast<size_t>(idx) >= b->tok.size()) return false;
+    b->pos[idx] = *pos; b->posset[idx] = true; return true;
+}
+inline bool llama_batch_ext_set_output_logits(llama_batch_ext *b, int32_t idx, bool v) {
+    if (idx < 0 || static_cast<size_t>(idx) >= b->tok.size()) return false;
+    b->out[idx] = v; return true;
+}
+inline bool llama_batch_ext_set_output_embd(llama_batch_ext *b, int32_t idx, bool v) { return llama_batch_ext_set_output_logits(b, idx, v); }
+inline int32_t llama_process(llama_context *c, enum llama_process_type type, llama_batch_ext *b) {
+    if (type != LLAMA_PROCESS_TYPE_DECODE || b->tok.empty()) return -1;
+    if (c->abort && c->abort(c->abort_data)) return 2;
+    for (size_t i = 0; i < b->tok.size(); ++i)                                         // contiguous positions only
+        if (!b->posset[i] || b->pos[i] != static_cast<llama_pos>(c->kv.size() + i)) return -1;
+    if (c->kv.size() + b->tok.size() > c->n_ctx) return 1;                            // no KV slot
+    if (b->tok.size() == 1) { if (c->mode == mock::DECODE && ++c->single_decodes == 2) return -3; }
+    else c->single_decodes = 0;
+    c->kv.insert(c->kv.end(), b->tok.begin(), b->tok.end());
+    c->logits = b->out.back();
+    mock::total_evaluated() += static_cast<long long>(b->tok.size());
+    if (c->embeddings) {
+        c->embd.assign(8, 0.0f);
+        for (size_t i = 0; i < c->kv.size(); ++i) c->embd[static_cast<size_t>(c->kv[i]) % 8] += 1.0f;
+    }
+    return 0;
+}
+inline float *llama_get_embeddings_seq(llama_context *c, llama_seq_id seq) { return seq == 0 && c->embeddings && !c->embd.empty() ? c->embd.data() : nullptr; }
+
+inline llama_sampler_chain_params llama_sampler_chain_default_params() { return {}; }
+inline llama_sampler *llama_sampler_chain_init(llama_sampler_chain_params) { return new llama_sampler; }
+inline void llama_sampler_free(llama_sampler *s) { delete s; }
+inline void llama_sampler_chain_add(llama_sampler *, llama_sampler *s) { delete s; }
+inline llama_sampler *llama_sampler_init_penalties(int32_t n_vocab, int32_t, float repeat, float, float) { if (n_vocab <= 0 || repeat <= 0) std::abort(); return new llama_sampler; }
+inline llama_sampler *llama_sampler_init_top_k(int32_t) { return new llama_sampler; }
+inline llama_sampler *llama_sampler_init_top_p(float, size_t) { return new llama_sampler; }
+inline llama_sampler *llama_sampler_init_min_p(float, size_t) { return new llama_sampler; }
+inline llama_sampler *llama_sampler_init_temp(float t) { if (!(t >= 0)) std::abort(); return new llama_sampler; }
+inline llama_sampler *llama_sampler_init_dist(uint32_t) { return new llama_sampler; }
+// Scripted output. NORMAL: "ABC"; LENGTH: endless "A"; DECODE: "AB…" (second fed token fails);
+// OUTPUT: 4096-byte pieces; EMPTY: nothing; THINK models: reasoning "r…" until "</think>" is in
+// memory (emitted by the model after 8 tokens, or forced by the engine), then "OK".
+inline llama_token llama_sampler_sample(llama_sampler *s, llama_context *c, int32_t) {
+    using namespace mock;
+    if (!c->logits) std::abort();     // sampling needs logits from the last decoded token
+    if (s->count++ == 0) s->start = c->kv.size();
+    switch (c->mode) {
+    case EMPTY: return EOG;
+    case LENGTH: return 1000 + 'A';
+    case NORMAL: case LARGE: return s->count <= 3 ? 1000 + 'A' + (s->count - 1) : EOG;
+    case DECODE: return 1000 + 'A' + ((s->count - 1) % 26);
+    case OUTPUT: return 1000 + 'x';
+    case THINK_MODEL: case THINK_OPEN: {
+        // Reasoning ends once "</think>" sits in memory after the reply started (allow the prompt's own suffix).
+        const size_t from = s->start > 24 ? s->start - 24 : 0;
+        const bool closed = std::find(c->kv.begin() + static_cast<long>(from), c->kv.end(), END_THINK) != c->kv.end();
+        if (closed) { static const char *ans = "OK"; return s->answer < 2 ? 1000 + ans[s->answer++] : EOG; }
+        if (c->mode == THINK_MODEL && s->count == 1) return THINK;
+        const bool long_reasoning = s->phase == 0 && c->kv.size() > 0 && std::count(c->kv.begin(), c->kv.end(), 1000 + '!') > 0;
+        if (!long_reasoning && s->count > 8) return END_THINK;
+        return 1000 + 'r';
+    }
+    default: return EOG;
+    }
+}

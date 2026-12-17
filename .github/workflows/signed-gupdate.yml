@@ -1,0 +1,38 @@
+name: Signed source update package
+# Manual only: builds a .gupdate between two reviewed revisions and signs it with the release key,
+# so the phone's automatic update folder will accept it. Nothing is published or installed.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Git revision the phone currently runs (for example v30.0.0)
+        required: true
+      target:
+        description: Reviewed revision to package
+        required: true
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create and sign package
+        env:
+          GENESIS_PREVIEW_SIGNING_KEY: ${{ secrets.GENESIS_PREVIEW_SIGNING_KEY }}
+          GENESIS_PREVIEW_SIGNING_CERT: ${{ secrets.GENESIS_PREVIEW_SIGNING_CERT }}
+          BASE: ${{ github.event.inputs.base }}
+          TARGET: ${{ github.event.inputs.target }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          python3 scripts/make-gupdate.py "$BASE" "$TARGET" out/unsigned.gupdate
+          bash scripts/sign-gupdate.sh out/unsigned.gupdate "out/GENESIS-$(git rev-parse --short "$TARGET").gupdate"
+          rm out/unsigned.gupdate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-gupdate
+          path: out/*.gupdate
+          retention-days: 14

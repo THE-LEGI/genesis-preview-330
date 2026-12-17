@@ -1,0 +1,409 @@
+package org.genesis.preview;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.Bitmap;
+import android.os.*;
+import java.io.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONObject;
+
+/**
+ * Creation studio worker (Update 31). Runs jobs the owner started (pictures, upscales, picture model downloads,
+ * videos) one after another while GENESIS is in the background. Always visible as a notification with progress and
+ * a cancel button; it stops itself as soon as the queue is empty. Notifications never show the prompt.
+ */
+public final class StudioService extends Service {
+    static final String RUN = "org.genesis.preview.studio.RUN", CANCEL = "org.genesis.preview.studio.CANCEL";
+    static final String OPEN = "org.genesis.preview.studio.OPEN";
+    private static final String CHANNEL = "genesis_studio", DONE_CHANNEL = "genesis_studio_done";
+    private static final int NOTICE = 31001, DONE_NOTICE = 31002;
+    static final long JOB_LIMIT_MS = 90L * 60 * 1000;
+
+    /** Shared queue: the app adds jobs and watches them; the service works through them. */
+    static final StudioJobs JOBS = new StudioJobs();
+
+    /** A picture request. Prompts are checked again here before anything runs. */
+    static final class PictureTask {
+        String packId = "realistic-sd15", modeId = "fast", styleId = "auto", prompt = "", negative = "";
+        long seed = -1; int upscale = 0, width = 0, height = 0;
+        /** High resolution in two stages: enlarge, then a short pass that paints new detail ("hires fix"). */
+        boolean hires;
+        byte[] sourceRgb; int sourceWidth, sourceHeight; float strength = 0.6f;
+    }
+    static final class UpscaleTask { String itemId; int factor = 2; }
+    static final class DownloadTask { String packId; }
+    /** Videos are rendered by {@link VideoEngine}; the task carries its own renderer. */
+    interface VideoTask { MediaVault.Item render(Context c, MediaVault vault, StudioJobs.Job job, StudioJobs jobs) throws IOException; }
+
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private PowerManager.WakeLock wake;
+    private boolean working;
+    private long lastNotice;
+    private final StudioJobs.Listener listener = j -> main.post(this::notice);
+
+    /** Adds a job and wakes the worker. Returns null when the queue is full or the service cannot start. */
+    static StudioJobs.Job submit(Context c, String kind, String title, Object payload) {
+        StudioJobs.Job j = JOBS.add(kind, title, payload, System.currentTimeMillis());
+        if (j == null) return null;
+        try {
+            Intent i = new Intent(c, StudioService.class).setAction(RUN);
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+        } catch (RuntimeException e) {
+            JOBS.fail(j, Lang.t("Android did not allow the background studio to start. Open GENESIS and try again.",
+                "Android hat das Hintergrund-Studio nicht starten lassen. Öffne GENESIS und versuche es erneut."), System.currentTimeMillis());
+        }
+        return j;
+    }
+
+    static void cancel(long id) {
+        StudioJobs.Job j = JOBS.find(id);
+        if (JOBS.cancel(id, System.currentTimeMillis()) && j != null && j.state == StudioJobs.State.RUNNING && !StudioJobs.DOWNLOAD.equals(j.kind)) ImageEngine.cancel();
+    }
+
+    static File modelDir(Context c) { return StorageHome.dir(c, "picture-models"); }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL, Lang.t("GENESIS creation studio", "GENESIS Kreativstudio"), NotificationManager.IMPORTANCE_LOW));
+            nm.createNotificationChannel(new NotificationChannel(DONE_CHANNEL, Lang.t("GENESIS creations ready", "GENESIS Werke fertig"), NotificationManager.IMPORTANCE_DEFAULT));
+        }
+        JOBS.listen(listener);
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        try {
+            if (Build.VERSION.SDK_INT >= 34) startForeground(NOTICE, notification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            else startForeground(NOTICE, notification());
+        } catch (RuntimeException e) { JOBS.cancelAll(System.currentTimeMillis()); stopSelf(); return START_NOT_STICKY; }
+        if (intent != null && CANCEL.equals(intent.getAction())) {
+            StudioJobs.Job r = JOBS.running();
+            if (r != null) cancel(r.id);
+        }
+        pump();
+        return START_NOT_STICKY;
+    }
+
+    private void pump() {
+        if (working) return;
+        StudioJobs.Job j = JOBS.start(System.currentTimeMillis());
+        if (j == null) { finishIfIdle(); return; }
+        working = true;
+        acquireWake();
+        notice();
+        worker.execute(() -> {
+            try { run(j); }
+            catch (IOException | RuntimeException | OutOfMemoryError e) {
+                String msg = e instanceof IOException && ImageEngine.cancelled((IOException) e) ? "" : friendly(e);
+                JOBS.fail(j, msg, System.currentTimeMillis());
+            }
+            main.post(() -> {
+                working = false; releaseWake();
+                if (j.state == StudioJobs.State.DONE) announce(j);
+                pump();
+            });
+        });
+    }
+
+    private void finishIfIdle() {
+        if (working || JOBS.busy()) return;
+        ImageEngine.release();
+        stopForeground(true);
+        stopSelf();
+    }
+
+    // ------------------------------------------------------------------------------------------ jobs
+
+    private void run(StudioJobs.Job j) throws IOException {
+        MediaVault vault = MediaKeys.vault(this);
+        switch (j.kind) {
+            case StudioJobs.PICTURE: picture(j, (PictureTask) j.payload, vault); break;
+            case StudioJobs.UPSCALE: upscaleItem(j, (UpscaleTask) j.payload, vault); break;
+            case StudioJobs.DOWNLOAD: download(j, (DownloadTask) j.payload); break;
+            case StudioJobs.VIDEO: {
+                MediaVault.Item item = ((VideoTask) j.payload).render(this, vault, j, JOBS);
+                JOBS.done(j, item.id, System.currentTimeMillis()); break;
+            }
+            default: throw new IOException("Unknown job.");
+        }
+    }
+
+    private ImageCatalog.Pack pack(ImageModels models, String id) throws IOException {
+        ImageCatalog.Pack p = ImageCatalog.find(id);
+        if (p == null) {
+            ImageModels.Custom c = models.custom(id);
+            p = c == null ? null : models.packFor(c);
+        }
+        if (p == null || p.modes.isEmpty()) throw new IOException(Lang.t("This picture model is not available.", "Dieses Bildmodell ist nicht verfügbar."));
+        if (ImageCatalog.find(id) != null && !models.installed(p))
+            throw new IOException(Lang.t("Download the picture model first (Create → Picture models).", "Lade zuerst das Bildmodell herunter (Erstellen → Bildmodelle)."));
+        return p;
+    }
+
+    private void checkMemory(ImageCatalog.Pack p) throws IOException {
+        ActivityManager am = getSystemService(ActivityManager.class);
+        ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+        am.getMemoryInfo(mi);
+        long totalMb = mi.totalMem / 1048576, freeMb = mi.availMem / 1048576;
+        if (totalMb < p.minRamMb - 600)
+            throw new IOException(Lang.t("This model needs about " + p.minRamMb / 1000 + " GB RAM; this phone has " + totalMb / 1000 + " GB.",
+                "Dieses Modell braucht etwa " + p.minRamMb / 1000 + " GB RAM; dieses Handy hat " + totalMb / 1000 + " GB."));
+        long need = p.sdxl() ? 3600 : 2200;
+        if (freeMb < need && mi.lowMemory)
+            throw new IOException(Lang.t("Not enough free memory right now. Close other apps and try again.",
+                "Gerade ist zu wenig Speicher frei. Schließe andere Apps und versuche es erneut."));
+    }
+
+    private void picture(StudioJobs.Job j, PictureTask t, MediaVault vault) throws IOException {
+        ImageModels models = new ImageModels(modelDir(this));
+        ImageCatalog.Pack p = pack(models, t.packId);
+        ImageCatalog.Mode mode = p.mode(t.modeId);
+        ImageStyles.Style style = ImageStyles.find(t.styleId);
+        ImageStyles.Recipe recipe = ImageStyles.recipe(p, style, t.prompt, t.negative, t.sourceRgb != null);
+        if (!recipe.allowed()) throw new IOException(recipe.refusal);
+        checkMemory(p);
+        JOBS.progress(j, Lang.t("Loading the picture model…", "Lade das Bildmodell…"), -1);
+        String problem = ImageEngine.load(models.dir());
+        if (problem != null) throw new IOException(problem);
+
+        ImageEngine.Request r = new ImageEngine.Request();
+        ImageCatalog.FileSpec vae = p.file(ImageCatalog.VAE), preview = p.file(ImageCatalog.PREVIEW), lora = p.file(ImageCatalog.LORA);
+        if (p.sdxl()) {
+            // SDXL in 16-bit peaked at 6.8 GB (measured); the 8-bit copy with the VAE built in needs about 4.3 GB.
+            if (!models.compactReady(p.file(ImageCatalog.CHECKPOINT)))
+                JOBS.progress(j, Lang.t("Preparing the model once (a few minutes)…", "Bereite das Modell einmalig vor (einige Minuten)…"), -1);
+            r.model = models.compactFor(p, ImageCatalog.find(p.id) != null,
+                (model, v, out) -> ImageEngine.convert(model.getAbsolutePath(), v == null ? "" : v.getAbsolutePath(), out.getAbsolutePath(), ImageEngine.threads())).getAbsolutePath();
+            if (j.cancel.get()) throw new IOException("cancelled");
+            r.vae = "";
+            JOBS.progress(j, Lang.t("Loading the picture model…", "Lade das Bildmodell…"), -1);
+        } else {
+            r.model = models.file(p.file(ImageCatalog.CHECKPOINT)).getAbsolutePath();
+            r.vae = vae == null ? "" : models.file(vae).getAbsolutePath();
+        }
+        r.preview = preview == null ? "" : models.file(preview).getAbsolutePath();
+        r.weightType = "";
+        if (mode.lcm && lora != null) { r.loras = new String[] {models.file(lora).getAbsolutePath()}; r.loraStrengths = new float[] {1f}; }
+        r.prompt = recipe.positive; r.negative = recipe.negative;
+        r.width = t.width > 0 ? t.width : mode.width; r.height = t.height > 0 ? t.height : mode.height;
+        r.steps = mode.steps; r.cfg = mode.cfg; r.sampler = mode.sampler; r.scheduler = mode.scheduler;
+        r.seed = t.seed >= 0 ? t.seed : (new java.security.SecureRandom().nextLong() & 0x7fffffffL);
+        r.threads = ImageEngine.threads();
+        // Tiled decoding: measured 4.2 GB instead of 4.9 GB peak for SDXL at 640×960 (decoding takes longer).
+        r.vaeTiling = p.sdxl();
+        if (t.hires && t.sourceRgb == null) {
+            // Research basis: generate at the model's native size, then enlarge and refine (fewer distortions and far less
+            // memory than generating directly at the large size). Uses the 2× ESRGAN upscaler when installed, otherwise Lanczos.
+            r.hiresWidth = Math.min(2048, r.width * 2) / 8 * 8; r.hiresHeight = Math.min(2048, r.height * 2) / 8 * 8;
+            // Only the 2× ESRGAN (the 4× model would first build a 16× larger picture); without it, Lanczos.
+            ImageCatalog.Pack x2 = ImageCatalog.find("upscaler-x2");
+            ImageCatalog.Pack up = x2 != null && models.installed(x2) ? x2 : null;
+            r.hiresModel = up == null ? "" : models.file(up.file(ImageCatalog.UPSCALER)).getAbsolutePath();
+            r.hiresSteps = mode.lcm ? 3 : 8; r.hiresStrength = 0.35f; r.vaeTiling = true;
+        }
+        if (t.sourceRgb != null) { r.sourceRgb = t.sourceRgb; r.sourceWidth = t.sourceWidth; r.sourceHeight = t.sourceHeight; r.strength = t.strength; }
+
+        final long deadline = SystemClock.elapsedRealtime() + JOB_LIMIT_MS;
+        final long[] lastDone = {0}; final int[] pass = {0};
+        ImageEngine.Listener l = new ImageEngine.Listener() {
+            @Override public void step(String stage, long done, long total, float stepSeconds) {
+                if (j.cancel.get() || SystemClock.elapsedRealtime() > deadline) { ImageEngine.cancel(); return; }
+                if (stage != null && stage.contains("sampl") && total > 0) {
+                    // With high resolution there is a second, shorter painting pass at the large size.
+                    if (done < lastDone[0]) pass[0]++;
+                    lastDone[0] = done;
+                    boolean two = r.hiresWidth > 0;
+                    float from = !two ? 0.05f : pass[0] == 0 ? 0.05f : 0.55f, span = !two ? 0.85f : 0.4f;
+                    String what = pass[0] == 0 ? Lang.t("Painting · step ", "Male · Schritt ") : Lang.t("Adding detail at high resolution · step ", "Male Details in hoher Auflösung · Schritt ");
+                    JOBS.progress(j, what + done + " / " + total, from + span * done / total);
+                }
+                else if (stage != null && stage.contains("decode")) JOBS.progress(j, Lang.t("Finishing details…", "Feinschliff…"), 0.92f);
+                else if (stage != null && stage.contains("load")) JOBS.progress(j, Lang.t("Loading the picture model…", "Lade das Bildmodell…"), 0.02f);
+            }
+            @Override public void preview(byte[] rgb, int width, int height) { JOBS.preview(j, rgb, width, height); }
+        };
+        ImageEngine.Picture pic = ImageEngine.generate(r, l);
+        if (j.cancel.get()) throw new IOException("cancelled");
+        // A finished picture is never thrown away because sharpening is not possible: it is kept at normal size.
+        boolean unsharpened = false;
+        if (t.upscale == 2 || t.upscale == 4) {
+            ImageCatalog.Pack up = ImageCatalog.find(t.upscale == 4 ? "upscaler-x4" : "upscaler-x2");
+            if (up != null && models.installed(up) && (long) pic.width * t.upscale * pic.height * t.upscale <= 4096L * 4096) pic = upscale(j, models, pic, t.upscale, l);
+            else unsharpened = true;
+        }
+        JSONObject extra = new JSONObject();
+        try {
+            if (unsharpened) extra.put("unsharpened", true);
+            extra.put("pack", p.id).put("mode", mode.id).put("style", style.id).put("seed", r.seed).put("width", pic.width).put("height", pic.height)
+                .put("steps", r.steps).put("hires", r.hiresWidth > 0).put("adult", recipe.adult).put("seconds", (System.currentTimeMillis() - j.startedAt) / 1000);
+        } catch (org.json.JSONException ignored) {}
+        MediaVault.Item item = store(vault, pic, t.prompt, extra);
+        JOBS.done(j, item.id, System.currentTimeMillis());
+    }
+
+    private ImageEngine.Picture upscale(StudioJobs.Job j, ImageModels models, ImageEngine.Picture in, int factor, ImageEngine.Listener l) throws IOException {
+        ImageCatalog.Pack up = ImageCatalog.find(factor == 4 ? "upscaler-x4" : "upscaler-x2");
+        if (up == null || !models.installed(up))
+            throw new IOException(Lang.t("Download the " + factor + "× upscaler first.", "Lade zuerst den " + factor + "×-Hochskalierer herunter."));
+        if ((long) in.width * factor * in.height * factor > 4096L * 4096)
+            throw new IOException(Lang.t("The result would be too large. Use 2× instead.", "Das Ergebnis wäre zu groß. Nimm stattdessen 2×."));
+        JOBS.progress(j, Lang.t("Upscaling ", "Vergrößere ") + factor + "×…", 0.95f);
+        String problem = ImageEngine.load(models.dir());
+        if (problem != null) throw new IOException(problem);
+        return ImageEngine.upscale(models.file(up.file(ImageCatalog.UPSCALER)).getAbsolutePath(), in, ImageEngine.threads(), l);
+    }
+
+    private void upscaleItem(StudioJobs.Job j, UpscaleTask t, MediaVault vault) throws IOException {
+        MediaVault.Item src = vault.meta(t.itemId);
+        if (!MediaVault.PICTURE.equals(src.kind)) throw new IOException("Not a picture.");
+        byte[] png = vault.readBytes(t.itemId, 64L * 1024 * 1024);
+        Bitmap b = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
+        if (b == null) throw new IOException(Lang.t("The picture could not be read.", "Das Bild konnte nicht gelesen werden."));
+        int[] argb = new int[b.getWidth() * b.getHeight()];
+        b.getPixels(argb, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
+        ImageEngine.Picture in = new ImageEngine.Picture(ImageEngine.rgb(argb), b.getWidth(), b.getHeight());
+        b.recycle();
+        ImageEngine.Picture out = upscale(j, new ImageModels(modelDir(this)), in, t.factor, null);
+        JSONObject extra = new JSONObject();
+        try {
+            extra = src.extra == null ? new JSONObject() : new JSONObject(src.extra.toString());
+            extra.remove("thumb");
+            extra.put("width", out.width).put("height", out.height).put("upscaled", t.factor).put("source", src.id);
+        } catch (org.json.JSONException ignored) {}
+        MediaVault.Item item = store(vault, out, src.prompt, extra);
+        JOBS.done(j, item.id, System.currentTimeMillis());
+    }
+
+    private void download(StudioJobs.Job j, DownloadTask t) throws IOException {
+        ImageCatalog.Pack p = ImageCatalog.find(t.packId);
+        if (p == null) throw new IOException("Unknown picture model.");
+        ImageModels models = new ImageModels(modelDir(this));
+        long missing = models.missingBytes(p);
+        File dir = models.dir();
+        if (!dir.isDirectory()) dir.mkdirs();
+        if (dir.getUsableSpace() < missing + ModelStore.RESERVE)
+            throw new IOException(Lang.t("Not enough free storage: " + ImageModels.gb(missing) + " needed.",
+                "Nicht genug freier Speicher: " + ImageModels.gb(missing) + " nötig."));
+        long total = Math.max(1, missing);
+        final long[] before = {0};
+        models.download(p, ModelDownload.https(j.cancel::get), j.cancel::get, (file, index, count, done, size) -> {
+            JOBS.progress(j, Lang.t("Downloading ", "Lade ") + index + "/" + count + " · " + (done / 1048576) + " / " + (size / 1048576) + " MB",
+                Math.min(0.99f, (before[0] + done) / (float) total));
+            if (done == size) before[0] += size;
+        });
+        JOBS.done(j, "", System.currentTimeMillis());
+    }
+
+    /** PNG into the encrypted vault, with a small JPEG thumbnail inside the encrypted metadata. */
+    static MediaVault.Item store(MediaVault vault, ImageEngine.Picture pic, String prompt, JSONObject extra) throws IOException {
+        Bitmap b = Bitmap.createBitmap(ImageEngine.argb(pic.rgb, pic.width, pic.height), pic.width, pic.height, Bitmap.Config.ARGB_8888);
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        if (!b.compress(Bitmap.CompressFormat.PNG, 100, png)) { b.recycle(); throw new IOException("PNG encoding failed."); }
+        float scale = 320f / Math.max(pic.width, pic.height);
+        Bitmap small = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(pic.width * scale)), Math.max(1, Math.round(pic.height * scale)), true);
+        ByteArrayOutputStream jpg = new ByteArrayOutputStream();
+        small.compress(Bitmap.CompressFormat.JPEG, 80, jpg);
+        small.recycle(); b.recycle();
+        try { extra.put("thumb", android.util.Base64.encodeToString(jpg.toByteArray(), android.util.Base64.NO_WRAP)); } catch (org.json.JSONException ignored) {}
+        return vault.save(MediaVault.PICTURE, title(prompt), "image/png", prompt, extra, png.toByteArray());
+    }
+
+    static String title(String prompt) {
+        String t = prompt == null ? "" : prompt.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+        String[] words = t.split(" ");
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < words.length && i < 6; i++) { if (i > 0) b.append(' '); b.append(words[i]); }
+        String s = b.toString().replaceAll("[,.;:]+$", "");
+        return s.isEmpty() ? Lang.t("Picture", "Bild") : s.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + s.substring(1);
+    }
+
+    static String friendly(Throwable e) {
+        if (e instanceof OutOfMemoryError) return Lang.t("The phone ran out of memory. Try the fast mode or a smaller size.",
+            "Dem Handy ging der Speicher aus. Versuche den Schnell-Modus oder eine kleinere Größe.");
+        String m = e.getMessage();
+        if (m == null || m.isEmpty()) return Lang.t("The job failed.", "Der Auftrag ist fehlgeschlagen.");
+        if (m.contains("out of memory") || m.contains("Out of memory") || m.contains("allocate"))
+            return Lang.t("The phone ran out of memory. Close other apps or use the fast mode.", "Dem Handy ging der Speicher aus. Schließe andere Apps oder nutze den Schnell-Modus.");
+        return m;
+    }
+
+    // ------------------------------------------------------------------------------------------ notifications
+
+    private Notification notification() {
+        StudioJobs.Job r = JOBS.running();
+        Intent open = new Intent(this, MainActivity.class).setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent show = PendingIntent.getActivity(this, 31001, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop = PendingIntent.getService(this, 31002, new Intent(this, StudioService.class).setAction(CANCEL), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
+        String what = r == null ? Lang.t("Preparing…", "Bereite vor…") : kindLabel(r.kind);
+        String detail = r == null ? "" : r.stage;
+        long eta = r == null ? -1 : r.etaSeconds(System.currentTimeMillis());
+        if (eta >= 0) detail += Lang.t(" · about ", " · noch etwa ") + StudioJobs.duration(eta);
+        int waiting = JOBS.waiting();
+        if (waiting > 0) detail += Lang.t(" · " + waiting + " waiting", " · " + waiting + " wartend");
+        b.setSmallIcon(android.R.drawable.ic_menu_gallery).setContentTitle("GENESIS · " + what).setContentText(detail)
+            .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, Lang.t("Cancel", "Abbrechen"), stop);
+        if (r != null) { if (r.progress >= 0) b.setProgress(1000, Math.round(r.progress * 1000), false); else b.setProgress(0, 0, true); }
+        return b.build();
+    }
+
+    static String kindLabel(String kind) {
+        switch (kind) {
+            case StudioJobs.PICTURE: return Lang.t("Creating a picture", "Erstelle ein Bild");
+            case StudioJobs.UPSCALE: return Lang.t("Upscaling a picture", "Vergrößere ein Bild");
+            case StudioJobs.DOWNLOAD: return Lang.t("Downloading a picture model", "Lade ein Bildmodell");
+            case StudioJobs.VIDEO: return Lang.t("Rendering a video", "Erstelle ein Video");
+            default: return Lang.t("Working", "Arbeite");
+        }
+    }
+
+    private void notice() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastNotice < 700 && JOBS.running() != null) return; // the system throttles frequent updates
+        lastNotice = now;
+        try { getSystemService(NotificationManager.class).notify(NOTICE, notification()); } catch (RuntimeException ignored) {}
+    }
+
+    private void announce(StudioJobs.Job j) {
+        if (MainActivity.visible) return;
+        Intent open = new Intent(this, MainActivity.class).setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent show = PendingIntent.getActivity(this, 31003, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, DONE_CHANNEL) : new Notification.Builder(this);
+        String text = StudioJobs.DOWNLOAD.equals(j.kind) ? Lang.t("Picture model installed and verified.", "Bildmodell installiert und geprüft.")
+            : Lang.t("Your creation is ready in the gallery.", "Dein Werk ist in der Galerie bereit.");
+        b.setSmallIcon(android.R.drawable.ic_menu_gallery).setContentTitle("GENESIS").setContentText(text).setContentIntent(show).setAutoCancel(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE);
+        try { getSystemService(NotificationManager.class).notify(DONE_NOTICE, b.build()); } catch (RuntimeException ignored) {}
+    }
+
+    private void acquireWake() {
+        try {
+            PowerManager pm = getSystemService(PowerManager.class);
+            wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GENESIS:Studio");
+            wake.setReferenceCounted(false);
+            wake.acquire(JOB_LIMIT_MS);
+        } catch (RuntimeException ignored) {}
+    }
+
+    private void releaseWake() {
+        if (wake != null) { try { if (wake.isHeld()) wake.release(); } catch (RuntimeException ignored) {} wake = null; }
+    }
+
+    @Override public void onTaskRemoved(Intent rootIntent) { super.onTaskRemoved(rootIntent); } // jobs the owner started keep running, visibly
+
+    @Override public void onDestroy() {
+        JOBS.unlisten(listener);
+        StudioJobs.Job r = JOBS.running();
+        if (r != null) cancel(r.id);
+        worker.shutdownNow();
+        releaseWake();
+        super.onDestroy();
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+}

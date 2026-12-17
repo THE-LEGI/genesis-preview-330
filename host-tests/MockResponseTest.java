@@ -1,0 +1,114 @@
+package org.genesis.preview;
+import java.nio.file.*;
+import java.util.*;
+/** Host-only JNI regression test against the fake llama API (host-tests/mock-llama). No real inference. */
+public class MockResponseTest {
+    private static int n;
+    private static final int KV=256;
+    private static void check(boolean ok,String what){if(!ok)throw new AssertionError(what);System.out.println("PASS "+what);n++;}
+    static final class Run { String text; List<Integer> stages=new ArrayList<>(); int promptTokens=-1, cached=-1; boolean warm; }
+    private static Run run(String path,String prompt,String[] history,String system,GenerationPolicy policy,int kvMb){
+        Run r=new Run();NativeChat.resetCancel();
+        r.text=NativeChat.ask(path,prompt,history,system,2,2,policy,kvMb,(text,stage,tokens,ms,warm,cached)->{
+            r.stages.add(stage);r.warm=warm;if(stage==1){r.promptTokens=tokens;r.cached=cached;}
+        });
+        return r;
+    }
+    private static Run run(String path,String prompt,String[] history){return run(path,prompt,history,"S",GenerationPolicy.forText("One short sentence",false),KV);}
+    private static void reply(String path,int stage,int length,boolean warm){
+        Run r=run(path,"One short sentence",new String[0]);
+        check(r.text.length()==length&&r.stages.get(0)==0&&r.stages.get(1)==1&&r.stages.contains(2)&&r.stages.get(r.stages.size()-1)==stage&&r.warm==warm,
+            "native finish stage "+stage+" length "+length+" warm "+warm);
+    }
+    public static void main(String[] args)throws Exception {
+        List<Path> paths=new ArrayList<>();
+        try {
+            check(NativeChat.AVAILABLE,"host JNI library loaded");
+            Map<String,String> model=new HashMap<>();
+            for(String type:List.of("normal-","length-","decode-","output-","empty-","think-","thinkopen-","embed-","large-")){Path p=Files.createTempFile(type,".gguf");paths.add(p);model.put(type,p.toString());}
+            String normal=model.get("normal-");
+            reply(normal,3,3,false);reply(normal,3,3,true);
+
+            // Persistent conversation cache: the second turn reuses system + first exchange.
+            NativeChat.release();
+            Run t1=run(normal,"Q1",new String[0]);
+            check(t1.text.equals("ABC")&&t1.cached==0&&t1.promptTokens==3,"first turn evaluates the whole prompt");
+            Run t2=run(normal,"Q2",new String[]{"Q1","ABC"});
+            check(t2.cached==6&&t2.promptTokens==8&&t2.text.equals("ABC"),"second turn reuses system, question and generated answer from memory");
+            check(NativeChat.cachedTokens()==t2.promptTokens+3,"cache holds prompt plus fed-back answer tokens");
+            Run t3=run(normal,"Q3",new String[]{"Q1","ABC","Q2","ABC"});
+            check(t3.cached==11,"third turn reuses the growing prefix");
+            Run edited=run(normal,"Q3",new String[]{"Q1","XYZ"});
+            check(edited.cached==3&&edited.text.equals("ABC"),"changed history keeps only the common prefix (positions stay contiguous)");
+            Run same=run(normal,"Q1",new String[0]);
+            check(same.cached==2&&same.promptTokens==3,"identical prompt still evaluates its last token for fresh logits");
+            String system="live capabilities ON";
+            Run sys=run(normal,"test",new String[0],system,GenerationPolicy.forText("test",false),KV);
+            check(sys.promptTokens==system.length()+"test".length(),"system message reaches native chat template");
+
+            // Context size follows the model's real KV cost and the memory budget.
+            String large=model.get("large-");
+            run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),256);
+            check(NativeChat.contextTokens()==2304,"1.7B-class model with 256 MiB budget gets 2304 tokens");
+            run(large,"Hi again",new String[]{"Hi","ABC"},"S",GenerationPolicy.forText("Hi",false),768);
+            check(NativeChat.contextTokens()==2304,"existing context kept while the conversation fits (cache preserved)");
+            run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),48);
+            check(NativeChat.contextTokens()==1024,"tight memory shrinks the context to the 1024-token floor");
+            NativeChat.release();
+            run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),768);
+            check(NativeChat.contextTokens()==6912,"generous memory allows a long context");
+            run(normal,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),768);
+            check(NativeChat.contextTokens()==2048,"context never exceeds the model's training length");
+
+            // Long prompts are evaluated in batch-sized chunks; old exchanges are dropped to fit.
+            Run big=run(normal,"x".repeat(700),new String[0],"system",GenerationPolicy.forText("briefly",false),KV);
+            check(big.text.equals("ABC")&&big.promptTokens==706,"long prompt evaluated in chunks");
+            String[] longHistory=new String[24];for(int i=0;i<longHistory.length;i++)longHistory[i]=(i%2==0?"q":"a").repeat(200)+i;
+            Run fitted=run(large,"Now?",longHistory,"S",GenerationPolicy.forText("Now?",false),48);
+            check(fitted.text.equals("ABC")&&fitted.promptTokens+256+8<=1024,"oldest exchanges dropped to fit the context");
+
+            // Reasoning: suppressed, natural, and budget-limited.
+            String think=model.get("think-");
+            Run direct=run(think,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);
+            check(direct.text.equals("OK"),"reasoning switched off for everyday messages (empty think block)");
+            Run reasoned=run(think,"Solve 2+2",new String[0],"S",GenerationPolicy.forText("Solve 2+2",false),KV);
+            check(reasoned.text.startsWith("<think>")&&Reasoning.answer(reasoned.text).equals("OK")&&Reasoning.split(reasoned.text).thinking.equals("r".repeat(7)),"model reasons, closes the block itself, then answers");
+            Run forced=run(think,"Solve 2+2 !",new String[0],"S",GenerationPolicy.forText("Solve 2+2",false),KV);
+            Reasoning f=Reasoning.split(forced.text);
+            check(f.answer.equals("OK")&&!f.open&&f.thinking.length()<=512,"reasoning budget closes the block and the model still answers");
+            String open=model.get("thinkopen-");
+            Run opened=run(open,"Solve 3+3",new String[0],"S",GenerationPolicy.forText("Solve 3+3",false),KV);
+            check(opened.text.startsWith("<think>\n")&&Reasoning.answer(opened.text).equals("OK"),"template-opened reasoning is marked and separated");
+            Run openDirect=run(open,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);
+            check(openDirect.text.equals("OK"),"template-opened reasoning can be switched off");
+
+            // Finish reasons and failure handling.
+            reply(model.get("length-"),4,96,false);
+            String decode=model.get("decode-");reply(decode,6,2,false);check(!NativeChat.cached(decode),"decode failure frees suspect weights");
+            reply(model.get("output-"),7,61440,false);
+            NativeChat.resetCancel();try{NativeChat.ask(model.get("empty-"),"Hello",2);throw new AssertionError("empty accepted");}catch(IllegalStateException expected){check(expected.getMessage().contains("no usable text"),"empty output rejected");}
+            check(NativeChat.cached(model.get("empty-"))&&NativeChat.cachedTokens()==0,"empty output keeps weights, drops conversation cache");
+            run(normal,"Q1",new String[0]);
+            NativeChat.resetCancel();try{NativeChat.ask(normal,"Hello",new String[0],"S",2,2,GenerationPolicy.forText("Hello",false),KV,(text,stage,tokens,ms,warm,cached)->{if(stage==2)NativeChat.cancel();});throw new AssertionError("cancel accepted");}catch(IllegalStateException expected){check(expected.getMessage().contains("Cancelled"),"explicit cancellation not committed");}
+            check(NativeChat.cached(normal)&&NativeChat.cachedTokens()==0,"cancel keeps weights loaded but drops the unfinished conversation state");
+            reply(normal,3,3,true);
+
+            // Embeddings for semantic memory.
+            String embed=model.get("embed-");
+            float[] a=NativeChat.embedding(embed,"Cedar engine",2),b=NativeChat.embedding(embed,"Cedar engine",2),c=NativeChat.embedding(embed,"Maple gearbox torque",2);
+            double norm=0;for(float x:a)norm+=x*x;
+            check(a.length==8&&Math.abs(norm-1)<1e-5,"embedding is L2-normalized");
+            check(Arrays.equals(a,b)&&!Arrays.equals(a,c),"embedding deterministic and text-dependent");
+            check(NativeChat.cached(normal),"embedding model loads beside the chat model");
+            try{NativeChat.embedding(normal,"text",2);throw new AssertionError("chat model accepted for embeddings");}catch(IllegalStateException expected){check(expected.getMessage().contains("Not a sentence-embedding model"),"generative model rejected as embedder");}
+
+            int warmTokens=NativeChat.cachedTokens();
+            NativeChat.releaseEmbedding();check(NativeChat.cached(normal)&&NativeChat.cachedTokens()==warmTokens&&warmTokens>0,"releasing the memory model keeps the chat cache");
+            check(Arrays.equals(NativeChat.embedding(embed,"Cedar engine",2),a),"memory model reloads after release");
+            StringBuilder longText=new StringBuilder();for(int i=0;i<900;i++)longText.append("w ");
+            check(NativeChat.embedding(embed,longText.toString(),2).length==8,"long text truncated, not rejected");
+            NativeChat.release();check(!NativeChat.cached(normal)&&NativeChat.cachedTokens()==0&&NativeChat.contextTokens()==0,"explicit release");
+            System.out.println(n+" mock JNI checks passed (no real inference)");
+        }finally{NativeChat.release();for(Path p:paths)Files.deleteIfExists(p);}
+    }
+}

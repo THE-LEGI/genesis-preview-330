@@ -1,0 +1,47 @@
+package org.genesis.preview;
+
+import java.io.*;
+import java.security.MessageDigest;
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
+
+/** Streaming transfer policy. No paths, provider access, or plaintext vault operations. */
+final class StoragePolicy {
+    static final long RESERVE=512L*1024*1024;
+    static final long RESOURCE_LIMIT=16L*1024*1024*1024;
+    static final long VAULT_LIMIT=32L*1024*1024+256;
+    static boolean fits(long bytes,long free,long limit){return bytes>0&&bytes<=limit&&free>=RESERVE&&bytes<=free-RESERVE;}
+    static boolean folderId(String id,String volume){
+        if(id==null||volume==null||!volume.matches("[A-Za-z0-9-]{1,80}"))return false;
+        int colon=id.indexOf(':');if(colon<1||!volume.equalsIgnoreCase(id.substring(0,colon)))return false;
+        String path=id.substring(colon+1);if(path.isEmpty()||path.length()>512||path.indexOf(':')>=0||path.indexOf('\\')>=0)return false;
+        for(String part:path.split("/",-1))if(part.isEmpty()||part.equals(".")||part.equals("..")||part.chars().anyMatch(c->c<32||c==127))return false;
+        return !path.equalsIgnoreCase("Android")&&!path.toLowerCase(Locale.ROOT).startsWith("android/");
+    }
+    static String safeName(String name){
+        String s=name==null?"resource":name.replaceAll("[^A-Za-z0-9._-]","_");
+        s=s.replaceFirst("^[._-]+","");if(s.isEmpty())s="resource";
+        if(s.length()>80)s=s.substring(0,80);
+        return s;
+    }
+    static String hex(byte[] bytes){StringBuilder s=new StringBuilder(bytes.length*2);for(byte b:bytes)s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();}
+    static final class Result {
+        final long size;final String digest;
+        Result(long size,String digest){this.size=size;this.digest=digest;}
+        boolean matches(Result other){return other!=null&&size==other.size&&digest.equals(other.digest);}
+    }
+    static Result transfer(InputStream in,OutputStream out,long limit,BooleanSupplier cancelled,BooleanSupplier space)throws IOException{
+        if(in==null||limit<=0)throw new IOException("File unavailable.");
+        MessageDigest hash;try{hash=MessageDigest.getInstance("SHA-256");}catch(Exception e){throw new IOException("Hash unavailable.",e);}
+        byte[] buffer=new byte[128*1024];long total=0,nextCheck=0;int n,empty=0;
+        while(true){
+            if(cancelled.getAsBoolean())throw new IOException("Transfer cancelled.");
+            n=in.read(buffer);if(n<0)break;if(n==0){if(++empty>32)throw new IOException("Read stalled.");continue;}empty=0;
+            if(n>limit-total)throw new IOException("File exceeds transfer limit.");
+            if(total>=nextCheck){if(!space.getAsBoolean())throw new IOException("Storage reserve reached or card unavailable.");nextCheck=total+8L*1024*1024;}
+            if(out!=null)out.write(buffer,0,n);hash.update(buffer,0,n);total+=n;
+        }
+        if(cancelled.getAsBoolean())throw new IOException("Transfer cancelled.");if(total==0)throw new IOException("Empty file.");
+        if(out!=null)out.flush();return new Result(total,hex(hash.digest()));
+    }
+}

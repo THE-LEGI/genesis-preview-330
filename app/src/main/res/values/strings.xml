@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_learn_label">GENESIS · Vom Bildschirm lernen</string>
+    <string name="screen_learn_description">GENESIS liest den sichtbaren Text in den Apps mit, die du erlaubt hast, und merkt ihn sich verschlüsselt auf diesem Handy. Passwortfelder, eingetippter Text, Bank-, Bezahl- und Passwort-Apps werden nie gelesen. Nichts wird gesendet. Pausieren und alles löschen: in GENESIS unter Gedächtnis. / GENESIS reads the visible text in apps you allowed and keeps it encrypted on this phone. Password fields, typed text, banking, payment and password apps are never read. Nothing is sent anywhere.</string>
+</resources>
