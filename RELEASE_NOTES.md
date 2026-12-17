@@ -1,38 +1,31 @@
-# GENESIS 36.0.0 — Alle Bilder einer Webseite in bester Auflösung; Karte, Route und Apps per Chat öffnen
+# GENESIS 37.0.0 — Videos und Töne einer Webseite, und ihr eigenes Gesicht als App-Symbol
 
-Installiert sich direkt über v34 oder v35 (gleiche Signatur). Deine Daten bleiben erhalten.
+Installiert sich direkt über v35 oder v36 (gleiche Signatur). Deine Daten bleiben erhalten.
 
-**So benutzt du es**
+**Videos, Musik und Töne einer Seite**
 1. Schick ihr einen Link und bestätige das Lesen wie bisher.
-2. Schreib danach „Zeig mir alle Bilder“. Sie fragt einmal nach und holt dann bis zu 40 Bilder der Seite.
-3. Du bekommst eine nummerierte Liste mit Beschriftung und Größe und darunter eine Leiste mit den nummerierten Vorschaubildern.
-4. Schreib eine Nummer („3“ oder „Bild 3“) oder tippe ein Vorschaubild an. Sie holt dieses Bild in der größten Version, die die Seite anbietet, zeigt es im Chat und speichert es unverändert unter Bilder/GENESIS. Ist die Speicherkarte als Zuhause gewählt, versucht sie zuerst die Karte.
+2. Schreib „Zeig mir alle Videos“ (oder „… alle Sounds“, „… die Musik der Seite“). Sie fragt einmal nach und listet dann nummeriert auf, was die Seite enthält.
+3. Hinter jedem Eintrag steht „herunterladbar“ oder „nur ansehen oder anhören“.
+4. Schreib eine Nummer („2“ oder „Video 2“):
+   - Eine Datei, die die Seite offen anbietet, lädt sie unverändert auf dein Handy: Videos nach Filme/GENESIS, Töne nach Musik/GENESIS (zuerst auf die Karte, wenn sie als Zuhause gewählt ist). Darunter erscheint „▶ Datei öffnen“.
+   - Alles andere (Streams, YouTube und andere Player, geschützte Medien) lädt sie nicht herunter, sondern öffnet es dir zum Ansehen oder Anhören.
+- Stopp bricht einen Download ab und entfernt die halbe Datei. Grenze: 700 MB und 15 Minuten pro Datei.
+- Bilder und GIFs gehen weiter über „Zeig mir alle Bilder“. „Bild 3“ meint immer ein Bild, „Video 3“ immer ein Video; eine nackte Zahl gehört zur zuletzt gezeigten Liste.
 
-**Wie sie die beste Auflösung findet**
-- Sie probiert die verlinkte Originaldatei, den größten Eintrag der Bildquellen, die unskalierte Adresse (zum Beispiel ohne „-300x200“ oder ohne Größenangabe) und bei Wikimedia das Original.
-- Sie vergleicht die echten Pixelmaße und behält die größte Datei, unverändert. Die Antwort nennt Maße und Größe und sagt ehrlich, wenn es nichts Größeres gibt.
+**Ihr Bild**
+- Dein Bild ist jetzt das App-Symbol (auch in der Liste der letzten Apps und in den Einstellungen).
+- Es erscheint groß in allen GENESIS-Benachrichtigungen, im Widget und über „Wie kann ich helfen?“.
+- Das winzige Zeichen ganz oben in der Statusleiste bleibt ein einfaches Symbol: Android zeigt dort nur einfarbige Umrisse, ein Foto würde als weißer Fleck erscheinen.
 
-**Alle Bilder ansehen**
-- „Sieh dir alle Bilder an“ lässt das Sehmodell jedes Bild der Seite beschreiben (braucht ein „Eyes“-Modell, etwa 1–3 Minuten pro Bild). Stopp behält, was sie bis dahin gesehen hat. Die Beschreibungen werden als verschlüsselte Notiz behalten.
-
-**Neu: Dinge auf dem Handy öffnen (einfach in den Chat schreiben)**
-- „Öffne Google Maps“, „Zeig mir den Kölner Dom auf der Karte“, „Navigiere nach Berlin Hauptbahnhof“, „Wie komme ich nach Hamburg?“
-- „Öffne YouTube“, „Starte die Kamera“, „Spotify öffnen“ (jede installierte App mit ihrem Namen).
-- „Erstelle einen Timer für 2 Minuten“ und „Stell einen Wecker auf 7:30“ (starten direkt in der Uhr-App), „Ruf 030 1234567 an“ (öffnet nur die Telefon-App, den Anruf startest du selbst).
-- „Suche auf YouTube nach …“, „Google nach …“.
-- Sie übergibt die Anfrage sichtbar an die passende App und schreibt in den Chat, was sie getan hat. Sie bedient die andere App nicht selbst und liest dort nichts mit. Ortssuche und Route gehen dabei an Google Maps.
-- Normale Fragen wie „Was ist Google Maps?“ bleiben normale Fragen.
-
-**Grenzen und Schutz**
-- Nur öffentliche HTTPS-Bilder; die Zugriffsregeln der Seite (robots.txt) werden beachtet; keine Anmeldung, keine Cookies, keine Umgehung von Sperren. Größenlimit 30 MB pro Bild.
-- Bilder, die eine Seite erst per Skript nachlädt, sieht sie nicht.
-- Die Liste gilt für die zuletzt gelesene Seite, bis zur nächsten Recherche oder zum Neustart der App. Formate: JPEG, PNG, WebP, GIF.
+**Schutz**
+- Nur öffentliche HTTPS-Dateien, die Zugriffsregeln der Seite werden beachtet, keine Anmeldung, kein Umgehen von Sperren oder Kopierschutz.
+- Medien, die eine Seite erst per Skript nachlädt, sieht sie nicht.
 
 **Ehrlich zum Teststand**
-- Auf dem Computer geprüft: 25 Python-Prüfungen (Bilder finden, größte Version wählen, Größen aus echten Dateien lesen, Schutzregeln) und 50 Java-Prüfungen (Sätze und Nummern verstehen, Dateinamen). Die App wurde gebaut und startet im Emulator.
-- Dazu 84 Prüfungen für die Handy-Befehle (welche Sätze Befehle sind und welche nicht).
-- Noch nicht auf einem Handy geprüft: die Bilderleiste im Chat, das Speichern unter Bilder/GENESIS und das Speichern auf der Karte, und das Öffnen von Karte, Apps, Timer und Wecker.
+- Auf dem Computer geprüft: 23 Python-Prüfungen (finden, offen oder nur ansehen, Download Stück für Stück, Abbruch, Schutzregeln) und 43 Java-Prüfungen (Sätze und Nummern). Die App wurde gebaut und startet im Emulator.
+- Noch nicht auf einem Handy geprüft: ein echter großer Download, das Speichern unter Filme und Musik, und wie das Symbol auf deinem Startbildschirm zugeschnitten wird.
+- Die Prüfung im Emulator war bei 36.0.0 einmal ohne Grund fehlgeschlagen und beim zweiten Lauf gut; sie meldet ab jetzt genau, was sie gesehen hat.
 
 ---
 
-**English, short:** After she has read a link, write "Show me all pictures": she lists up to 40 pictures numbered; a number ("3") gives that picture in the largest version the page offers, saved unchanged in Pictures/GENESIS. New phone commands: "Open Google Maps", "Navigate to …", "Open YouTube", "Set a timer for 10 minutes", "Call …" (dialer only). Tested on a computer, not yet on a phone.
+**English, short:** After she has read a link, write "Show me all videos" (or sounds, music): she lists them numbered. A number downloads a file the page offers openly (Movies/GENESIS or Music/GENESIS); streams, players of other services and protected media are only opened for watching or listening. Your picture is now the app icon and appears in notifications, the widget and the welcome screen. Tested on a computer, not yet on a phone.
