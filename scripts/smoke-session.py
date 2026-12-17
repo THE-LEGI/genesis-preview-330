@@ -101,7 +101,11 @@ def reopen(launcher=True):
     print(adb(*args,'-n','org.genesis.preview/.MainActivity'),flush=True)
 
 initial=creates()
-if len(initial)!=1: raise RuntimeError('Expected exactly one initial Activity creation')
+if len(initial)!=1:
+    # Say what was seen, so a failure can be understood from the build log alone.
+    print('Activity creations seen: %d %s' % (len(initial), initial), flush=True)
+    print(adb('logcat','-d','-t','200','-s','GENESIS_SESSION','AndroidRuntime','ActivityManager')[-6000:], flush=True)
+    raise RuntimeError('Expected exactly one initial Activity creation, saw %d' % len(initial))
 for launcher in (True,False):
     adb('shell','input','keyevent','KEYCODE_HOME');time.sleep(3)
     reopen(launcher)

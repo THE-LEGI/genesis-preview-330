@@ -43,6 +43,46 @@ final class PagePictures {
         return n >= 1 && n <= count ? n : (listJustShown || !bare ? -1 : 0);
     }
 
+    private static final String MEDIA = "(?:videos?|clips?|filme?|movies?|sounds?|töne|ton|audios?|audiodateien|lieder|songs?|musik|music|tracks?|medien|media|aufnahmen|recordings?)";
+    private static final Pattern SHOW_MEDIA = Pattern.compile("(?:^|\\b)(?:show|list|give|display|find|zeig\\w*|liste\\w*|gib\\w*|finde?|such\\w*|welche|which|what)\\b.{0,40}\\b" + MEDIA + "\\b");
+    private static final Pattern MEDIA_NUMBER = Pattern.compile("^(?:(?:please|bitte|gib mir|give me|show me|zeig mir|send me|schick mir|ich will|i want|lade|lad|download|öffne|open|spiel|spiele|play|and|und)\\s+)*(?:(?:the|das|die|den)\\s+)?(?:(?:video|clip|film|sound|ton|audio|lied|song|track|titel|datei|file|eintrag|entry|number|nummer|nr\\.?|no\\.?|#)\\s*)*#?(\\d{1,3})\\.?(?:\\s+(?:herunter|runter|ab|please|bitte))*[.!]?$");
+
+    /** "Show me all videos", "Welche Sounds gibt es auf der Seite?", "Zeig mir die Musik". */
+    static boolean wantsMedia(String text) {
+        String t = norm(text);
+        return t.length() <= 120 && !t.contains("http") && SHOW_MEDIA.matcher(t).find() && !t.matches(".*\\b(?:create|make|generate|erstell\\w*|generier\\w*|mach\\w*)\\b.*") && !t.matches(".*\\b(?:auf|on|bei|in)\\s+youtube\\b.*");
+    }
+
+    /** The entry of the video and sound list the owner named, 0 for none, -1 for a number outside the list. */
+    static int mediaNumber(String text, int count, boolean listJustShown) {
+        String t = norm(text);
+        if (count <= 0 || t.length() > 60) return 0;
+        Matcher m = MEDIA_NUMBER.matcher(t);
+        if (!m.matches()) return 0;
+        boolean bare = t.matches("#?\\d{1,3}\\.?");
+        if (bare && !listJustShown) return 0;
+        // "Nummer 3" without naming video or sound belongs to the list shown last.
+        if (!listJustShown && !t.matches(".*\\b(?:video|clip|film|sound|ton|audio|lied|song|track|titel|datei|file|eintrag|entry)\\b.*")) return 0;
+        int n = Integer.parseInt(m.group(1));
+        return n >= 1 && n <= count ? n : -1;
+    }
+
+    /** A safe file name for a saved video or sound. */
+    static String mediaName(String url, int number, String extension) {
+        String ext = extension == null ? "" : extension.toLowerCase(Locale.ROOT);
+        if (!ext.matches("mp4|webm|mov|ogv|mp3|m4a|aac|ogg|opus|wav|flac")) ext = "bin";
+        String base = fileName(url, number, "jpg");
+        return base.substring(0, base.length() - 3) + ext;
+    }
+
+    /** One line of the numbered video and sound list. */
+    static String mediaLine(int number, String kind, String title, String url, boolean open) {
+        String name = title == null ? "" : title.trim();
+        if (name.isEmpty()) try { java.net.URI u = java.net.URI.create(url); String p = u.getPath() == null ? "" : u.getPath(); name = open && p.contains("/") && p.length() > 1 ? p.substring(p.lastIndexOf('/') + 1) : String.valueOf(u.getHost()); } catch (RuntimeException e) { name = ""; }
+        if (name.length() > 70) name = name.substring(0, 70) + "…";
+        return number + ". " + ("audio".equals(kind) ? Lang.t("Sound", "Ton") : "Video") + (name.isEmpty() ? "" : " · " + name) + " · " + (open ? Lang.t("can be downloaded", "herunterladbar") : Lang.t("watch or listen only", "nur ansehen oder anhören"));
+    }
+
     /** A safe file name for a saved picture. */
     static String fileName(String url, int number, String extension) {
         String host = "";

@@ -50,7 +50,7 @@ public final class WorkService extends Service {
     private Notification notification(){
         PendingIntent show=PendingIntent.getActivity(this,NOTICE,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,NOTICE+1,new Intent(this,WorkService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
+        Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
         // The notification never shows the question or the answer.
         return b.setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle(Lang.t("GENESIS is working","GENESIS arbeitet"))
             .setContentText(Lang.t("Finishing your request in the background. Tap to open.","Deine Anfrage wird im Hintergrund fertiggestellt. Tippen zum Öffnen."))

@@ -1368,13 +1368,15 @@ public class MainActivity extends Activity {
             if(atEnd)scroll.post(()->scroll.scrollTo(0,Integer.MAX_VALUE/2));
         }
     }
-    private void showWelcome(){TextView welcome=label(Lang.ui("How can I help?"),23);welcome.setGravity(android.view.Gravity.CENTER);body.addView(welcome,new LinearLayout.LayoutParams(-1,-1));}
+    /** Her picture above the greeting. */
+    private void faceOn(TextView welcome){try{android.graphics.drawable.Drawable face=getDrawable(R.drawable.genesis_face);if(face!=null){face.setBounds(0,0,dp(112),dp(112));welcome.setCompoundDrawables(null,face,null,null);welcome.setCompoundDrawablePadding(dp(16));welcome.setGravity(android.view.Gravity.CENTER_HORIZONTAL);welcome.setPadding(welcome.getPaddingLeft(),dp(72),welcome.getPaddingRight(),welcome.getPaddingBottom());}}catch(RuntimeException ignored){}}
+    private void showWelcome(){TextView welcome=label(Lang.ui("How can I help?"),23);welcome.setGravity(android.view.Gravity.CENTER);faceOn(welcome);body.addView(welcome,new LinearLayout.LayoutParams(-1,-1));}
     private void sendChat(){sendChat(false);}
     private void sendChat(boolean voiceAutomatic){if(!unlocked||busy)return;final String text=question.getText().toString().trim();if(text.isEmpty()||text.length()>2000){error("Enter 1–2000 characters.");return;}
         if(voiceAutomatic&&(!voiceReady()||!localVoiceChat()||!microphoneGranted()||!voiceTurns.pending(voiceTurns.epoch())||!VoiceTurnSession.ordinaryQuestion(text))){voiceTurns.cancelAutomatic();return;}
         if(voiceTurns.beginThinking()&&localVoiceChat())stopVoiceTransport();else stopSpeech();
         if(!voiceAutomatic){if(freeWorkerChat(text)||developmentChat(text)||repositoryChat(text)){if(voiceTurns.thinking())stopSpeech();return;}}
-        if(!voiceAutomatic&&galleryChat(text))return;
+        if(!voiceAutomatic&&(clipsLatest?mediaChat(text)||galleryChat(text):galleryChat(text)||mediaChat(text)))return;
         if(!voiceAutomatic&&phoneChat(text))return;
         if(!voiceAutomatic&&creationChat(text))return;
         if(!voiceAutomatic&&!"off".equals(nexusChatMode)&&!"auto".equals(nexusChatMode)&&!"free".equals(nexusChatMode)){confirmWorkspaceChat(text,nexusChatMode);return;}
@@ -1546,7 +1548,7 @@ public class MainActivity extends Activity {
                         }
                     }else synthesis="failed";
                 }
-                if(read&&!advanced&&!result.has("error")&&result.optInt("evidence")>0){lastReadPage=topic;gallery=java.util.Collections.emptyList();}
+                if(read&&!advanced&&!result.has("error")&&result.optInt("evidence")>0){lastReadPage=topic;gallery=java.util.Collections.emptyList();clips=java.util.Collections.emptyList();clipsLatest=false;}
                 if(read&&!advanced&&!result.has("error")&&!IMPORT_CANCELLED.get()&&Eyes.ready(getApplicationContext())&&StudioService.JOBS.running()==null)lookAtPagePictures(topic,result);
                 result.remove("synthesis_prompt");
                 JSONObject saved=saveChatResult(text,result);
@@ -1675,7 +1677,7 @@ public class MainActivity extends Activity {
             updateNexusChatLabel();
         }
         if(unlocked) {
-            org.json.JSONArray history=s.optJSONArray("history");if(history==null||history.length()==0){TextView welcome=label(Lang.ui("How can I help?"),23);welcome.setGravity(android.view.Gravity.CENTER);body.addView(welcome,new LinearLayout.LayoutParams(-1,-1));}
+            org.json.JSONArray history=s.optJSONArray("history");if(history==null||history.length()==0){TextView welcome=label(Lang.ui("How can I help?"),23);faceOn(welcome);welcome.setGravity(android.view.Gravity.CENTER);body.addView(welcome,new LinearLayout.LayoutParams(-1,-1));}
             else for(int i=0;i<history.length();i++){JSONObject t=history.optJSONObject(i);if(t!=null){try{t.put("latest",i==history.length()-1);}catch(org.json.JSONException ignored){}turn(t);}}
             scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));scroll.postDelayed(()->{if(!closed)scroll.scrollTo(0,Integer.MAX_VALUE/2);},350);
             creatorSessionReady();if(!handleSharedUpdate())openUpdateNotice();
@@ -2500,7 +2502,7 @@ public class MainActivity extends Activity {
                 +(look&&seen.length()>0?"\n"+Lang.t("The descriptions come from the vision model on this phone and are not verified.","Die Beschreibungen stammen vom Sehmodell auf diesem Handy und sind nicht geprüft.")+(kept?" "+Lang.t("Kept as an encrypted note.","Als verschlüsselte Notiz behalten."):""):"");
             if(answer.length()>15500)answer=answer.substring(0,15500);
             return saveChatResult(text,new JSONObject().put("answer",answer).put("origin","Public page pictures · "+page).put("stopped",IMPORT_CANCELLED.get()));
-        },r->{if(r.has("error")){error(r.optString("error"));return;}finishChat(text,r);galleryFresh=true;showGalleryStrip();});
+        },r->{if(r.has("error")){error(r.optString("error"));return;}finishChat(text,r);galleryFresh=true;clipsLatest=false;showGalleryStrip();});
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Reading the picture list of the page…","Lese die Bilderliste der Seite…"));
     }
     /** The numbered thumbnails under the latest answer. Tapping one is the same as saying its number. */
@@ -2596,6 +2598,92 @@ public class MainActivity extends Activity {
             catch(RuntimeException e){error(Lang.t("No app on this phone can do that.","Keine App auf diesem Handy kann das."));}
         });
         return true;
+    }
+    // ---- Update 37: sound and video of a page she read. Open files are downloaded on request; everything else is only opened for watching. ----
+    private static final class Clip{int index;String url="",kind="video",title="";boolean open;}
+    private static volatile java.util.List<Clip> clips=java.util.Collections.emptyList();
+    private static volatile boolean clipsLatest;
+    private boolean clipsFresh;
+    private boolean mediaChat(String text){
+        final java.util.List<Clip> list=clips;boolean fresh=clipsFresh;clipsFresh=false;
+        int n=PagePictures.mediaNumber(text,list.size(),fresh);
+        if(n<0){clipsFresh=fresh;error(Lang.t("I have entries 1 to ","Ich habe die Einträge 1 bis ")+list.size()+Lang.t(" of this page."," dieser Seite."));return true;}
+        if(n>0){giveClip(text,list,n);return true;}
+        if(!PagePictures.wantsMedia(text))return false;
+        if(lastReadPage==null){
+            if(!PagePictures.namesPage(text))return false;
+            error(Lang.t("Send me the link of the page first. When I have read it, I can list its videos and sounds.","Schick mir zuerst den Link der Seite. Wenn ich sie gelesen habe, kann ich ihre Videos und Töne auflisten."));return true;
+        }
+        final String page=lastReadPage;
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Videos and sounds of this page","Videos und Töne dieser Seite")).setMessage(Lang.t(
+            "Read this public page again and list its videos, music and sounds? Files the page offers openly can then be downloaded by number. Streams, players of other services and protected media are only opened for watching or listening.",
+            "Diese öffentliche Seite noch einmal lesen und ihre Videos, Musik und Töne auflisten? Dateien, die die Seite offen anbietet, kannst du danach per Nummer herunterladen. Streams, Player anderer Dienste und geschützte Medien werden nur zum Ansehen oder Anhören geöffnet.")+"\n\n"+page)
+            .setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("List them","Auflisten"),(d,w)->fetchClips(text,page)).show();
+        return true;
+    }
+    private void fetchClips(final String text,final String page){
+        if(!unlocked||busy)return;
+        if(question.getText().toString().trim().equals(text))question.setText("");hideKeyboard();
+        stopSpeech();IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");beginBackgroundJob();
+        submit(()->{
+            JSONObject listed=call("media",args("text",text).put("topic",page));
+            if(listed.has("error"))return new JSONObject().put("error",galleryProblem(listed));
+            org.json.JSONArray items=listed.optJSONArray("items");
+            java.util.List<Clip> found=new java.util.ArrayList<>();StringBuilder lines=new StringBuilder();int open=0;
+            for(int i=0;items!=null&&i<items.length();i++){
+                JSONObject o=items.getJSONObject(i);Clip c=new Clip();c.index=i;c.url=o.getString("url");c.kind=o.optString("kind","video");c.title=o.optString("title");c.open=o.optBoolean("open");
+                found.add(c);if(c.open)open++;
+                lines.append("\n").append(PagePictures.mediaLine(found.size(),c.kind,c.title,c.url,c.open));
+            }
+            if(found.isEmpty())return saveChatResult(text,new JSONObject().put("answer",Lang.t("I found no videos or sounds in the text of this page. Media that a page only loads by script are not visible to me.","Ich habe im Text dieser Seite keine Videos oder Töne gefunden. Medien, die eine Seite erst per Skript nachlädt, sehe ich nicht.")).put("origin","Public page media · "+page));
+            clips=found;
+            String answer=Lang.t("Videos and sounds of this page:","Videos und Töne dieser Seite:")+lines+"\n\n"
+                +(open>0?Lang.t("Tell me a number: I download an open file to your phone, and I open everything else for you to watch or listen.","Sag mir eine Nummer: Eine offene Datei lade ich auf dein Handy, alles andere öffne ich dir zum Ansehen oder Anhören."):Lang.t("None of these is offered as a file. Tell me a number and I open it for you to watch or listen.","Nichts davon wird als Datei angeboten. Sag mir eine Nummer, und ich öffne es dir zum Ansehen oder Anhören."));
+            return saveChatResult(text,new JSONObject().put("answer",answer).put("origin","Public page media · "+page));
+        },r->{if(r.has("error")){error(r.optString("error"));return;}finishChat(text,r);clipsFresh=!clips.isEmpty();clipsLatest=clipsFresh;});
+        stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Reading the videos and sounds of the page…","Lese die Videos und Töne der Seite…"));
+    }
+    private void giveClip(final String text,final java.util.List<Clip> list,final int n){
+        if(!unlocked||busy||n<1||n>list.size())return;
+        if(question.getText().toString().trim().equals(text))question.setText("");hideKeyboard();
+        final Clip c=list.get(n-1);stopSpeech();IMPORT_CANCELLED.set(false);
+        if(!c.open){
+            // Not offered as a file: it is only opened in the browser or its own app.
+            final String said=Lang.t("Entry ","Eintrag ")+n+Lang.t(" is not offered as a file, so I do not download it. I am opening it for you to "," wird nicht als Datei angeboten, deshalb lade ich es nicht herunter. Ich öffne es dir zum ")+("audio".equals(c.kind)?Lang.t("listen.","Anhören."):Lang.t("watch.","Ansehen."));
+            submit(()->saveChatResult(text,new JSONObject().put("answer",said).put("origin","Public page media · "+c.url)),r->{
+                if(r.has("error")){error(r.optString("error"));return;}
+                finishChat(text,r);clipsFresh=true;
+                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(c.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){error(Lang.t("No app on this phone can open that.","Keine App auf diesem Handy kann das öffnen."));}
+            });
+            return;
+        }
+        final File dir=pictureFolder();final android.net.Uri[] opened=new android.net.Uri[1];final String[] mime=new String[1];
+        bridge.callAttr("reset_research");beginBackgroundJob();
+        final File part=new File(dir,"media-"+c.index+".part");
+        final Runnable[] watch=new Runnable[1];
+        watch[0]=()->{if(!busy)return;long got=part.length();if(got>0)status.setText(Lang.t("Downloading entry ","Lade Eintrag ")+n+": "+PagePictures.size(got)+"…");sessionHandler.postDelayed(watch[0],1000);};
+        submit(()->{
+            JSONObject p=call("media_file",args("text",text).put("index",c.index).put("folder",dir.getPath()));
+            if(p.has("error"))return new JSONObject().put("error",galleryProblem(p));
+            File full=new File(p.getString("path"));String name=full.getName(),ext=name.substring(name.lastIndexOf('.')+1);
+            try{
+                PictureSaver.Saved saved=PictureSaver.save(getApplicationContext(),full,PagePictures.mediaName(p.getString("url"),n,ext),p.getString("mime"));
+                opened[0]=saved.uri;mime[0]=p.getString("mime");
+                String answer=Lang.t("Entry ","Eintrag ")+n+" ("+("audio".equals(p.optString("kind"))?Lang.t("sound","Ton"):"Video")+", "+PagePictures.size(full.length())+") "
+                    +Lang.t("is saved unchanged in ","ist unverändert gespeichert in ")+saved.where+(saved.card?Lang.t(" on your card"," auf deiner Karte"):"")+".";
+                return saveChatResult(text,new JSONObject().put("answer",answer).put("origin","Public page media · "+p.getString("url")));
+            }catch(IOException e){return new JSONObject().put("error",Lang.t("The file was fetched but could not be saved: ","Die Datei wurde geholt, ließ sich aber nicht speichern: ")+e.getMessage());}
+            finally{full.delete();}
+        },r->{
+            sessionHandler.removeCallbacks(watch[0]);clipsFresh=true;
+            if(r.has("error")){error(r.optString("error"));return;}
+            finishChat(text,r);
+            final android.net.Uri uri=opened[0];if(uri==null)return;
+            TextView open=label(Lang.t("▶ Open the file","▶ Datei öffnen"),15);open.setTextColor(accent());open.setPadding(0,dp(8),0,dp(8));
+            open.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime[0]).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(RuntimeException e){error(Lang.t("No app on this phone can play that.","Keine App auf diesem Handy kann das abspielen."));}});
+            body.addView(open);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        });
+        stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Downloading entry ","Lade Eintrag ")+n+"…");sessionHandler.postDelayed(watch[0],1000);
     }
     // ---- Update 35: picture understanding (a vision model on the phone looks at a picture the owner chose) ----
     private void askAboutPicture(){

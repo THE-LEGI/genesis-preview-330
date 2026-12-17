@@ -60,7 +60,7 @@ public final class CreatorService extends Service {
         Intent open=new Intent(this,MainActivity.class).setAction("org.genesis.preview.creator.OPEN_RESULT").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(OPEN_RESULT,true);
         PendingIntent show=PendingIntent.getActivity(this,27001,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,27002,new Intent(this,CreatorService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
+        Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
         return b.setSmallIcon(android.R.drawable.ic_menu_manage).setContentTitle("GENESIS · Background session")
             .setContentText(running?"Processing approved local media":localCancellation!=null?"Working on local question":result!=null?"Creator result available":"Session open · idle")
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_SECRET)

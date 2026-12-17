@@ -75,8 +75,9 @@ def _robots_policy(core):
     return policy
 
 
-def raw_get(core, url, policy, types, limit, seconds=15):
-    """One bounded GET with the page reader's connection rules. Returns (bytes, content type, final url)."""
+def raw_get(core, url, policy, types, limit, seconds=15, sink=None):
+    """One bounded GET with the page reader's connection rules. Returns (bytes, content type, final url).
+    With `sink` (a function taking each piece) nothing is kept in memory and the byte count is returned instead."""
     current, deadline = url, time.monotonic() + seconds
     for _ in range(5):
         policy(current)
@@ -111,8 +112,9 @@ def raw_get(core, url, policy, types, limit, seconds=15):
                 if not piece: break
                 total += len(piece)
                 if total > limit: raise ValueError('Too large.')
-                chunks.append(piece)
-            return b''.join(chunks), kind, current
+                if sink is None: chunks.append(piece)
+                else: sink(piece)
+            return (b''.join(chunks) if sink is None else total), kind, current
         finally:
             conn.close()
     raise ValueError('Too many redirects.')
@@ -312,3 +314,104 @@ def gallery_picture(core, item, folder, name, best=False, get=None):
     path = os.path.join(folder, name + '.' + _extension(data))
     with open(path, 'wb') as f: f.write(data)
     return {'path': path, 'url': link, 'width': w, 'height': h, 'bytes': len(data)}
+
+
+# ---- Update 37: sound and video of a read page. Open files can be downloaded; everything else is only opened for watching. ----
+MAX_MEDIA = 700_000_000
+MEDIA_SECONDS = 900
+MEDIA_LIMIT = 30
+VIDEO_TYPES = ('video/mp4', 'video/webm', 'video/ogg', 'video/quicktime', 'video/x-m4v')
+AUDIO_TYPES = ('audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/aac', 'audio/ogg', 'audio/opus', 'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/flac', 'audio/x-flac', 'audio/webm')
+_MEDIA_EXT = {'mp4': 'video', 'm4v': 'video', 'webm': 'video', 'mov': 'video', 'ogv': 'video', 'mp3': 'audio', 'm4a': 'audio', 'aac': 'audio', 'ogg': 'audio', 'oga': 'audio', 'opus': 'audio', 'wav': 'audio', 'flac': 'audio'}
+_STREAM = re.compile(r'(?i)\.(?:m3u8|mpd|ism|f4m)$')
+_MTAG = re.compile(r'(?is)<(video|audio|source|a|iframe|embed|meta)\b([^>]{0,6000})>|<(/video|/audio)\s*>')
+_PLAYER_HOSTS = ('youtube.com', 'youtube-nocookie.com', 'youtu.be', 'vimeo.com', 'dailymotion.com', 'twitch.tv', 'soundcloud.com', 'spotify.com', 'tiktok.com', 'facebook.com', 'instagram.com', 'bandcamp.com')
+
+
+def _media_kind(path):
+    m = re.search(r'\.([A-Za-z0-9]{2,5})$', path or '')
+    return _MEDIA_EXT.get(m.group(1).lower()) if m else None
+
+
+def media_links(page, base, limit=MEDIA_LIMIT):
+    """Sound and video of an HTML page in page order: [{'url', 'kind' ('video'|'audio'), 'open' (bool), 'title'}].
+    'open' is True only for an ordinary media file the page links or plays directly. Streams, players of other
+    sites and protected media are listed with open=False: they can be opened for watching, never downloaded."""
+    out, seen, inside = [], set(), None
+
+    def add(value, kind, is_open, title):
+        link = _clean_link(base, value)
+        if not link or link in seen or len(out) >= limit: return
+        seen.add(link)
+        out.append({'url': link, 'kind': kind, 'open': bool(is_open), 'title': ' '.join(html.unescape(title or '').split())[:120]})
+
+    def file(value, hint, title):
+        link = _clean_link(base, value)
+        if not link: return
+        path = urlsplit(link).path
+        if _STREAM.search(path): add(value, hint or 'video', False, title); return
+        kind = _media_kind(path) or hint
+        if kind: add(value, kind, _media_kind(path) is not None, title)
+
+    for m in _MTAG.finditer(page[:MAX_PAGE]):
+        if m.group(3): inside = None; continue
+        tag, a = m.group(1).lower(), _attrs(m.group(2))
+        if tag in ('video', 'audio'):
+            inside = (tag, a.get('title') or a.get('aria-label') or '')
+            if a.get('src') and not a['src'].startswith('blob:'): file(a['src'], tag, inside[1])
+        elif tag == 'source':
+            kind = (a.get('type') or '').split('/')[0].lower()
+            if inside and a.get('src'): file(a['src'], inside[0], inside[1])
+            elif kind in ('video', 'audio') and a.get('src'): file(a['src'], kind, '')
+        elif tag == 'a':
+            target = a.get('href') or ''
+            if _media_kind(urlsplit(target).path): file(target, None, a.get('title') or a.get('download') or '')
+        elif tag in ('iframe', 'embed'):
+            link = _clean_link(base, a.get('src'))
+            host = (urlsplit(link).hostname or '') if link else ''
+            if any(host == h or host.endswith('.' + h) for h in _PLAYER_HOSTS): add(link, 'audio' if any(x in host for x in ('soundcloud', 'spotify', 'bandcamp')) else 'video', False, a.get('title') or '')
+        else:
+            name = (a.get('property') or a.get('name') or '').lower()
+            if name in ('og:video', 'og:video:url', 'og:video:secure_url', 'og:audio', 'og:audio:url', 'og:audio:secure_url') and a.get('content'):
+                hint = 'audio' if 'audio' in name else 'video'
+                link = _clean_link(base, a['content'])
+                if link and (_media_kind(urlsplit(link).path) or _STREAM.search(urlsplit(link).path)): file(a['content'], hint, '')
+                elif link: add(link, hint, False, '')
+    return out
+
+
+def page_media(core, url, get=None):
+    """The sound and video list of a public page. Nothing is downloaded but the page itself."""
+    research.check(core)
+    url = core.web_url120(url)
+    raw, _kind, final = (get or raw_get)(core, url, _robots_policy(core), PAGE_TYPES, MAX_PAGE)
+    return {'url': url, 'items': media_links(raw.decode('utf-8', errors='replace'), final)}
+
+
+_MEDIA_NAMES = {'video/mp4': 'mp4', 'video/x-m4v': 'mp4', 'video/webm': 'webm', 'video/ogg': 'ogv', 'video/quicktime': 'mov', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a',
+                'audio/aac': 'aac', 'audio/ogg': 'ogg', 'audio/opus': 'opus', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/flac': 'flac', 'audio/x-flac': 'flac', 'audio/webm': 'webm'}
+
+
+def media_file(core, item, folder, name, get=None, progress=None):
+    """Downloads one open media file into `folder`, piece by piece. Returns {'path', 'url', 'kind', 'mime', 'bytes'}.
+    Items that are not open files are refused: they may be watched, not downloaded."""
+    import os
+    if not item.get('open'): raise ValueError('This one can be watched or heard, but the page does not offer it as a file to download.')
+    research.check(core)
+    part = os.path.join(folder, name + '.part')
+    state = {'n': 0}
+    try:
+        with open(part, 'wb') as f:
+            def sink(piece):
+                research.check(core)
+                f.write(piece); state['n'] += len(piece)
+                if progress: progress(state['n'])
+            total, mime, final = (get or raw_get)(core, item['url'], _robots_policy(core), VIDEO_TYPES + AUDIO_TYPES, MAX_MEDIA, MEDIA_SECONDS, sink)
+        if total < 2000: raise ValueError('The file is empty.')
+        with open(part, 'rb') as f: head = f.read(16)
+        if head.lstrip()[:1] == b'<' or head[:7] == b'#EXTM3U': raise ValueError('The address did not deliver a media file.')
+        path = os.path.join(folder, name + '.' + _MEDIA_NAMES.get(mime, 'bin'))
+        os.replace(part, path)
+        return {'path': path, 'url': final, 'kind': mime.split('/')[0], 'mime': mime, 'bytes': total}
+    finally:
+        if os.path.exists(part): os.remove(part)
