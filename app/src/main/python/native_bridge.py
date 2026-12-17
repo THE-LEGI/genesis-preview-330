@@ -1,6 +1,7 @@
 """Native bridge. Local by default; cloud capabilities require explicit owner consent."""
 import os, json, pathlib, threading, importlib, importlib.util, shutil, tempfile, sys, unicodedata, base64
 import native_intents as intents
+import native_pictures as pictures
 import native_identity as identity
 import native_evolution as evolution
 import native_lab as lab
@@ -178,6 +179,7 @@ def _prompt_hint(query=""):
     return (evolution.charter_extra(query)+reasoning.prompt_hint(query)).strip()
 
 _last_research={}     # evidence of the last chat research, for a cited local summary
+_last_read={}
 _conversations_ready=False   # Update 31: conversations migrated in this process
 _CONTEXT_START=None   # first turn id of the cached conversation window (see evolution.stable_context)
 
@@ -928,6 +930,8 @@ def dispatch(command,payload='{}'):
                     r['origin']='Public research · '+result['kind']+' · retrieved excerpts, not independently verified'
                     plan=research.synthesis_prompt(text,result['rows'])
                     _last_research.clear()
+                    _last_read.clear()
+                    if mode=='read' and r['evidence']:_last_read['url']=route['research_topic']
                     if plan:
                         # The app may let the local model write a cited answer from these sources (research_synthesis).
                         r['synthesis_prompt']=plan['prompt']
@@ -935,6 +939,15 @@ def dispatch(command,payload='{}'):
                     if not r['evidence']:r['problem']='No readable source evidence. Review the access notes and retry with a different public topic.'
                     elif r['failures']:r['problem']='Some source services were unavailable. See access notes.'
                     return json.dumps(r)
+                if command=='page_pictures':
+                    # Update 35: pictures of the page the owner just confirmed reading (same session, same link).
+                    if not _last_read.get('url') or data.get('topic')!=_last_read['url']:raise ValueError('Read the page first.')
+                    return json.dumps({'pictures':pictures.page_pictures(_core,_last_read['url'])})
+                if command=='picture_notes':
+                    if not _last_read.get('url') or data.get('topic')!=_last_read['url'] or not isinstance(data.get('pictures'),list):raise ValueError('Read the page first.')
+                    note=pictures.note_text(_last_read['url'],[x for x in data['pictures'] if isinstance(x,dict)])
+                    if not note:return json.dumps({'saved':False})
+                    return json.dumps({'saved':True,'note_id':_core.save_memory_text(note,origin='native_research')})
                 if command=='research_synthesis':
                     # Combine a local model's summary with the evidence of the research just run in this session.
                     if not _last_research or data.get('topic')!=_last_research['topic'] or text!=_last_research['question']:raise ValueError('Research results changed. Run the research again.')

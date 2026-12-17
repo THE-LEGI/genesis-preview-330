@@ -13,6 +13,8 @@ final class ImageCatalog {
     private ImageCatalog() {}
 
     static final String CHECKPOINT = "checkpoint", VAE = "vae", LORA = "lora", PREVIEW = "preview", UPSCALER = "upscaler";
+    /** Update 35: a vision-language model and its projector, used to understand pictures (not to create them). */
+    static final String VISION = "vision", PROJECTOR = "projector";
 
     static final class FileSpec {
         final String role, repo, revision, file, sha256, localName; final long size;
@@ -43,6 +45,9 @@ final class ImageCatalog {
         /** Anime and illustration packs; the others are photo-realistic. */
         boolean anime() { return family.endsWith("-anime"); }
         boolean sdxl() { return family.startsWith("sdxl"); }
+        boolean vision() { return family.equals("vision"); }
+        /** Whether the pack answers well in German (the small one does not). */
+        boolean german() { return !id.equals("eyes-quick"); }
         String sizeText() { return String.format(java.util.Locale.ROOT, "%.1f GB", totalBytes() / 1073741824.0); }
     }
 
@@ -100,7 +105,35 @@ final class ImageCatalog {
             "Four times the width and height; slower.", "Vierfache Breite und Höhe; langsamer.",
             List.of(new FileSpec(UPSCALER, "ai-forever/Real-ESRGAN", "8110204ebf8d25c031b66c26c2d1098aa831157e", "RealESRGAN_x4.pth",
                 67040989L, "aa00f09ad753d88576b21ed977e97d634976377031b178acc3b5b238df463400", "esrgan-x4.pth")),
+            List.of()),
+        // Picture understanding (Update 35). Sizes and checksums read from the Hugging Face API on 17 Dec 2026; both packs were
+        // downloaded, hash-checked and run with the GENESIS 35 engine on a computer (German and English text read correctly
+        // by the first one). Speed on a phone was not measured.
+        new Pack("eyes-sharp", "Eyes: Qwen3-VL 2B", "vision", 6000, "Apache-2.0",
+            "Lets GENESIS understand pictures: describes them and reads text in them, in German and English. About 1–3 minutes per picture.",
+            "Damit versteht GENESIS Bilder: beschreibt sie und liest Text darin, auf Deutsch und Englisch. Etwa 1–3 Minuten pro Bild.",
+            List.of(
+                new FileSpec(VISION, "Qwen/Qwen3-VL-2B-Instruct-GGUF", "52d6c8ffea26cc873ac5ad116f8631268d7eb503", "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+                    1107409952L, "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae", "eyes-qwen3vl-2b.gguf"),
+                new FileSpec(PROJECTOR, "Qwen/Qwen3-VL-2B-Instruct-GGUF", "52d6c8ffea26cc873ac5ad116f8631268d7eb503", "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
+                    445053216L, "f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82", "eyes-qwen3vl-2b-projector.gguf")),
+            List.of()),
+        new Pack("eyes-quick", "Eyes: SmolVLM2 500M", "vision", 3000, "Apache-2.0",
+            "Small and fast picture understanding. Answers in English only and reads text less reliably.",
+            "Kleines, schnelles Bildverständnis. Antwortet nur auf Englisch und liest Text weniger zuverlässig.",
+            List.of(
+                new FileSpec(VISION, "ggml-org/SmolVLM2-500M-Video-Instruct-GGUF", "ccd7aae53bcb1997355c2f094959e72b3642ce17", "SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+                    436808704L, "6f67b8036b2469fcd71728702720c6b51aebd759b78137a8120733b4d66438bc", "eyes-smolvlm2-500m.gguf"),
+                new FileSpec(PROJECTOR, "ggml-org/SmolVLM2-500M-Video-Instruct-GGUF", "ccd7aae53bcb1997355c2f094959e72b3642ce17", "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
+                    108785184L, "921dc7e259f308e5b027111fa185efcbf33db13f6e35749ddf7f5cdb60ef520b", "eyes-smolvlm2-500m-projector.gguf")),
             List.of()));
+
+    /** Picture-understanding packs, best first. */
+    static List<Pack> eyes() {
+        List<Pack> out = new ArrayList<>();
+        for (Pack p : PACKS) if (p.vision()) out.add(p);
+        return out;
+    }
 
     static Pack find(String id) { for (Pack p : PACKS) if (p.id.equals(id)) return p; return null; }
 
@@ -128,12 +161,13 @@ final class ImageCatalog {
             if (p.files.isEmpty()) throw new IllegalStateException("Empty pack " + p.id);
             boolean generator = !p.modes.isEmpty();
             if (generator && p.file(CHECKPOINT) == null) throw new IllegalStateException("No checkpoint " + p.id);
-            if (!generator && p.file(UPSCALER) == null) throw new IllegalStateException("No upscaler " + p.id);
+            if (p.vision() && (p.file(VISION) == null || p.file(PROJECTOR) == null || p.files.size() != 2)) throw new IllegalStateException("Incomplete vision pack " + p.id);
+            if (!generator && !p.vision() && p.file(UPSCALER) == null) throw new IllegalStateException("No upscaler " + p.id);
             for (FileSpec f : p.files) {
-                if (!f.repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+") || !f.revision.matches("[0-9a-f]{40}") || !f.file.matches("[A-Za-z0-9_.-]+\\.(safetensors|pth)"))
+                if (!f.repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+") || !f.revision.matches("[0-9a-f]{40}") || !f.file.matches("[A-Za-z0-9_.-]+\\.(safetensors|pth|gguf)"))
                     throw new IllegalStateException("Bad location " + p.id);
                 if (!f.sha256.matches("[0-9a-f]{64}") || f.size < 1024 || f.size > 8L * 1024 * 1024 * 1024) throw new IllegalStateException("Bad size or checksum " + p.id);
-                if (!f.localName.matches("[a-z0-9-]+\\.(safetensors|pth)")) throw new IllegalStateException("Bad local name " + p.id);
+                if (!f.localName.matches("[a-z0-9-]+\\.(safetensors|pth|gguf)")) throw new IllegalStateException("Bad local name " + p.id);
                 if (!names.add(p.id + "/" + f.localName)) throw new IllegalStateException("Duplicate file " + f.localName);
                 String before = shared.putIfAbsent(f.localName, f.sha256);
                 if (before != null && !before.equals(f.sha256)) throw new IllegalStateException("Two files named " + f.localName);

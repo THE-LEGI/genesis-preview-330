@@ -38,6 +38,17 @@ jobs:
           sdkmanager="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           (set +o pipefail; yes | "$sdkmanager" --licenses) > build-report/sdk-licenses.log 2>&1
           "$sdkmanager" --install 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1' 2>&1 | tee build-report/sdk-install.log
+      # Compiled engine files (llama.cpp, stable-diffusion.cpp) are reused between builds: the engines only
+      # change when their pinned versions change, so most builds no longer compile them from scratch.
+      - name: Install compiler cache
+        run: sudo apt-get install -y --no-install-recommends ccache
+      - name: Restore compiled engine files
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/genesis-ccache
+          key: engines-${{ runner.os }}-${{ hashFiles('app/src/main/cpp/CMakeLists.txt') }}-${{ github.run_id }}
+          restore-keys: |
+            engines-${{ runner.os }}-${{ hashFiles('app/src/main/cpp/CMakeLists.txt') }}-
       - name: Test update file handling, session timer and streaming text
         run: |
           mkdir -p /tmp/genesis-host-tests
@@ -58,11 +69,16 @@ jobs:
           mkdir -p /tmp/genesis-u34-tests
           javac -encoding UTF-8 -d /tmp/genesis-u34-tests app/src/main/java/org/genesis/preview/{ImageEngine,StorageMove,ScreenPolicy,Lang,UiGerman}.java host-tests/Update34Test.java
           java -cp /tmp/genesis-u34-tests org.genesis.preview.Update34Test
+          mkdir -p /tmp/genesis-u35-tests
+          [ -f /tmp/json.jar ] || curl -fsSL --retry 4 --retry-all-errors -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20250517/json-20250517.jar
+          echo '3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  /tmp/json.jar' | sha256sum -c -
+          javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-u35-tests app/src/main/java/org/genesis/preview/{VisionPolicy,ImageCatalog,ModelDownload,ModelStore,ScreenPolicy,Lang,UiGerman}.java host-tests/Update35Test.java
+          java -cp /tmp/genesis-u35-tests:/tmp/json.jar org.genesis.preview.Update35Test
       - name: Test Update 31 studio (picture catalog, content policy, encrypted media vault)
         run: |
           set -euo pipefail
           mkdir -p /tmp/genesis-studio-tests
-          curl -fsSL -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20250517/json-20250517.jar
+          [ -f /tmp/json.jar ] || curl -fsSL --retry 4 --retry-all-errors -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20250517/json-20250517.jar
           echo '3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  /tmp/json.jar' | sha256sum -c -
           javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-studio-tests app/src/main/java/org/genesis/preview/{ModelStore,ModelDownload,ImageCatalog,Veil,ImagePolicy,ImageStyles,ImageModels,StudioJobs,MediaVault,CreationIntent,Lang,UiGerman}.java host-tests/StudioTest.java
           java -cp /tmp/genesis-studio-tests:/tmp/json.jar org.genesis.preview.StudioTest
@@ -89,10 +105,21 @@ jobs:
           python3.11 host-tests/feedback31_test.py
           python3.11 host-tests/update33_test.py
           python3.11 host-tests/update34_test.py
+          python3.11 host-tests/update35_test.py
       - name: Test JNI finish and recovery handling (mock engine)
         run: bash scripts/test-native-mock.sh
       - name: Compile and verify APK
-        run: bash scripts/build-apk.sh
+        env:
+          GENESIS_CCACHE: '1'
+          CCACHE_DIR: /home/runner/.cache/genesis-ccache
+          CCACHE_MAXSIZE: 4G
+          # The compiler is identified by its NDK version (see ndkVersion in app/build.gradle), not by file dates,
+          # which change on every fresh cloud machine.
+          CCACHE_COMPILERCHECK: 'string:android-ndk-27.2.12479018'
+        run: |
+          ccache --zero-stats >/dev/null
+          bash scripts/build-apk.sh
+          ccache --show-stats | head -12
       - name: Apply permanent preview signing
         env:
           GENESIS_PREVIEW_SIGNING_KEY: ${{ secrets.GENESIS_PREVIEW_SIGNING_KEY }}

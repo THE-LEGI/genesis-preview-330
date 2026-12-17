@@ -30,8 +30,16 @@ include(FetchContent)
 # A pinned upstream release, not an independent security audit.
 FetchContent_Declare(llama_cpp GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git GIT_TAG 8b8de44c287ae2390adbb7a6d7e251f514602c43)
 FetchContent_MakeAvailable(llama_cpp)
-add_library(genesis_native SHARED native_chat.cpp)
-target_link_libraries(genesis_native PRIVATE llama)
+# Update 35: llama.cpp's multimodal library (picture understanding). It lives under tools/, which is
+# not built here, so only that one directory is added. Video input needs an ffmpeg program and stays off.
+set(MTMD_VIDEO OFF CACHE BOOL "" FORCE)
+if(NOT LLAMA_VERSION_BASE)
+    set(LLAMA_VERSION_BASE 0.0.0)
+    set(LLAMA_VERSION_MAJOR 0)
+endif()
+add_subdirectory(${llama_cpp_SOURCE_DIR}/tools/mtmd ${CMAKE_CURRENT_BINARY_DIR}/genesis-mtmd EXCLUDE_FROM_ALL)
+add_library(genesis_native SHARED native_chat.cpp native_vision.cpp)
+target_link_libraries(genesis_native PRIVATE llama mtmd)
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     target_compile_definitions(genesis_native PRIVATE GENESIS_REQUIRE_DOTPROD=1)
 endif()

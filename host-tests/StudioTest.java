@@ -19,7 +19,7 @@ public final class StudioTest {
 
     static void catalog() {
         ImageCatalog.validate();
-        ok(ImageCatalog.PACKS.size() == 5, "five picture packs");
+        ok(ImageCatalog.PACKS.size() == 7, "five picture packs and two vision packs");
         ok(ImageCatalog.recommended(8L * 1024 - 400, true).id.equals("anime-sdxl"), "8 GB phone can use the anime pack");
         ok(ImageCatalog.recommended(6L * 1024, true) == null, "anime pack needs 8 GB");
         ok(ImageCatalog.find("anime-sdxl").anime() && !ImageCatalog.find("realistic-sdxl").anime(), "anime flag");

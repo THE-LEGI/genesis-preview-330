@@ -81,4 +81,11 @@ final class ScreenPolicy {
     static boolean due(long now, long lastForApp, int textLength, boolean sameAsLast) {
         return textLength >= MIN_CHARS && !sameAsLast && (lastForApp <= 0 || now - lastForApp >= GAP_MS || now < lastForApp);
     }
+
+    // ---- Update 35: screen pictures (optional, off unless the owner switches them on) ----
+    /** At most one picture every three minutes, so the phone stays fast and the inbox small. */
+    static final long PICTURE_GAP_MS = 180000;
+    static final int PICTURE_SIDE = 896;
+
+    static boolean pictureDue(long now, long last) { return last <= 0 || now - last >= PICTURE_GAP_MS; }
 }

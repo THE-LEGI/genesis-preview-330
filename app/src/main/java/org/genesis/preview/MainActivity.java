@@ -535,7 +535,7 @@ public class MainActivity extends Activity {
     private void cleanMediaCache(){File[] files=getCacheDir().listFiles((dir,name)->name.startsWith("genesis-media-"));if(files!=null)for(File f:files)if(f.isFile())f.delete();}
     private static final AtomicBoolean IMPORT_CANCELLED=new AtomicBoolean();
     private File modelDir(){return new File(new File(getFilesDir(),"genesis-preview"),"native-model");}
-    private void cancelWork(){IMPORT_CANCELLED.set(true);if(NativeChat.AVAILABLE)NativeChat.cancel();if(bridge!=null)try{bridge.callAttr("cancel_research");}catch(Exception ignored){}}
+    private void cancelWork(){IMPORT_CANCELLED.set(true);if(NativeChat.AVAILABLE){NativeChat.cancel();NativeVision.cancel();}if(bridge!=null)try{bridge.callAttr("cancel_research");}catch(Exception ignored){}}
     private final java.util.ArrayList<AlertDialog> dialogs=new java.util.ArrayList<>();
     private final class PrivateDialogBuilder extends AlertDialog.Builder {
         PrivateDialogBuilder(android.content.Context context){super(context);}
@@ -1530,7 +1530,7 @@ public class MainActivity extends Activity {
         boolean investigation="investigation".equals(mode);
         String investigationConsent="";
         if(investigation){org.json.JSONArray qs=route.optJSONArray("research_queries");if(qs==null||qs.length()!=3){error("Invalid investigation plan.");return;}investigationConsent=(route.has("self_research_reason")?"I chose "+topic+" to "+route.optString("self_research_reason")+".\n\n":"")+"Send these public queries to Wikipedia, Crossref and (stage 1) Europe PMC. Completed stages are saved encrypted for resume; no private notes or history are sent.\n\n"+qs.optString(0)+"\n"+qs.optString(1)+"\n"+qs.optString(2);}
-        new PrivateDialogBuilder(this).setTitle("Confirm public research").setMessage(investigation?investigationConsent:(advanced?"Send only this public topic to Groq browser search (provider may access other public search services). No local history or notes.":read?"Request this public HTTPS page (and its access rules). Its readable text is also kept as an encrypted note, so GENESIS can use it later:":dossier?"Send only this public topic to Wikipedia, Crossref, Europe PMC and arXiv (normalized search phrase):":deep?"Send only this public topic to Wikipedia, Crossref and Europe PMC:":"Send only this public topic to Wikipedia and Crossref:")+"\n\n"+topic+"\n\nNo private notes or chat history are sent."+(("learn".equals(mode)||"dossier_learn".equals(mode))?"\nRetrieved evidence will be saved to encrypted memory as unverified material.":"")).setView(password).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Research",(d,w)->{
+        new PrivateDialogBuilder(this).setTitle("Confirm public research").setMessage(investigation?investigationConsent:(advanced?"Send only this public topic to Groq browser search (provider may access other public search services). No local history or notes.":read?(Eyes.ready(this)?"Request this public HTTPS page, up to three of its pictures (and the access rules). The text and what the pictures show are also kept as encrypted notes, so GENESIS can use them later:":"Request this public HTTPS page (and its access rules). Its readable text is also kept as an encrypted note, so GENESIS can use it later:"):dossier?"Send only this public topic to Wikipedia, Crossref, Europe PMC and arXiv (normalized search phrase):":deep?"Send only this public topic to Wikipedia, Crossref and Europe PMC:":"Send only this public topic to Wikipedia and Crossref:")+"\n\n"+topic+"\n\nNo private notes or chat history are sent."+(("learn".equals(mode)||"dossier_learn".equals(mode))?"\nRetrieved evidence will be saved to encrypted memory as unverified material.":"")).setView(password).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Research",(d,w)->{
             String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
             IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");
             beginBackgroundJob();
@@ -1552,6 +1552,7 @@ public class MainActivity extends Activity {
                         }
                     }else synthesis="failed";
                 }
+                if(read&&!advanced&&!result.has("error")&&!IMPORT_CANCELLED.get()&&Eyes.ready(getApplicationContext())&&StudioService.JOBS.running()==null)lookAtPagePictures(topic,result);
                 result.remove("synthesis_prompt");
                 JSONObject saved=saveChatResult(text,result);
                 if(!saved.has("error"))android.util.Log.i("GENESIS_RESEARCH","completed evidence="+result.optInt("evidence")+" failures="+result.optInt("failures")+" synthesis="+synthesis);
@@ -2047,6 +2048,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
         if(request==3101){if(result==RESULT_OK&&data!=null&&data.getData()!=null)finishExport(data.getData());else pendingExport=null;return;}
+        if(request==3501){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&unlocked)pictureQuestion(data.getData());return;}
         if(request==3102){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&unlocked)importPictureModel(data.getData());return;}if(request==91){exportPicker=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportMedia(data.getData());else clearMedia();return;}
         if(request==901){boolean authorized=folderAuthorized;folderAuthorized=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&authorized&&!deviceLocked()&&!actionPasswordRequired){
             try{AutomaticUpdateJob.configure(this,data.getData(),data.getFlags());status.setText("Automatic update folder configured.");if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},96);}catch(Exception e){error(e instanceof IOException?e.getMessage():"Folder permission could not be saved.");}
@@ -2250,8 +2252,10 @@ public class MainActivity extends Activity {
                     "Was sie tut: Während du andere Apps benutzt (Browser, Spiele, Videos), liest sie den Text, der auf dem Bildschirm sichtbar ist, und behält ihn als verschlüsselte Notizen auf diesem Handy, damit sie ihn später finden und nutzen kann.")
                 +"\n\n"+Lang.t("What she never reads: password fields and anything you type; screens that ask for a password, PIN or code; banking, payment, password, authenticator and ID apps; anything while the phone is locked. Lines that look like codes, card or account numbers are removed. Messengers, mail, SMS and photos are skipped unless you allow them below.",
                     "Was sie nie liest: Passwortfelder und alles, was du eintippst; Bildschirme, die nach Passwort, PIN oder Code fragen; Bank-, Bezahl-, Passwort-, Authenticator- und Ausweis-Apps; nichts bei gesperrtem Handy. Zeilen, die wie Codes, Karten- oder Kontonummern aussehen, werden entfernt. Messenger, Mail, SMS und Fotos werden übersprungen, außer du erlaubst sie unten.")
-                +"\n\n"+Lang.t("Limits: she reads text, not pictures yet (understanding pictures needs a seeing model, planned next). She never taps or changes anything and sends nothing. A notification shows when she is reading, with Pause.",
-                    "Grenzen: Sie liest Text, noch keine Bilder (Bilder verstehen braucht ein sehendes Modell, als Nächstes geplant). Sie tippt oder ändert nie etwas und sendet nichts. Eine Mitteilung zeigt, wenn sie mitliest, mit Pause.");
+                +"\n\n"+Lang.t("Screen pictures (optional, below): at most one small picture of the screen every three minutes, in the same allowed apps and never on a screen with a password field. Unlike the text mode, a picture also shows what you typed. The pictures wait encrypted on this phone; when you tap \"Look at waiting pictures\", the vision model describes them, the descriptions become notes and the pictures are deleted. Waiting now: ",
+                    "Bildschirm-Bilder (freiwillig, unten): höchstens ein kleines Bild des Bildschirms alle drei Minuten, in denselben erlaubten Apps und nie auf einem Bildschirm mit Passwortfeld. Anders als der Textmodus zeigt ein Bild auch, was du getippt hast. Die Bilder warten verschlüsselt auf diesem Handy; wenn du auf \"Wartende Bilder ansehen\" tippst, beschreibt das Sehmodell sie, die Beschreibungen werden Notizen und die Bilder werden gelöscht. Wartend: ")+ScreenInbox.waitingPictures(this)
+                +"\n\n"+Lang.t("Limits: she never taps or changes anything and sends nothing. A notification shows when she is reading, with Pause.",
+                    "Grenzen: Sie tippt oder ändert nie etwas und sendet nichts. Eine Mitteilung zeigt, wenn sie mitliest, mit Pause.");
             LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(16),dp(4),dp(16),dp(4));
             TextView text=label(message,13);text.setPadding(dp(4),dp(4),dp(4),dp(8));box.addView(text);
             AlertDialog[] holder=new AlertDialog[1];
@@ -2262,12 +2266,53 @@ public class MainActivity extends Activity {
                 box.addView(button(Lang.t("Messengers, mail, SMS, photos: ","Messenger, Mail, SMS, Fotos: ")+(priv?Lang.t("allowed","erlaubt"):Lang.t("skipped","übersprungen")),v->{holder[0].dismiss();
                     if(priv){p.edit().putBoolean(ScreenLearnService.PRIVATE_APPS,false).apply();screenLearnMenu();}
                     else new PrivateDialogBuilder(this).setTitle(Lang.t("Also read private conversations?","Auch private Unterhaltungen lesen?")).setMessage(Lang.t("These apps show messages from other people, who did not agree to this. The notes stay encrypted on your phone and are never sent. Allow only if you are comfortable with that.","Diese Apps zeigen Nachrichten anderer Menschen, die dem nicht zugestimmt haben. Die Notizen bleiben verschlüsselt auf deinem Handy und werden nie gesendet. Erlaube es nur, wenn das für dich in Ordnung ist.")).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Allow","Erlauben"),(d,w)->{p.edit().putBoolean(ScreenLearnService.PRIVATE_APPS,true).apply();screenLearnMenu();}).show();}));
+                final boolean pics=p.getBoolean(ScreenLearnService.PICTURES,false);
+                box.addView(button(Lang.t("Screen pictures: ","Bildschirm-Bilder: ")+(pics?Lang.t("on","an"):Lang.t("off","aus")),v->{holder[0].dismiss();
+                    if(pics){p.edit().putBoolean(ScreenLearnService.PICTURES,false).apply();screenLearnMenu();}
+                    else if(android.os.Build.VERSION.SDK_INT<30)error(Lang.t("Screen pictures need Android 11 or newer.","Bildschirm-Bilder brauchen Android 11 oder neuer."));
+                    else if(!Eyes.ready(this))askAboutPicture();
+                    else new PrivateDialogBuilder(this).setTitle(Lang.t("Also keep pictures of the screen?","Auch Bilder des Bildschirms behalten?")).setMessage(Lang.t("A picture shows everything on the screen at that moment, including text you typed and pictures of other people. It is taken at most every three minutes, only in allowed apps, never when a password field is visible, and it stays encrypted on this phone until you let the vision model look at it. If it does not start, switch the GENESIS entry in Android's accessibility settings off and on once.","Ein Bild zeigt alles, was in dem Moment auf dem Bildschirm ist, auch getippten Text und Bilder anderer Menschen. Es wird höchstens alle drei Minuten aufgenommen, nur in erlaubten Apps, nie wenn ein Passwortfeld sichtbar ist, und bleibt verschlüsselt auf diesem Handy, bis du das Sehmodell es ansehen lässt. Falls es nicht startet, schalte den GENESIS-Eintrag in Androids Bedienungshilfen einmal aus und wieder ein."))
+                        .setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Switch on","Einschalten"),(d,w)->{p.edit().putBoolean(ScreenLearnService.PICTURES,true).apply();screenLearnMenu();}).show();}));
+                if(ScreenInbox.waitingPictures(this)>0)box.addView(primaryButton(Lang.t("Look at waiting pictures (","Wartende Bilder ansehen (")+ScreenInbox.waitingPictures(this)+")",v->{holder[0].dismiss();lookAtScreenPictures();}));
                 box.addView(button(Lang.t("Switch off","Ausschalten"),v->{holder[0].dismiss();p.edit().putBoolean(ScreenLearnService.ON,false).apply();ScreenLearnService.refresh(this);refreshStatusCard();}));
             }
             box.addView(button(Lang.t("Delete everything she saw","Alles Gesehene löschen"),v->{holder[0].dismiss();new PrivateDialogBuilder(this).setTitle(Lang.t("Delete everything learned from the screen?","Alles vom Bildschirm Gelernte löschen?")).setMessage(Lang.t("All screen notes are removed for good. Chats and your own notes stay.","Alle Bildschirm-Notizen werden endgültig entfernt. Chats und deine eigenen Notizen bleiben.")).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Delete","Löschen"),(d,w)->{ScreenInbox.clear(this);submit(()->call("screen_forget",new JSONObject().put("confirmed",true)),x->{status.setTextColor(secondary());status.setText(x.optInt("deleted")+Lang.t(" screen notes deleted."," Bildschirm-Notizen gelöscht."));});}).show();}));
             android.widget.ScrollView sv=new android.widget.ScrollView(this);sv.addView(box);
             holder[0]=new PrivateDialogBuilder(this).setTitle(Lang.t("Learn from my screen","Von meinem Bildschirm lernen")).setView(sv).setNegativeButton(Lang.t("Close","Schließen"),null).create();holder[0].show();
         });
+    }
+    /** The vision model describes the waiting screen pictures; the descriptions become screen notes and the pictures are deleted. */
+    private void lookAtScreenPictures(){
+        if(!unlocked||busy)return;
+        if(!Eyes.ready(this)){askAboutPicture();return;}
+        if(StudioService.JOBS.running()!=null){error(Lang.t("A creation is running. Try again when it has finished.","Gerade läuft eine Erstellung. Versuche es erneut, wenn sie fertig ist."));return;}
+        final int total=ScreenInbox.waitingPictures(this);if(total==0)return;
+        IMPORT_CANCELLED.set(false);NativeVision.resetCancel();askedText=null;beginBackgroundJob();
+        submit(()->{
+            int seen=0,failed=0;org.json.JSONArray entries=new org.json.JSONArray();java.util.List<File> done=new java.util.ArrayList<>();
+            while(!IMPORT_CANCELLED.get()&&seen+failed<ScreenInbox.MAX_PICTURES){
+                ScreenInbox.Picture pic=ScreenInbox.nextPicture(getApplicationContext());if(pic==null)break;
+                final int n=seen+failed+1;runOnUiThread(()->{if(busy)status.setText(Lang.t("Looking at screen picture ","Sehe mir Bildschirm-Bild ")+n+Lang.t(" of "," von ")+total+"…");});
+                android.graphics.Bitmap b=null;
+                try{
+                    b=Eyes.decode(pic.jpeg);if(b==null)throw new IOException("unreadable");
+                    String text=Eyes.look(getApplicationContext(),b,VisionPolicy.noteQuestion(),true,null);
+                    entries.put(new JSONObject().put("app",pic.app).put("time",pic.time).put("text",Lang.t("Picture of the screen: ","Bild des Bildschirms: ")+text));done.add(pic.file);seen++;
+                }catch(IOException|RuntimeException|OutOfMemoryError e){
+                    if(IMPORT_CANCELLED.get())break;   // stopped: this picture stays and is looked at next time
+                    pic.file.delete();failed++;
+                }finally{if(b!=null)b.recycle();}
+            }
+            int kept=0;
+            if(entries.length()>0){JSONObject r=call("screen_import",new JSONObject().put("entries",entries));if(r.has("error"))return r;kept=r.optInt("entries");for(File f:done)f.delete();}
+            return new JSONObject().put("seen",seen).put("kept",kept).put("left",ScreenInbox.waitingPictures(getApplicationContext()));
+        },r->{
+            if(r.has("error")){error(r.optString("error"));return;}
+            status.setTextColor(secondary());status.setVisibility(View.VISIBLE);
+            status.setText(Lang.t("Looked at ","Angesehen: ")+r.optInt("seen")+Lang.t(" screen pictures; "," Bildschirm-Bilder; ")+r.optInt("kept")+Lang.t(" kept as notes"," als Notizen behalten")+(r.optInt("left")>0?Lang.t("; "+r.optInt("left")+" still waiting.","; "+r.optInt("left")+" warten noch."):"."));
+            refreshStatusCard();
+        });
+        stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Loading the vision model…","Lade das Sehmodell…"));
     }
     private Button primaryButton(String t,View.OnClickListener l){Button b=button(t,l);styleButton(b,true);return b;}
     private void screenPermissionHelp(){
@@ -2386,12 +2431,89 @@ public class MainActivity extends Activity {
         }
         chatRequest=null;return true;
     }
+    // ---- Update 35: picture understanding (a vision model on the phone looks at a picture the owner chose) ----
+    private void askAboutPicture(){
+        if(!unlocked||busy)return;
+        if(!Eyes.ready(this)){
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Picture understanding","Bildverständnis")).setMessage(Lang.t(
+                "To understand pictures, GENESIS needs a vision model. It is downloaded once (about 1.6 GB for the recommended one, 0.5 GB for the small one) and then works without internet. Nothing you show her leaves the phone.",
+                "Um Bilder zu verstehen, braucht GENESIS ein Sehmodell. Es wird einmal geladen (etwa 1,6 GB für das empfohlene, 0,5 GB für das kleine) und arbeitet danach ohne Internet. Nichts, was du ihr zeigst, verlässt das Handy."))
+                .setNegativeButton(Lang.t("Later","Später"),null).setPositiveButton(Lang.t("Show models","Modelle zeigen"),(d,w)->{showTab(1);studio.modelsDialog();}).show();
+            return;
+        }
+        if(StudioService.JOBS.running()!=null){error(Lang.t("A creation is running. Ask about a picture when it has finished; both together need too much memory.","Gerade läuft eine Erstellung. Frage nach einem Bild, wenn sie fertig ist; beides zusammen braucht zu viel Speicher."));return;}
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);
+        try{startActivityForResult(i,3501);}catch(RuntimeException e){error(Lang.t("File picker unavailable.","Dateiauswahl nicht verfügbar."));}
+    }
+    /** After a link was read: looks at a few pictures of that page and adds what they show to the answer and to memory. Worker thread. */
+    private void lookAtPagePictures(String topic,JSONObject result)throws Exception{
+        runOnUiThread(()->{if(busy)status.setText(Lang.t("Fetching the pictures of the page…","Hole die Bilder der Seite…"));});
+        JSONObject fetched=call("page_pictures",args("text",topic).put("topic",topic));
+        org.json.JSONArray list=fetched.optJSONArray("pictures");
+        if(fetched.has("error")||list==null||list.length()==0)return;
+        org.json.JSONArray seen=new org.json.JSONArray();StringBuilder shown=new StringBuilder();
+        NativeVision.resetCancel();
+        for(int i=0;i<list.length()&&i<VisionPolicy.PAGE_PICTURES&&!IMPORT_CANCELLED.get();i++){
+            final int n=i+1,of=Math.min(list.length(),VisionPolicy.PAGE_PICTURES);
+            runOnUiThread(()->{if(busy)status.setText(Lang.t("Looking at picture ","Sehe mir Bild ")+n+Lang.t(" of "," von ")+of+Lang.t(" on the page…"," der Seite an…"));});
+            try{
+                JSONObject p=list.getJSONObject(i);
+                android.graphics.Bitmap b=Eyes.decode(android.util.Base64.decode(p.getString("data"),android.util.Base64.DEFAULT));
+                if(b==null)continue;
+                String described;
+                try{if(!VisionPolicy.worthLooking(b.getWidth(),b.getHeight()))continue;described=Eyes.look(getApplicationContext(),b,VisionPolicy.noteQuestion(),true,null);}finally{b.recycle();}
+                seen.put(new JSONObject().put("url",p.getString("url")).put("text",described));shown.append("\n").append(seen.length()).append(". ").append(described);
+            }catch(IOException|RuntimeException|OutOfMemoryError e){if(IMPORT_CANCELLED.get())break;}
+        }
+        if(seen.length()==0)return;
+        // Stopping while she looks at pictures keeps the text answer and the pictures seen so far.
+        if(IMPORT_CANCELLED.get())result.put("stopped",true);
+        JSONObject kept=call("picture_notes",args("text",topic).put("topic",topic).put("pictures",seen));
+        String add="\n\n"+Lang.t("Pictures on the page (seen by the vision model on this phone, not verified):","Bilder der Seite (vom Sehmodell auf diesem Handy angesehen, nicht geprüft):")+shown
+            +(kept.optBoolean("saved")?"\n"+Lang.t("Kept as an encrypted note.","Als verschlüsselte Notiz behalten."):"");
+        String answer=result.optString("answer");if(answer.length()+add.length()>15500)answer=answer.substring(0,Math.max(0,15500-add.length()));
+        result.put("answer",answer+add);
+    }
+    private void pictureQuestion(android.net.Uri uri){
+        if(!unlocked||busy)return;
+        final byte[] file;final android.graphics.Bitmap picture;
+        try{file=Eyes.read(this,uri);picture=Eyes.decode(file);}catch(IOException|RuntimeException|OutOfMemoryError e){error(e instanceof IOException&&e.getMessage()!=null?e.getMessage():Lang.t("The picture could not be opened.","Das Bild konnte nicht geöffnet werden."));return;}
+        if(picture==null){error(Lang.t("This file is not a picture GENESIS can read.","Diese Datei ist kein Bild, das GENESIS lesen kann."));return;}
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(16),dp(8),dp(16),0);
+        android.widget.ImageView view=new android.widget.ImageView(this);view.setImageBitmap(picture);view.setAdjustViewBounds(true);view.setMaxHeight(dp(220));box.addView(view,new LinearLayout.LayoutParams(-1,-2));
+        final EditText ask=input(Lang.t("Your question (empty: describe the picture)","Deine Frage (leer: Bild beschreiben)"),false);ask.setTextColor(textColor());ask.setHintTextColor(secondary());ask.setMaxLines(4);
+        String typed=question.getText().toString().trim();if(!typed.isEmpty())ask.setText(typed);box.addView(ask);
+        TextView note=label(Lang.t("Looking at a picture takes about 1–3 minutes on this phone. You can leave the app meanwhile.","Ein Bild anzusehen dauert auf diesem Handy etwa 1–3 Minuten. Du kannst die App währenddessen verlassen."),12);note.setTextColor(secondary());box.addView(note);
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Ask about this picture","Frage zu diesem Bild")).setView(box)
+            .setNegativeButton(Lang.t("Cancel","Abbrechen"),(d,w)->picture.recycle()).setPositiveButton(Lang.t("Ask","Fragen"),(d,w)->lookAtPicture(picture,ask.getText().toString().trim())).show();
+    }
+    private void lookAtPicture(final android.graphics.Bitmap picture,final String asked){
+        if(!unlocked||busy){picture.recycle();return;}
+        if(asked.length()>1900){error("Enter 1–2000 characters.");picture.recycle();return;}
+        final boolean german=Lang.german();final ImageCatalog.Pack pack=Eyes.installed(this);
+        final String text=VisionPolicy.chatLine(asked,german),prompt=VisionPolicy.question(asked,german,pack!=null&&pack.german()),model=Eyes.modelName(this);
+        stopSpeech();sessionHandler.removeCallbacks(idleRelease);IMPORT_CANCELLED.set(false);NativeVision.resetCancel();
+        if(body.getChildCount()==1&&body.getChildAt(0) instanceof TextView&&Lang.ui("How can I help?").contentEquals(((TextView)body.getChildAt(0)).getText()))body.removeAllViews();
+        liveQuestion=label(text,16);liveQuestion.setBackground(shape(bubble(),16));liveQuestion.setPadding(dp(12),dp(10),dp(12),dp(10));LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-2,-2);qp.gravity=android.view.Gravity.END;body.addView(liveQuestion,qp);
+        liveAnswer=label("",16);liveAnswer.setLineSpacing(dp(3),1f);body.addView(liveAnswer);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        if(question.getText().toString().trim().equals(asked))question.setText("");
+        askedText=null;beginBackgroundJob();
+        submit(()->{
+            String answer;
+            try{answer=Eyes.look(getApplicationContext(),picture,prompt,false,(stage,value)->runOnUiThread(()->{if(busy)status.setText(stage==1?Lang.t("Looking at the picture…","Sehe mir das Bild an…"):stage==2?Lang.t("Writing what I see…","Schreibe auf, was ich sehe…"):Lang.t("Writing what I see… ","Schreibe auf, was ich sehe… ")+value);}));}
+            catch(IOException e){return new JSONObject().put("error",String.valueOf(e.getMessage()));}
+            finally{picture.recycle();}
+            return saveChatResult(text,new JSONObject().put("answer",answer).put("native_model",true).put("model_name",model));
+        },r->{clearLive();if(r.has("error")){if(body.getChildCount()==0)showWelcome();error(r.optString("error"));return;}finishChat(text,r);});
+        stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Loading the vision model…","Lade das Sehmodell…"));
+    }
     private void plusMenu(){
         if(!unlocked||busy)return;
         new PrivateDialogBuilder(this).setTitle(Lang.t("Add or create","Hinzufügen oder erstellen")).setItems(new String[]{
             Lang.t("🖼  Create a picture","🖼  Bild erstellen"),Lang.t("📄  Create a document","📄  Dokument erstellen"),Lang.t("🎮  Create a game","🎮  Spiel erstellen"),
-            Lang.t("🎬  Create a video","🎬  Video erstellen"),Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge")},(d,i)->{
-            switch(i){case 0:showTab(1);studio.pictureDialog(null);break;case 1:createDocument();break;case 2:createGame();break;case 3:createVideo();break;case 4:documentMenu();break;case 5:mediaMenu();break;}
+            Lang.t("🎬  Create a video","🎬  Video erstellen"),Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge"),
+            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild")},(d,i)->{
+            switch(i){case 0:showTab(1);studio.pictureDialog(null);break;case 1:createDocument();break;case 2:createGame();break;case 3:createVideo();break;case 4:documentMenu();break;case 5:mediaMenu();break;case 6:askAboutPicture();break;}
         }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
     private CreateStudio.Host studioHost(){

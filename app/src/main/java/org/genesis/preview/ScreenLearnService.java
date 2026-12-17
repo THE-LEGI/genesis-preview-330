@@ -25,7 +25,7 @@ import java.util.Set;
  * uses the network. Notes wait encrypted in {@link ScreenInbox}.
  */
 public final class ScreenLearnService extends AccessibilityService {
-    static final String PREF = "genesis-screen-learn", ON = "on", PAUSED = "paused", PRIVATE_APPS = "private", BLOCKED = "blocked";
+    static final String PREF = "genesis-screen-learn", ON = "on", PAUSED = "paused", PRIVATE_APPS = "private", BLOCKED = "blocked", PICTURES = "pictures";
     static final String TOGGLE = "org.genesis.preview.screen.TOGGLE", REFRESH = "org.genesis.preview.screen.REFRESH";
     private static final String CHANNEL = "genesis_screen_learn";
     private static final int NOTICE = 27201;
@@ -33,6 +33,7 @@ public final class ScreenLearnService extends AccessibilityService {
     private final Map<String, Long> lastTime = new HashMap<>();
     private final Map<String, Integer> lastHash = new HashMap<>();
     private long lastWalk;
+    private long lastPicture;
 
     static boolean connected() { return connected; }
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREF, 0); }
@@ -99,6 +100,11 @@ public final class ScreenLearnService extends AccessibilityService {
         StringBuilder text = new StringBuilder(); int[] nodes = {0}; boolean[] secret = {false}; String[] previous = {""};
         walk(root, text, nodes, secret, previous, 0);
         if (secret[0] || ScreenPolicy.sensitiveScreen(text.toString())) { lastTime.put(pkg, now); return; }
+        if (Build.VERSION.SDK_INT >= 30 && p.getBoolean(PICTURES, false) && ScreenPolicy.pictureDue(now, lastPicture)) {
+            // Same screen that passed every check above: an allowed app, no password field, nothing sensitive.
+            lastPicture = now;
+            ScreenShots.take(this, ScreenPolicy.label(appName(pkg), pkg));
+        }
         String found = text.toString().trim();
         Integer old = lastHash.get(pkg); int hash = found.hashCode();
         if (!ScreenPolicy.due(now, before == null ? 0 : before, found.length(), old != null && old == hash)) return;
