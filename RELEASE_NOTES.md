@@ -10,12 +10,10 @@ Installiert sich direkt über v34 oder v35 (gleiche Signatur). Deine Daten bleib
 
 **Wie sie die beste Auflösung findet**
 - Sie probiert die verlinkte Originaldatei, den größten Eintrag der Bildquellen, die unskalierte Adresse (zum Beispiel ohne „-300x200“ oder ohne Größenangabe) und bei Wikimedia das Original.
-- Sie vergleicht die echten Pixelmaße der geladenen Dateien und behält die größte. Die Antwort nennt Maße und Dateigröße und sagt ehrlich, wenn die Seite nichts Größeres anbietet.
-- Das Bild wird nicht hochgerechnet und nicht neu komprimiert.
+- Sie vergleicht die echten Pixelmaße und behält die größte Datei, unverändert. Die Antwort nennt Maße und Größe und sagt ehrlich, wenn es nichts Größeres gibt.
 
 **Alle Bilder ansehen**
 - „Sieh dir alle Bilder an“ lässt das Sehmodell jedes Bild der Seite beschreiben (braucht ein „Eyes“-Modell, etwa 1–3 Minuten pro Bild). Stopp behält, was sie bis dahin gesehen hat. Die Beschreibungen werden als verschlüsselte Notiz behalten.
-- Beim Lesen eines Links sieht sie sich weiterhin automatisch nur bis zu drei Bilder an, damit die Antwort schnell bleibt.
 
 **Neu: Dinge auf dem Handy öffnen (einfach in den Chat schreiben)**
 - „Öffne Google Maps“, „Zeig mir den Kölner Dom auf der Karte“, „Navigiere nach Berlin Hauptbahnhof“, „Wie komme ich nach Hamburg?“
@@ -28,8 +26,7 @@ Installiert sich direkt über v34 oder v35 (gleiche Signatur). Deine Daten bleib
 **Grenzen und Schutz**
 - Nur öffentliche HTTPS-Bilder; die Zugriffsregeln der Seite (robots.txt) werden beachtet; keine Anmeldung, keine Cookies, keine Umgehung von Sperren. Größenlimit 30 MB pro Bild.
 - Bilder, die eine Seite erst per Skript nachlädt, sieht sie nicht.
-- Die Liste gilt für die zuletzt gelesene Seite und bis zur nächsten Recherche oder bis die App neu startet. Die Vorschaubilder liegen nur im Zwischenspeicher.
-- Formate: JPEG, PNG, WebP, GIF.
+- Die Liste gilt für die zuletzt gelesene Seite, bis zur nächsten Recherche oder zum Neustart der App. Formate: JPEG, PNG, WebP, GIF.
 
 **Ehrlich zum Teststand**
 - Auf dem Computer geprüft: 25 Python-Prüfungen (Bilder finden, größte Version wählen, Größen aus echten Dateien lesen, Schutzregeln) und 50 Java-Prüfungen (Sätze und Nummern verstehen, Dateinamen). Die App wurde gebaut und startet im Emulator.
@@ -38,13 +35,4 @@ Installiert sich direkt über v34 oder v35 (gleiche Signatur). Deine Daten bleib
 
 ---
 
-# GENESIS 36.0.0 — All pictures of a web page: numbered list, best resolution on request
-
-Installs directly over v34 or v35 (same signature). Your data is kept.
-
-- After she has read a link, write "Show me all pictures". She asks once, then fetches up to 40 pictures of that page and shows them numbered, with a strip of thumbnails.
-- Write a number ("3" or "picture 3") or tap a thumbnail. She fetches the largest version the page offers (linked original, largest source, unscaled address, Wikimedia original), compares real pixel sizes, shows it and saves it unchanged in Pictures/GENESIS (on the card first when the card is chosen).
-- "Look at all pictures" lets the vision model describe every picture (needs an "Eyes" model, about 1–3 minutes each; Stop keeps what she has seen).
-- New phone commands in the chat: "Open Google Maps", "Show me X on the map", "Navigate to X", "Open YouTube" (any installed app by name), "Set a timer for 10 minutes", "Set an alarm for 7:30", "Call 030…" (opens the dialer only), "Search YouTube for …", "Google …". She hands the request visibly to the matching app and does nothing inside it.
-- Public HTTPS pictures only, robots.txt respected, no sign-in, no bypassing of protections, 30 MB per picture. Pictures loaded by scripts are not seen.
-- Tested on a computer (25 Python and 50 Java checks) and built; not yet tested on a phone: the thumbnail strip, saving to Pictures/GENESIS and to the card, and opening the map, apps, timer and alarm.
+**English, short:** After she has read a link, write "Show me all pictures": she lists up to 40 pictures numbered; a number ("3") gives that picture in the largest version the page offers, saved unchanged in Pictures/GENESIS. New phone commands: "Open Google Maps", "Navigate to …", "Open YouTube", "Set a timer for 10 minutes", "Call …" (dialer only). Tested on a computer, not yet on a phone.
