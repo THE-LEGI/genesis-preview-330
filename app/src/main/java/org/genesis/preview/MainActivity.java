@@ -2580,8 +2580,8 @@ public class MainActivity extends Activity {
                     app=names.get(i);
                     go=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(found.get(i).activityInfo.packageName,found.get(i).activityInfo.name);break;}
                 case PhoneActions.DIAL:go=new Intent(Intent.ACTION_DIAL,Uri.parse("tel:"+Uri.encode(a.value)));break;
-                case PhoneActions.ALARM:go=new Intent(android.provider.AlarmClock.ACTION_SET_ALARM).putExtra(android.provider.AlarmClock.EXTRA_HOUR,a.a).putExtra(android.provider.AlarmClock.EXTRA_MINUTES,a.b).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,"GENESIS");break;
-                case PhoneActions.TIMER:go=new Intent(android.provider.AlarmClock.ACTION_SET_TIMER).putExtra(android.provider.AlarmClock.EXTRA_LENGTH,a.a).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,"GENESIS");break;
+                case PhoneActions.ALARM:go=new Intent(android.provider.AlarmClock.ACTION_SET_ALARM).putExtra(android.provider.AlarmClock.EXTRA_HOUR,a.a).putExtra(android.provider.AlarmClock.EXTRA_MINUTES,a.b).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI,true).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,"GENESIS");break;
+                case PhoneActions.TIMER:go=new Intent(android.provider.AlarmClock.ACTION_SET_TIMER).putExtra(android.provider.AlarmClock.EXTRA_LENGTH,a.a).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI,true).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,"GENESIS");break;
                 case PhoneActions.YOUTUBE:go=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/results?search_query="+Uri.encode(a.value)));break;
                 default:go=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/search?q="+Uri.encode(a.value)));
             }

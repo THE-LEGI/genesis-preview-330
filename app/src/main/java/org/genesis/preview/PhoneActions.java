@@ -26,7 +26,8 @@ final class PhoneActions {
     private static final Pattern NAV = Pattern.compile(POL + "(?:navigiere?(?:\\s+mich)?|(?:zeig\\w*\\s+(?:mir\\s+)?)?(?:die\\s+|the\\s+)?(?:route|wegbeschreibung|directions)|bring\\s+mich|führe?\\s+mich|navigate(?:\\s+me)?|take\\s+me|drive\\s+me|guide\\s+me|wie\\s+komme\\s+ich|how\\s+do\\s+i\\s+get)\\s+(?:nach|zum|zur|zu|to|bis\\s+nach|bis)\\s+(.{2,120}?)" + END, F);
     private static final Pattern PLACE_ON_MAP = Pattern.compile(POL + "(?:zeig\\w*|such\\w*|finde?|show|find|search(?:\\s+for)?|look\\s+up|wo\\s+ist|wo\\s+liegt|where\\s+is)(?:\\s+mir|\\s+me)?\\s+(.{2,120}?)\\s+(?:auf|in|bei|on)\\s+" + MAPWORD + END, F);
     private static final Pattern MAPS_WITH = Pattern.compile(POL + "(?:öffne|oeffne|starte|start|open|launch)\\s+(?:google\\s*)?maps\\s+(?:mit|für|with|for|und\\s+(?:such\\w*|zeig\\w*)(?:\\s+(?:mir|nach))?|and\\s+(?:search|show|find)(?:\\s+(?:me|for))?)\\s+(.{2,120}?)" + END, F);
-    private static final Pattern TIMER_P = Pattern.compile(POL + "(?:(?:stell\\w*|setz\\w*|set|start\\w*|mach\\w*)(?:\\s+(?:mir|me))?\\s+)?(?:einen\\s+|den\\s+|a\\s+|the\\s+)?timer\\s+(?:auf|für|von|for|of|to)\\s+(\\d{1,4})\\s*(sekunden?|seconds?|sek|sec|s|minuten?|minutes?|min|m|stunden?|hours?|std|h)" + END, F);
+    private static final Pattern TIMER_P = Pattern.compile(POL + "(?:(?:stell\\w*|setz\\w*|set|start\\w*|mach\\w*|create|make|erstell\\w*)(?:\\s+(?:mir|me))?\\s+)?(?:einen\\s+|den\\s+|a\\s+|the\\s+)?timer\\s+(?:(?:auf|für|von|for|of|to)\\s+)?(\\d{1,4})\\s*(sekunden?|seconds?|sek|sec|s|minuten?|minutes?|min|m|stunden?|hours?|std|h)" + END, F);
+    private static final Pattern TIMER_B = Pattern.compile(POL + "(?:(?:stell\\w*|setz\\w*|set|start\\w*|mach\\w*|create|make|erstell\\w*)(?:\\s+(?:mir|me))?\\s+)?(?:einen\\s+|den\\s+|a\\s+|the\\s+)?(\\d{1,4})[\\s-]*(sekunden?|seconds?|sek|sec|s|minuten?|minutes?|min|m|stunden?|hours?|std|h)[\\s-]+timer(?:\\s+(?:stellen|starten|setzen))?" + END, F);
     private static final Pattern ALARM_P = Pattern.compile(POL + "(?:(?:stell\\w*|setz\\w*|set|mach\\w*|create|erstell\\w*)(?:\\s+(?:mir|me))?\\s+(?:einen\\s+|den\\s+|an\\s+|a\\s+|the\\s+)?(?:wecker|alarm)\\s+(?:auf|für|um|for|at|to)|weck\\w*\\s+mich\\s+um|wake\\s+me(?:\\s+up)?\\s+at)\\s+(\\d{1,2})(?:[:.](\\d{2}))?\\s*(uhr|am|pm|a\\.m\\.|p\\.m\\.)?" + END, F);
     private static final Pattern DIAL_P = Pattern.compile(POL + "(?:ruf(?:e)?|wähl(?:e)?|call|dial)\\s+(?:die\\s+(?:nummer\\s+)?|the\\s+number\\s+|number\\s+)?(\\+?[0-9][0-9 ()/\\-]{2,24}?)(?:\\s+an)?" + END, F);
     private static final Pattern YT_A = Pattern.compile(POL + "(?:such\\w*|finde?|search|find|zeig\\w*|show|spiel\\w*|play)(?:\\s+(?:mir|me))?\\s+(?:(?:auf|bei|on|in)\\s+)?youtube\\s+(?:nach\\s+|for\\s+)?(.{2,120}?)" + END, F);
@@ -41,7 +42,7 @@ final class PhoneActions {
         String t = text == null ? "" : text.trim().replaceAll("\\s+", " ");
         if (t.length() < 4 || t.length() > 200 || t.contains("\n") || t.toLowerCase(Locale.ROOT).contains("http")) return null;
         Matcher m;
-        if ((m = TIMER_P.matcher(t)).matches()) {
+        if ((m = TIMER_P.matcher(t)).matches() || (m = TIMER_B.matcher(t)).matches()) {
             long n = Long.parseLong(m.group(1)); String u = m.group(2).toLowerCase(Locale.ROOT);
             long seconds = u.startsWith("s") && !u.startsWith("st") ? n : u.startsWith("m") ? n * 60 : n * 3600;
             return seconds >= 1 && seconds <= 86400 ? new Action(TIMER, "", (int) seconds, 0) : null;
@@ -103,8 +104,8 @@ final class PhoneActions {
             case NAVIGATE: return Lang.t("I am starting the route to: ", "Ich starte die Route nach: ") + a.value;
             case APP: return Lang.t("I am opening ", "Ich öffne ") + appName + ".";
             case DIAL: return Lang.t("I am opening the dialer with ", "Ich öffne die Telefon-App mit ") + a.value + Lang.t(". You start the call yourself.", ". Den Anruf startest du selbst.");
-            case ALARM: return Lang.t("I am handing an alarm for ", "Ich übergebe einen Wecker für ") + String.format(Locale.ROOT, "%02d:%02d", a.a, a.b) + Lang.t(" to the clock app.", " Uhr an die Uhr-App.");
-            case TIMER: return Lang.t("I am handing a timer of ", "Ich übergebe einen Timer von ") + (a.a % 3600 == 0 ? a.a / 3600 + Lang.t(" h", " Std.") : a.a % 60 == 0 ? a.a / 60 + Lang.t(" min", " Min.") : a.a + Lang.t(" s", " Sek.")) + Lang.t(" to the clock app.", " an die Uhr-App.");
+            case ALARM: return Lang.t("I am setting an alarm for ", "Ich stelle einen Wecker auf ") + String.format(Locale.ROOT, "%02d:%02d", a.a, a.b) + Lang.t(" in the clock app.", " Uhr in der Uhr-App.");
+            case TIMER: return Lang.t("I am starting a timer of ", "Ich starte einen Timer von ") + (a.a % 3600 == 0 ? a.a / 3600 + Lang.t(" h", " Std.") : a.a % 60 == 0 ? a.a / 60 + Lang.t(" min", " Min.") : a.a + Lang.t(" s", " Sek.")) + Lang.t(" in the clock app.", " in der Uhr-App.");
             case YOUTUBE: return Lang.t("I am searching YouTube for: ", "Ich suche auf YouTube nach: ") + a.value;
             default: return Lang.t("I am opening a Google search for: ", "Ich öffne eine Google-Suche nach: ") + a.value;
         }

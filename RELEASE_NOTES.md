@@ -18,7 +18,7 @@ Installiert sich direkt über v34 oder v35 (gleiche Signatur). Deine Daten bleib
 **Neu: Dinge auf dem Handy öffnen (einfach in den Chat schreiben)**
 - „Öffne Google Maps“, „Zeig mir den Kölner Dom auf der Karte“, „Navigiere nach Berlin Hauptbahnhof“, „Wie komme ich nach Hamburg?“
 - „Öffne YouTube“, „Starte die Kamera“, „Spotify öffnen“ (jede installierte App mit ihrem Namen).
-- „Stell einen Timer auf 10 Minuten“, „Stell einen Wecker auf 7:30“, „Ruf 030 1234567 an“ (öffnet nur die Telefon-App, den Anruf startest du selbst).
+- „Erstelle einen Timer für 2 Minuten“ und „Stell einen Wecker auf 7:30“ (starten direkt in der Uhr-App), „Ruf 030 1234567 an“ (öffnet nur die Telefon-App, den Anruf startest du selbst).
 - „Suche auf YouTube nach …“, „Google nach …“.
 - Sie übergibt die Anfrage sichtbar an die passende App und schreibt in den Chat, was sie getan hat. Sie bedient die andere App nicht selbst und liest dort nichts mit. Ortssuche und Route gehen dabei an Google Maps.
 - Normale Fragen wie „Was ist Google Maps?“ bleiben normale Fragen.
@@ -30,7 +30,7 @@ Installiert sich direkt über v34 oder v35 (gleiche Signatur). Deine Daten bleib
 
 **Ehrlich zum Teststand**
 - Auf dem Computer geprüft: 25 Python-Prüfungen (Bilder finden, größte Version wählen, Größen aus echten Dateien lesen, Schutzregeln) und 50 Java-Prüfungen (Sätze und Nummern verstehen, Dateinamen). Die App wurde gebaut und startet im Emulator.
-- Dazu 74 Prüfungen für die Handy-Befehle (welche Sätze Befehle sind und welche nicht).
+- Dazu 84 Prüfungen für die Handy-Befehle (welche Sätze Befehle sind und welche nicht).
 - Noch nicht auf einem Handy geprüft: die Bilderleiste im Chat, das Speichern unter Bilder/GENESIS und das Speichern auf der Karte, und das Öffnen von Karte, Apps, Timer und Wecker.
 
 ---

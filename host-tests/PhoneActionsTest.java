@@ -46,6 +46,7 @@ public final class PhoneActionsTest {
         a = PhoneActions.detect("Set a timer for 90 seconds"); ok(a != null && a.kind.equals(PhoneActions.TIMER) && a.a == 90, "timer of ninety seconds");
         a = PhoneActions.detect("Timer für 2 Stunden"); ok(a != null && a.a == 7200, "timer of two hours");
         a = PhoneActions.detect("Start a timer for 5 min"); ok(a != null && a.kind.equals(PhoneActions.TIMER) && a.a == 300, "a timer is not mistaken for an app named 'a timer'");
+        for (String t : new String[]{"Create a timer for 2 minutes", "Erstelle einen Timer für 2 Minuten", "Make a timer for 2 minutes", "Timer 2 Minuten", "2 Minuten Timer", "Stell einen 2-Minuten-Timer", "Set a 2 minute timer", "Starte einen Timer von 120 Sekunden"}) { a = PhoneActions.detect(t); ok(a != null && a.kind.equals(PhoneActions.TIMER) && a.a == 120, "two minute timer: " + t); }
         ok(PhoneActions.detect("Timer für 9999 Stunden") == null, "an absurd timer is not handed over");
         a = PhoneActions.detect("Stell einen Wecker auf 7:30"); ok(a != null && a.kind.equals(PhoneActions.ALARM) && a.a == 7 && a.b == 30, "alarm at half past seven");
         a = PhoneActions.detect("Weck mich um 6 Uhr"); ok(a != null && a.a == 6 && a.b == 0, "wake me at six");
@@ -53,7 +54,7 @@ public final class PhoneActionsTest {
         a = PhoneActions.detect("Set an alarm for 12 am"); ok(a != null && a.a == 0, "twelve am is midnight");
         ok(PhoneActions.detect("Stell einen Wecker auf 25:00") == null && PhoneActions.detect("Set an alarm for 14 pm") == null && PhoneActions.detect("Wecker auf 7:75 stellen") == null, "impossible times are refused");
         for (String t : new String[]{"Was ist Google Maps?", "Wie funktioniert Navigation?", "Erkläre mir, wie man eine Karte liest", "Wo ist der Unterschied zwischen RAM und ROM?", "Ich war gestern in Berlin", "Open source ist gut, oder?", "Ruf mich später an",
-            "Call me maybe", "Was hältst du von YouTube?", "Der Timer in meinem Code läuft nicht", "Start", "Öffne https://example.org", "Zeig mir alle Bilder", "Bild 3", "Erstelle ein Bild von einer Karte", "Wie komme ich an bessere Noten?", "How do I get better at chess?",
+            "Call me maybe", "Was hältst du von YouTube?", "Der Timer in meinem Code läuft nicht", "Mein Timer 5 Minuten zu spät", "Ich brauche in 2 Minuten einen Timer", "Start", "Öffne https://example.org", "Zeig mir alle Bilder", "Bild 3", "Erstelle ein Bild von einer Karte", "Wie komme ich an bessere Noten?", "How do I get better at chess?",
             "Kannst du mir erklären, wie ich eine App öffne, die abgestürzt ist und nicht mehr reagiert?", "Öffne dich mir gegenüber ein bisschen mehr, ich will wissen was du denkst", "Google ist eine Firma", "", "Suche nach Katzen"}) none(t);
         List<String> apps = Arrays.asList("Google Maps", "YouTube", "YouTube Music", "Kamera", "WhatsApp", "Einstellungen", "Samsung Internet", "Chrome", "Galerie", "Play Store");
         ok(PhoneActions.pick("YouTube", apps) == 1 && PhoneActions.pick("youtube music", apps) == 2 && PhoneActions.pick("whats app", apps) == 4, "the exact app wins, written loosely or not");
