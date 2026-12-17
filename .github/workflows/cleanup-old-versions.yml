@@ -1,0 +1,45 @@
+# One-time cleanup, started by hand by the repository owner: removes every old branch, version tag,
+# release and earlier build run, so that only the current main branch remains.
+name: Cleanup old versions
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  cleanup:
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      THIS_RUN: ${{ github.run_id }}
+    steps:
+      - name: Delete old releases, tags, branches and build runs
+        run: |
+          set -uo pipefail
+          failed=0
+          echo "Releases:"
+          for id in $(gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[].id'); do
+            gh api -X DELETE "repos/$REPO/releases/$id" >/dev/null && echo "  deleted release $id" || failed=1
+          done
+          echo "Tags:"
+          for ref in $(gh api --paginate "repos/$REPO/git/matching-refs/tags/" --jq '.[].ref'); do
+            gh api -X DELETE "repos/$REPO/git/${ref}" >/dev/null && echo "  deleted ${ref#refs/tags/}" || failed=1
+          done
+          echo "Branches:"
+          for ref in $(gh api --paginate "repos/$REPO/git/matching-refs/heads/" --jq '.[].ref'); do
+            [ "$ref" = "refs/heads/main" ] && continue
+            gh api -X DELETE "repos/$REPO/git/${ref}" >/dev/null && echo "  deleted ${ref#refs/heads/}" || failed=1
+          done
+          echo "Earlier build runs:"
+          for id in $(gh api --paginate "repos/$REPO/actions/runs?per_page=100" --jq '.workflow_runs[].id'); do
+            [ "$id" = "$THIS_RUN" ] && continue
+            gh api -X DELETE "repos/$REPO/actions/runs/$id" >/dev/null && echo "  deleted run $id" || failed=1
+          done
+          echo "Remaining:"
+          gh api --paginate "repos/$REPO/git/matching-refs/" --jq '.[].ref'
+          echo "releases: $(gh api "repos/$REPO/releases?per_page=100" --jq 'length')"
+          if [ "$failed" != 0 ]; then echo "Some items could not be deleted; see above."; exit 1; fi
+          echo "Cleanup complete."
