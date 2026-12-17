@@ -1375,6 +1375,7 @@ public class MainActivity extends Activity {
         if(voiceTurns.beginThinking()&&localVoiceChat())stopVoiceTransport();else stopSpeech();
         if(!voiceAutomatic){if(freeWorkerChat(text)||developmentChat(text)||repositoryChat(text)){if(voiceTurns.thinking())stopSpeech();return;}}
         if(!voiceAutomatic&&galleryChat(text))return;
+        if(!voiceAutomatic&&phoneChat(text))return;
         if(!voiceAutomatic&&creationChat(text))return;
         if(!voiceAutomatic&&!"off".equals(nexusChatMode)&&!"auto".equals(nexusChatMode)&&!"free".equals(nexusChatMode)){confirmWorkspaceChat(text,nexusChatMode);return;}
         final boolean freeAutomatic="free".equals(nexusChatMode);
@@ -2557,6 +2558,44 @@ public class MainActivity extends Activity {
             shown[0].delete();galleryFresh=true;showGalleryStrip();
         });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Fetching picture ","Hole Bild ")+n+Lang.t(" in the best resolution…"," in der besten Auflösung…"));
+    }
+    // ---- Update 36: the owner asks in the chat to open something on the phone (map, route, an app, dialer, timer, alarm, search) ----
+    /** Hands a clear command to the app that belongs to it. Always in the foreground and visible; nothing is done inside the other app. */
+    private boolean phoneChat(final String text){
+        final PhoneActions.Action a=PhoneActions.detect(text);if(a==null)return false;
+        final Intent go;String app=null;
+        try{
+            switch(a.kind){
+                case PhoneActions.MAPS:{Intent m=getPackageManager().getLaunchIntentForPackage("com.google.android.apps.maps");go=m!=null?m:new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0"));break;}
+                case PhoneActions.PLACE:go=new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0?q="+Uri.encode(a.value)));break;
+                case PhoneActions.NAVIGATE:{
+                    Intent nav=new Intent(Intent.ACTION_VIEW,Uri.parse("google.navigation:q="+Uri.encode(a.value))).setPackage("com.google.android.apps.maps");
+                    go=nav.resolveActivity(getPackageManager())!=null?nav:new Intent(Intent.ACTION_VIEW,Uri.parse("geo:0,0?q="+Uri.encode(a.value)));break;}
+                case PhoneActions.APP:{
+                    java.util.List<android.content.pm.ResolveInfo> found=getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0);
+                    java.util.List<String> names=new java.util.ArrayList<>();for(android.content.pm.ResolveInfo r:found)names.add(String.valueOf(r.loadLabel(getPackageManager())));
+                    int i=PhoneActions.pick(a.value,names);
+                    // No such app: this was not a command for the phone, so it stays an ordinary message.
+                    if(i<0||getPackageName().equals(found.get(i).activityInfo.packageName))return false;
+                    app=names.get(i);
+                    go=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(found.get(i).activityInfo.packageName,found.get(i).activityInfo.name);break;}
+                case PhoneActions.DIAL:go=new Intent(Intent.ACTION_DIAL,Uri.parse("tel:"+Uri.encode(a.value)));break;
+                case PhoneActions.ALARM:go=new Intent(android.provider.AlarmClock.ACTION_SET_ALARM).putExtra(android.provider.AlarmClock.EXTRA_HOUR,a.a).putExtra(android.provider.AlarmClock.EXTRA_MINUTES,a.b).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,"GENESIS");break;
+                case PhoneActions.TIMER:go=new Intent(android.provider.AlarmClock.ACTION_SET_TIMER).putExtra(android.provider.AlarmClock.EXTRA_LENGTH,a.a).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,"GENESIS");break;
+                case PhoneActions.YOUTUBE:go=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/results?search_query="+Uri.encode(a.value)));break;
+                default:go=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/search?q="+Uri.encode(a.value)));
+            }
+        }catch(RuntimeException e){return false;}
+        go.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        final String said=PhoneActions.said(a,app);
+        question.setText("");hideKeyboard();stopSpeech();IMPORT_CANCELLED.set(false);
+        submit(()->saveChatResult(text,new JSONObject().put("answer",said).put("origin","GENESIS phone action · handed to another app at the owner's request")),r->{
+            if(r.has("error")){error(r.optString("error"));return;}
+            finishChat(text,r);
+            try{startActivity(go);}
+            catch(RuntimeException e){error(Lang.t("No app on this phone can do that.","Keine App auf diesem Handy kann das."));}
+        });
+        return true;
     }
     // ---- Update 35: picture understanding (a vision model on the phone looks at a picture the owner chose) ----
     private void askAboutPicture(){
