@@ -1374,6 +1374,7 @@ public class MainActivity extends Activity {
         if(voiceAutomatic&&(!voiceReady()||!localVoiceChat()||!microphoneGranted()||!voiceTurns.pending(voiceTurns.epoch())||!VoiceTurnSession.ordinaryQuestion(text))){voiceTurns.cancelAutomatic();return;}
         if(voiceTurns.beginThinking()&&localVoiceChat())stopVoiceTransport();else stopSpeech();
         if(!voiceAutomatic){if(freeWorkerChat(text)||developmentChat(text)||repositoryChat(text)){if(voiceTurns.thinking())stopSpeech();return;}}
+        if(!voiceAutomatic&&galleryChat(text))return;
         if(!voiceAutomatic&&creationChat(text))return;
         if(!voiceAutomatic&&!"off".equals(nexusChatMode)&&!"auto".equals(nexusChatMode)&&!"free".equals(nexusChatMode)){confirmWorkspaceChat(text,nexusChatMode);return;}
         final boolean freeAutomatic="free".equals(nexusChatMode);
@@ -1544,6 +1545,7 @@ public class MainActivity extends Activity {
                         }
                     }else synthesis="failed";
                 }
+                if(read&&!advanced&&!result.has("error")&&result.optInt("evidence")>0){lastReadPage=topic;gallery=java.util.Collections.emptyList();}
                 if(read&&!advanced&&!result.has("error")&&!IMPORT_CANCELLED.get()&&Eyes.ready(getApplicationContext())&&StudioService.JOBS.running()==null)lookAtPagePictures(topic,result);
                 result.remove("synthesis_prompt");
                 JSONObject saved=saveChatResult(text,result);
@@ -2422,6 +2424,139 @@ public class MainActivity extends Activity {
             default:chatRequest=null;return false;
         }
         chatRequest=null;return true;
+    }
+    // ---- Update 36: every picture of a page she read, numbered; one of them in the best resolution when the owner names its number ----
+    private static final class Shot{int index,width,height;String alt="";File small;}
+    private static volatile String lastReadPage;
+    private static volatile java.util.List<Shot> gallery=java.util.Collections.emptyList();
+    private boolean galleryFresh;
+    private File pictureFolder(){File d=new File(getCacheDir(),PagePictures.FOLDER);if(!d.isDirectory())d.mkdirs();return d;}
+    private String galleryProblem(JSONObject r){String e=r.optString("error");return e.contains("Read the page first")?Lang.t("Send me the link of the page again and let me read it; then ask for its pictures.","Schick mir den Link der Seite noch einmal und lass mich sie lesen; frag danach nach den Bildern."):e;}
+    private boolean galleryChat(String text){
+        final java.util.List<Shot> shots=gallery;boolean fresh=galleryFresh;galleryFresh=false;
+        int n=PagePictures.number(text,shots.size(),fresh);
+        if(n<0){galleryFresh=fresh;error(Lang.t("I have pictures 1 to ","Ich habe die Bilder 1 bis ")+shots.size()+Lang.t(" of this page."," dieser Seite."));return true;}
+        if(n>0){givePicture(text,shots,n);return true;}
+        boolean look=PagePictures.wantsLookAll(text);
+        if(!look&&!PagePictures.wantsGallery(text))return false;
+        if(lastReadPage==null){
+            if(!PagePictures.namesPage(text))return false;
+            error(Lang.t("Send me the link of the page first. When I have read it, I can show you all its pictures.","Schick mir zuerst den Link der Seite. Wenn ich sie gelesen habe, kann ich dir alle ihre Bilder zeigen."));return true;
+        }
+        if(look&&!Eyes.ready(this)){askAboutPicture();return true;}
+        if(look&&StudioService.JOBS.running()!=null){error(Lang.t("A creation is running. Ask again when it has finished; both together need too much memory.","Gerade läuft eine Erstellung. Frag noch einmal, wenn sie fertig ist; beides zusammen braucht zu viel Speicher."));return true;}
+        final String page=lastReadPage;
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Pictures of this page","Bilder dieser Seite")).setMessage((look
+            ?Lang.t("Fetch up to 40 pictures of this public page and look at each one with the vision model on this phone? That takes about 1–3 minutes per picture; you can stop at any time and keep what she has seen. What the pictures show is kept as an encrypted note.","Bis zu 40 Bilder dieser öffentlichen Seite holen und jedes mit dem Sehmodell auf diesem Handy ansehen? Das dauert etwa 1–3 Minuten pro Bild; du kannst jederzeit stoppen und behältst, was sie gesehen hat. Was die Bilder zeigen, wird als verschlüsselte Notiz behalten.")
+            :Lang.t("Fetch up to 40 pictures of this public page and show them numbered? Only public HTTPS pictures are requested and the access rules of the site are respected.","Bis zu 40 Bilder dieser öffentlichen Seite holen und nummeriert zeigen? Es werden nur öffentliche HTTPS-Bilder angefragt und die Zugriffsregeln der Seite beachtet."))+"\n\n"+page)
+            .setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(look?Lang.t("Look at all","Alle ansehen"):Lang.t("Show pictures","Bilder zeigen"),(d,w)->fetchGallery(text,page,look)).show();
+        return true;
+    }
+    private void fetchGallery(final String text,final String page,final boolean look){
+        if(!unlocked||busy)return;
+        if(question.getText().toString().trim().equals(text))question.setText("");hideKeyboard();
+        final File dir=pictureFolder();final boolean german=Lang.german();
+        stopSpeech();IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");NativeVision.resetCancel();beginBackgroundJob();
+        submit(()->{
+            JSONObject listed=call("gallery",args("text",text).put("topic",page));
+            if(listed.has("error"))return new JSONObject().put("error",galleryProblem(listed));
+            int count=Math.min(listed.optInt("count"),PagePictures.MAX);org.json.JSONArray alts=listed.optJSONArray("alts");
+            File[] old=dir.listFiles();if(old!=null)for(File f:old)f.delete();
+            java.util.List<Shot> found=new java.util.ArrayList<>();org.json.JSONArray seen=new org.json.JSONArray();StringBuilder lines=new StringBuilder();
+            for(int i=0;i<count&&!IMPORT_CANCELLED.get();i++){
+                final int at=i+1,of=count;
+                runOnUiThread(()->{if(busy)status.setText(Lang.t("Fetching picture ","Hole Bild ")+at+Lang.t(" of "," von ")+of+"…");});
+                JSONObject p=call("gallery_picture",args("text",text).put("index",i).put("folder",dir.getPath()));
+                if(p.has("error"))continue;
+                File full=new File(p.getString("path"));
+                try{
+                    android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(full.getPath(),o);
+                    if(o.outWidth<64||o.outHeight<64)continue;
+                    Shot s=new Shot();s.index=i;s.width=o.outWidth;s.height=o.outHeight;s.alt=alts==null?"":alts.optString(i);
+                    o=new android.graphics.BitmapFactory.Options();o.inSampleSize=PagePictures.sample(s.width,s.height,PagePictures.THUMB_SIDE);
+                    android.graphics.Bitmap small=android.graphics.BitmapFactory.decodeFile(full.getPath(),o);if(small==null)continue;
+                    s.small=new File(dir,"thumb-"+i+".jpg");
+                    try(java.io.FileOutputStream out=new java.io.FileOutputStream(s.small)){small.compress(android.graphics.Bitmap.CompressFormat.JPEG,82,out);}finally{small.recycle();}
+                    found.add(s);final int number=found.size();
+                    String described="";
+                    if(look){
+                        runOnUiThread(()->{if(busy)status.setText(Lang.t("Looking at picture ","Sehe mir Bild ")+number+Lang.t(" (page picture "," (Seitenbild ")+at+Lang.t(" of "," von ")+of+")…");});
+                        android.graphics.Bitmap b=null;
+                        try{b=Eyes.decode(Eyes.read(this,android.net.Uri.fromFile(full)));if(b!=null&&VisionPolicy.worthLooking(b.getWidth(),b.getHeight()))described=Eyes.look(getApplicationContext(),b,VisionPolicy.noteQuestion(),true,null);}
+                        catch(IOException|RuntimeException|OutOfMemoryError e){described="";}
+                        finally{if(b!=null)b.recycle();}
+                        if(!described.isEmpty())seen.put(new JSONObject().put("url",p.getString("url")).put("text",described));
+                    }
+                    lines.append("\n").append(PagePictures.line(number,s.alt,s.width,s.height));if(!described.isEmpty())lines.append("\n   ").append(described);
+                }catch(IOException|RuntimeException|OutOfMemoryError e){/* this picture is skipped */}
+                finally{full.delete();}
+            }
+            if(found.isEmpty())return new JSONObject().put("error",IMPORT_CANCELLED.get()?"Cancelled.":Lang.t("I found no pictures I may fetch on this page.","Ich habe auf dieser Seite keine Bilder gefunden, die ich holen darf."));
+            gallery=found;
+            boolean kept=seen.length()>0&&call("picture_notes",args("text",page).put("topic",page).put("pictures",seen)).optBoolean("saved");
+            String answer=(german?"Ich habe "+found.size()+(found.size()==1?" Bild":" Bilder")+" dieser Seite geholt"+(count>found.size()?" ("+(count-found.size())+" weitere ließen sich nicht laden)":"")+":":"I fetched "+found.size()+(found.size()==1?" picture":" pictures")+" of this page"+(count>found.size()?" ("+(count-found.size())+" more could not be loaded)":"")+":")
+                +lines+"\n\n"+Lang.t("Tell me a number and I give you that picture in the best resolution the page offers.","Sag mir eine Nummer, und ich gebe dir dieses Bild in der besten Auflösung, die die Seite anbietet.")
+                +(look&&seen.length()>0?"\n"+Lang.t("The descriptions come from the vision model on this phone and are not verified.","Die Beschreibungen stammen vom Sehmodell auf diesem Handy und sind nicht geprüft.")+(kept?" "+Lang.t("Kept as an encrypted note.","Als verschlüsselte Notiz behalten."):""):"");
+            if(answer.length()>15500)answer=answer.substring(0,15500);
+            return saveChatResult(text,new JSONObject().put("answer",answer).put("origin","Public page pictures · "+page).put("stopped",IMPORT_CANCELLED.get()));
+        },r->{if(r.has("error")){error(r.optString("error"));return;}finishChat(text,r);galleryFresh=true;showGalleryStrip();});
+        stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Reading the picture list of the page…","Lese die Bilderliste der Seite…"));
+    }
+    /** The numbered thumbnails under the latest answer. Tapping one is the same as saying its number. */
+    private void showGalleryStrip(){
+        final java.util.List<Shot> shots=gallery;if(shots.isEmpty())return;
+        android.widget.HorizontalScrollView strip=new android.widget.HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);strip.addView(row);
+        for(int i=0;i<shots.size();i++){
+            final int n=i+1;final Shot s=shots.get(i);
+            android.graphics.Bitmap b=s.small==null?null:android.graphics.BitmapFactory.decodeFile(s.small.getPath());if(b==null)continue;
+            LinearLayout cell=new LinearLayout(this);cell.setOrientation(LinearLayout.VERTICAL);cell.setPadding(0,dp(6),dp(8),dp(6));
+            TextView number=label(String.valueOf(n),13);number.setTextColor(secondary());cell.addView(number);
+            android.widget.ImageView view=new android.widget.ImageView(this);view.setImageBitmap(b);view.setAdjustViewBounds(true);view.setContentDescription(Lang.t("Picture ","Bild ")+n);
+            cell.addView(view,new LinearLayout.LayoutParams(-2,dp(120)));
+            cell.setOnClickListener(v->{if(!unlocked||busy)return;galleryFresh=false;givePicture(Lang.t("Picture ","Bild ")+n,gallery,n);});
+            row.addView(cell);
+        }
+        if(row.getChildCount()==0)return;
+        body.addView(strip,new LinearLayout.LayoutParams(-1,-2));scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+    }
+    private void givePicture(final String text,final java.util.List<Shot> shots,final int n){
+        if(!unlocked||busy||n<1||n>shots.size())return;
+        if(question.getText().toString().trim().equals(text))question.setText("");hideKeyboard();
+        final Shot s=shots.get(n-1);final File dir=pictureFolder();final File[] shown=new File[1];final android.net.Uri[] opened=new android.net.Uri[1];
+        stopSpeech();IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");beginBackgroundJob();
+        submit(()->{
+            JSONObject p=call("gallery_picture",args("text",text).put("index",s.index).put("best",true).put("folder",dir.getPath()));
+            if(p.has("error"))return new JSONObject().put("error",galleryProblem(p));
+            File full=new File(p.getString("path"));String path=full.getName(),ext=path.substring(path.lastIndexOf('.')+1);
+            android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(full.getPath(),o);
+            if(o.outWidth<=0||o.outHeight<=0){full.delete();return new JSONObject().put("error",Lang.t("This picture could not be opened.","Dieses Bild ließ sich nicht öffnen."));}
+            PictureSaver.Saved saved;
+            try{saved=PictureSaver.save(getApplicationContext(),full,PagePictures.fileName(p.getString("url"),n,ext),PagePictures.mime(ext));}
+            catch(IOException e){full.delete();return new JSONObject().put("error",Lang.t("The picture was fetched but could not be saved: ","Das Bild wurde geholt, ließ sich aber nicht speichern: ")+e.getMessage());}
+            shown[0]=full;opened[0]=saved.uri;
+            boolean bigger=(long)o.outWidth*o.outHeight>(long)s.width*s.height;
+            String answer=Lang.t("Picture ","Bild ")+n+": "+o.outWidth+"×"+o.outHeight+", "+PagePictures.size(full.length())+". "
+                +(bigger?Lang.t("That is larger than the version shown on the page (","Das ist größer als die auf der Seite gezeigte Version (")+s.width+"×"+s.height+"). ":Lang.t("The page offers no larger version than this one. ","Die Seite bietet keine größere Version als diese an. "))
+                +Lang.t("Saved unchanged in ","Unverändert gespeichert in ")+saved.where+(saved.card?Lang.t(" on your card"," auf deiner Karte"):"")+".";
+            return saveChatResult(text,new JSONObject().put("answer",answer).put("origin","Public page picture · "+p.getString("url")));
+        },r->{
+            if(r.has("error")){galleryFresh=true;if(shown[0]!=null)shown[0].delete();error(r.optString("error"));return;}
+            finishChat(text,r);
+            try{
+                android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(shown[0].getPath(),o);
+                o.inSampleSize=PagePictures.sample(o.outWidth,o.outHeight,PagePictures.PREVIEW_SIDE);o.inJustDecodeBounds=false;
+                android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(shown[0].getPath(),o);
+                if(b!=null){
+                    android.widget.ImageView view=new android.widget.ImageView(this);view.setImageBitmap(b);view.setAdjustViewBounds(true);view.setPadding(0,dp(6),0,dp(6));view.setContentDescription(Lang.t("Picture ","Bild ")+n);
+                    final android.net.Uri uri=opened[0];
+                    if(uri!=null)view.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(RuntimeException e){error(Lang.t("No app to open pictures.","Keine App zum Öffnen von Bildern."));}});
+                    body.addView(view,new LinearLayout.LayoutParams(-1,-2));
+                }
+            }catch(RuntimeException|OutOfMemoryError ignored){}
+            shown[0].delete();galleryFresh=true;showGalleryStrip();
+        });
+        stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Fetching picture ","Hole Bild ")+n+Lang.t(" in the best resolution…"," in der besten Auflösung…"));
     }
     // ---- Update 35: picture understanding (a vision model on the phone looks at a picture the owner chose) ----
     private void askAboutPicture(){

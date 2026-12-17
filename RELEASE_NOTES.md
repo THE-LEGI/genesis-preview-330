@@ -1,36 +1,40 @@
-# GENESIS 35.0.0 — Sie kann sehen: Bilder im Chat, auf Webseiten und vom Bildschirm
+# GENESIS 36.0.0 — Alle Bilder einer Webseite: nummeriert zeigen und in bester Auflösung geben
 
-Installiert sich direkt über v33 oder v34 (gleiche Signatur). Deine Daten bleiben erhalten.
+Installiert sich direkt über v34 oder v35 (gleiche Signatur). Deine Daten bleiben erhalten.
 
-**Zuerst einmalig: das Sehmodell laden**
-- Erstellen → Bildmodelle → „Eyes: Qwen3-VL 2B“ (1,4 GB, empfohlen: versteht Deutsch und Englisch und liest Text in Bildern) oder „Eyes: SmolVLM2 500M“ (0,5 GB, schneller, nur Englisch).
-- Danach arbeitet das Sehen ohne Internet. Kein Bild verlässt das Handy.
+**So benutzt du es**
+1. Schick ihr einen Link und bestätige das Lesen wie bisher.
+2. Schreib danach „Zeig mir alle Bilder“. Sie fragt einmal nach und holt dann bis zu 40 Bilder der Seite.
+3. Du bekommst eine nummerierte Liste mit Beschriftung und Größe und darunter eine Leiste mit den nummerierten Vorschaubildern.
+4. Schreib eine Nummer („3“ oder „Bild 3“) oder tippe ein Vorschaubild an. Sie holt dieses Bild in der größten Version, die die Seite anbietet, zeigt es im Chat und speichert es unverändert unter Bilder/GENESIS. Ist die Speicherkarte als Zuhause gewählt, versucht sie zuerst die Karte.
 
-**Frage zu einem Bild (Chat → ＋ → „Frage zu einem Bild“)**
-- Bild auswählen, Frage stellen oder leer lassen: Sie beschreibt das Bild und gibt lesbaren Text wieder.
-- Dauert auf dem Handy voraussichtlich 1–3 Minuten pro Bild. Du kannst die App währenddessen verlassen; Stopp bricht ab.
-- Frage und Antwort stehen danach im Gespräch.
+**Wie sie die beste Auflösung findet**
+- Sie probiert die verlinkte Originaldatei, den größten Eintrag der Bildquellen, die unskalierte Adresse (zum Beispiel ohne „-300x200“ oder ohne Größenangabe) und bei Wikimedia das Original.
+- Sie vergleicht die echten Pixelmaße der geladenen Dateien und behält die größte. Die Antwort nennt Maße und Dateigröße und sagt ehrlich, wenn die Seite nichts Größeres anbietet.
+- Das Bild wird nicht hochgerechnet und nicht neu komprimiert.
 
-**Links: sie sieht sich jetzt auch die Bilder der Seite an**
-- Wenn du ihr einen Link schickst und das Lesen bestätigst, holt sie bis zu drei Bilder der Seite, beschreibt sie und behält die Beschreibungen als verschlüsselte Notiz.
-- Es gelten dieselben Regeln wie für den Text: nur öffentliche HTTPS-Seiten, Zugriffsregeln der Seite werden beachtet, keine Anmeldung, keine Paywalls.
-- Stopp während des Ansehens behält die Textantwort und die schon angesehenen Bilder.
+**Alle Bilder ansehen**
+- „Sieh dir alle Bilder an“ lässt das Sehmodell jedes Bild der Seite beschreiben (braucht ein „Eyes“-Modell, etwa 1–3 Minuten pro Bild). Stopp behält, was sie bis dahin gesehen hat. Die Beschreibungen werden als verschlüsselte Notiz behalten.
+- Beim Lesen eines Links sieht sie sich weiterhin automatisch nur bis zu drei Bilder an, damit die Antwort schnell bleibt.
 
-**Bildschirm-Bilder (freiwillig, aus, bis du es einschaltest)**
-- Gedächtnis → Von meinem Bildschirm lernen → „Bildschirm-Bilder“. Höchstens ein kleines Bild alle drei Minuten, nur in erlaubten Apps, nie bei sichtbarem Passwortfeld. Ab Android 11.
-- Die Bilder warten verschlüsselt auf dem Handy. Mit „Wartende Bilder ansehen“ beschreibt das Sehmodell sie; die Beschreibungen werden Notizen, die Bilder werden gelöscht.
-- Hinweis: Ein Bild zeigt auch, was du getippt hast. Falls nichts aufgenommen wird, schalte den GENESIS-Eintrag in Androids Bedienungshilfen einmal aus und wieder ein.
+**Grenzen und Schutz**
+- Nur öffentliche HTTPS-Bilder; die Zugriffsregeln der Seite (robots.txt) werden beachtet; keine Anmeldung, keine Cookies, keine Umgehung von Sperren. Größenlimit 30 MB pro Bild.
+- Bilder, die eine Seite erst per Skript nachlädt, sieht sie nicht.
+- Die Liste gilt für die zuletzt gelesene Seite und bis zur nächsten Recherche oder bis die App neu startet. Die Vorschaubilder liegen nur im Zwischenspeicher.
+- Formate: JPEG, PNG, WebP, GIF.
 
-**Schnellere Updates**
-- Die fertig übersetzten Engines werden zwischen den Builds wiederverwendet, und die Testversion wird nur noch für den Prüf-Emulator gebaut. Updates sollen dadurch deutlich schneller fertig werden.
+**Ehrlich zum Teststand**
+- Auf dem Computer geprüft: 25 Python-Prüfungen (Bilder finden, größte Version wählen, Größen aus echten Dateien lesen, Schutzregeln) und 50 Java-Prüfungen (Sätze und Nummern verstehen, Dateinamen). Die App wurde gebaut und startet im Emulator.
+- Noch nicht auf einem Handy geprüft: die Bilderleiste im Chat, das Speichern unter Bilder/GENESIS und das Speichern auf der Karte.
 
-**Aufgeräumt**
-- Eine seit Version 32 unerreichbare Einstellungsseite und die veraltete Projektgeschichte in der Beschreibung wurden entfernt. An der Oberfläche ändert sich dadurch nichts.
+---
 
-**Ehrlich zum Stand**
-- Beide Sehmodelle wurden auf einem Computer mit der GENESIS-35-Engine geprüft (deutscher Rechnungstext und eine Zeitungsseite wurden richtig gelesen). Geschwindigkeit und Speicherbedarf auf dem Handy sind nicht gemessen.
-- Bildschirm-Bilder wurden nicht auf einem echten Handy getestet.
-- Bilder in Chats werden nicht dauerhaft gespeichert, nur Frage und Antwort.
+# GENESIS 36.0.0 — All pictures of a web page: numbered list, best resolution on request
 
-## English
-She can see now. Download a vision model once (Create → Picture models → “Eyes”), then: ask about any picture in chat (＋ → Ask about a picture); links you send are read together with up to three of their pictures; and, only if you switch it on, small encrypted screen pictures are described on request and then deleted. Everything runs on the phone. Builds are faster because compiled engines are reused. Checked on a computer with real models; speed on the phone and screen pictures on a real device are not verified.
+Installs directly over v34 or v35 (same signature). Your data is kept.
+
+- After she has read a link, write "Show me all pictures". She asks once, then fetches up to 40 pictures of that page and shows them numbered, with a strip of thumbnails.
+- Write a number ("3" or "picture 3") or tap a thumbnail. She fetches the largest version the page offers (linked original, largest source, unscaled address, Wikimedia original), compares real pixel sizes, shows it and saves it unchanged in Pictures/GENESIS (on the card first when the card is chosen).
+- "Look at all pictures" lets the vision model describe every picture (needs an "Eyes" model, about 1–3 minutes each; Stop keeps what she has seen).
+- Public HTTPS pictures only, robots.txt respected, no sign-in, no bypassing of protections, 30 MB per picture. Pictures loaded by scripts are not seen.
+- Tested on a computer (25 Python and 50 Java checks) and built; not yet tested on a phone: the thumbnail strip, saving to Pictures/GENESIS and saving to the card.

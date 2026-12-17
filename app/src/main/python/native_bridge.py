@@ -180,6 +180,7 @@ def _prompt_hint(query=""):
 
 _last_research={}     # evidence of the last chat research, for a cited local summary
 _last_read={}
+_gallery={}
 _conversations_ready=False   # Update 31: conversations migrated in this process
 _CONTEXT_START=None   # first turn id of the cached conversation window (see evolution.stable_context)
 
@@ -943,6 +944,16 @@ def dispatch(command,payload='{}'):
                     # Update 35: pictures of the page the owner just confirmed reading (same session, same link).
                     if not _last_read.get('url') or data.get('topic')!=_last_read['url']:raise ValueError('Read the page first.')
                     return json.dumps({'pictures':pictures.page_pictures(_core,_last_read['url'])})
+                if command=='gallery':
+                    # Update 36: the full picture list of the page the owner read in this session and asked about.
+                    if not _last_read.get('url') or data.get('topic')!=_last_read['url']:raise ValueError('Read the page first.')
+                    _gallery.clear();_gallery.update(pictures.page_gallery(_core,_last_read['url']))
+                    return json.dumps({'count':len(_gallery['items']),'alts':[x['alt'] for x in _gallery['items']]})
+                if command=='gallery_picture':
+                    i,folder=data.get('index'),data.get('folder')
+                    if not _last_read.get('url') or _gallery.get('url')!=_last_read['url'] or type(i) is not int or not 0<=i<len(_gallery['items']):raise ValueError('Read the page first.')
+                    if not isinstance(folder,str) or os.path.basename(folder)!='page-pictures' or not os.path.isdir(folder):raise ValueError('No picture folder.')
+                    return json.dumps(pictures.gallery_picture(_core,_gallery['items'][i],folder,('best-' if data.get('best') is True else 'small-')+str(i),best=data.get('best') is True))
                 if command=='picture_notes':
                     if not _last_read.get('url') or data.get('topic')!=_last_read['url'] or not isinstance(data.get('pictures'),list):raise ValueError('Read the page first.')
                     note=pictures.note_text(_last_read['url'],[x for x in data['pictures'] if isinstance(x,dict)])

@@ -1,0 +1,68 @@
+package org.genesis.preview;
+
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Update 36: the numbered pictures of a page the owner read. Plain rules, no Android. */
+final class PagePictures {
+    private PagePictures() {}
+    static final int THUMB_SIDE = 360, PREVIEW_SIDE = 1600, MAX = 40;
+    static final String FOLDER = "page-pictures";
+
+    private static final String WORD = "(?:pictures?|images?|photos?|pics?|bilder[n]?|bild|fotos?|grafiken|abbildungen)";
+    private static final String WORDS = "(?:pictures|images|photos|pics|bilder[n]?|fotos|grafiken|abbildungen)";
+    private static final Pattern PAGE = Pattern.compile("\\b(?:page|site|website|link|seite|webseite|internetseite)\\b");
+    private static final Pattern SHOW = Pattern.compile("(?:^|\\b)(?:show|list|give|display|zeig\\w*|liste\\w*|gib\\w*|welche|which|what)\\b.{0,40}\\b" + WORDS + "\\b");
+    private static final Pattern LOOK = Pattern.compile("(?:^|\\b)(?:look at|describe|analy[sz]e|sieh\\w*|schau\\w*|beschreib\\w*|analysier\\w*)\\b.{0,30}\\b(?:all|alle|every|jedes|sämtliche)\\b.{0,20}\\b" + WORD + "\\b");
+    private static final Pattern NUMBER = Pattern.compile("^(?:(?:please|bitte|gib mir|give me|show me|zeig mir|send me|schick mir|ich will|i want|and|und)\\s+)*(?:(?:the|das|die|den)\\s+)?(?:(?:picture|image|photo|pic|bild|foto|number|nummer|nr\\.?|no\\.?|#)\\s*)*#?(\\d{1,3})\\.?(?:\\s+(?:please|bitte))?[.!]?$");
+
+    private static String norm(String text) { return text == null ? "" : text.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " "); }
+
+    /** "Show me all pictures", "Zeig mir die Bilder", "Welche Bilder hast du gesehen?" */
+    static boolean wantsGallery(String text) {
+        String t = norm(text);
+        return t.length() <= 120 && !t.contains("http") && SHOW.matcher(t).find() && !wantsLookAll(text) && !t.matches(".*\\b(?:create|make|generate|draw|erstell\\w*|mal\\w*|generier\\w*|zeichne\\w*)\\b.*");
+    }
+
+    /** The request names a web page, so a hint is better than a guess when no page was read yet. */
+    static boolean namesPage(String text) { return PAGE.matcher(norm(text)).find(); }
+
+    /** "Look at all pictures", "Sieh dir alle Bilder an". */
+    static boolean wantsLookAll(String text) { String t = norm(text); return t.length() <= 120 && !t.contains("http") && LOOK.matcher(t).find(); }
+
+    /** The picture number the owner named, or 0. A bare number only counts while the list is the latest thing shown. */
+    static int number(String text, int count, boolean listJustShown) {
+        String t = norm(text);
+        if (count <= 0 || t.length() > 60) return 0;
+        Matcher m = NUMBER.matcher(t);
+        if (!m.matches()) return 0;
+        boolean bare = t.matches("#?\\d{1,3}\\.?");
+        if (bare && !listJustShown) return 0;
+        int n = Integer.parseInt(m.group(1));
+        return n >= 1 && n <= count ? n : (listJustShown || !bare ? -1 : 0);
+    }
+
+    /** A safe file name for a saved picture. */
+    static String fileName(String url, int number, String extension) {
+        String host = "";
+        try { String h = java.net.URI.create(url).getHost(); if (h != null) host = h.replaceFirst("^www\\.", "").replaceAll("[^A-Za-z0-9.-]", ""); } catch (RuntimeException ignored) {}
+        if (host.length() > 40) host = host.substring(0, 40);
+        String ext = extension == null ? "" : extension.toLowerCase(Locale.ROOT);
+        if (!ext.matches("jpg|png|webp|gif")) ext = "jpg";
+        return "GENESIS-" + (host.isEmpty() ? "page" : host) + "-" + number + "." + ext;
+    }
+
+    static String mime(String extension) { return "png".equals(extension) ? "image/png" : "webp".equals(extension) ? "image/webp" : "gif".equals(extension) ? "image/gif" : "image/jpeg"; }
+
+    static String size(long bytes) { return bytes >= 1048576 ? String.format(Locale.ROOT, "%.1f MB", bytes / 1048576.0) : Math.max(1, bytes / 1024) + " KB"; }
+
+    /** One line of the numbered list. */
+    static String line(int number, String alt, int width, int height) {
+        String a = alt == null ? "" : alt.trim();
+        return number + ". " + (a.isEmpty() ? Lang.t("Picture without a caption", "Bild ohne Beschriftung") : a) + (width > 0 && height > 0 ? " (" + width + "×" + height + ")" : "");
+    }
+
+    /** Power-of-two sample size so the longer side decodes to at most about `side`. */
+    static int sample(int width, int height, int side) { int s = 1; while (Math.max(width, height) / (s * 2) >= side) s *= 2; return s; }
+}
