@@ -1,13 +1,13 @@
 """Structural checks on a real built APK, not a device test.
 
 Usage: check-apk.py test|release APK BADGING
-  test    debuggable emulator build: arm64-v8a and x86_64 native code
+  test    debuggable emulator build: x86_64 native code only
   release owner release: NOT debuggable, arm64-v8a only
 """
 import sys, pathlib, zipfile, re
 kind, apk, badging = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
 if kind not in ('test', 'release'): raise SystemExit('Unknown APK kind')
-abis = ('arm64-v8a', 'x86_64') if kind == 'test' else ('arm64-v8a',)
+abis = ('x86_64',) if kind == 'test' else ('arm64-v8a',)
 with zipfile.ZipFile(apk) as z:
     if z.testzip() is not None: raise ValueError('Corrupt APK member')
     names = set(z.namelist())

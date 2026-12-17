@@ -1,38 +1,36 @@
-# GENESIS 34.0.1 — Bilder repariert, Speicherkarte, Lernen vom Bildschirm, Status-Karte
+# GENESIS 35.0.0 — Sie kann sehen: Bilder im Chat, auf Webseiten und vom Bildschirm
 
-Installiert sich direkt über v33 oder v34.0.0 (gleiche Signatur). Deine Daten bleiben erhalten.
+Installiert sich direkt über v33 oder v34 (gleiche Signatur). Deine Daten bleiben erhalten.
 
-**34.0.1:** Der Quellcode ist aufgeräumt und für die Veröffentlichung vorbereitet. Am Verhalten der App ändert sich nichts.
+**Zuerst einmalig: das Sehmodell laden**
+- Erstellen → Bildmodelle → „Eyes: Qwen3-VL 2B“ (1,4 GB, empfohlen: versteht Deutsch und Englisch und liest Text in Bildern) oder „Eyes: SmolVLM2 500M“ (0,5 GB, schneller, nur Englisch).
+- Danach arbeitet das Sehen ohne Internet. Kein Bild verlässt das Handy.
 
-**Bilder erstellen funktioniert jetzt auf dem Handy**
-- Fehler behoben: „Model file outside the GENESIS model folder“. Android erreicht den App-Ordner unter zwei Namen; die Bild-Engine hielt das Modell deshalb für fremd und lehnte jedes Bild ab. Auf dem Build-Computer trat das nicht auf, darum fiel es erst bei dir auf.
-- Der Schärfer (2× / 4×) wird beim Tippen auf „Erstellen“ automatisch geladen; danach startet das Bild.
-- Ein fertiges Bild geht nicht mehr verloren, wenn das Schärfen nicht möglich ist: Es bleibt in normaler Größe.
-- Der Hinweis im Fenster „Neues Bild“ erklärt jetzt verständlich, was geht, was nicht geht, und gibt einen Tipp.
+**Frage zu einem Bild (Chat → ＋ → „Frage zu einem Bild“)**
+- Bild auswählen, Frage stellen oder leer lassen: Sie beschreibt das Bild und gibt lesbaren Text wieder.
+- Dauert auf dem Handy voraussichtlich 1–3 Minuten pro Bild. Du kannst die App währenddessen verlassen; Stopp bricht ab.
+- Frage und Antwort stehen danach im Gespräch.
 
-**Status-Karte (in jedem Bereich, direkt unter dem Titel)**
-- Zeigt in klaren Worten, was GENESIS gerade tut: Bereit, Arbeitet, Erstellt ein Bild (mit Prozent), Braucht deine Aufmerksamkeit.
-- Darunter eine Zeile mit Engine, Web, Bildschirm-Lernen und Speicherort.
-- Antippen öffnet den vollen Status: Antworten, Erstellen, Lernen, Speicher, Sicherheit.
+**Links: sie sieht sich jetzt auch die Bilder der Seite an**
+- Wenn du ihr einen Link schickst und das Lesen bestätigst, holt sie bis zu drei Bilder der Seite, beschreibt sie und behält die Beschreibungen als verschlüsselte Notiz.
+- Es gelten dieselben Regeln wie für den Text: nur öffentliche HTTPS-Seiten, Zugriffsregeln der Seite werden beachtet, keine Anmeldung, keine Paywalls.
+- Stopp während des Ansehens behält die Textantwort und die schon angesehenen Bilder.
 
-**Speicherkarte (Gedächtnis › Speicherkarte)**
-- Ein Schalter: Bildmodelle und alles Erstellte (Bilder, Videos, Dokumente, Spiele) liegen auf der SD-Karte. Vorhandenes wird verschoben, mit Fortschritt und Stopp; ein Abbruch verliert nichts.
-- Einmal am Tag eine verschlüsselte Kopie des Gedächtnisses auf die Karte (die drei neuesten bleiben), auch auf Knopfdruck.
-- Erstelltes bleibt verschlüsselt. Fehlt die Karte, arbeitet GENESIS weiter und räumt auf, sobald sie zurück ist.
-- Bewusst so: Das aktive Gedächtnis und das Chat-Sprachmodell bleiben auf dem Handy (sicherer und schneller).
+**Bildschirm-Bilder (freiwillig, aus, bis du es einschaltest)**
+- Gedächtnis → Von meinem Bildschirm lernen → „Bildschirm-Bilder“. Höchstens ein kleines Bild alle drei Minuten, nur in erlaubten Apps, nie bei sichtbarem Passwortfeld. Ab Android 11.
+- Die Bilder warten verschlüsselt auf dem Handy. Mit „Wartende Bilder ansehen“ beschreibt das Sehmodell sie; die Beschreibungen werden Notizen, die Bilder werden gelöscht.
+- Hinweis: Ein Bild zeigt auch, was du getippt hast. Falls nichts aufgenommen wird, schalte den GENESIS-Eintrag in Androids Bedienungshilfen einmal aus und wieder ein.
 
-**Vom Bildschirm lernen (Gedächtnis › Von meinem Bildschirm lernen)**
-- Während du andere Apps benutzt (Browser, Spiele, Videos), liest GENESIS den sichtbaren Text mit und merkt ihn sich verschlüsselt. Du findest ihn über die Gedächtnis-Suche.
-- Nie gelesen: Passwortfelder, alles Eingetippte, Bildschirme mit Passwort-, PIN- oder Code-Abfrage, Bank-, Bezahl-, Passwort-, Authenticator- und Ausweis-Apps, nichts bei gesperrtem Handy. Zeilen, die wie Codes, Karten- oder Kontonummern aussehen, werden entfernt.
-- Messenger, Mail, SMS und Fotos werden übersprungen, bis du sie ausdrücklich erlaubst.
-- Du schaltest es einmal in Android frei (die App führt dich hin). Eine Mitteilung zeigt, wenn sie mitliest, mit Pause. „Alles Gesehene löschen“ entfernt alles.
-- Grenze: Sie liest Text, noch keine Bilder. Bilder verstehen braucht ein sehendes Modell und ist als Nächstes geplant.
+**Schnellere Updates**
+- Die fertig übersetzten Engines werden zwischen den Builds wiederverwendet, und die Testversion wird nur noch für den Prüf-Emulator gebaut. Updates sollen dadurch deutlich schneller fertig werden.
 
-**Links**
-- Sendest du einen Link, liest sie deutlich mehr vom Text (bis 12.000 statt 1.800 Zeichen) und behält ihn als verschlüsselte Notiz.
+**Aufgeräumt**
+- Eine seit Version 32 unerreichbare Einstellungsseite und die veraltete Projektgeschichte in der Beschreibung wurden entfernt. An der Oberfläche ändert sich dadurch nichts.
 
-**Geprüft**
-Auf dem Build-Computer: alle Python-Testdateien (neu: 22 Prüfungen) und 50 neue Java-Prüfungen, darunter der Zwei-Namen-Fall des Bildfehlers. Veröffentlicht wird nur nach bestandenem Emulator-Test. Nicht auf einem echten Handy geprüft: Bild-Erstellung, Verschieben auf die Karte und das Lernen vom Bildschirm. Bitte ausprobieren und melden.
+**Ehrlich zum Stand**
+- Beide Sehmodelle wurden auf einem Computer mit der GENESIS-35-Engine geprüft (deutscher Rechnungstext und eine Zeitungsseite wurden richtig gelesen). Geschwindigkeit und Speicherbedarf auf dem Handy sind nicht gemessen.
+- Bildschirm-Bilder wurden nicht auf einem echten Handy getestet.
+- Bilder in Chats werden nicht dauerhaft gespeichert, nur Frage und Antwort.
 
----
-**English:** Picture creation fixed on real phones (model path error). The sharpener downloads automatically. New status card under the title with full details on tap. Models and creations can live on the memory card, with a daily encrypted memory copy. GENESIS can learn from visible text in other apps, never from password fields, typed text, or banking and password apps. Links you send are kept as notes.
+## English
+She can see now. Download a vision model once (Create → Picture models → “Eyes”), then: ask about any picture in chat (＋ → Ask about a picture); links you send are read together with up to three of their pictures; and, only if you switch it on, small encrypted screen pictures are described on request and then deleted. Everything runs on the phone. Builds are faster because compiled engines are reused. Checked on a computer with real models; speed on the phone and screen pictures on a real device are not verified.

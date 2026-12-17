@@ -372,14 +372,6 @@ public class MainActivity extends Activity {
         TextView caption=label(title+": "+value+"%",14);box.addView(caption);SeekBar slider=new SeekBar(this);slider.setMax(max-min);slider.setProgress(value-min);slider.setContentDescription(title);box.addView(slider);
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int progress,boolean user){caption.setText(title+": "+(min+progress)+"%");}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});return slider;
     }
-    private void voiceSettings(){
-        if(!voiceReady())return;stopSpeech();LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(18),0,dp(18),0);
-        box.addView(label("Speech language · Auto uses a bilingual text heuristic and the last language for dictation. Choose a language explicitly when recognition is wrong.",14));
-        Spinner lang=new Spinner(this);String[] modes={"auto","en","de"};ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Automatic (English / Deutsch)","English","Deutsch"});lang.setAdapter(adapter);lang.setSelection("de".equals(voiceLanguage())?2:"en".equals(voiceLanguage())?1:0);box.addView(lang);
-        SeekBar rate=voiceSlider(box,"Speed",60,150,voiceValue("voice-rate",100,60,150));SeekBar pitch=voiceSlider(box,"Pitch",70,150,voiceValue("voice-pitch",100,70,150));SeekBar volume=voiceSlider(box,"Volume",0,100,voiceValue("voice-volume",85,0,100));
-        box.addView(label("These are device voice adjustments, not a learned vocal identity. Voice gender and expressiveness depend on the installed provider.",13));ScrollView sc=new ScrollView(this);sc.addView(box);
-        new PrivateDialogBuilder(this).setTitle("Voice settings").setView(sc).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{if(voiceReady()){getPreferences(MODE_PRIVATE).edit().putString("voice-language-16",modes[lang.getSelectedItemPosition()]).putInt("voice-rate",60+rate.getProgress()).putInt("voice-pitch",70+pitch.getProgress()).putInt("voice-volume",volume.getProgress()).apply();voiceState("Voice settings saved.",false);}}).show();
-    }
     private boolean naturalSpeech(){return getPreferences(MODE_PRIVATE).getBoolean("speech-natural",true);}
     private String pronunciations(){return getPreferences(MODE_PRIVATE).getString("speech-pronunciations","");}
     /** Update 32: how answers are spoken with any selected voice. Copies no one's voice. */
@@ -2436,8 +2428,8 @@ public class MainActivity extends Activity {
         if(!unlocked||busy)return;
         if(!Eyes.ready(this)){
             new PrivateDialogBuilder(this).setTitle(Lang.t("Picture understanding","Bildverständnis")).setMessage(Lang.t(
-                "To understand pictures, GENESIS needs a vision model. It is downloaded once (about 1.6 GB for the recommended one, 0.5 GB for the small one) and then works without internet. Nothing you show her leaves the phone.",
-                "Um Bilder zu verstehen, braucht GENESIS ein Sehmodell. Es wird einmal geladen (etwa 1,6 GB für das empfohlene, 0,5 GB für das kleine) und arbeitet danach ohne Internet. Nichts, was du ihr zeigst, verlässt das Handy."))
+                "To understand pictures, GENESIS needs a vision model. It is downloaded once (about 1.5 GB for the recommended one, 0.5 GB for the small one) and then works without internet. Nothing you show her leaves the phone.",
+                "Um Bilder zu verstehen, braucht GENESIS ein Sehmodell. Es wird einmal geladen (etwa 1,5 GB für das empfohlene, 0,5 GB für das kleine) und arbeitet danach ohne Internet. Nichts, was du ihr zeigst, verlässt das Handy."))
                 .setNegativeButton(Lang.t("Later","Später"),null).setPositiveButton(Lang.t("Show models","Modelle zeigen"),(d,w)->{showTab(1);studio.modelsDialog();}).show();
             return;
         }

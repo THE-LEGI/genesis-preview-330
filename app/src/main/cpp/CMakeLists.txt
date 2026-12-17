@@ -84,6 +84,10 @@ set(SD_ARGS
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     list(APPEND SD_ARGS -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16)
 endif()
+# A compiler cache given to this build (cloud builds do that) is passed on to the picture engine's own build.
+if(CMAKE_CXX_COMPILER_LAUNCHER)
+    list(APPEND SD_ARGS -DCMAKE_C_COMPILER_LAUNCHER=${CMAKE_C_COMPILER_LAUNCHER} -DCMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER})
+endif()
 ExternalProject_Add(sdcpp
     PREFIX ${SD_PREFIX}
     GIT_REPOSITORY https://github.com/leejet/stable-diffusion.cpp.git

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run on a Linux build computer, not on Android/Termux.
 # Produces two APKs from the same source:
-#   build-report/test/GENESIS_<v>_test.apk  debuggable test build (arm64 + x86_64) for emulator gates only
+#   build-report/test/GENESIS_<v>_test.apk  debuggable test build (x86_64, the emulator's type) for emulator gates only
 #   build-report/apk/GENESIS_<v>_debug.apk  owner release: NOT debuggable, arm64 only, unsigned here
 # The release file keeps the historical "_debug.apk" name because installed GENESIS
 # versions (<= 29) only accept a release asset with exactly that name.
@@ -45,7 +45,7 @@ gradle="$extract/gradle-8.9/bin/gradle"
 bt="$ANDROID_HOME/build-tools/35.0.0"
 
 # 1. Debuggable test build for the x86_64 emulator gates (never published).
-"$gradle" --no-daemon --stacktrace --console=plain -PgenesisArm64Only=false :app:assembleDebug
+"$gradle" --no-daemon --stacktrace --console=plain -PgenesisEmulatorOnly=true :app:assembleDebug
 test_apk=app/build/outputs/apk/debug/app-debug.apk
 [[ -s "$test_apk" ]]
 "$bt/aapt" dump badging "$test_apk" > build-report/test-manifest.txt

@@ -38,7 +38,7 @@ main=(root/'app/src/main/java/org/genesis/preview/MainActivity.java').read_text(
 for gone in ('private void mainMenu()','private void moreToolsMenu()','private void settingsMenu()','private void knowledgeMenu()','"Open menu"','button("Library"','button("Microphone"'):
  ok(gone not in main,'duplicate entry removed: '+gone)
 ok('if(r.has("error")){keepLive();error(' in main,'an error keeps what is on screen')
-ok('WorkService.end(getApplicationContext())' in main and main.count('beginBackgroundJob();')==2,'background job starts with a request and always ends with it')
+ok('WorkService.end(getApplicationContext())' in main and main.count('beginBackgroundJob();')==4,'background job starts with a request and always ends with it')
 ok('generation++;if(!keepWorking())if(' in main and 'hidePrivateUi();sessionGrace.background' in main,'leaving the app keeps the job, hides private content and keeps the lock timer')
 service=(root/'app/src/main/java/org/genesis/preview/WorkService.java').read_text(encoding='utf-8')
 ok('setOngoing(true)' in service and 'STOP' in service and 'acquire(WAKE_LIMIT_MS)' in service,'background work is visible, stoppable and time-limited')

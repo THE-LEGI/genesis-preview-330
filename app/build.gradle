@@ -13,13 +13,20 @@ android {
         applicationId 'org.genesis.preview'
         minSdk 24
         targetSdk 35
-        versionCode 340001
-        versionName '34.0.1'
+        versionCode 350000
+        versionName '35.0.0'
         ndk {
+            // Owner release: the phone's processor type only. Test build: the cloud emulator's type only (it is never
+            // installed on a phone, so compiling the engines a third time for it was wasted time).
             if (project.findProperty('genesisArm64Only') == 'true') { abiFilters 'arm64-v8a' }
+            else if (project.findProperty('genesisEmulatorOnly') == 'true') { abiFilters 'x86_64' }
             else { abiFilters 'arm64-v8a', 'x86_64' }
         }
-        externalNativeBuild { cmake { arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON' } }
+        // GENESIS_CCACHE=1 (cloud builds) reuses compiled engine files between builds; see the workflow.
+        externalNativeBuild { cmake {
+            if (System.getenv('GENESIS_CCACHE') == '1') arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
+            else arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+        } }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildTypes {
