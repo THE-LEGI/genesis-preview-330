@@ -232,9 +232,9 @@ def web_text(summary,used,sources,excerpts,german=False,task=False,limit=15500):
         text=summary.strip()+'\n\n'+('Quellen:' if german else 'Sources:')+'\n'+'\n'.join(f'[{n}] {t}\n{u}' for n,t,u in cited)
         if other:text+='\n\n'+('Auch gelesen:' if german else 'Also read:')+'\n'+'\n'.join(f'{t}\n{u}' for _,t,u in other)
         return text[:limit]
-    head=(('Ich habe '+str(len(sources))+(' Seite' if len(sources)==1 else ' Seiten')+' gelesen. Mein Sprachmodell ist gerade nicht geladen, deshalb fasse ich nichts zusammen und zeige dir die passendsten Stellen:')
+    head=(('Ich habe '+str(len(sources))+(' Seite' if len(sources)==1 else ' Seiten')+' gelesen. Eine Zusammenfassung konnte ich diesmal nicht schreiben, deshalb zeige ich dir die passendsten Stellen:')
           if german else
-          ('I read '+str(len(sources))+(' page' if len(sources)==1 else ' pages')+'. My language model is not loaded right now, so I do not summarise; here are the best matching passages:'))
+          ('I read '+str(len(sources))+(' page' if len(sources)==1 else ' pages')+'. I could not write a summary this time, so here are the best matching passages:'))
     return (head+'\n\n'+'\n\n'.join(f'[{n}] {t}\n{u}\n{excerpts.get(str(n),"")}…' for n,t,u in sources))[:limit]
 
 _TASK_PREFIX=re.compile(r'^\s*(?:task|aufgabe|auftrag)\s*[:：]\s*',re.I)

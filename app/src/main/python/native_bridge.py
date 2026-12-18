@@ -247,7 +247,7 @@ def _self_report(kind,c):
         '3. Ich arbeite nur, wenn du mich bittest und die App offen ist. Ich setze Aufgaben nicht von selbst im Hintergrund fort.\n'
         '4. Ich melde mich auf Websites nicht an, bezahle nichts und umgehe keine Sperren. Was hinter einer Anmeldung liegt, bleibt mir verschlossen.\n'
         '5. Ich habe noch keine eigene Stimme; ich spreche mit der Stimme des Handys.\n'
-        '6. Einige meiner neueren Fähigkeiten (Websuche, Aufgaben, Downloads) sind auf diesem Handy noch nicht bestätigt. Wenn etwas scheitert, steht der Grund in meinem Fehlerprotokoll.\n\n'
+        '6. Wenn mein Sprachmodell und meine Browseransicht gleichzeitig viel Arbeitsspeicher brauchen, wird es auf dem Handy eng. Dann gebe ich das Modell vorher frei und brauche danach etwas länger. Wenn etwas scheitert, steht der Grund in meinem Fehlerprotokoll.\n\n'
         'Am meisten hilft mir: Gib mir Aufgaben, bewerte meine Antworten mit dem Daumen, und schick das Fehlerprotokoll an meinen Entwickler, wenn etwas kaputtgeht.')
     return ('My honest gaps right now:\n'
         '1. My language model is small because it runs on your phone. I make mistakes in long chains of reasoning, difficult maths and rare facts, and my built-in knowledge ends where the model\'s training ended. For anything current I need a web search'+('.' if on else ', and web access is off at the moment.')+'\n'
@@ -255,7 +255,7 @@ def _self_report(kind,c):
         '3. I only work when you ask and while the app is open. I do not continue tasks in the background on my own.\n'
         '4. I do not sign in to websites, pay for anything or get around their protections. What is behind a login stays closed to me.\n'
         '5. I have no voice of my own yet; I speak with the phone\'s voice.\n'
-        '6. Some of my newer abilities (web search, tasks, downloads) are not confirmed on this phone yet. If something fails, my error log shows the reason.\n\n'
+        '6. When my language model and my browser view both need a lot of memory, the phone gets tight. I then release the model first and need a little longer afterwards. If something fails, my error log shows the reason.\n\n'
         'What helps me most: give me tasks, rate my answers with the thumbs, and send the error log to my developer when something breaks.')
 
 def _quick_reply(text):
@@ -803,6 +803,19 @@ def dispatch(command,payload='{}'):
                         return str(n)+' settings readable'
                     probe('Database',database);probe('Encryption',sealing);probe('Link rules',links);probe('Languages',wording);probe('Page summaries',summaries);probe('Settings store',memory_store)
                     return json.dumps({'checks':checks,'version':_core.VERSION})
+                if command=='partial_save':
+                    # Update 43: the answer she is writing is kept encrypted every few seconds, so a sudden end of the app does not lose it.
+                    _auth();q,ans=data.get('question',''),data.get('answer','')
+                    if not isinstance(q,str) or not isinstance(ans,str) or len(q)>2000 or len(ans)>40000:raise ValueError('Invalid draft.')
+                    _core.put_setting('partial430',base64.b64encode(_core.seal_text(json.dumps({'q':q,'a':ans}))).decode('ascii') if q and ans.strip() else '');return json.dumps({'saved':True})
+                if command=='partial_take':
+                    _auth();raw=_core.setting('partial430','')
+                    if not raw:return json.dumps({'question':'','answer':''})
+                    _core.put_setting('partial430','')
+                    try:
+                        body=_core.unpack_text(base64.b64decode(raw));body=json.loads(body.decode('utf-8') if isinstance(body,bytes) else body)
+                        return json.dumps({'question':str(body.get('q',''))[:2000],'answer':str(body.get('a',''))[:40000]})
+                    except Exception:return json.dumps({'question':'','answer':''})
                 if command=='draft_save':
                     # The message being typed survives leaving the app. Stored encrypted like chats; empty removes it.
                     _auth();text=data.get('draft','')

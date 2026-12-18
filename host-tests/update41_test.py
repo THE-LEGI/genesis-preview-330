@@ -83,6 +83,10 @@ with tempfile.TemporaryDirectory() as d:
  ok(not g.get('needs_model') and g['answer'].startswith('My honest gaps right now') and 'small because it runs on your phone' in g['answer'] and 'AI model' not in g['answer'] and ' notes, ' in g['answer'],'asked about her gaps she answers herself, from her real state: '+str(g)[:160])
  b.set_language('de');g=call('ask',text='Was kannst du noch nicht?');ok(g['answer'].startswith('Meine ehrlichen Lücken'),'and in German when the app is German');b.set_language('en')
  ok('Search the web myself' in call('ask',text='What can you do?')['answer'] and 'I search the web myself' in call('ask',text='Can you access the internet?')['answer'],'her answers about abilities and the web describe what she really does now')
+ ok(call('partial_take')=={'question':'','answer':''} and call('partial_save',question='Why is the sky blue?',answer='Because of Rayleigh')['saved'],'the answer she is writing is kept while she writes')
+ raw=gc.setting('partial430','');ok(raw and 'Rayleigh' not in raw and b'Rayleigh' not in __import__('base64').b64decode(raw),'it is stored encrypted')
+ ok(call('partial_take')=={'question':'Why is the sky blue?','answer':'Because of Rayleigh'} and call('partial_take')['answer']=='' ,'after a sudden end it is handed back once')
+ call('partial_save',question='q',answer='text');ok(call('partial_save',question='q',answer='')['saved'] and call('partial_take')['answer']=='','a finished answer clears it')
  call('lock');ok('error' in call('reports') and 'error' in call('task_followup',text='Task: '+goal),'locked: no reports')
  call('unlock',password=pw)
  call('lock');ok('error' in call('web_answer',text='q',topic='t',pages=pages,confirmed=True,password=pw) and 'error' in call('task_plan',text='Task: '+goal),'locked: nothing runs')
@@ -102,4 +106,12 @@ with tempfile.TemporaryDirectory() as d2:
  b._root=None if False else b._root
  for q,kind in (('What skill and knowledge gap do xou got?','gaps'),('Was kannst du noch nicht?','gaps'),('what can you do for me','capabilities'),('What are the limits of physics?',None),('tell me about gaps in the fossil record',None)):
   ok(ni.self_intent(q)==kind,'questions about herself are recognised, questions about the world are not: '+q)
+# Update 43: she stays open like a normal app, nothing written is lost, doubled menu entries are gone
+main43=(ROOT/'app/src/main/java/org/genesis/preview/MainActivity.java').read_text(encoding='utf-8')
+ok('private boolean stayOpen(){return unlocked&&!appPasswordRequired&&hostReady;}' in main43 and 'lifecycle("stop");if(stayOpen())return;active=false;generation++;' in main43 and 'lifecycle("screen-off"); if(stayOpen())return;' in main43,'without password protection leaving closes, hides and stops nothing; with protection the old rules stay')
+ok('if(stayOpen()&&(busy||Viewer.showing()))workInBackground();' in main43 and '(expired||locked)&&!stay' in main43,'running work continues in the background and coming back does not lock')
+ok('String kept=Reasoning.split(written[0]).answer.trim();' in main43 and 'IMPORT_CANCELLED.get()||memoryStop?Reasoning' not in main43,'whatever ends an answer, the text written so far is kept')
+ok('call("partial_save"' in main43 and 'call("partial_take"' in main43 and 'this::restorePartial' in main43 and 'finally{if(partialKept)' in main43,'the answer is kept while she writes, cleared when it ends and restored after a sudden end')
+ok(main43.count('freeForBrowser();Viewer.research(this')==3 and 'freeForBrowser();Viewer.browse(' in main43 and 'local.optString("error").contains("RAM")' in main43,'the model leaves memory before the browser view opens and the summary gets a second try')
+ok('"Research a public topic"' not in main43 and '"Read a public HTTPS page"' not in main43 and '"Unified memory overview"' not in main43 and 'Create a picture","🖼' not in main43 and '"Turn internet off"' in main43,'doubled menu entries are removed, the internet switch stays')
 print('update41_test:',n,'checks passed')

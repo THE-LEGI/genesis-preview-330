@@ -1,39 +1,39 @@
-# GENESIS 42.0.0 — Stabiler, versteht Recherche-Wünsche, denkt bei Aufgaben weiter
+# GENESIS 43.0.0 — Bleibt offen, arbeitet im Hintergrund, verliert nichts Geschriebenes
 
-Installiert sich direkt über v38 bis v41 (gleiche Signatur). Deine Daten bleiben erhalten.
+Installiert sich direkt über v38 bis v42 (gleiche Signatur). Deine Daten bleiben erhalten.
 
-**Gegen das plötzliche Schließen**
-- Nimmt Android der Browser-Technik den Speicher weg, schloss sich bisher die ganze App. Jetzt schließt sich nur das Browserfenster. Das ist die wahrscheinlichste Ursache für dein Problem, bestätigt ist sie nicht.
-- Während sie eine Antwort schreibt, prüft sie alle paar Sekunden den freien Arbeitsspeicher. Wird er knapp, hört sie auf, behält das Geschriebene und sagt warum, bevor Android sie schließt.
-- Der Bildschirm bleibt an, solange sie arbeitet. Vorher konnte die Bildschirmsperre eine lange Antwort abschneiden.
-- Nach einem unerwarteten Ende sagt sie dir beim nächsten Start einmal, welchen Grund Android nennt. Jeder Grund steht im Fehlerprotokoll (Einstellungen → Erweitert).
+**Was dein Fehlerprotokoll gezeigt hat**
+- Beide unerwarteten Enden waren Android selbst: Dem Handy ging der Arbeitsspeicher aus, während GENESIS etwa 2,5 GB belegte. Sprachmodell und Browser-Ansicht waren gleichzeitig im Speicher.
+- Deshalb gibt sie das Sprachmodell jetzt frei, bevor ihre Browser-Ansicht öffnet, und lädt es danach wieder. Das kostet nach einer Suche ein paar Sekunden.
+- Fehlt nach einer Suche noch Speicher für die Zusammenfassung, wartet sie kurz und versucht es einmal neu. Klappt es nicht, nennt sie den echten Grund statt „Modell nicht geladen“.
+- Sie hört beim Schreiben früher auf, wenn der Speicher knapp wird.
 
-**Sie versteht, wenn du Recherche willst**
-- „Take research on …“, „research …“, „look up …“, „recherchiere …“, „mach eine Recherche zu …“ starten jetzt die Websuche. Bisher antwortete das Modell, es habe keinen Webzugriff.
-- Sagt ihr Modell trotzdem einmal, es könne etwas nicht nachsehen, steht darunter „Das kann ich nachsehen: im Web danach suchen“.
-- Bei Fragen nach Aktuellem (heute, neueste, Preis, Nachrichten, Jahreszahl) bietet sie die Websuche selbst an. Der neue Knopf „Ohne Web“ lässt sie aus eigenem Wissen antworten.
+**Wie eine normale App (wenn der Passwortschutz aus ist)**
+- Verlässt du die App, bleibt alles offen: Einstellungen, Erweitert, Fenster und Dialoge. Nichts wird versteckt, nichts gesperrt.
+- Eine Antwort, eine Websuche oder eine Aufgabe läuft im Hintergrund weiter. Eine Benachrichtigung zeigt das an und kann die Arbeit stoppen.
+- Ist der Passwortschutz an, gilt weiter die alte Regel: Sperre nach zwei Minuten.
+- Der Online-Chat-Modus schaltet sich beim Verlassen weiterhin ab. Lokale Antworten und Websuchen laufen weiter.
 
-**Sie kennt sich selbst**
-- Fragen wie „Was kannst du?“, „Was kannst du noch nicht?“ oder „What skill and knowledge gap do you got?“ beantwortet sie jetzt selbst aus ihrem echten Stand: was sie kann, wo ihre Lücken sind, wie viele Notizen und Berichte sie hat. Vorher kam der allgemeine Text des Sprachmodells („I am an AI model …“).
-- Ihr Modell weiß jetzt, dass GENESIS im Web suchen, sich erinnern und Dinge erstellen kann, und soll das nicht mehr abstreiten.
+**Nichts Geschriebenes geht verloren**
+- Egal warum eine Antwort endet (Stopp, Fehler, Speicher): Der bisher geschriebene Text bleibt im Chat, mit einem kurzen Hinweis.
+- Während sie schreibt, sichert sie die Antwort alle paar Sekunden verschlüsselt. Wird die App plötzlich beendet, steht der Text beim nächsten Start wieder im Chat.
 
-**Aufgaben: zweite Runde und eigenes Wissen**
-- Bleibt in einem Bericht etwas offen, bietet sie darunter eine zweite Runde mit bis zu zwei weiteren Suchen an. Du siehst sie, bevor etwas gesendet wird. Der vollständigere Bericht ersetzt den ersten.
-- Frühere Berichte nutzt sie als eigene, markierte Quelle.
-- Neu im Plus-Menü: „Meine Berichte“ zum Öffnen, Löschen und Fortsetzen. Unter Web-Antworten: „Tiefer gehen: daraus eine Aufgabe machen“.
+**Aufgeräumt**
+- Plus-Menü: „Bild, Dokument, Spiel, Video erstellen“ entfernt. Das bietet der Tab „Erstellen“.
+- Gedächtnis-Suche: „Notiz speichern“, „Übersicht“ und „Automatisch merken“ entfernt. Sie stehen direkt im Tab „Gedächtnis“.
+- Recherche-Menü: „Thema recherchieren“ und „Seite lesen“ entfernt. Das macht der Chat und „Website öffnen“. „Internet ausschalten“ bleibt.
 
-**Weitere Fehler behoben (aus einer Durchsicht des ganzen Codes)**
-- Wartende Nachrichten gingen verloren, wenn du die App kurz verlassen hast.
-- Nach einem Fehler war die getippte Frage weg; jetzt steht sie wieder in der Schreibleiste.
-- Eine schon gesendete Nachricht konnte nach einem Neustart wieder in der Schreibleiste stehen.
-- Eine hängende Seite oder ein Pop-up konnte ihre Websuche anhalten; eine Seite mit Ladefehler ließ die nächste leer aussehen.
-- „Volle Bilder sammeln“ verlor Vorschauen, die sie nicht erreicht hatte. „Stoppen“ wirkt bei hängenden Downloads sofort. Kleine Dateien galten fälschlich als leer. Gespeicherte Fotos standen manchmal auf der Seite.
-
-**Ehrlich zum Teststand**
-- Auf dem Computer geprüft und gebaut. Nichts davon ist auf einem Handy geprüft.
-- Die Ursache deiner zwei Abbrüche kenne ich nicht sicher. Bitte schick mir nach dem Update das Fehlerprotokoll, falls es wieder passiert; dort steht dann der Grund.
-- Noch offen: Auf Android 7 bis 9 zeigt „Meine Dateien“ nichts (dein Handy ist nicht betroffen). Rund 270 seltene Fehlermeldungen sind nur englisch.
+**Geprüft**
+- Alle Tests und der vollständige Build auf dem Computer. Das Verhalten im Hintergrund und der Speicher auf deinem Handy sind noch nicht getestet.
 
 ---
 
-**English, short:** Stability first: losing the browser engine no longer closes the app, she watches free memory while writing and stops early instead of being killed, the screen stays on while she works, and the reason Android gives for an unexpected exit is shown once and logged. She now understands "take research on …" and similar wording, and offers a web search herself. Tasks get a second round, earlier reports become her own source, and "My reports" is new. Not tested on a phone.
+# English
+
+Installs directly over v38 to v42 (same signature). Your data stays.
+
+- **Cause of the closes:** Android ran out of memory while the language model and the browser view were loaded together. The model is now released before the browser view opens, the summary gets a second try, and she stops writing earlier when memory is short.
+- **Like a normal app (password protection off):** leaving the app closes nothing, hides nothing and does not lock. Answers, searches and tasks continue in the background with a notification that can stop them. With password protection on, the old two-minute rule stays. The online chat mode still switches off when you leave.
+- **Nothing written is lost:** whatever ends an answer, the text so far stays in the chat. The answer is saved encrypted every few seconds and returns after a sudden close.
+- **Cleaner menus:** doubled entries removed from the plus menu, the memory search menu and the research menu.
+- **Checked:** all tests and the full build on the computer; not yet on a phone.
