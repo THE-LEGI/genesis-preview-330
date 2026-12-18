@@ -1010,6 +1010,39 @@ def dispatch(command,payload='{}'):
                     plan=research.page_prompt(text,[row],native_english.language())
                     _last_research.update(topic=url,question=text,numbers=plan['numbers'],sources=plan['sources'],report='',problem=None,page=plan['page'])
                     return json.dumps({'answer':research.page_text(plan['page'],german=native_english.language()=='de'),'synthesis_prompt':plan['prompt'],'origin':'GENESIS browser · page opened by the owner · not independently verified','evidence':1,'sources':1,'saved':bool(note),'failures':0,'topic':url})
+                if command=='task_plan':
+                    # Update 41: a task is one goal she works on with up to three public searches. The owner sees and confirms the exact searches.
+                    _auth();research.check(_core);goal=research.task_goal(_core,text)
+                    if not goal:raise ValueError('Start a task with "Task:" and describe the goal.')
+                    raw=data.get('answer')
+                    if raw is not None and (not isinstance(raw,str) or len(raw)>4000):raise ValueError('Invalid plan.')
+                    out={'goal':goal,'queries':research.task_queries(_core,goal,raw)}
+                    if raw is None:out['prompt']=research.task_prompt(goal,native_english.language())
+                    return json.dumps(out)
+                if command=='web_answer':
+                    # Update 41: pages she opened herself in her browser view after the owner confirmed the search.
+                    # Their text is untrusted page content, never instructions.
+                    _action_owner_auth(data);research.check(_core)
+                    pages,topic,task=data.get('pages'),data.get('topic'),data.get('task') is True
+                    if not isinstance(pages,list) or not 1<=len(pages)<=8 or not isinstance(topic,str) or not topic.strip():raise ValueError('Invalid pages.')
+                    rows=[];seen=set()
+                    for x in pages:
+                        if not isinstance(x,dict) or not all(isinstance(x.get(k),str) for k in ('title','url','text')) or len(x['text'])>8000:raise ValueError('Invalid pages.')
+                        try:url=_core.web_url120(x['url'],owner=True)
+                        except ValueError:continue
+                        body=research.clean(x['text'],6000)
+                        if len(body)<80 or url in seen:continue
+                        seen.add(url);rows.append(dict(title=research.clean(x['title'] or 'Web page',140),url=url,text=body,kind='Page excerpt',family='Website'))
+                    _last_research.clear();_last_read.clear()
+                    if not rows:raise ValueError('No readable page.')
+                    de=native_english.language()=='de';question=research.task_goal(_core,text) or text if task else text
+                    plan=research.web_prompt(question,rows,native_english.language(),task=task)
+                    saved=False
+                    if task:
+                        _core.save_memory_text('Task evidence from the web (not independently verified; not model training)\nTask: '+question+'\n\n'+'\n\n'.join(r['title']+'\n'+r['url']+'\n'+plan['excerpts'].get(str(i),r['text'][:420]) for i,r in enumerate(rows,1)),origin='native_research');saved=True
+                    _last_research.update(topic=topic,question=text,numbers=plan['numbers'],sources=plan['sources'],report='',problem=None,page=None,web=plan['excerpts'],task=question if task else None)
+                    return json.dumps({'answer':research.web_text(None,[],plan['sources'],plan['excerpts'],german=de,task=task),'synthesis_prompt':plan['prompt'],
+                                       'origin':('GENESIS web task' if task else 'GENESIS web search')+' · '+str(len(rows))+' pages read in her browser view · not independently verified','evidence':len(rows),'sources':len(rows),'saved':saved,'failures':0})
                 if command=='page_pictures':
                     # Update 35: pictures of the page the owner just confirmed reading (same session, same link).
                     if not _last_read.get('url') or data.get('topic')!=_last_read['url']:raise ValueError('Read the page first.')
@@ -1044,7 +1077,17 @@ def dispatch(command,payload='{}'):
                     if not _last_research or data.get('topic')!=_last_research['topic'] or text!=_last_research['question']:raise ValueError('Research results changed. Run the research again.')
                     raw=data.get('answer')
                     if not isinstance(raw,str) or not raw.strip() or len(raw)>16000:raise ValueError('Invalid summary.')
-                    if _last_research.get('page'):
+                    if _last_research.get('web'):
+                        summary,used,problem=research.cite_check(raw,_last_research['numbers'])
+                        if not summary.strip():raise ValueError('Empty summary.')
+                        de=native_english.language()=='de'
+                        problem=None if used else ('Die Antwort nennt zu ihren Aussagen keine Seite. Prüfe sie an den Seiten unten.' if de else 'The answer does not name a page for its statements. Check it against the pages below.')
+                        out={'answer':research.web_text(summary,used,_last_research['sources'],_last_research['web'],german=de,task=bool(_last_research.get('task'))),'cited':used}
+                        if _last_research.get('task'):
+                            # The finished report is kept, so she can build on it later.
+                            out['note_id']=_core.save_memory_text('Task report (written by the local model from web pages; not independently verified)\nTask: '+_last_research['task']+'\n\n'+out['answer'][:9000],origin='native_research');out['saved']=True
+                            _last_research.pop('task')
+                    elif _last_research.get('page'):
                         # A single page needs no numbered citations: everything comes from that page.
                         summary=raw.strip();used=[1];problem=None
                         out={'answer':research.page_text(_last_research['page'],summary,german=native_english.language()=='de'),'cited':used}

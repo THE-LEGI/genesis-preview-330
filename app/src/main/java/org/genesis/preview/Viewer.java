@@ -67,6 +67,9 @@ final class Viewer {
     private static final String READ_JS = "(function(){var b=document.body;return JSON.stringify({title:document.title||'',text:(b?b.innerText:'').slice(0,60000),signIn:!!document.querySelector('input[type=password]')});})()";
     private static String filesScript;
     /** The page-file finder (assets/viewer_files.js), called as a function with a mode and an argument. */
+    /** For her own web search: the article part of a page when it has one, so menus and footers stay out. */
+    private static final String ARTICLE_JS = "(function(){var b=document.body,best=null,n=0;var c=document.querySelectorAll('article,main,[role=main],#content,.content,#main');for(var i=0;i<c.length;i++){var t=(c[i].innerText||'').length;if(t>n){n=t;best=c[i];}}var all=b?(b.innerText||''):'';var text=(best&&n>=600&&n>=all.length*0.25)?best.innerText:all;return JSON.stringify({title:document.title||'',text:text.slice(0,20000),signIn:!!document.querySelector('input[type=password]')&&all.length<2500});})()";
+
     private static String script(Activity a, String mode, String arg) throws Exception {
         if (filesScript == null) {
             try (java.io.InputStream in = a.getAssets().open("viewer_files.js"); java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
@@ -264,6 +267,120 @@ final class Viewer {
         }
     }
 
+    // ---- Update 41: "My files" — what she saved on this phone, to open, share or delete ----
+
+    private static void say(Activity a, String message) { DiagLog.add("files", message); try { android.widget.Toast.makeText(a, message, android.widget.Toast.LENGTH_LONG).show(); } catch (RuntimeException ignored) {} }
+    private static String size(long bytes) { return bytes >= 1048576 ? String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0) : Math.max(1, bytes / 1024) + " KB"; }
+
+    private static List<Object[]> saved(Activity a, int kind) {
+        List<Object[]> out = new ArrayList<>();
+        java.util.Collection<String> volumes = Build.VERSION.SDK_INT >= 29 ? android.provider.MediaStore.getExternalVolumeNames(a) : java.util.Collections.singletonList("external");
+        for (String volume : volumes) {
+            Uri base = kind == 0 ? android.provider.MediaStore.Video.Media.getContentUri(volume) : kind == 1 ? android.provider.MediaStore.Images.Media.getContentUri(volume) : android.provider.MediaStore.Audio.Media.getContentUri(volume);
+            String where = Build.VERSION.SDK_INT >= 29 ? "relative_path" : "_data";
+            try (android.database.Cursor c = a.getContentResolver().query(base, new String[]{"_id", "_display_name", "_size", "mime_type", where}, where + " LIKE ?", new String[]{"%GENESIS/%"}, "date_added DESC")) {
+                while (c != null && c.moveToNext() && out.size() < 300) {
+                    String place = String.valueOf(c.getString(4)); if (Build.VERSION.SDK_INT < 29) { int i = place.indexOf("GENESIS/"), e = place.lastIndexOf('/'); place = i >= 0 && e > i ? place.substring(i, e) : "GENESIS"; }
+                    out.add(new Object[]{android.content.ContentUris.withAppendedId(base, c.getLong(0)), String.valueOf(c.getString(1)), c.getLong(2), String.valueOf(c.getString(3)), place.replaceAll("/$", "")});
+                }
+            } catch (RuntimeException ignored) {}
+        }
+        return out;
+    }
+
+    static void myFiles(final Activity a, final Host h) {
+        if (a.isFinishing()) return;
+        LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(h.background());
+        LinearLayout bar = new LinearLayout(a); bar.setOrientation(LinearLayout.HORIZONTAL); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackgroundColor(h.surface());
+        TextView close = chip(a, h, "✕", h.text());
+        TextView title = new TextView(a); title.setTextSize(16); title.setTextColor(h.text()); title.setText(Lang.t("My files", "Meine Dateien"));
+        bar.addView(close); bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f)); root.addView(bar);
+        LinearLayout tabs = new LinearLayout(a); tabs.setOrientation(LinearLayout.HORIZONTAL); tabs.setPadding(h.dp(8), h.dp(8), h.dp(8), h.dp(4));
+        final String[] names = {Lang.t("Videos", "Videos"), Lang.t("Pictures", "Bilder"), Lang.t("Audio", "Audio")};
+        final TextView[] tab = new TextView[3]; final int[] current = {0};
+        final LinearLayout list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(h.dp(8), 0, h.dp(8), h.dp(16));
+        final Dialog dialog = fullScreen(a, root, h.background()); final Handler ui = new Handler(Looper.getMainLooper());
+        final List<List<Object[]>> lists = new ArrayList<>(); for (int k = 0; k < 3; k++) lists.add(new ArrayList<Object[]>());
+        final Runnable[] fill = new Runnable[1], load = new Runnable[1];
+        fill[0] = () -> {
+            for (int k = 0; k < 3; k++) {
+                android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); g.setCornerRadius(h.dp(14)); g.setColor(k == current[0] ? h.accent() : h.surface());
+                tab[k].setBackground(g); tab[k].setTextColor(k == current[0] ? h.background() : h.text()); tab[k].setText(names[k] + " " + lists.get(k).size());
+            }
+            list.removeAllViews();
+            final List<Object[]> items = lists.get(current[0]);
+            if (items.isEmpty()) {
+                TextView none = new TextView(a); none.setTextColor(h.secondary()); none.setTextSize(14); none.setPadding(h.dp(8), h.dp(24), h.dp(8), 0);
+                none.setText(Lang.t("Nothing saved here yet. Files you download in my browser view appear here.", "Hier ist noch nichts gespeichert. Dateien, die du in meiner Browseransicht herunterlädst, erscheinen hier.")); list.addView(none); return;
+            }
+            for (final Object[] item : items) {
+                final Uri uri = (Uri) item[0]; final String name = (String) item[1], mime = (String) item[3];
+                LinearLayout row = new LinearLayout(a); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setMinimumHeight(h.dp(56)); row.setFocusable(true);
+                LinearLayout words = new LinearLayout(a); words.setOrientation(LinearLayout.VERTICAL); words.setPadding(h.dp(8), h.dp(6), 0, h.dp(6));
+                TextView top = new TextView(a); top.setText(name); top.setTextColor(h.text()); top.setTextSize(15); top.setSingleLine(true); top.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                TextView under = new TextView(a); under.setText(size((Long) item[2]) + " · " + item[4]); under.setTextColor(h.secondary()); under.setTextSize(12); under.setSingleLine(true); under.setEllipsize(TextUtils.TruncateAt.START);
+                words.addView(top); words.addView(under); row.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
+                final Runnable open = () -> { if (current[0] == 1) savedPicture(a, h, uri, name); else play(a, h, uri, mime, name, null); };
+                TextView dots = chip(a, h, "⋮", h.text()); dots.setTextSize(20); dots.setContentDescription(Lang.t("More for ", "Mehr zu ") + name);
+                dots.setOnClickListener(v -> {
+                    android.widget.PopupMenu menu = new android.widget.PopupMenu(a, v);
+                    menu.getMenu().add(0, 1, 0, Lang.t("Open", "Öffnen")); menu.getMenu().add(0, 2, 1, Lang.t("Share", "Teilen")); menu.getMenu().add(0, 3, 2, Lang.t("Delete", "Löschen"));
+                    menu.setOnMenuItemClickListener(m -> {
+                        if (m.getItemId() == 1) open.run();
+                        else if (m.getItemId() == 2) {
+                            try { a.startActivity(android.content.Intent.createChooser(new android.content.Intent(android.content.Intent.ACTION_SEND).setType(mime).putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), Lang.t("Share file", "Datei teilen"))); }
+                            catch (RuntimeException e) { say(a, Lang.t("No app can take this file.", "Keine App kann diese Datei annehmen.")); }
+                        } else new android.app.AlertDialog.Builder(a).setTitle(Lang.t("Delete this file?", "Diese Datei löschen?")).setMessage(name + "\n\n" + Lang.t("It is removed from the phone. This cannot be undone.", "Sie wird vom Handy entfernt. Das lässt sich nicht rückgängig machen."))
+                            .setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).setPositiveButton(Lang.t("Delete", "Löschen"), (d, w) -> {
+                                boolean gone = false; try { gone = a.getContentResolver().delete(uri, null, null) > 0; } catch (RuntimeException ignored) {}
+                                if (gone) { items.remove(item); fill[0].run(); }
+                                else say(a, Lang.t("Android did not let me delete this file. It was probably saved before the app was last installed. You can delete it in the phone's file app.", "Android hat mich diese Datei nicht löschen lassen. Sie wurde vermutlich vor der letzten Installation der App gespeichert. Du kannst sie in der Dateien-App des Handys löschen."));
+                            }).show();
+                        return true;
+                    });
+                    menu.show();
+                });
+                row.addView(dots); row.setOnClickListener(v -> open.run()); list.addView(row);
+            }
+        };
+        for (int k = 0; k < 3; k++) {
+            final int index = k; tab[k] = new TextView(a); tab[k].setText(names[k]); tab[k].setTextSize(14); tab[k].setGravity(Gravity.CENTER); tab[k].setMinHeight(h.dp(44)); tab[k].setFocusable(true);
+            tab[k].setOnClickListener(v -> { current[0] = index; fill[0].run(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f); lp.setMargins(h.dp(4), 0, h.dp(4), 0); tabs.addView(tab[k], lp);
+        }
+        root.addView(tabs);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(a); scroll.addView(list); root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        close.setOnClickListener(v -> dialog.dismiss());
+        dialog.setOnDismissListener(d -> OPEN.remove(dialog));
+        load[0] = () -> new Thread(() -> {
+            final List<List<Object[]>> fresh = new ArrayList<>(); for (int k = 0; k < 3; k++) fresh.add(saved(a, k));
+            ui.post(() -> { if (!dialog.isShowing()) return; for (int k = 0; k < 3; k++) { lists.get(k).clear(); lists.get(k).addAll(fresh.get(k)); } if (lists.get(current[0]).isEmpty()) for (int k = 0; k < 3; k++) if (!lists.get(k).isEmpty()) { current[0] = k; break; } fill[0].run(); });
+        }, "genesis-my-files").start();
+        dialog.show(); fill[0].run(); load[0].run();
+    }
+
+    /** A saved picture, fitted to the screen. */
+    private static void savedPicture(final Activity a, final Host h, final Uri uri, String name) {
+        FrameLayout root = new FrameLayout(a); root.setBackgroundColor(0xFF000000);
+        final android.widget.ImageView view = new android.widget.ImageView(a); view.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); view.setContentDescription(name);
+        root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        TextView close = chip(a, h, "✕", 0xFFFFFFFF); root.addView(close, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
+        final Dialog dialog = fullScreen(a, root, 0xFF000000); close.setOnClickListener(v -> dialog.dismiss()); dialog.setOnDismissListener(d -> OPEN.remove(dialog)); dialog.show();
+        final android.util.DisplayMetrics m = a.getResources().getDisplayMetrics(); final Handler ui = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            android.graphics.Bitmap bitmap = null;
+            try {
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); o.inJustDecodeBounds = true;
+                try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { android.graphics.BitmapFactory.decodeStream(in, null, o); }
+                int sample = 1; while (o.outWidth / (sample * 2) >= m.widthPixels || o.outHeight / (sample * 2) >= m.heightPixels) sample *= 2;
+                o = new android.graphics.BitmapFactory.Options(); o.inSampleSize = sample;
+                try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { bitmap = android.graphics.BitmapFactory.decodeStream(in, null, o); }
+            } catch (Exception | OutOfMemoryError ignored) {}
+            final android.graphics.Bitmap shown = bitmap;
+            ui.post(() -> { if (!dialog.isShowing()) return; if (shown != null) view.setImageBitmap(shown); else { dialog.dismiss(); say(a, Lang.t("I could not open this picture.", "Ich konnte dieses Bild nicht öffnen.")); } });
+        }, "genesis-saved-picture").start();
+    }
+
     interface Collected { void done(JSONArray pages, boolean stopped); }
     static final String SEARCH = "https://html.duckduckgo.com/html/?q=";
     static final int MAX_PAGES = 6, PAGE_TEXT = 6000;
@@ -292,7 +409,7 @@ final class Viewer {
                     if (taken[0] >= perQuery || index[0] >= found.size() || index[0] >= perQuery + 3 || pages.length() >= MAX_PAGES) { nextQuery[0].run(); return; }
                     final JSONObject c = found.get(index[0]); final String u = c.optString("u"), site = PictureSaver.site(u);
                     if (!seen.add(u.replaceAll("[?#].*$", ""))) { nextPage[0].run(); return; }
-                    v.visit(u, READ_JS, 1300, read -> {
+                    v.visit(u, ARTICLE_JS, 1300, read -> {
                         try {
                             if (read == null) v.line("✗", site + Lang.t(" · did not load", " · hat nicht geladen"));
                             else {

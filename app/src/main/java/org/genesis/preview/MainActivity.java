@@ -1411,6 +1411,7 @@ public class MainActivity extends Activity {
         if(voiceTurns.beginThinking()&&localVoiceChat())stopVoiceTransport();else stopSpeech();
         if(!voiceAutomatic){if(freeWorkerChat(text)||developmentChat(text)||repositoryChat(text)){if(voiceTurns.thinking())stopSpeech();return;}}
         if(!voiceAutomatic&&(clipsLatest?mediaChat(text)||galleryChat(text):galleryChat(text)||mediaChat(text)))return;
+        if(!voiceAutomatic&&taskChat(text))return;
         if(!voiceAutomatic&&phoneChat(text))return;
         if(!voiceAutomatic&&creationChat(text))return;
         if(!voiceAutomatic&&!"off".equals(nexusChatMode)&&!"auto".equals(nexusChatMode)&&!"free".equals(nexusChatMode)){confirmWorkspaceChat(text,nexusChatMode);return;}
@@ -1561,11 +1562,14 @@ public class MainActivity extends Activity {
         final boolean advanced=!"local".equals(cloudMode)&&("search".equals(mode)||"deep".equals(mode)||"dossier".equals(mode));
         EditText password=actionPassword();
         if(android.os.Build.VERSION.SDK_INT>=26)password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        final boolean webSearch="search".equals(mode)&&!advanced&&online;
         boolean investigation="investigation".equals(mode);
         String investigationConsent="";
         if(investigation){org.json.JSONArray qs=route.optJSONArray("research_queries");if(qs==null||qs.length()!=3){error("Invalid investigation plan.");return;}investigationConsent=(route.has("self_research_reason")?"I chose "+topic+" to "+route.optString("self_research_reason")+".\n\n":"")+"Send these public queries to Wikipedia, Crossref and (stage 1) Europe PMC. Completed stages are saved encrypted for resume; no private notes or history are sent.\n\n"+qs.optString(0)+"\n"+qs.optString(1)+"\n"+qs.optString(2);}
-        new PrivateDialogBuilder(this).setTitle("Confirm public research").setMessage(investigation?investigationConsent:(advanced?"Send only this public topic to Groq browser search (provider may access other public search services). No local history or notes.":read?(PagePictures.afterRead(text)=='p'?"Afterwards I fetch up to 40 pictures of this page and show them numbered. ":PagePictures.afterRead(text)=='m'?"Afterwards I list the videos and sounds of this page. ":"")+(Eyes.ready(this)?"Request this public HTTPS page, up to three of its pictures (and the access rules). The text and what the pictures show are also kept as encrypted notes, so GENESIS can use them later:":"Request this public HTTPS page (and its access rules). Its readable text is also kept as an encrypted note, so GENESIS can use it later:"):dossier?"Send only this public topic to Wikipedia, Crossref, Europe PMC and arXiv (normalized search phrase):":deep?"Send only this public topic to Wikipedia, Crossref and Europe PMC:":"Send only this public topic to Wikipedia and Crossref:")+"\n\n"+topic+"\n\nNo private notes or chat history are sent."+(("learn".equals(mode)||"dossier_learn".equals(mode))?"\nRetrieved evidence will be saved to encrypted memory as unverified material.":"")).setView(password).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Research",(d,w)->{
+        new PrivateDialogBuilder(this).setTitle("Confirm public research").setMessage(investigation?investigationConsent:(webSearch?Lang.t("I search the web for this (DuckDuckGo), open the best results in my browser view and read them. You can watch and stop at any time. Sign-in pages are skipped.","Ich suche das im Web (DuckDuckGo), öffne die besten Treffer in meiner Browseransicht und lese sie. Du kannst zusehen und jederzeit stoppen. Anmeldeseiten überspringe ich."):advanced?"Send only this public topic to Groq browser search (provider may access other public search services). No local history or notes.":read?(PagePictures.afterRead(text)=='p'?"Afterwards I fetch up to 40 pictures of this page and show them numbered. ":PagePictures.afterRead(text)=='m'?"Afterwards I list the videos and sounds of this page. ":"")+(Eyes.ready(this)?"Request this public HTTPS page, up to three of its pictures (and the access rules). The text and what the pictures show are also kept as encrypted notes, so GENESIS can use them later:":"Request this public HTTPS page (and its access rules). Its readable text is also kept as an encrypted note, so GENESIS can use it later:"):dossier?"Send only this public topic to Wikipedia, Crossref, Europe PMC and arXiv (normalized search phrase):":deep?"Send only this public topic to Wikipedia, Crossref and Europe PMC:":"Send only this public topic to Wikipedia and Crossref:")+"\n\n"+topic+"\n\nNo private notes or chat history are sent."+(("learn".equals(mode)||"dossier_learn".equals(mode))?"\nRetrieved evidence will be saved to encrypted memory as unverified material.":"")).setView(password).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Research",(d,w)->{
             String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
+            final Runnable classic=()->{
+            if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
             IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");
             beginBackgroundJob();final boolean[] refusedRead={false};
             submit(()->{
@@ -1601,7 +1605,11 @@ public class MainActivity extends Activity {
                 final char next=read&&!advanced&&!r.has("error")&&topic.equals(lastReadPage)?PagePictures.afterRead(text):0;
                 if(next!=0)root.post(()->{if(!unlocked||busy)return;if(next=='m')fetchClips(Lang.t("Videos and sounds of the page","Videos und Töne der Seite"),topic);else fetchGallery(Lang.t("All pictures of the page","Alle Bilder der Seite"),topic,false);});
             });stop.setVisibility(View.VISIBLE);
-            status.setText("Researching public sources…");
+            status.setText(Lang.t("Researching public sources…","Recherchiere in öffentlichen Quellen…"));
+            };
+            // Update 41: an ordinary search runs in her own browser view; the fixed sources stay as the fallback.
+            if(webSearch){hideKeyboard();stopSpeech();Viewer.research(this,viewerHost(),Lang.t("Searching the web","Suche im Web"),java.util.Collections.singletonList(topic),3,(pages,stopped)->webAnswer(text,topic,pages,stopped,pass,false,classic));}
+            else classic.run();
         }).show();
     }
     private void turn(JSONObject t){
@@ -2937,6 +2945,80 @@ public class MainActivity extends Activity {
         },r->{if(r.has("error")){error(r.optString("error"));return;}finishChat(text,r);});
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Reading the page…","Lese die Seite…"));
     }
+    // ---- Update 41: answers and task reports from pages she read herself ----
+    /** The pages of a finished web search become one answer. Nothing read: the fallback runs, or she says so. */
+    private void webAnswer(final String text,final String topic,final org.json.JSONArray pages,final boolean stopped,final String pass,final boolean task,final Runnable fallback){
+        if(!unlocked||closed)return;
+        if(pages.length()==0){
+            if(stopped){status.setVisibility(View.VISIBLE);status.setText(Lang.t("Stopped. Nothing was read.","Gestoppt. Es wurde nichts gelesen."));return;}
+            DiagLog.add("search","no page read for a "+(task?"task":"search"));
+            if(fallback!=null){fallback.run();return;}
+            error(Lang.t("I could not read a single page for this. The search page may be unreachable right now. Please try again later.","Ich konnte dazu keine einzige Seite lesen. Vielleicht ist die Suchseite gerade nicht erreichbar. Bitte versuche es später noch einmal."));return;
+        }
+        if(busy){sessionHandler.postDelayed(()->webAnswer(text,topic,pages,stopped,pass,task,fallback),1500);return;}
+        final int requestGeneration=generation;
+        IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
+        submit(()->{
+            JSONObject result=call("web_answer",args("text",text).put("topic",topic).put("pages",pages).put("password",pass).put("confirmed",true).put("task",task));
+            if(result.has("error"))return result;
+            if(result.has("synthesis_prompt")&&!IMPORT_CANCELLED.get()&&localModelReady()){
+                runOnUiThread(()->{if(resumed&&requestGeneration==generation)status.setText(task?Lang.t("Writing the report…","Schreibe den Bericht…"):Lang.t("Writing the answer from the pages…","Schreibe die Antwort aus den Seiten…"));});
+                JSONObject local;
+                try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
+                catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
+                if(!local.has("error")){
+                    JSONObject merged=call("research_synthesis",args("text",text).put("topic",topic).put("answer",local.optString("answer")));
+                    if(!merged.has("error")){
+                        result.put("answer",merged.getString("answer")).put("origin",result.optString("origin")+" · written by the local model, citations checked");
+                        if(merged.has("problem"))result.put("problem",merged.getString("problem"));
+                        if(merged.optBoolean("saved"))result.put("saved",true);
+                    }
+                }
+            }
+            result.remove("synthesis_prompt");
+            return saveChatResult(text,result);
+        },r->{if(r.has("error")){giveBack(text);error(r.optString("error"));return;}finishChat(text,r);});
+        stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Sorting what I read…","Sortiere, was ich gelesen habe…"));
+    }
+    private void askTask(){
+        if(!unlocked||busy)return;
+        final EditText goal=input(Lang.t("e.g. Find out which … and compare them","z. B. Finde heraus, welche … und vergleiche sie"),false);goal.setMinLines(2);
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Give her a task","Ihr eine Aufgabe geben")).setMessage(Lang.t("Describe one goal. I plan up to three web searches, show them to you first, read the pages and write one report.","Beschreibe ein Ziel. Ich plane bis zu drei Websuchen, zeige sie dir vorher, lese die Seiten und schreibe einen Bericht.")).setView(goal).setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
+            .setPositiveButton(Lang.t("Plan","Planen"),(d,w)->{String typed=goal.getText().toString().trim();if(typed.isEmpty())return;question.setText(Lang.t("Task: ","Aufgabe: ")+typed);sendChat();}).show();
+    }
+    /** "Task: …" / "Aufgabe: …": she plans the searches, the owner confirms them, then she works through them. */
+    private boolean taskChat(final String text){
+        if(!text.matches("(?is)^\\s*(task|aufgabe|auftrag)\\s*[:：].*"))return false;
+        if(!online){error(Lang.t("A task needs the web. Web access is off; turn it on first.","Eine Aufgabe braucht das Web. Der Webzugriff ist aus; schalte ihn zuerst ein."));return true;}
+        final int requestGeneration=generation;question.setText("");
+        IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
+        submit(()->{
+            JSONObject plan=call("task_plan",args("text",text));
+            if(plan.has("error")||!plan.has("prompt")||IMPORT_CANCELLED.get()||!localModelReady())return plan;
+            JSONObject local;
+            try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",plan.getString("prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
+            catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;return plan;}
+            if(local.has("error"))return plan;
+            JSONObject checked=call("task_plan",args("text",text).put("answer",local.optString("answer")));
+            return checked.has("error")?plan:checked;
+        },r->{
+            giveBack(text);
+            if(r.has("error")){error(r.optString("error"));return;}
+            final org.json.JSONArray qs=r.optJSONArray("queries");final String goal=r.optString("goal");if(qs==null||qs.length()==0||!active||!unlocked||generation!=requestGeneration)return;
+            final java.util.List<String> queries=new java.util.ArrayList<>();StringBuilder shown=new StringBuilder();
+            for(int i=0;i<qs.length()&&i<3;i++){queries.add(qs.optString(i));shown.append(i+1).append(". ").append(qs.optString(i)).append('\n');}
+            final EditText password=actionPassword();
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Work on this task?","Diese Aufgabe bearbeiten?")).setMessage(goal+"\n\n"+Lang.t("I run these web searches (DuckDuckGo) and read the best pages for each in my browser view:","Ich starte diese Websuchen (DuckDuckGo) und lese zu jeder die besten Seiten in meiner Browseransicht:")+"\n\n"+shown+"\n"+Lang.t("Only these search words are sent, no notes and no chat history. You can watch and stop at any time. The report is kept as an encrypted note.","Gesendet werden nur diese Suchwörter, keine Notizen und kein Chatverlauf. Du kannst zusehen und jederzeit stoppen. Der Bericht wird als verschlüsselte Notiz behalten."))
+                .setView(password).setNegativeButton(Lang.t("Cancel","Abbrechen"),(d,w)->password.setText(""))
+                .setPositiveButton(Lang.t("Start","Starten"),(d,w)->{
+                    final String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
+                    hideKeyboard();stopSpeech();
+                    Viewer.research(this,viewerHost(),Lang.t("Working on the task","Bearbeite die Aufgabe"),queries,queries.size()==1?4:2,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null));
+                }).show();
+        });
+        stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Planning the task…","Plane die Aufgabe…"));
+        return true;
+    }
     /** A file saved from the browser view is noted in the chat, with a play line, as soon as she is free. */
     private void browserSaved(final String answer,final android.net.Uri uri,final String mime,final String page){
         if(!unlocked||closed||answer==null)return;
@@ -3014,8 +3096,8 @@ public class MainActivity extends Activity {
         new PrivateDialogBuilder(this).setTitle(Lang.t("Add or create","Hinzufügen oder erstellen")).setItems(new String[]{
             Lang.t("🖼  Create a picture","🖼  Bild erstellen"),Lang.t("📄  Create a document","📄  Dokument erstellen"),Lang.t("🎮  Create a game","🎮  Spiel erstellen"),
             Lang.t("🎬  Create a video","🎬  Video erstellen"),Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge"),
-            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen")},(d,i)->{
-            switch(i){case 0:showTab(1);studio.pictureDialog(null);break;case 1:createDocument();break;case 2:createGame();break;case 3:createVideo();break;case 4:documentMenu();break;case 5:mediaMenu();break;case 6:askAboutPicture();break;case 7:askWebsite();break;}
+            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🧭  Give her a task","🧭  Ihr eine Aufgabe geben"),Lang.t("📁  My files","📁  Meine Dateien")},(d,i)->{
+            switch(i){case 0:showTab(1);studio.pictureDialog(null);break;case 1:createDocument();break;case 2:createGame();break;case 3:createVideo();break;case 4:documentMenu();break;case 5:mediaMenu();break;case 6:askAboutPicture();break;case 7:askWebsite();break;case 8:askTask();break;case 9:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;}
         }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
     private CreateStudio.Host studioHost(){
