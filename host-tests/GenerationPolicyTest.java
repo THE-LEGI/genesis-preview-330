@@ -4,13 +4,13 @@ public class GenerationPolicyTest {
     private static void check(boolean value,String what){if(!value)throw new AssertionError(what);System.out.println("PASS "+what);n++;}
     private static void policy(String text,boolean cont,int tokens,int seconds){GenerationPolicy p=GenerationPolicy.forText(text,cont);check(p.tokens==tokens&&p.seconds==seconds,text.substring(0,Math.min(50,text.length()))+" budget");}
     public static void main(String[] args){
-        policy("Explain gravity",false,256,300);
+        policy("Explain gravity",false,512,480);
         policy("Say hello in one short sentence.",false,96,150);
-        policy("Explain gravity in detail: a detailed answer",false,512,480);
-        policy("Schritt für Schritt",false,512,480);
+        policy("Explain gravity in detail: a detailed answer",false,1024,720);
+        policy("Schritt für Schritt",false,1024,720);
         policy("Bitte kurz erklären",false,96,150);
-        policy("x".repeat(701),false,512,480);
-        policy("Continue answer",true,256,300);
+        policy("x".repeat(701),false,1024,720);
+        policy("Continue answer",true,512,480);
         policy("A detailed story in one sentence",false,96,150);
         String[] want={"eos","length","timeout","decode","output"};
         for(int i=0;i<want.length;i++)check(GenerationPolicy.finish(i+3).equals(want[i]),"finish "+want[i]);
@@ -26,10 +26,10 @@ public class GenerationPolicyTest {
         check(GenerationPolicy.validProfile("balanced")&&!GenerationPolicy.validProfile("invalid")&&!GenerationPolicy.validProfile(null),"profile validation");
         check(GenerationPolicy.forProfile("long detailed story",false,"compact",false).tokens==128,"compact response budget");
         check(GenerationPolicy.forProfile("long detailed story",false,"battery",false).seconds==180,"battery deadline");
-        check(GenerationPolicy.forProfile("explain gravity",false,"detailed",false).tokens==384,"detailed preference");
+        check(GenerationPolicy.forProfile("explain gravity",false,"detailed",false).tokens==768,"detailed preference");
         check(GenerationPolicy.forProfile("explain gravity",false,"detailed",true).tokens==256,"device constraint overrides preference");
         check(GenerationPolicy.forProfile("one sentence",false,"detailed",false).tokens==96,"explicit short request wins");
-        check(GenerationPolicy.forProfile("continue",true,"detailed",false).tokens==256,"continuation budget stable");
+        check(GenerationPolicy.forProfile("continue",true,"detailed",false).tokens==512,"continuation budget stable");
         check(java.util.Arrays.equals(GenerationPolicy.trimCharacters(h,4),new String[]{"q3","a3"}),"character budget preserves recent pairs");
         check(GenerationPolicy.trimCharacters(h,1).length==0,"character budget drops oversized pair");
         check(GenerationPolicy.trimCharacters(h,12).length==6,"character budget retains exact fit");
@@ -59,11 +59,11 @@ public class GenerationPolicyTest {
         check("de-DE".equals(VoicePolicy.installedLocale(java.util.Arrays.asList(null,"de_DE"),"de")),"normalize provider locale");
         check("".equals(VoicePolicy.installedLocale(null,"de")),"missing support fails closed");
         check(GenerationPolicy.validProfile("adaptive"),"adaptive profile valid");
-        check(GenerationPolicy.forProfile("Explain gravity",false,"adaptive",false).tokens==256,"adaptive everyday budget");
+        check(GenerationPolicy.forProfile("Explain gravity",false,"adaptive",false).tokens==512,"adaptive everyday budget");
         check(GenerationPolicy.forProfile("Explain gravity",false,"adaptive",true).tokens==144,"adaptive low resource budget");
-        check(GenerationPolicy.forProfile("Detailed answer",false,"adaptive",false).tokens==512,"adaptive preserves explicit detailed answer");
+        check(GenerationPolicy.forProfile("Detailed answer",false,"adaptive",false).tokens==1024,"adaptive preserves explicit detailed answer");
         check(GenerationPolicy.forProfile("Briefly explain",false,"adaptive",false).tokens==96,"adaptive respects explicit brevity");
-        check(GenerationPolicy.forProfile("Continue answer",true,"adaptive",false).tokens==256,"adaptive preserves continuation");
+        check(GenerationPolicy.forProfile("Continue answer",true,"adaptive",false).tokens==512,"adaptive preserves continuation");
         VoiceTurnSession turns=new VoiceTurnSession();
         check(!turns.active()&&!turns.receivedTranscript()&&!turns.beginThinking(),"idle never starts microphone or chat");
         turns.start();int epoch=turns.epoch();check(turns.listening()&&!turns.beginThinking()&&!turns.beginSpeaking(),"listening requires reviewed transcript");
@@ -116,7 +116,7 @@ public class GenerationPolicyTest {
         check(GenerationPolicy.classify("Was ist Photosynthese?",false)==GenerationPolicy.Task.FACTUAL,"German factual question");
         check(GenerationPolicy.classify("Write a poem about the sea",false)==GenerationPolicy.Task.CREATIVE&&GenerationPolicy.forText("Write a poem about the sea",false).temperature>0.75f,"creative requests sample freely");
         GenerationPolicy math=GenerationPolicy.forText("Solve 3x + 5 = 20",false);
-        check(math.task==GenerationPolicy.Task.REASONING&&math.thinkBudget==512&&math.tokens==384&&math.seconds==480,"math gets a private reasoning budget");
+        check(math.task==GenerationPolicy.Task.REASONING&&math.thinkBudget==512&&math.tokens==640&&math.seconds==600,"math gets a private reasoning budget");
         check(GenerationPolicy.forText("Berechne 17 * 23",false).thinkBudget>0,"German arithmetic reasons");
         check(GenerationPolicy.forText("Compare these two approaches in detail",false).thinkBudget==1024,"long reasoning budget");
         check(GenerationPolicy.forText("Briefly: what is 2+2?",false).thinkBudget==0,"explicit brevity disables reasoning");

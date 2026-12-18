@@ -2192,19 +2192,26 @@ public class MainActivity extends Activity {
     private String storagePlace(){return !StorageHome.wanted(this)?Lang.t("phone","Handy"):StorageHome.card(this)!=null?Lang.t("memory card","Speicherkarte"):Lang.t("memory card (missing!)","Speicherkarte (fehlt!)");}
     private String screenState(){android.content.SharedPreferences p=ScreenLearnService.prefs(this);return !p.getBoolean(ScreenLearnService.ON,false)?Lang.t("off","aus"):!ScreenLearnService.connected()?Lang.t("waiting for Android permission","wartet auf Android-Freigabe"):p.getBoolean(ScreenLearnService.PAUSED,false)?Lang.t("paused","pausiert"):Lang.t("on","an");}
     /** The status card under the title: what GENESIS is doing right now, in every section. Tap for details. */
+    private int shownMood=-1;
     private void refreshStatusCard(){
         if(statusCard==null||closed)return;
         String text=status.getText().toString().trim();boolean problem=!text.isEmpty()&&status.getCurrentTextColor()==problemColor();
         StudioJobs.Job job=runningCreation();
         if(!unlocked&&text.isEmpty()){statusCard.setVisibility(View.GONE);return;}
         statusCard.setVisibility(View.VISIBLE);
-        String title;
-        if(problem)title="⚠  "+Lang.t("Needs your attention","Braucht deine Aufmerksamkeit");
-        else if(busy)title="⏳  "+Lang.t("Working","Arbeitet")+(backgroundJob?Lang.t(" · continues when you leave"," · läuft weiter, wenn du gehst"):"");
-        else if(job!=null)title="🎨  "+StudioService.kindLabel(job.kind)+(job.progress>0?" · "+Math.round(job.progress*100)+" %":"");
-        else if(!unlocked)title="🔒  "+Lang.t("Locked","Gesperrt");
-        else title="✓  "+Lang.t("Ready","Bereit");
-        statusTitle.setText(title);statusTitle.setTextColor(problem?problemColor():textColor());
+        String title;String lower=text.toLowerCase(java.util.Locale.ROOT);
+        boolean failed=startupError!=null||(problem&&(lower.startsWith("operation failed")||lower.startsWith("startup bridge")));
+        boolean updating=busy&&!problem&&(lower.contains("update")||lower.contains("aktualisier"));
+        if(failed)title=Lang.t("Error","Fehler");
+        else if(problem)title=Lang.t("Needs your attention","Braucht deine Aufmerksamkeit");
+        else if(updating)title=Lang.t("Updating","Aktualisiert");
+        else if(busy)title=Lang.t("Occupied","Beschäftigt")+(waiting.isEmpty()?"":" · "+waiting.size()+Lang.t(" waiting"," warten"))+(backgroundJob?Lang.t(" · continues when you leave"," · läuft weiter, wenn du gehst"):"");
+        else if(job!=null)title=StudioService.kindLabel(job.kind)+(job.progress>0?" · "+Math.round(job.progress*100)+" %":"");
+        else if(!unlocked)title=Lang.t("Locked","Gesperrt");
+        else title=Lang.t("Ready","Bereit");
+        int mood=Face.mood(failed,problem,updating,busy||job!=null,!unlocked);
+        if(mood!=shownMood){shownMood=mood;Face face=new Face(mood);face.setBounds(0,0,dp(24),dp(24));statusTitle.setCompoundDrawablesRelative(face,null,null,null);statusTitle.setCompoundDrawablePadding(dp(10));statusTitle.setGravity(android.view.Gravity.CENTER_VERTICAL);}
+        statusTitle.setText(title);statusTitle.setTextColor(failed?Face.COLOR[Face.ANGRY]:problem?problemColor():textColor());
         status.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);
         String summary=unlocked?Lang.t("Engine: ","Engine: ")+chatEngineDetail()+" · Web: "+(online?Lang.t("on","an"):Lang.t("off","aus"))+" · "+Lang.t("Screen learning: ","Bildschirm-Lernen: ")+screenState()+" · "+Lang.t("Storage: ","Speicher: ")+storagePlace():"";
         if(job!=null&&!problem&&!busy&&!job.title.isEmpty())summary=job.title+(job.stage.isEmpty()?"":" · "+job.stage);

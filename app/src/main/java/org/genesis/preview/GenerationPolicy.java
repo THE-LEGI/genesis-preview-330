@@ -34,13 +34,14 @@ final class GenerationPolicy {
         Task task=classify(text,continuation);
         // Temperature per task: facts and arithmetic need precision; stories need variety.
         float temp=task==Task.FACTUAL?0.3f:task==Task.CREATIVE?0.8f:task==Task.REASONING?0.6f:0.7f;
-        if(continuation)return new GenerationPolicy(256,300,task,temp,0);
+        // Update 38: twice the room for answers. The model still stops by itself when it is done; this is only the ceiling.
+        if(continuation)return new GenerationPolicy(512,480,task,temp,0);
         if(task==Task.SHORT)return new GenerationPolicy(96,150,task,temp,0);
         boolean long_=LONG.matcher(key).find()||key.length()>700;
         // Reasoning tokens are private and come on top of the answer budget; the time limit grows with them.
-        if(task==Task.REASONING)return new GenerationPolicy(long_?512:384,long_?600:480,task,temp,long_?1024:512);
-        if(long_)return new GenerationPolicy(512,480,task,temp,0);
-        return new GenerationPolicy(256,300,task,temp,0);
+        if(task==Task.REASONING)return new GenerationPolicy(long_?1024:640,long_?900:600,task,temp,long_?1024:512);
+        if(long_)return new GenerationPolicy(1024,720,task,temp,0);
+        return new GenerationPolicy(512,480,task,temp,0);
     }
     static boolean validProfile(String mode){return "adaptive".equals(mode)||"balanced".equals(mode)||"compact".equals(mode)||"detailed".equals(mode)||"battery".equals(mode);}
     static GenerationPolicy forProfile(String text,boolean continuation,String mode,boolean constrained){
@@ -48,9 +49,11 @@ final class GenerationPolicy {
         // Reasoning costs time and energy: off when the phone is constrained or the owner chose compact/battery.
         if("compact".equals(mode)||"battery".equals(mode))return base.with(Math.min(base.tokens,128),Math.min(base.seconds,180),0);
         if(constrained&&base.thinkBudget>0)base=base.with(Math.min(base.tokens,256),Math.min(base.seconds,300),0);
-        if("adaptive".equals(mode)&&!continuation&&base.tokens==256&&constrained)return base.with(144,180,0);
+        if("adaptive".equals(mode)&&!continuation&&base.tokens==512&&constrained)return base.with(144,180,0);
+        // A hot phone or one short of memory keeps the earlier, smaller ceilings.
+        if(constrained&&base.tokens>=512)base=base.with(base.tokens/2,base.tokens>=1024?480:300,0);
         // Explicit brief request and constrained device take priority. Detailed is a preference, not unlimited generation.
-        if("detailed".equals(mode)&&!constrained&&base.tokens==256&&!continuation)return base.with(384,420,base.thinkBudget);
+        if("detailed".equals(mode)&&!constrained&&base.tokens==512&&!continuation)return base.with(768,600,base.thinkBudget);
         return base;
     }
     private static final Pattern CURRENT=Pattern.compile("\\b(latest|current|today|tonight|this week|news|recent|aktuell(?:e|en|er)?|heute|neueste[nrs]?|nachrichten|diese woche)\\b");

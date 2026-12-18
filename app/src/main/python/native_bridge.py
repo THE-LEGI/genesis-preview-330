@@ -955,7 +955,14 @@ def dispatch(command,payload='{}'):
                         # The app may let the local model write a cited answer from these sources (research_synthesis).
                         r['synthesis_prompt']=plan['prompt']
                         _last_research.update(topic=route['research_topic'],question=text,numbers=plan['numbers'],sources=plan['sources'],report=r['answer'],problem=r.get('problem'),page=plan.get('page'))
-                    if not r['evidence']:r['problem']='No readable source evidence. Review the access notes and retry with a different public topic.'
+                    if not r['evidence'] and mode=='read':
+                        # One page that could not be read: a plain sentence instead of an empty research report.
+                        de=native_english.language()=='de';why='; '.join(result['failures'])[:300];refused='403' in why or '401' in why or 'denied' in why.lower()
+                        r['answer']=((('Ich konnte diese Seite nicht öffnen: Die Website hat meine Anfrage abgelehnt. So antworten Seiten, die nur Browser oder angemeldete Besucher hereinlassen. Ich gebe mich nicht als Browser aus und umgehe keinen Schutz. Du kannst die Seite selbst öffnen oder mir einen anderen Link schicken.' if refused else 'Ich konnte auf dieser Seite keinen lesbaren Text finden.') if de else
+                                      ('I could not open this page: the website refused my request. Sites answer like this when they only let browsers or signed-in visitors in. I do not pretend to be a browser and I do not get around protection. You can open the page yourself or send me another link.' if refused else 'I could not find readable text on this page.'))
+                                     +('\n\n'+('Technischer Grund: ' if de else 'Technical reason: ')+why if why else ''))
+                        r['problem']='Die Seite wurde nicht gelesen.' if de else 'The page was not read.'
+                    elif not r['evidence']:r['problem']='No readable source evidence. Review the access notes and retry with a different public topic.'
                     elif r['failures']:r['problem']='Some source services were unavailable. See access notes.'
                     return json.dumps(r)
                 if command=='page_pictures':
