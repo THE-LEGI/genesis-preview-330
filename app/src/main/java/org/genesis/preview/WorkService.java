@@ -35,13 +35,19 @@ public final class WorkService extends Service {
         catch(RuntimeException e){wanted=false;cancel=null;return false;}
     }
     static void end(Context c){
-        wanted=false;cancel=null;
+        wanted=false;cancel=null;note="";
         // Never stopService() here: Android ends the app if a service requested with startForegroundService()
         // is stopped before it went to the foreground (a quick answer finishes within milliseconds).
         // A service that has not started yet sees wanted=false in onStartCommand and ends itself.
         WorkService s=live;if(s!=null&&s.foreground)s.finish();
     }
     static boolean wanted(){return wanted;}
+    private static volatile String note="";
+    /** Update 45: a short progress line such as "Task 2 of 5". Never content. Also renews the time the processor may stay awake. */
+    static void note(Context c,String line){
+        note=line==null?"":line;WorkService s=live;if(s==null||!s.foreground)return;
+        try{NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null)nm.notify(NOTICE,s.notification());if(s.wake!=null)s.wake.acquire(WAKE_LIMIT_MS);}catch(RuntimeException ignored){}
+    }
     private static final String DONE_CHANNEL="genesis_done";private static final int DONE_NOTICE=27103;
     /** Update 44: work that finished while GENESIS was not on screen is announced once. The notification never shows the question or the answer. */
     static void done(Context c){
@@ -66,7 +72,7 @@ public final class WorkService extends Service {
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
         // The notification never shows the question or the answer.
         return b.setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle(Lang.t("GENESIS is working","GENESIS arbeitet"))
-            .setContentText(Lang.t("Finishing your request in the background. Tap to open.","Deine Anfrage wird im Hintergrund fertiggestellt. Tippen zum Öffnen."))
+            .setContentText(note.isEmpty()?Lang.t("Finishing your request in the background. Tap to open.","Deine Anfrage wird im Hintergrund fertiggestellt. Tippen zum Öffnen."):note)
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel,Lang.t("Stop","Stopp"),stop).build();
     }

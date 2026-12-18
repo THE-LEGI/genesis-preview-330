@@ -129,4 +129,9 @@ ok('private boolean developerMode(){return getPreferences(MODE_PRIVATE).getBoole
 man44=(ROOT/'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
 ok('<data android:mimeType="text/plain"/>' in man44 and 'mime.startsWith("text/")' in main43 and 'Shared with me.' in main43,'a link or text shared from another app lands in the message bar and is not sent by itself')
 ok('android:label="${appLabel}"' in man44 and "manifestPlaceholders = [appLabel: 'Gen' + versionName.split(" in (ROOT/'app/build.gradle').read_text(encoding='utf-8'),'the app is called Gen plus the update number')
+# Update 45
+main45=(ROOT/'app/src/main/java/org/genesis/preview/MainActivity.java').read_text(encoding='utf-8')
+ok('if(!voiceAutomatic&&taskListChat(text))return;\n        if(!voiceAutomatic&&taskChat(text))return;' in main45 and 'private void nextListTask(){' in main45 and 'private void finishTaskList(){' in main45 and 'This is your one approval for the whole list.' in main45,'a task list is planned, approved once and worked off one after another')
+ok('(backgroundJob||WorkService.wanted())&&taskList==null' in main45 and 'taskStopped=true;stopSpeech();cancelWork();' in main45 and 'static void note(Context c,String line)' in (ROOT/'app/src/main/java/org/genesis/preview/WorkService.java').read_text(encoding='utf-8'),'the background service stays for the whole list, shows only "Task 2 of 5" and its Stop ends the list')
+ok('Lang.t("Continue","Weiter")' in main45 and 'ask one short question first instead of guessing' in nid.MODEL_IDENTITY,'a stopped answer can be continued; she asks back when a request is unclear')
 print('update41_test:',n,'checks passed')

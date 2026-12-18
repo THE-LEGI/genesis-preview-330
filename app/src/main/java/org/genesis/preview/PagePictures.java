@@ -40,6 +40,16 @@ final class PagePictures {
         if (t.matches(".*\\b(?:pictures?|images?|photos?|pics?|bild|bilder[n]?|fotos?|gifs?)\\b.*") || ALL.matcher(t).find()) return 'p';
         return 0;
     }
+    /** The goals of "Tasks: …": one per line or separated by semicolons, numbering removed, at most five. */
+    static java.util.List<String> taskGoals(String text){
+        java.util.List<String> out=new java.util.ArrayList<>();
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?is)^\\s*(?:tasks|aufgaben|aufträge|auftraege)\\s*[:：](.*)$").matcher(text==null?"":text);if(!m.matches())return out;
+        for(String part:m.group(1).split("[\\n;]+")){
+            String g=part.replaceFirst("^\\s*(?:[-*•]|\\(?\\d{1,2}[.):])\\s*","").replaceAll("\\s+"," ").trim();
+            if(g.length()>=8&&g.length()<=400&&!out.contains(g))out.add(g);
+        }
+        return out;
+    }
     private static final Pattern FOLLOW_WATCH = Pattern.compile("^(?:please |bitte )?(?:watch|play|open|view|show|anschauen|ansehen|abspielen|öffnen|oeffnen|öffne|spiel|spiele|zeig|zeige)(?: (?:it|this|that|them|me|me it|me that|it for me|the (?:video|page|link|site|clip)|that (?:video|page|link)|es|sie|das|ihn|mir|mir das|es mir|es ab|das video|die seite|den link|das video ab))?(?: please| bitte| now| jetzt)?[.!]?$");
     private static final Pattern FOLLOW_LOAD = Pattern.compile("^(?:please |bitte )?(?:download|save|get|herunterladen|runterladen|laden|speichern|speichere|lade|lad)(?: (?:it|this|that|them|the (?:video|file|clip|videos|files)|that video|es|sie|das|ihn|das video|die datei|die videos))?(?: herunter| runter)?(?: please| bitte| now| jetzt)?[.!]?$");
     /** Update 43: a short follow-up about the page she last had: 'w' watch or open it, 'd' download from it, or 0.

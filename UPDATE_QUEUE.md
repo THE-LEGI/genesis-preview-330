@@ -2,7 +2,7 @@
 
 One sentence per feature of the update that is being developed. An entry moves to "Done" when it is built and tested on the computer.
 
-## Update 44 — ready for release (app name: Gen44)
+## Update 44 — released (Gen44)
 
 ### Done
 Cleanup
@@ -23,16 +23,22 @@ Interaction
 13. **Refusal net** — if her model says it cannot open or show something, one tap opens the page in her browser view.
 14. **Largest versions from the gallery** — one tap opens the page in her browser view with the file list.
 
-## Update 45 — plan: she acts on her own
-1. **Task list** — several tasks at once, all planned searches approved in one step.
-2. **Works the list off alone** — in the background, one report each, with pause, skip and stop.
-3. **Progress notice** — "Task 2 of 5", never the content.
-4. **Summary when you come back** — what she found and what stayed open.
-5. **Learns from reports** — key facts become removable encrypted notes.
-6. **Self-review** — searches that found nothing are worded differently next time.
-7. **Asks back** — one short question when a request is unclear.
-8. **Continue** — a stopped answer can be continued with one tap.
-9. **More phone actions** — alarm, calendar, call or message draft, navigation; each asks first.
+## Update 45 — ready for release (Gen45)
+
+### Done
+1. **Task list** — "Tasks:" with 2 to 5 tasks (or plus menu › Give her a task list); she plans the searches for all of them.
+2. **One approval** — all tasks and all planned searches are shown once; one Start approves the whole list.
+3. **Works the list off alone** — task after task, one report each, also while you are in another app (password protection off).
+4. **Progress notice** — the notification shows "Task 2 of 5", never the content; its Stop ends the list.
+5. **Closing summary** — one message: what is done, what stayed open, what was not reached.
+6. **Continue** — a stopped or cut-off answer gets a "Continue" button.
+7. **Asks back** — her model is told to ask one short question when a request is unclear.
+
+### Moved to 46
+- Pause and skip inside a list (Stop exists).
+- Key facts of reports as separate notes (reports themselves are already reused as her own source).
+- Self-review of searches that found nothing.
+- Calendar entry and message draft as phone actions (maps, navigation, apps, call, alarm, timer exist).
 
 ## Update 46 — plan: final cleanup and buffer
 1. **One research flow** — web search, read a link, Task; the old typed research commands go.
@@ -42,7 +48,7 @@ Interaction
 5. **Passphrase once per session** when protection is on.
 6. **Plain words everywhere**, German for the remaining messages.
 7. **Less memory for the model**, **memory card fallback for downloads**.
-8. Whatever 44 and 45 leave open.
+8. From 45: pause and skip in a task list, key facts of reports as notes, self-review of empty searches, calendar entry and message draft.
 
 Limits that stay: every search is shown before it is sent, sign-in pages are not read, nothing is downloaded or sent to another app without your tap.
 
