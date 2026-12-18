@@ -2466,7 +2466,6 @@ public class MainActivity extends Activity {
         {View v=row("🗃",Lang.t("Advanced workspace","Erweiterter Arbeitsbereich"),Lang.t("Workflows, documents, generation preferences","Abläufe, Dokumente, Generierungs-Einstellungen"),this::workspaceMenu);box.addView(v);}
         {View v=row("🩺",Lang.t("System diagnostics","Systemdiagnose"),Lang.t("Check memory, storage and model state","Speicher, Ablage und Modellzustand prüfen"),this::systemDiagnostics);box.addView(v);}
         {View v=row("📜",Lang.t("Development charter","Entwicklungs-Charta"),Lang.t("Mission and review of proposed improvements","Mission und Prüfung vorgeschlagener Verbesserungen"),this::developmentMenu);box.addView(v);}
-        {View v=row("✅",Lang.t("Release readiness","Release-Bereitschaft"),Lang.t("Local checklist before a new version","Lokale Checkliste vor einer neuen Version"),()->submit(()->readinessSnapshot(),r->showDevelopmentReport("Release readiness",r)));box.addView(v);}
         {View v=row("🧪",Lang.t("Self-test","Selbsttest"),Lang.t("She checks her own functions on this phone","Sie prüft ihre eigenen Funktionen auf diesem Handy"),()->runSelfTest(false));box.addView(v);}
         {View v=row("📋",Lang.t("Error log","Fehlerprotokoll"),Lang.t("What went wrong; read, share or clear","Was schiefging; lesen, teilen oder leeren"),this::showErrorLog);box.addView(v);}
         ScrollView sc=new ScrollView(this);sc.addView(box);

@@ -94,7 +94,7 @@ with tempfile.TemporaryDirectory() as d:
    ok('keinen Bilderordner' in call('media_file',text='3',index=2,folder=d).get('error','') and 'Lies zuerst die Seite' in call('media_file',text='3',index=9,folder=folder).get('error',''),'only the app folder and numbers from the list are accepted')
    one=call('media_file',text='3',index=2,folder=folder)
    ok(one.get('bytes')==len(mp4) and os.path.basename(one['path'])=='media-2.mp4','the bridge downloads the named open file')
-   ok('watched or heard' in call('media_file',text='1',index=0,folder=folder).get('error',''),'the bridge refuses watch-only entries')
+   ok('ansehen oder anhören' in call('media_file',text='1',index=0,folder=folder).get('error',''),'the bridge refuses watch-only entries')
    b._last_read.clear()
    ok('Lies zuerst die Seite' in call('media_file',text='3',index=2,folder=folder).get('error',''),'after another research the old list is no longer served')
   finally:

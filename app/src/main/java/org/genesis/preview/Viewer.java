@@ -213,7 +213,7 @@ final class Viewer {
     private static final class Visitor {
         final Dialog dialog; final WebView web; final TextView steps, now; final android.widget.ScrollView stepScroll;
         final Handler ui = new Handler(Looper.getMainLooper()); final StringBuilder list = new StringBuilder();
-        boolean closed, finished; int token; Runnable pageFinished, pageFailed; Runnable onStopped;
+        boolean closed, finished; int token; Runnable pageFinished, pageFailed; Runnable onStopped; String lastHref = "";
 
         Visitor(Activity a, Host h, String heading) {
             LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(h.background());
@@ -232,7 +232,7 @@ final class Viewer {
             try { CookieManager.getInstance().setAcceptThirdPartyCookies(web, false); } catch (RuntimeException ignored) {}
             web.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return !allowed(String.valueOf(request.getUrl())); }
-                @Override public void onPageFinished(WebView view, String target) { if (pageFinished != null) pageFinished.run(); }
+                @Override public void onPageFinished(WebView view, String target) { if (target != null && target.equals(lastHref)) return; /* a late signal of the page before */ if (pageFinished != null) pageFinished.run(); }
                 @Override public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) { if (request.isForMainFrame() && pageFailed != null) pageFailed.run(); }
             });
             web.setWebChromeClient(new WebChromeClient());
@@ -256,13 +256,20 @@ final class Viewer {
             now.setText(url.replaceFirst("^https://", ""));
             final Runnable fail = () -> { if (closed || mine != token || done[0]) return; done[0] = true; pageFinished = null; pageFailed = null; try { web.stopLoading(); } catch (RuntimeException ignored) {} then.onReceiveValue(null); };
             eval[0] = () -> {
-                if (closed || mine != token || done[0]) return; done[0] = true; ui.removeCallbacks(fail); pageFinished = null; pageFailed = null;
-                web.evaluateJavascript(js, value -> { if (!closed && mine == token) then.onReceiveValue(value); });
+                if (closed || mine != token || done[0]) return; done[0] = true; ui.removeCallbacks(eval[0]); pageFinished = null; pageFailed = null; try { web.stopLoading(); } catch (RuntimeException ignored) {}
+                // The page reports its own address too: a visit that never left the previous page (a blocked or failed load) is not read as the new one.
+                String body = js.trim(); while (body.endsWith(";")) body = body.substring(0, body.length() - 1).trim();
+                web.evaluateJavascript("(function(){var v=null;try{v=" + body + ";}catch(e){}return JSON.stringify({h:location.href,v:v});})()", value -> {
+                    if (closed || mine != token) return;
+                    String result = null;
+                    try { JSONObject o = object(value); String here = o.optString("h"); if (allowed(here) && !here.equals(lastHref) && !o.isNull("v")) { lastHref = here; result = o.getString("v"); } } catch (Exception ignored) {}
+                    then.onReceiveValue(result);
+                });
             };
             pageFinished = () -> { if (closed || mine != token || done[0]) return; ui.removeCallbacks(eval[0]); ui.postDelayed(eval[0], settle); };
-            pageFailed = () -> { ui.removeCallbacks(fail); ui.post(fail); };
-            ui.postDelayed(fail, 20000);
+            pageFailed = () -> { ui.removeCallbacks(eval[0]); ui.post(fail); };
             if (!allowed(url)) { ui.post(fail); return; }
+            ui.postDelayed(eval[0], 15000);
             web.loadUrl(url);
         }
     }
@@ -399,11 +406,11 @@ final class Viewer {
             final String query = queries.get(qi[0]);
             v.line("🔎", Lang.t("Search: ", "Suche: ") + query);
             final String words; try { words = java.net.URLEncoder.encode(query, "UTF-8"); } catch (Exception e) { nextQuery[0].run(); return; }
-            final int[] site = {0}; final Runnable[] ask = new Runnable[1];
-            ask[0] = () -> v.visit(SEARCH_SITES[site[0]] + words, resultsJs, 900, value -> {
+            final int[] engine = {0}; final Runnable[] ask = new Runnable[1];
+            ask[0] = () -> v.visit(SEARCH_SITES[engine[0]] + words, resultsJs, 900, value -> {
                 final List<JSONObject> found = new ArrayList<>();
                 try { JSONArray list = array(value); for (int i = 0; i < list.length(); i++) { JSONObject o = list.optJSONObject(i); if (o != null && allowed(o.optString("u"))) found.add(o); } } catch (Exception ignored) {}
-                if (found.isEmpty()) { v.line("✗", value == null ? Lang.t("The search page did not load.", "Die Suchseite hat nicht geladen.") : Lang.t("The search page showed no results.", "Die Suchseite zeigte keine Ergebnisse.")); if (site[0] + 1 < SEARCH_SITES.length) { site[0]++; v.line("🔎", Lang.t("Trying the second search site", "Versuche die zweite Suchseite")); ask[0].run(); } else nextQuery[0].run(); return; }
+                if (found.isEmpty()) { v.line("✗", value == null ? Lang.t("The search page did not load.", "Die Suchseite hat nicht geladen.") : Lang.t("The search page showed no results.", "Die Suchseite zeigte keine Ergebnisse.")); if (engine[0] + 1 < SEARCH_SITES.length) { engine[0]++; v.line("🔎", Lang.t("Trying the second search site", "Versuche die zweite Suchseite")); ask[0].run(); } else nextQuery[0].run(); return; }
                 final int[] index = {-1}, taken = {0}; final Runnable[] nextPage = new Runnable[1];
                 nextPage[0] = () -> {
                     index[0]++;

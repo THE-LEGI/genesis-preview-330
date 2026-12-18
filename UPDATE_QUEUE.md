@@ -2,9 +2,12 @@
 
 One sentence per feature of the update that is being developed. An entry moves to "Done" when it is built and tested on the computer.
 
-## Update 41 — in development
+## Update 41 — ready for release
 
 ### Queue
+(empty — everything below is built and tested on the computer, not yet on a phone)
+
+### Done
 **Real web search**
 1. **Web search** — she searches the open web in her browser view and collects the best results.
 2. **Reads the results** — she opens the top results herself, skips sign-in pages, and answers from them with numbered sources.
@@ -25,11 +28,12 @@ One sentence per feature of the update that is being developed. An entry moves t
 11. **My files** — a library inside the app for everything she saved on the card, with Videos, Pictures and Audio.
 12. **Share and delete** — each saved file can be played, shared or deleted from the library.
 13. **Full pictures behind previews** — one button collects the full pictures of all previews on a page.
-14. **German error messages** — the remaining English error messages get German versions.
-15. **Old screens removed** — screens that no longer serve the goal are taken out.
+14. **German error messages** — 89 error messages of the daily-use parts have German versions.
+15. **Old screen removed** — "Release readiness" left the Advanced menu; the self-test replaces it.
 
-### Done
-(nothing yet)
+### Still open from this update
+- About 270 rarely seen error messages are still English only.
+- The old web interface inside the core is not removed yet.
 
 ## Ideas for later
 - A licensed natural voice (English).
