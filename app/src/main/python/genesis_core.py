@@ -1,7 +1,7 @@
 # GENESIS AI v2.60.0 — single-file Python 3 launcher
 """Bounded public HTTP(S) fetching; no sessions, credentials, or access-control bypass."""
 import http.client, ipaddress, re, socket, ssl, time
-VERSION='37.0.0'
+VERSION='37.0.1'
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, urljoin, urlunsplit
 
@@ -8528,12 +8528,19 @@ WEB120_LOCK=threading.RLock()
 WEB120_RUN=threading.Lock()
 WEB120_AGENT='GENESIS-AI'
 
-def web_url120(value):
+_SECRET_PARAM120=re.compile(r'(?i)(?:^|&)(?:access_?token|id_?token|refresh_?token|token|api_?key|apikey|password|passwd|pwd|secret|client_secret|session(?:_?id)?|phpsessid|jsessionid|auth|authorization|signature|x-amz-signature|x-amz-credential)=')
+def web_url120(value,owner=False):
+    """A public page address. Links GENESIS finds or builds herself never carry parameters. A link the owner typed
+    and confirmed (owner=True) may carry them, because ordinary pages need them ("?page=2&tags=…"); parameters that
+    look like a login, key or signed link are still refused, and the part after # is dropped."""
     p=validate_url(value)
-    if p.scheme!='https' or p.query or p.fragment:raise ValueError('Nur öffentliche HTTPS-Links ohne Parameter oder Fragment.')
+    if owner:
+        if p.scheme!='https':raise ValueError('Only public HTTPS links.')
+        if len(p.query)>600 or _SECRET_PARAM120.search(p.query):raise ValueError('This link carries a login, key or signature. I do not open private links.')
+    elif p.scheme!='https' or p.query or p.fragment:raise ValueError('Nur öffentliche HTTPS-Links ohne Parameter oder Fragment.')
     # No embedded credentials, query secrets, or authorization links persisted.
     if re.search(r'(?i)/(?:token|reset-password|oauth|magic-link|invite)(?:/|$)',p.path):raise ValueError('Keine privaten Anmelde- oder Einladungslinks.')
-    return urlunsplit((p.scheme,p.netloc,p.path or '/','',''))
+    return urlunsplit((p.scheme,p.netloc,p.path or '/',p.query if owner else '',''))
 
 def web_safe_link120(value):
     try:
@@ -8597,8 +8604,8 @@ def web_robots120(text,url):
 def web_guard120():
     if not online_enabled() or UPDATE_STOP or UPDATE_REQUESTED.is_set() or LOCAL_SHUTDOWN.is_set() or setting('protection_stopped','0')=='1':raise ValueError('Internet ist deaktiviert oder GENESIS pausiert / aktualisiert.')
 
-def web_fetch120(url,fetch=None):
-    web_guard120();url=web_url120(url);fetch=fetch or fetch_public;robots={}
+def web_fetch120(url,fetch=None,owner=False):
+    web_guard120();url=web_url120(url,owner=owner);fetch=fetch or fetch_public;robots={}
     with WEB120_LOCK:
         recent=next((x for x in web_inbox120() if x['kind']=='rate' and urlsplit(x['url']).hostname==urlsplit(url).hostname and time.time()-x['last']<3600),None)
     if recent:return {'url':url,'final_url':url,'status':'needs_human','reason':'Rate limit cooldown: wait at least one hour.','http_status':429}
@@ -8840,13 +8847,13 @@ def github130(data,reader=None):
 
 # Repeat public pages only within a short in-memory TTL. Never cache authenticated content.
 _web_fetch130_base=web_fetch120
-def web_fetch120(url,fetch=None):
-    if fetch is not None:return _web_fetch130_base(url,fetch)
-    web_guard120();url=web_url120(url);now=time.monotonic()
+def web_fetch120(url,fetch=None,owner=False):
+    if fetch is not None:return _web_fetch130_base(url,fetch,owner)
+    web_guard120();url=web_url120(url,owner=owner);now=time.monotonic()
     with PUBLIC130_LOCK:
         row=PUBLIC130_CACHE.get(url)
         if row and now-row[0]<180:return dict(row[1],cached=True)
-    result=_web_fetch130_base(url)
+    result=_web_fetch130_base(url,None,owner)
     if result.get('status')=='retrieved':
         with PUBLIC130_LOCK:
             if len(PUBLIC130_CACHE)>=32:PUBLIC130_CACHE.pop(next(iter(PUBLIC130_CACHE)))

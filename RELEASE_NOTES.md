@@ -1,43 +1,19 @@
-# GENESIS 37.0.0 — Jeder Link wird erkannt, Uhr und Timer öffnen sich wirklich, Videos und Töne, ihr Gesicht als Symbol
+# GENESIS 37.0.1 — Links mit Parametern werden gelesen
 
-Installiert sich direkt über v35 oder v36 (gleiche Signatur). Deine Daten bleiben erhalten.
+Installiert sich direkt über v36 oder v37 (gleiche Signatur). Deine Daten bleiben erhalten.
 
-**Behoben nach deinem Test von 36.0.0**
-- Links: Jede Nachricht mit einem Link führt jetzt zur Frage, ob sie die Seite lesen soll, egal was sonst dabeisteht und auch mit Zeilenumbruch. Vorher antwortete das Sprachmodell „Ich kann keine Links öffnen“.
-- „Check this link and show me all pictures“ liest die Seite und zeigt danach direkt die nummerierten Bilder, ohne zweite Nachfrage. Das geht auch bei Seiten, die fast nur aus Bildern bestehen.
-- „Open the clock app“ öffnet jetzt wirklich die Uhr, auch wenn sie auf deinem Handy „Uhr“ heißt. Gleiches gilt für Kamera, Einstellungen, Kalender, Kontakte, Galerie, Rechner, Dateien, Nachrichten, Musik, E-Mail und Browser.
-- Findet sie eine App nicht, sagt sie das klar, statt so zu tun, als hätte sie sie geöffnet.
-- Timer und Wecker: Die Uhr-App öffnet sich jetzt sichtbar mit dem Wert. In 36.0.0 wurde der Timer nur still im Hintergrund übergeben.
+**Behoben nach deinem Test von 37.0.0**
+- Ein Link wie „…/index.php?page=post&s=list&tags=all“ wurde abgelehnt mit „Nur öffentliche HTTPS-Links ohne Parameter oder Fragment“. Links, die du selbst schickst und bestätigst, dürfen jetzt gewöhnliche Parameter enthalten. Der Teil nach „#“ wird weggelassen.
+- Weiter abgelehnt werden Links, die eine Anmeldung, einen Schlüssel, eine Sitzung oder eine Signatur in den Parametern tragen. Solche Links sind privat.
+- Links, die sie selbst findet oder baut, tragen weiterhin nie Parameter.
 
-**Videos, Musik und Töne einer Seite**
-1. Schick ihr einen Link und bestätige das Lesen wie bisher.
-2. Schreib „Zeig mir alle Videos“ (oder „… alle Sounds“, „… die Musik der Seite“). Sie fragt einmal nach und listet dann nummeriert auf, was die Seite enthält.
-3. Hinter jedem Eintrag steht „herunterladbar“ oder „nur ansehen oder anhören“.
-4. Schreib eine Nummer („2“ oder „Video 2“):
-   - Eine Datei, die die Seite offen anbietet, lädt sie unverändert auf dein Handy: Videos nach Filme/GENESIS, Töne nach Musik/GENESIS (zuerst auf die Karte, wenn sie als Zuhause gewählt ist). Darunter erscheint „▶ Datei öffnen“.
-   - Alles andere (Streams, YouTube und andere Player, geschützte Medien) lädt sie nicht herunter, sondern öffnet es dir zum Ansehen oder Anhören.
-- Stopp bricht einen Download ab und entfernt die halbe Datei. Grenze: 700 MB und 15 Minuten pro Datei.
-- Bilder und GIFs gehen weiter über „Zeig mir alle Bilder“. „Bild 3“ meint immer ein Bild, „Video 3“ immer ein Video; eine nackte Zahl gehört zur zuletzt gezeigten Liste.
-
-**Ihr Bild**
-- Dein Bild ist jetzt das App-Symbol (auch in der Liste der letzten Apps und in den Einstellungen).
-- Es erscheint groß in allen GENESIS-Benachrichtigungen, im Widget und über „Wie kann ich helfen?“.
-- Das winzige Zeichen ganz oben in der Statusleiste bleibt ein einfaches Symbol: Android zeigt dort nur einfarbige Umrisse, ein Foto würde als weißer Fleck erscheinen.
-
-**Deine Inhaltsregeln gelten auch für Bilder und Videos aus dem Netz**
-- Inhalte für Erwachsene sind nicht eingeschränkt, auch gezeichnete.
-- Übersprungen wird, was die Schlagwörter der Seite als Minderjährige, Tiere, die ausgeschlossenen Themen oder als echte oder gefälschte Personen ausweisen. Die Antwort nennt die Anzahl.
-- Auf einer Erwachsenen-Seite holt sie nur Bilder, deren Schlagwörter sie prüfen kann. Bilder ganz ohne Schlagwörter überspringt sie dort.
-- Normale Seiten und normale Bilder sind davon nicht betroffen.
-
-**Schutz**
-- Nur öffentliche HTTPS-Dateien, die Zugriffsregeln der Seite werden beachtet, keine Anmeldung, kein Umgehen von Sperren oder Kopierschutz.
-- Medien, die eine Seite erst per Skript nachlädt, sieht sie nicht. Seiten, die automatisches Lesen verbieten oder eine Anmeldung verlangen, liest sie nicht und sagt das.
+**Stabilität**
+- Die App behält ihren Bildschirm jetzt, wenn sich am Gerät etwas ändert (Tastatur angeschlossen, Dunkelmodus, Schriftgröße, Anzeige). Vorher konnte Android den Bildschirm mitten in der Arbeit verwerfen und neu aufbauen. Das war vermutlich auch der Grund, warum die Emulator-Prüfung zweimal erst im zweiten Lauf bestand.
 
 **Ehrlich zum Teststand**
-- Auf dem Computer geprüft: 26 Python- und 57 Java-Prüfungen, darunter genau deine Nachrichten aus den Bildschirmfotos. Die App wurde gebaut und startet im Emulator.
-- Noch nicht auf einem Handy geprüft: ein echter großer Download, das Speichern unter Filme und Musik, und wie das Symbol auf deinem Startbildschirm zugeschnitten wird.
+- Auf dem Computer geprüft, darunter dein Link aus dem Bildschirmfoto in gleicher Form. Die App wurde gebaut.
+- Ob die Seite aus deinem Bildschirmfoto automatisches Lesen erlaubt, weiß ich nicht. Verbietet sie es, sagt GENESIS das, statt es zu umgehen.
 
 ---
 
-**English, short:** Every link is recognised; the clock app and timers really open; videos and sounds of a page can be listed and open files downloaded; your content exclusions apply to web pictures; your picture is the icon. Untested on a phone.
+**English, short:** Links you send may now carry ordinary parameters ("?page=…&tags=…"); links with a login, key, session or signature are still refused. The app keeps its screen through device changes. Tested on a computer, not yet on a phone.

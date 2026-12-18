@@ -239,7 +239,7 @@ def _research_route(text):
     if not action:return None
     if not _core.online_enabled():raise ValueError('Web research is disabled. Tap Web off to enable it, then retry.')
     mode,topic=action
-    topic=_core.web_url120(topic) if mode=='read' else research.query_text(_core,topic)
+    topic=_core.web_url120(topic,owner=True) if mode=='read' else research.query_text(_core,topic)
     return {'research_action':mode,'research_topic':topic}
 
 def _native_history(limit=24,full=False):

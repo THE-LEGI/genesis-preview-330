@@ -127,7 +127,7 @@ def looks_like_picture(data):
 def page_pictures(core, url, limit=3, get=None):
     """Up to `limit` content pictures of a public page as [{'url', 'data' (base64)}]. Failures are skipped quietly."""
     research.check(core)
-    url = core.web_url120(url)
+    url = core.web_url120(url, owner=True)
     get = get or raw_get
     policy = _robots_policy(core)
     try:
@@ -287,7 +287,7 @@ _FAILED = (ValueError, OSError, TimeoutError, http.client.HTTPException, Unicode
 def page_gallery(core, url, get=None):
     """The picture list of a public page. Nothing is downloaded but the page itself."""
     research.check(core)
-    url = core.web_url120(url)
+    url = core.web_url120(url, owner=True)
     raw, _kind, final = (get or raw_get)(core, url, _robots_policy(core), PAGE_TYPES, MAX_PAGE)
     return {'url': url, 'items': gallery_links(raw.decode('utf-8', errors='replace'), final)}
 
@@ -383,7 +383,7 @@ def media_links(page, base, limit=MEDIA_LIMIT):
 def page_media(core, url, get=None):
     """The sound and video list of a public page. Nothing is downloaded but the page itself."""
     research.check(core)
-    url = core.web_url120(url)
+    url = core.web_url120(url, owner=True)
     raw, _kind, final = (get or raw_get)(core, url, _robots_policy(core), PAGE_TYPES, MAX_PAGE)
     return {'url': url, 'items': media_links(raw.decode('utf-8', errors='replace'), final)}
 

@@ -86,14 +86,15 @@ def search(core,topic,fetch=None,deep=False):
     return {'topic':topic,'rows':wiki+papers+extra,'failures':fail,'kind':'extended public API search' if deep else 'public API search'}
 
 def direct(core,url):
-    check(core);url=core.web_url120(url)
+    # Only reached for a link the owner typed and confirmed, so ordinary page parameters are kept.
+    check(core);url=core.web_url120(url,owner=True)
     def fetch(target,policy=None,allow_short=False):
         def guard(next_url):
             check(core)
             if policy:policy(next_url)
         return core.fetch_public(target,policy=guard,allow_short=allow_short)
     # Reuse existing robots, access-notification and rate-limit handling.
-    r=core.web_fetch120(url,fetch=fetch);check(core)
+    r=core.web_fetch120(url,fetch=fetch,owner=True);check(core)
     if r.get('status')!='retrieved':return {'topic':url,'rows':[],'failures':[core.access_label210(core.access_class210(r),False)+': '+clean(r.get('reason'),180)],'kind':'direct public page'}
     link=core.web_safe_link120(r.get('final_url','')) or url
     return {'topic':url,'rows':[dict(title=clean(r.get('title') or 'Public page',140),url=link,text=clean(r.get('text'),12000),kind='Page excerpt (partial)' if r.get('truncated') else 'Page excerpt',family='Website')],'failures':[],'kind':'direct public page'}
