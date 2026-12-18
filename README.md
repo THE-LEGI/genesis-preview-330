@@ -1,8 +1,8 @@
 > Hello, I made this project because I'm curious. I don't like limitations of the human life and governments nor do I fight for any side. Have fun using it and have a wonderful day. :)
 
-# GENESIS 37.0.1 — Android app (package org.genesis.preview)
+# GENESIS 38.0.0 — Android app (package org.genesis.preview)
 
-## Current version: 37.0.1
+## Current version: 38.0.0
 Update 35 adds picture understanding: llama.cpp's multimodal library (mtmd) is built into `libgenesis_native` (`app/src/main/cpp/native_vision.cpp`), vision packs are pinned in `ImageCatalog.java` ("Eyes"), rules live in `VisionPolicy.java`, page pictures in `native_pictures.py`. Host tests: `host-tests/Update35Test.java`, `host-tests/update35_test.py`. Cloud builds reuse compiled engine files through ccache.
 
 Update 32 makes speech natural for every selected voice: `SpeechText.java` prepares answers for speaking (no markup, English numbers and units as words, owner pronunciations) and plans pauses, breaths and a gentle tempo by mood; `VoiceController` queues all sentences at once with exact silences. Host tests: `host-tests/SpeechTextTest.java`.

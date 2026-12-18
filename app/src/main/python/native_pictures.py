@@ -2,7 +2,7 @@
 
 When the owner has confirmed reading a link, the app may also fetch a few pictures of that page so the
 on-device vision model can look at them. The same rules as for page text apply: HTTPS only, public
-addresses only, robots.txt respected, no cookies, no sign-in, bounded size and time. Pictures are passed
+addresses only, no cookies, no sign-in, bounded size and time. Pictures are passed
 to the app in memory and are not stored; only their descriptions are kept as a note.
 """
 import base64, html, http.client, re, ssl, time
@@ -56,22 +56,13 @@ def picture_links(page, base, limit=8):
 
 
 def _robots_policy(core):
-    robots = {}
-
+    """Rules for pages the owner typed and confirmed, and for the files on them: HTTPS and public addresses
+    only. robots.txt is not asked here, because this is one person opening one page as a browser does; it
+    keeps applying to everything GENESIS looks up on her own (the research path)."""
     def policy(target):
         research.check(core)
         p = core.validate_url(target)
         if p.scheme != 'https': raise ValueError('HTTPS only.')
-        origin = urlunsplit((p.scheme, p.netloc, '', '', ''))
-        if origin not in robots:
-            def same_origin(dest):
-                q = core.validate_url(dest)
-                if q.scheme != 'https' or q.netloc != p.netloc: raise ValueError('robots.txt redirect outside origin')
-            rr = core.fetch_public(origin + '/robots.txt', policy=same_origin, allow_short=True)
-            if rr.get('http_status') in (404, 410): robots[origin] = ''
-            elif rr.get('status') == 'retrieved' and not rr.get('truncated') and urlsplit(rr.get('final_url', '')).netloc == p.netloc: robots[origin] = rr.get('text', '')
-            else: raise ValueError('robots.txt could not be verified')
-        if not core.web_robots120(robots[origin], target): raise ValueError('robots.txt disallows automated access')
     return policy
 
 

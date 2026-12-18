@@ -1,7 +1,7 @@
 # GENESIS AI v2.60.0 — single-file Python 3 launcher
 """Bounded public HTTP(S) fetching; no sessions, credentials, or access-control bypass."""
 import http.client, ipaddress, re, socket, ssl, time
-VERSION='37.0.1'
+VERSION='38.0.0'
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, urljoin, urlunsplit
 
@@ -8536,7 +8536,8 @@ def web_url120(value,owner=False):
     p=validate_url(value)
     if owner:
         if p.scheme!='https':raise ValueError('Only public HTTPS links.')
-        if len(p.query)>600 or _SECRET_PARAM120.search(p.query):raise ValueError('This link carries a login, key or signature. I do not open private links.')
+        if len(p.query)>2000:raise ValueError('This link is too long.')
+        if _SECRET_PARAM120.search(p.query):raise ValueError('This link carries a login, key or signature. I do not open private links.')
     elif p.scheme!='https' or p.query or p.fragment:raise ValueError('Nur öffentliche HTTPS-Links ohne Parameter oder Fragment.')
     # No embedded credentials, query secrets, or authorization links persisted.
     if re.search(r'(?i)/(?:token|reset-password|oauth|magic-link|invite)(?:/|$)',p.path):raise ValueError('Keine privaten Anmelde- oder Einladungslinks.')
@@ -8613,6 +8614,9 @@ def web_fetch120(url,fetch=None,owner=False):
         web_guard120();p=validate_url(target)
         if p.scheme!='https':raise ValueError('Nur HTTPS für direkte Recherche.')
         origin=urlunsplit((p.scheme,p.netloc,'','',''))
+        # A page the owner typed and confirmed is one person opening one page, as a browser does; robots.txt
+        # speaks to crawlers and keeps applying to everything GENESIS looks up on her own.
+        if owner:return
         if origin not in robots:
             def robot_policy(dest):
                 web_guard120();q=validate_url(dest)

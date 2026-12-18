@@ -688,8 +688,10 @@ public class MainActivity extends Activity {
         case "authorize_local_action":case "verify_owner":case "convenience_mode":case "app_password_mode":case "cloud_key":case "cloud_remove":case "cloud_enable":case "cloud_research":case "recall_enable":case "research_online":case "research":case "learn":case "read_public":case "deep_research":case "deep_learn":case "chat_research":case "export_backup":case "verify_backup":case "unlock":case "pre_update_restore":case "check_passphrase":
             if(deviceLocked())return new JSONObject().put("error","Unlock your phone and confirm again.");break;
         }
+        String code=Lang.code();if(!code.equals(bridgeLanguage)){bridge.callAttr("set_language",code);bridgeLanguage=code;}
         return new JSONObject(bridge.callAttr("dispatch",cmd,payload.toString()).toString());
     }
+    private static volatile String bridgeLanguage="";
     private void error(String msg) {if(voiceTurns.active())stopSpeech();status.setVisibility(View.VISIBLE);status.setTextColor(problemColor()); status.setText(msg);if(!hostReady){retryStartup.setVisibility(View.VISIBLE);android.util.Log.e("GENESIS_STARTUP",msg);}}
     private void submit(Job job, Result cb) {
         if(busy||closed)return; if(voiceTurns.thinking())stopVoiceTransport();else stopSpeech();busy=true; final int gen=generation; status.setVisibility(View.VISIBLE);status.setTextColor(secondary()); status.setText("Working…");
@@ -2368,20 +2370,28 @@ public class MainActivity extends Activity {
         p.addView(row("🖼",Lang.t("Picture models","Bildmodelle"),Lang.t("Photo, anime and upscaler models","Foto-, Anime- und Hochskalier-Modelle"),()->{showTab(1);studio.modelsDialog();}));
         p.addView(row("⚡",Lang.t("Intelligence & capabilities","Intelligenz & Fähigkeiten"),Lang.t("Online help, routing, performance","Online-Hilfe, Routing, Leistung"),this::intelligenceMenu));
         p.addView(row("☁",Lang.t("Chat engine","Chat-Engine"),chatEngineDetail(),this::nexusChatMenu));
-        p.addView(row("🔗",Lang.t("NEXUS · Connected services","NEXUS · Verbundene Dienste"),Lang.t("OpenAI, MCP servers, development worker","OpenAI, MCP-Server, Entwicklungs-Worker"),this::nexusMenu));
-        p.addView(groupTitle(Lang.t("Tools","Werkzeuge")));
-        p.addView(row("📦",Lang.t("Package tools","Paket-Werkzeuge"),"",()->submit(()->call("tool_status",new JSONObject()),this::toolMenu)));
-        p.addView(row("🗃",Lang.t("Advanced workspace","Erweiterter Arbeitsbereich"),"",this::workspaceMenu));
         p.addView(groupTitle(Lang.t("Security","Sicherheit")));
         p.addView(row("🔐",Lang.t("Password protection","Passwortschutz"),Lang.t("When GENESIS asks for the passphrase","Wann GENESIS nach der Passphrase fragt"),this::passwordMenu));
         p.addView(row("👆",Lang.t("Unlock with fingerprint or PIN","Mit Fingerabdruck oder PIN entsperren"),Lang.t("Android Keystore protected","Durch Android Keystore geschützt"),this::quickUnlockMenu));
         p.addView(row("🔒",Lang.t("Lock now","Jetzt sperren"),"",()->{CreatorService.stopAll();creatorSessionRequested=true;FreeWorker.disable(this);AutomaticUpdateJob.disable(this);recallNotes=false;cloudOff();discardCloudRecording();stopSpeech();releaseModel();submit(()->call("lock",new JSONObject()),this::render);}));
         p.addView(groupTitle(Lang.t("System","System")));
         p.addView(row("⬆",Lang.t("Updates & version","Updates & Version"),"v"+installedVersion(),this::versionInfo));
-        p.addView(row("🩺",Lang.t("System diagnostics","Systemdiagnose"),"",this::systemDiagnostics));
-        p.addView(row("📜",Lang.t("Development charter","Entwicklungs-Charta"),"",this::developmentMenu));
-        p.addView(row("✅",Lang.t("Release readiness","Release-Bereitschaft"),"",()->submit(()->readinessSnapshot(),r->showDevelopmentReport("Release readiness",r))));
+        p.addView(row("🛠",Lang.t("Advanced","Erweitert"),Lang.t("Connected services, tools, diagnostics, development","Verbundene Dienste, Werkzeuge, Diagnose, Entwicklung"),this::advancedSettings));
         return p;
+    }
+    /** Rarely needed settings in one place, so the settings page itself stays short. */
+    private void advancedSettings(){
+        if(!unlocked)return;
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(4),dp(4),dp(4),dp(4));
+        AlertDialog[] holder=new AlertDialog[1];
+        {View v=row("🔗",Lang.t("NEXUS · Connected services","NEXUS · Verbundene Dienste"),Lang.t("OpenAI, MCP servers, development worker","OpenAI, MCP-Server, Entwicklungs-Worker"),this::nexusMenu);box.addView(v);}
+        {View v=row("📦",Lang.t("Package tools","Paket-Werkzeuge"),Lang.t("Optional Python packages for calculations and files","Optionale Python-Pakete für Berechnungen und Dateien"),()->submit(()->call("tool_status",new JSONObject()),this::toolMenu));box.addView(v);}
+        {View v=row("🗃",Lang.t("Advanced workspace","Erweiterter Arbeitsbereich"),Lang.t("Workflows, documents, generation preferences","Abläufe, Dokumente, Generierungs-Einstellungen"),this::workspaceMenu);box.addView(v);}
+        {View v=row("🩺",Lang.t("System diagnostics","Systemdiagnose"),Lang.t("Check memory, storage and model state","Speicher, Ablage und Modellzustand prüfen"),this::systemDiagnostics);box.addView(v);}
+        {View v=row("📜",Lang.t("Development charter","Entwicklungs-Charta"),Lang.t("Mission and review of proposed improvements","Mission und Prüfung vorgeschlagener Verbesserungen"),this::developmentMenu);box.addView(v);}
+        {View v=row("✅",Lang.t("Release readiness","Release-Bereitschaft"),Lang.t("Local checklist before a new version","Lokale Checkliste vor einer neuen Version"),()->submit(()->readinessSnapshot(),r->showDevelopmentReport("Release readiness",r)));box.addView(v);}
+        ScrollView sc=new ScrollView(this);sc.addView(box);
+        holder[0]=new PrivateDialogBuilder(this).setTitle(Lang.t("Advanced","Erweitert")).setView(sc).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
     /** Conversation list: tap opens, long press offers rename, pin and delete. */
     private void conversations(){

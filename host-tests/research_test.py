@@ -57,7 +57,8 @@ with tempfile.TemporaryDirectory() as d:
    try:return direct_fetch(url,policy,allow_short)
    except ValueError as e:return {'status':'blocked','reason':str(e),'url':url,'final_url':url}
   with patch.object(core,'fetch_public',blocked):
-   r=call('read_public',text='https://example.com/restricted',confirmed=True,password=pw);ok(r['sources']==0 and 'robots' in r['answer'].lower(),'robots restriction respected');ok(bool(core.web_inbox120()),'access notice persisted')
+   r=call('read_public',text='https://example.com/restricted',confirmed=True,password=pw);ok(r['sources']==1,'a page the owner typed and confirmed is read like a browser would, without asking robots.txt')
+   r=core.web_fetch120('https://example.com/restricted');ok(r.get('status')=='blocked' and 'robots' in r.get('reason','').lower(),'robots.txt still applies to everything she looks up on her own');ok(bool(core.web_inbox120()),'access notice persisted')
  call('lock');ok('error' in call('learn',text=topic,password=pw,confirmed=True),'locked learning blocked')
 print(n,'new checks passed')
 

@@ -1,5 +1,6 @@
 """Native bridge. Local by default; cloud capabilities require explicit owner consent."""
 import os, json, pathlib, threading, importlib, importlib.util, shutil, tempfile, sys, unicodedata, base64
+import native_english
 import native_intents as intents
 import native_pictures as pictures
 import native_identity as identity
@@ -422,6 +423,10 @@ def cloud_chat_json(payload,progress=None):
         except Exception:
             _cloud_last['chat']='Provider connection or stream failed';return json.dumps({'error':'Online connection or streaming failed. Retry or choose local mode. No automatic fallback.'})
 
+def set_language(code):
+    """The app tells the bridge which language it runs in, so that core messages match."""
+    return native_english.set_language(code)
+
 def dispatch(command,payload='{}'):
     global _unlocked,_model_metadata,_recall_authorized,_cloud_mode,_CONTEXT_START,_conversations_ready
     with _lock:
@@ -716,7 +721,7 @@ def dispatch(command,payload='{}'):
                 if command=='inbox':
                     with _core.WEB120_LOCK:
                         items=_core.web_inbox120()
-                        return json.dumps({'items':[{'id':x['id'],'url':_core.web_safe_link120(x.get('url','')),'message':str(x.get('message',''))[:500],'resolved':bool(x.get('resolved')),'count':int(x.get('count',1))} for x in items[:80]]})
+                        return json.dumps({'items':[{'id':x['id'],'url':_core.web_safe_link120(x.get('url','')),'message':native_english.shown(x.get('message',''))[:500],'resolved':bool(x.get('resolved')),'count':int(x.get('count',1))} for x in items[:80]]})
                 if command=='resolve_notice':
                     if data.get('confirmed') is not True:raise ValueError('Confirm dismissal.')
                     with _core.WEB120_LOCK:
@@ -1159,5 +1164,5 @@ def dispatch(command,payload='{}'):
                     return json.dumps({'answer':r['answer'],'origin':'local tool'} if r else {'needs_model':True,'answer':'Import a compatible local language model first. No model is bundled.'})
                 raise ValueError('Unsupported preview action.')
             return json.dumps(_status())
-        except (ValueError,KeyError,TypeError) as e:return json.dumps({'error':str(e)[:250]})
+        except (ValueError,KeyError,TypeError) as e:return json.dumps({'error':native_english.shown(e.args[0] if isinstance(e,KeyError) and e.args else e)[:250]})
         except Exception as e:return json.dumps({'error':'Operation failed ('+type(e).__name__+'). Existing data has not been intentionally replaced.'})

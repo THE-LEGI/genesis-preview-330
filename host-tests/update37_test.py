@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as d:
   try:gc.web_url120(link,owner=owner);return False
   except ValueError:return True
  ok(refused(long_link,False) and refused('https://example.org/a?b=1',False),'links she finds herself still never carry parameters')
- ok(all(refused(x,True) for x in ('https://example.org/doc?token=abc123','https://example.org/doc?id=1&access_token=xyz','https://files.example.org/f?X-Amz-Signature=ab12','https://example.org/login?password=hunter2','https://example.org/a?session_id=77','http://example.org/a?b=1','https://example.org/reset-password/abc','https://example.org/a?'+'x'*700)),'links with a login, key, signature or session are refused even from the owner')
+ ok(all(refused(x,True) for x in ('https://example.org/doc?token=abc123','https://example.org/doc?id=1&access_token=xyz','https://files.example.org/f?X-Amz-Signature=ab12','https://example.org/login?password=hunter2','https://example.org/a?session_id=77','http://example.org/a?b=1','https://example.org/reset-password/abc','https://example.org/a?'+'x'*2100)),'links with a login, key, signature or session are refused even from the owner')
  ok('Read the page first' in call('media',text='show all videos',topic=url).get('error','') and 'Read the page first' in call('media_file',text='2',index=0,folder=folder).get('error',''),'the list needs a page that was read in this session')
  mp4=b'\x00\x00\x00\x20ftypisom'+b'v'*300000;ogg=b'OggS'+b'a'*9000
  served={url:(page.encode(),'text/html'),'https://example.org/media/intro.mp4':(mp4,'video/mp4'),'https://example.org/audio/song.ogg':(ogg,'audio/ogg'),'https://example.org/media/talk.webm':(b'<html>Please sign in</html>'+b' '*5000,'video/webm'),
