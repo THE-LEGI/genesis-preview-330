@@ -40,4 +40,4 @@ Installiert sich direkt über v35 oder v36 (gleiche Signatur). Deine Daten bleib
 
 ---
 
-**English, short:** After she has read a link, write "Show me all videos" (or sounds, music): she lists them numbered. A number downloads a file the page offers openly (Movies/GENESIS or Music/GENESIS); streams, players of other services and protected media are only opened for watching or listening. Your picture is now the app icon and appears in notifications, the widget and the welcome screen. Tested on a computer, not yet on a phone.
+**English, short:** Every message with a link is now recognised; "Open the clock app" and timers really open the clock; videos and sounds of a page can be listed and open files downloaded; your content exclusions also apply to web pictures; your picture is the app icon. Tested on a computer, not yet on a phone.
