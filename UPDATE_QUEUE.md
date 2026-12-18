@@ -21,6 +21,7 @@ One sentence per feature of the update that is being developed. An entry moves t
 11. **Memory watch while writing** — she stops early and keeps the text before Android would close her.
 12. **Screen stays on while she works** — a long answer is not cut off by the screen timeout.
 13. **Exit reasons** — the reason Android gives for an unexpected end is shown once and written to the error log.
+15. **Knows herself** — questions about her abilities and gaps are answered by her from her real state, not by the model's generic text.
 14. **Review fixes** — waiting messages kept, text returned after errors, hanging pages, picture collection, download stop, small files, sideways photos.
 
 ### Still open

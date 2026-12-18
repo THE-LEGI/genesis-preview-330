@@ -24,11 +24,20 @@ def web_ability_question(text):
     k=key(text)
     return len(k)<=110 and bool(_WEB_ABILITY.fullmatch(k))
 
+# Update 42: questions about her own gaps and abilities are answered by GENESIS from her real state, never by a model's generic text.
+_GAPS=re.compile(r"\b(?:gaps?|lücken?|weakness(?:es)?|schwächen?|limitations?|shortcomings|grenzen)\b.{0,25}\b(?:[yx]ou|u|du)\b"
+    r"|\b(?:your|ur|deine[nr]?|dein)\b(?:\s+\w+){0,4}\s+(?:gaps?|lücken?|weakness(?:es)?|schwächen?|limitations?|limits|shortcomings|grenzen)\b"
+    r"|what (?:can t|cant|cannot|can not) [yx]ou do|was kannst du (?:noch |bisher )?nicht|what are [yx]ou (?:bad|weak|not good) at"
+    r"|what (?:do|should|must) [yx]ou (?:still )?(?:need|have) to (?:learn|improve)|worin bist du (?:schlecht|schwach)|was musst du noch lernen|was fehlt dir noch")
+_ABLE=re.compile(r"(?:tell me |show me |list |sag mir |zeig mir )?(?:what|which things) (?:all )?(?:can|could) [yx]ou (?:all )?(?:do|help with|help me with)(?: for me| now| right now| so far)?|(?:what are|list|show me|tell me) (?:all )?[yx]our (?:skills|abilities|capabilities|functions|features)|was kannst du (?:alles|schon|jetzt|für mich tun)|was sind deine (?:fähigkeiten|funktionen)|welche fähigkeiten hast du")
+
 def self_intent(text):
     k=key(text)
     if k in _ID or k in {'who are you and what are your skills','who are you and what can you do','who are you and what are your capabilities','wer bist du und was kannst du'}:return 'identity'
     if k in _CAP or k in {'what are your skills','what skills do you have','what are you able to do','was sind deine fähigkeiten','show genesis capabilities'}:return 'capabilities'
     if k in _WEB or web_ability_question(text):return 'web'
+    if len(k)<=140 and _GAPS.search(k):return 'gaps'
+    if len(k)<=80 and _ABLE.fullmatch(k):return 'capabilities'
     return None
 
 def is_follow(text):return key(text) in _FOLLOW

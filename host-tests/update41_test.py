@@ -79,6 +79,10 @@ with tempfile.TemporaryDirectory() as d:
  ok(route.get('research_action')=='search' and route.get('research_topic'),'a question about something current makes her offer a web search herself: '+str(route)[:200])
  ok('research_action' not in call('ask',text='What is gravity?'),'an ordinary question is answered without the web')
  gc.put_setting('online','0');ok('research_action' not in call('ask',text='What is the price of a lighthouse ticket today?'),'with Web off she does not offer it');gc.put_setting('online','1')
+ b.set_language('en');g=call('ask',text='What skill and knowledge gap do xou got?')
+ ok(not g.get('needs_model') and g['answer'].startswith('My honest gaps right now') and 'small because it runs on your phone' in g['answer'] and 'AI model' not in g['answer'] and ' notes, ' in g['answer'],'asked about her gaps she answers herself, from her real state: '+str(g)[:160])
+ b.set_language('de');g=call('ask',text='Was kannst du noch nicht?');ok(g['answer'].startswith('Meine ehrlichen Lücken'),'and in German when the app is German');b.set_language('en')
+ ok('Search the web myself' in call('ask',text='What can you do?')['answer'] and 'I search the web myself' in call('ask',text='Can you access the internet?')['answer'],'her answers about abilities and the web describe what she really does now')
  call('lock');ok('error' in call('reports') and 'error' in call('task_followup',text='Task: '+goal),'locked: no reports')
  call('unlock',password=pw)
  call('lock');ok('error' in call('web_answer',text='q',topic='t',pages=pages,confirmed=True,password=pw) and 'error' in call('task_plan',text='Task: '+goal),'locked: nothing runs')
@@ -94,4 +98,8 @@ ok(ni.research_intent('Take research on redbear from the fnaf franchise')==('sea
 ok(all(ni.research_intent(x) is None for x in ('Research plan: quantum computing','research my old chats','look up the weather in my notes','search for my notes about x','What is gravity?')),'plans, private lookups and ordinary questions do not become web searches')
 import native_identity as nid
 ok('never say you have no web access' in nid.MODEL_IDENTITY,'her model is told that she can search the web')
+with tempfile.TemporaryDirectory() as d2:
+ b._root=None if False else b._root
+ for q,kind in (('What skill and knowledge gap do xou got?','gaps'),('Was kannst du noch nicht?','gaps'),('what can you do for me','capabilities'),('What are the limits of physics?',None),('tell me about gaps in the fossil record',None)):
+  ok(ni.self_intent(q)==kind,'questions about herself are recognised, questions about the world are not: '+q)
 print('update41_test:',n,'checks passed')

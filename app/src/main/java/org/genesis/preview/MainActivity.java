@@ -2965,7 +2965,7 @@ public class MainActivity extends Activity {
             error(Lang.t("I could not read a single page for this. The search page may be unreachable right now. Please try again later.","Ich konnte dazu keine einzige Seite lesen. Vielleicht ist die Suchseite gerade nicht erreichbar. Bitte versuche es später noch einmal."));return;
         }
         if(busy){sessionHandler.postDelayed(()->webAnswer(text,topic,pages,stopped,pass,task,fallback,more),1500);return;}
-        final int requestGeneration=generation;final String[] stillOpen={""};
+        final int requestGeneration=generation;final String[] stillOpen={""},synth={"none"};
         IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
         submit(()->{
             JSONObject result=call("web_answer",args("text",text).put("topic",topic).put("pages",pages).put("password",pass).put("confirmed",true).put("task",task).put("more",more));
@@ -2981,14 +2981,14 @@ public class MainActivity extends Activity {
                         result.put("answer",merged.getString("answer")).put("origin",result.optString("origin")+" · written by the local model, citations checked");
                         if(merged.has("problem"))result.put("problem",merged.getString("problem"));
                         if(merged.optBoolean("saved"))result.put("saved",true);
-                        stillOpen[0]=merged.optString("open");
+                        stillOpen[0]=merged.optString("open");synth[0]="local";
                     }
-                }
+                }else synth[0]="failed";
             }
             result.remove("synthesis_prompt");
             JSONObject saved=saveChatResult(text,result);
             // Counts only, never content: lets the build check and the error log see that the web path finished.
-            if(!saved.has("error"))android.util.Log.i("GENESIS_RESEARCH","completed evidence="+result.optInt("evidence")+" failures=0 synthesis="+(result.optString("origin").contains("local model")?"local":"none")+" web=1");
+            if(!saved.has("error"))android.util.Log.i("GENESIS_RESEARCH","completed evidence="+result.optInt("evidence")+" failures=0 synthesis="+synth[0]+" web=1");
             return saved;
         },r->{
             if(r.has("error")){giveBack(text);error(r.optString("error"));return;}

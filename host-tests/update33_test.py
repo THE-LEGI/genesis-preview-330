@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as d:
  b.configure(pathlib.Path(d));pw='Owner-update33-test-3300'
  ok(call('create',password=pw,confirm=pw)['unlocked'],'owner setup')
  r=call('ask',text='Where are you able to research on the internet?')
- ok(not r.get('needs_model') and ('enabled' in r['answer'] or 'disabled' in r['answer']) and 'https page' in r['answer'] and 'paywalls' in r['answer'],'her own answer about internet abilities, with its limits')
+ ok(not r.get('needs_model') and ('Web ist an' in r['answer'] or 'Web ist aus' in r['answer'] or 'Web access is o' in r['answer'] or 'web access is off' in r['answer']) and ('Link' in r['answer'] or 'link' in r['answer']) and ('Sperren' in r['answer'] or 'protections' in r['answer']),'her own answer about internet abilities, with its limits')
  r=call('record_chat',text='Tell me a long story',answer='Once upon a time there was',kind='model',model='fixture',stopped=True,runtime={'millis':1200,'tokens':7,'reused':True,'finish':'stopped'})
  ok('error' not in r,'stopped local answer is saved')
  last=r['history'][-1]

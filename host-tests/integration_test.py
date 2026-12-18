@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory() as d:
   r=call('ask',text=q);ok(('GENESIS '+b._core.VERSION) in r.get('answer','') and not r.get('needs_model'),q+' identity')
  for q in ('Who are you in a fictional story?','Write a story about internet access','How can I search the web?','Translate "search the internet for cats" into German'):
   ok(not i.research_intent(q) and not i.self_intent(q),'ordinary question not intercepted: '+q)
- ok('enabled' in call('ask',text='Now i turned the interent on.')['answer'],'typo and live state')
+ ok(any(w in call('ask',text='Now i turned the interent on.')['answer'] for w in ('Web ist an','Web access is on')),'typo and live state')
  ok('ON' in call('native_context')['system'] and 'not proof of connectivity' in call('native_context')['system'],'live system context')
  calls=[]
  body='Quantum computation is a field using quantum systems to process information; this fixture describes research methods and limitations. '*5
@@ -141,12 +141,12 @@ with tempfile.TemporaryDirectory() as d:
  ok(call('research_online',enabled=False,password=pw,confirmed=True)['research_online'] is False,'disable web')
  with patch.object(b._core,'fetch_public',side_effect=AssertionError('unexpected network')):
   ok(any(w in call('ask',text=question)['error'] for w in ('disabled','ist aus')),'offline research blocked explicitly')
-  ok('disabled' in call('ask',text='Can you access the internet?')['answer'],'offline status accurately reported')
+  ok(any(w in call('ask',text='Can you access the internet?')['answer'] for w in ('Web ist aus','web access is off')),'offline status accurately reported')
   ok('OFF' in call('native_context')['system'],'system prompt reflects web toggle')
   ok('error' in call('chat_research',text=question,topic=topic,password=pw,confirmed=True),'offline confirmation cannot bypass toggle')
  call('new_chat',confirmed=True)
  call('record_chat',text='Hey, who are?',answer='As an AI developed by Anthropic, I cannot access the internet.',kind='model')
- ok('disabled' in call('ask',text='Now?')['answer'],'followup repairs misleading old model statement')
+ ok(any(w in call('ask',text='Now?')['answer'] for w in ('Web ist aus','web access is off')),'followup repairs misleading old model statement')
  ok(not call('native_context')['messages'],'stale identity removed from model context')
  call('remember',text='Cedar engine uses a green battery.')
  ok('Cedar engine' in call('ask',text='Search my memory for Cedar engine')['answer'],'natural memory request routes locally')

@@ -13,6 +13,10 @@ Installiert sich direkt über v38 bis v41 (gleiche Signatur). Deine Daten bleibe
 - Sagt ihr Modell trotzdem einmal, es könne etwas nicht nachsehen, steht darunter „Das kann ich nachsehen: im Web danach suchen“.
 - Bei Fragen nach Aktuellem (heute, neueste, Preis, Nachrichten, Jahreszahl) bietet sie die Websuche selbst an. Der neue Knopf „Ohne Web“ lässt sie aus eigenem Wissen antworten.
 
+**Sie kennt sich selbst**
+- Fragen wie „Was kannst du?“, „Was kannst du noch nicht?“ oder „What skill and knowledge gap do you got?“ beantwortet sie jetzt selbst aus ihrem echten Stand: was sie kann, wo ihre Lücken sind, wie viele Notizen und Berichte sie hat. Vorher kam der allgemeine Text des Sprachmodells („I am an AI model …“).
+- Ihr Modell weiß jetzt, dass GENESIS im Web suchen, sich erinnern und Dinge erstellen kann, und soll das nicht mehr abstreiten.
+
 **Aufgaben: zweite Runde und eigenes Wissen**
 - Bleibt in einem Bericht etwas offen, bietet sie darunter eine zweite Runde mit bis zu zwei weiteren Suchen an. Du siehst sie, bevor etwas gesendet wird. Der vollständigere Bericht ersetzt den ersten.
 - Frühere Berichte nutzt sie als eigene, markierte Quelle.

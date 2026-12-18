@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as d:
  ok(call('create',password=pw,confirm=pw)['unlocked'],'fresh owner')
  for question in ('Who are you?',' WHO ARE YOU?! ','What is your name?','Wer bist du?','Introduce yourself'):
   r=call('ask',text=question);ok('GENESIS' in r.get('answer','') and not r.get('needs_model'),question+' built-in')
- ok('importing' in call('ask',text='What can you do?')['answer'],'honest missing model capability')
+ ok(any(w in call('ask',text='What can you do?')['answer'] for w in ('fehlt noch eine Modelldatei','model file is still missing')),'honest missing model capability')
  ok(call('ask',text='What is your version?')['answer'].startswith(('GENESIS '+b._core.VERSION)),'version identity')
  ok(call('ask',text='Hello!')['answer']=='Hello! How can I help?','greeting route')
  ok(call('ask',text='What is the average of 2, 4, 6?')['answer']=='Average: 4','existing arithmetic tool')
