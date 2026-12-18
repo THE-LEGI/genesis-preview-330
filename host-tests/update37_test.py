@@ -13,14 +13,6 @@ import native_intents as intents
 ok(intents.research_intent('Check this link and show me all pictures.\n\nhttps://example.org/index.php?page=post&s=list&tags=all')==('read','https://example.org/index.php?page=post&s=list&tags=all'),'a link in a longer message with a line break is a request to read that page')
 ok(intents.research_intent('Check this link and show me everything.\n\nhttps://www.tagesschau.de/')==('read','https://www.tagesschau.de/') and intents.research_intent('Schau dir das an: https://example.org/a.')==('read','https://example.org/a') and intents.research_intent('https://example.org/x?y=1')==('read','https://example.org/x?y=1'),'any wording around one link leads to the read question')
 ok(intents.research_intent('Vergleiche https://a.example.org und https://b.example.org') is None and intents.research_intent('"quoted https://example.org/x"') is None and intents.research_intent('Open http://plain.example.org/') is None and intents.research_intent('What is https?') is None and intents.link_request('x'*800+' https://example.org/') is None,'two links, quoted text, insecure links and long texts are not turned into a read')
-import genesis_core as gc
-long_link='https://board.example.org/index.php?page=post&s=list&tags=all'
-ok(gc.web_url120(long_link,owner=True)==long_link and gc.web_url120('https://example.org/a?b=1#top',owner=True)=='https://example.org/a?b=1','a link the owner typed keeps its ordinary parameters; the part after # is dropped')
-def refused(link,owner):
- try:gc.web_url120(link,owner=owner);return False
- except ValueError:return True
-ok(refused(long_link,False) and refused('https://example.org/a?b=1',False),'links she finds herself still never carry parameters')
-ok(all(refused(x,True) for x in ('https://example.org/doc?token=abc123','https://example.org/doc?id=1&access_token=xyz','https://files.example.org/f?X-Amz-Signature=ab12','https://example.org/login?password=hunter2','https://example.org/a?session_id=77','http://example.org/a?b=1','https://example.org/reset-password/abc','https://example.org/a?'+'x'*700)),'links with a login, key, signature or session are refused even from the owner')
 page='''<html><head><meta property="og:video" content="https://www.youtube.com/embed/abc123"><meta property="og:audio" content="/audio/theme.mp3"></head><body>
 <video src="/media/intro.mp4" title="Intro  film"></video>
 <video poster="/p.jpg"><source src="/media/talk.webm" type="video/webm"><source src="/media/talk.mp4" type="video/mp4"></video>
@@ -39,6 +31,14 @@ with tempfile.TemporaryDirectory() as d:
  b.configure(pathlib.Path(d)/'app');pw='Owner-update37-test-3700'
  ok(call('create',password=pw,confirm=pw)['unlocked'],'owner setup')
  url='https://example.org/article/1';folder=os.path.join(d,'page-pictures');os.mkdir(folder)
+ gc=b._core
+ long_link='https://board.example.org/index.php?page=post&s=list&tags=all'
+ ok(gc.web_url120(long_link,owner=True)==long_link and gc.web_url120('https://example.org/a?b=1#top',owner=True)=='https://example.org/a?b=1','a link the owner typed keeps its ordinary parameters; the part after # is dropped')
+ def refused(link,owner):
+  try:gc.web_url120(link,owner=owner);return False
+  except ValueError:return True
+ ok(refused(long_link,False) and refused('https://example.org/a?b=1',False),'links she finds herself still never carry parameters')
+ ok(all(refused(x,True) for x in ('https://example.org/doc?token=abc123','https://example.org/doc?id=1&access_token=xyz','https://files.example.org/f?X-Amz-Signature=ab12','https://example.org/login?password=hunter2','https://example.org/a?session_id=77','http://example.org/a?b=1','https://example.org/reset-password/abc','https://example.org/a?'+'x'*700)),'links with a login, key, signature or session are refused even from the owner')
  ok('Read the page first' in call('media',text='show all videos',topic=url).get('error','') and 'Read the page first' in call('media_file',text='2',index=0,folder=folder).get('error',''),'the list needs a page that was read in this session')
  mp4=b'\x00\x00\x00\x20ftypisom'+b'v'*300000;ogg=b'OggS'+b'a'*9000
  served={url:(page.encode(),'text/html'),'https://example.org/media/intro.mp4':(mp4,'video/mp4'),'https://example.org/audio/song.ogg':(ogg,'audio/ogg'),'https://example.org/media/talk.webm':(b'<html>Please sign in</html>'+b' '*5000,'video/webm'),
