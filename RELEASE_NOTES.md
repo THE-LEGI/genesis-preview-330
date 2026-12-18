@@ -1,32 +1,35 @@
-# GENESIS 42.0.0 — Sie denkt weiter: zweite Runde, eigenes Wissen, Berichte
+# GENESIS 42.0.0 — Stabiler, versteht Recherche-Wünsche, denkt bei Aufgaben weiter
 
 Installiert sich direkt über v38 bis v41 (gleiche Signatur). Deine Daten bleiben erhalten.
 
-**Sie bietet die Websuche selbst an**
-- Fragst du nach etwas Aktuellem (heute, aktuell, neueste, Preis, Nachrichten, eine Jahreszahl), fragt sie von sich aus, ob sie im Web suchen soll. Bisher tat sie das nur mit einem Online-Modell.
-- In dieser Frage gibt es den neuen Knopf „Ohne Web“: Dann antwortet sie nur aus ihrem eigenen Wissen.
-- Ist das Web aus, bietet sie nichts an.
+**Gegen das plötzliche Schließen**
+- Nimmt Android der Browser-Technik den Speicher weg, schloss sich bisher die ganze App. Jetzt schließt sich nur das Browserfenster. Das ist die wahrscheinlichste Ursache für dein Problem, bestätigt ist sie nicht.
+- Während sie eine Antwort schreibt, prüft sie alle paar Sekunden den freien Arbeitsspeicher. Wird er knapp, hört sie auf, behält das Geschriebene und sagt warum, bevor Android sie schließt.
+- Der Bildschirm bleibt an, solange sie arbeitet. Vorher konnte die Bildschirmsperre eine lange Antwort abschneiden.
+- Nach einem unerwarteten Ende sagt sie dir beim nächsten Start einmal, welchen Grund Android nennt. Jeder Grund steht im Fehlerprotokoll (Einstellungen → Erweitert).
 
-**Zweite Runde bei Aufgaben**
-- Jeder Bericht endet mit dem, was offen blieb. Steht dort etwas, erscheint unter dem Bericht „Dem nachgehen, was offen blieb“.
-- Ein Tipp darauf: Sie schlägt bis zu zwei weitere Suchen vor und zeigt sie dir, bevor etwas gesendet wird. Danach liest sie die neuen Seiten und schreibt den Bericht neu, mit den neuen und den bisherigen Seiten.
-- Der vollständigere Bericht ersetzt den ersten in ihrem Gedächtnis, statt doppelt dazustehen.
+**Sie versteht, wenn du Recherche willst**
+- „Take research on …“, „research …“, „look up …“, „recherchiere …“, „mach eine Recherche zu …“ starten jetzt die Websuche. Bisher antwortete das Modell, es habe keinen Webzugriff.
+- Sagt ihr Modell trotzdem einmal, es könne etwas nicht nachsehen, steht darunter „Das kann ich nachsehen: im Web danach suchen“.
+- Bei Fragen nach Aktuellem (heute, neueste, Preis, Nachrichten, Jahreszahl) bietet sie die Websuche selbst an. Der neue Knopf „Ohne Web“ lässt sie aus eigenem Wissen antworten.
 
-**Sie baut auf dem auf, was sie schon weiß**
-- Bei einer Websuche oder Aufgabe nutzt sie passende frühere Berichte als eigene Quelle. In der Antwort steht sie als „Own earlier report“ mit der Nummer der Notiz, damit du siehst, was aus dem Web kommt und was von ihr.
+**Aufgaben: zweite Runde und eigenes Wissen**
+- Bleibt in einem Bericht etwas offen, bietet sie darunter eine zweite Runde mit bis zu zwei weiteren Suchen an. Du siehst sie, bevor etwas gesendet wird. Der vollständigere Bericht ersetzt den ersten.
+- Frühere Berichte nutzt sie als eigene, markierte Quelle.
+- Neu im Plus-Menü: „Meine Berichte“ zum Öffnen, Löschen und Fortsetzen. Unter Web-Antworten: „Tiefer gehen: daraus eine Aufgabe machen“.
 
-**Meine Berichte**
-- Neu im Plus-Menü: „Meine Berichte“ listet alle Berichte mit Aufgabe und Datum und zeigt, ob etwas offen ist.
-- Ein Bericht lässt sich öffnen, löschen oder mit „Aufgabe fortsetzen“ als neue Aufgabe in die Schreibleiste legen.
-
-**Aus einer Antwort eine Aufgabe machen**
-- Unter jeder Web-Antwort steht „Tiefer gehen: daraus eine Aufgabe machen“. Ein Tipp plant daraus mehrere Suchen und einen Bericht.
+**Weitere Fehler behoben (aus einer Durchsicht des ganzen Codes)**
+- Wartende Nachrichten gingen verloren, wenn du die App kurz verlassen hast.
+- Nach einem Fehler war die getippte Frage weg; jetzt steht sie wieder in der Schreibleiste.
+- Eine schon gesendete Nachricht konnte nach einem Neustart wieder in der Schreibleiste stehen.
+- Eine hängende Seite oder ein Pop-up konnte ihre Websuche anhalten; eine Seite mit Ladefehler ließ die nächste leer aussehen.
+- „Volle Bilder sammeln“ verlor Vorschauen, die sie nicht erreicht hatte. „Stoppen“ wirkt bei hängenden Downloads sofort. Kleine Dateien galten fälschlich als leer. Gespeicherte Fotos standen manchmal auf der Seite.
 
 **Ehrlich zum Teststand**
-- Auf dem Computer geprüft und gebaut; die neuen Abläufe im Kern sind mit 42 Prüfungen getestet.
-- Nicht auf einem Handy geprüft. Auch die Websuche aus Update 41 ist noch nicht von dir bestätigt; die zweite Runde baut darauf auf.
-- Noch offen: rund 270 seltene Fehlermeldungen sind weiter nur englisch. Die alte Web-Oberfläche im Kern ist noch nicht entfernt.
+- Auf dem Computer geprüft und gebaut. Nichts davon ist auf einem Handy geprüft.
+- Die Ursache deiner zwei Abbrüche kenne ich nicht sicher. Bitte schick mir nach dem Update das Fehlerprotokoll, falls es wieder passiert; dort steht dann der Grund.
+- Noch offen: Auf Android 7 bis 9 zeigt „Meine Dateien“ nichts (dein Handy ist nicht betroffen). Rund 270 seltene Fehlermeldungen sind nur englisch.
 
 ---
 
-**English, short:** She now offers a web search herself when a question asks for something current, with a "Without web" button. A task report that leaves something open offers one more round with up to two further searches, shown to you first; the fuller report replaces the first one. Earlier reports are used as her own marked source. New: "My reports" (open, delete, continue) and "Go deeper: make this a task" under web answers. Not tested on a phone.
+**English, short:** Stability first: losing the browser engine no longer closes the app, she watches free memory while writing and stops early instead of being killed, the screen stays on while she works, and the reason Android gives for an unexpected exit is shown once and logged. She now understands "take research on …" and similar wording, and offers a web search herself. Tasks get a second round, earlier reports become her own source, and "My reports" is new. Not tested on a phone.

@@ -700,9 +700,10 @@ public class MainActivity extends Activity {
     private void error(String msg) {DiagLog.add("error",msg);if(voiceTurns.active())stopSpeech();status.setVisibility(View.VISIBLE);status.setTextColor(problemColor()); status.setText(msg);if(!hostReady){retryStartup.setVisibility(View.VISIBLE);android.util.Log.e("GENESIS_STARTUP",msg);}}
     private void submit(Job job, Result cb) {
         if(busy||closed)return; if(voiceTurns.thinking())stopVoiceTransport();else stopSpeech();busy=true; final int gen=generation; status.setVisibility(View.VISIBLE);status.setTextColor(secondary()); status.setText("Working…");
-        WORK.execute(()->{JSONObject response; try{response=job.run();}catch(Exception | LinkageError e){response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);// the screen stays on while she works, so a long answer is not cut off by the screen timeout
+        WORK.execute(()->{JSONObject response; try{response=job.run();}catch(Throwable e){if(e instanceof Error&&!(e instanceof LinkageError))DiagLog.crash("job",e);response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
             final JSONObject r=response;
-            runOnUiThread(()->{boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if(backgroundJob||WorkService.wanted()){backgroundJob=false;WorkService.end(getApplicationContext());}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
+            runOnUiThread(()->{boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if(backgroundJob||WorkService.wanted()){backgroundJob=false;WorkService.end(getApplicationContext());}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
         });
     }
     private void refresh(){if(hostReady)submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),this::render);else if(startupError!=null)error(startupError+" · Tap to retry.");}
@@ -1424,7 +1425,7 @@ public class MainActivity extends Activity {
         if(body.getChildCount()==1&&body.getChildAt(0) instanceof TextView&&Lang.ui("How can I help?").contentEquals(((TextView)body.getChildAt(0)).getText()))body.removeAllViews();
         liveQuestion=label(text,16);liveQuestion.setBackground(shape(bubble(),16));liveQuestion.setPadding(dp(12),dp(10),dp(12),dp(10));LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-2,-2);qp.gravity=android.view.Gravity.END;body.addView(liveQuestion,qp);
         liveAnswer=label("",16);liveAnswer.setLineSpacing(dp(3),1f);body.addView(liveAnswer);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
-        question.setText("");// sent: the writing bar is free at once; it comes back if sending fails
+        question.setText("");keepDraft();// sent: the writing bar is free at once; it comes back if sending fails
         askedText=text;beginBackgroundJob();
         submit(()->{JSONObject r;
             if(automatic){
@@ -1732,7 +1733,7 @@ public class MainActivity extends Activity {
     private void renderInner(JSONObject s){
         retryStartup.setVisibility(View.GONE);
         body.removeAllViews();unlocked=s.optBoolean("unlocked");appPasswordRequired=s.optBoolean("app_password_required",true);actionPasswordRequired=s.optBoolean("action_password_required",true);online=s.optBoolean("research_online");fresh.setEnabled(unlocked);chats.setEnabled(unlocked);tabBar.setVisibility(unlocked?View.VISIBLE:View.GONE);if(!unlocked)showTab(0);bell.setEnabled(unlocked);updateBell(s.optInt("unread"));internet.setText(Lang.ui(online?"Web allowed":"Web off"));version.setText("v"+s.optString("version",installedVersion()));composer.setVisibility(unlocked?View.VISIBLE:View.GONE);updateVoicePanelVisibility();
-        if(!unlocked){cloudOff();discardCloudRecording();question.setText("");voiceAuto=false;micApproved=false;stopSpeech();semIndex=null;sessionHandler.removeCallbacks(semanticStep);}
+        if(!unlocked){waiting.clear();cloudOff();discardCloudRecording();question.setText("");voiceAuto=false;micApproved=false;stopSpeech();semIndex=null;sessionHandler.removeCallbacks(semanticStep);}
         if(unlocked)biometricAsked=false;
         if(unlocked&&!busy)bringDraft();
         if(unlocked&&!lastExitProblem.isEmpty()&&!emulator()){final String why=lastExitProblem;lastExitProblem="";root.postDelayed(()->{if(unlocked&&!closed&&!isFinishing())new PrivateDialogBuilder(this).setTitle(Lang.t("I was closed unexpectedly","Ich wurde unerwartet geschlossen")).setMessage(why).setPositiveButton("OK",null).show();},900);}
@@ -1801,7 +1802,7 @@ public class MainActivity extends Activity {
         if(!model.optBoolean("installed"))return tool.put("origin","No language model installed");
         if(!model.optBoolean("compatible_candidate"))return new JSONObject().put("error","Use a trusted, compatible Qwen2 or Qwen3 instruction GGUF.");
         ActivityManager manager=(ActivityManager)getSystemService(ACTIVITY_SERVICE);
-        ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();manager.getMemoryInfo(memory);
+        ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();manager.getMemoryInfo(memory);memoryStop=false;memoryChecked=0;
         File file=ModelStore.slot(modelDir());
         String path=file.getAbsolutePath();boolean warm=NativeChat.cached(path);
         if(memory.lowMemory||(warm?memory.availMem<512L*1024*1024:!ModelStore.fitsRam(file.length(),memory.availMem))){NativeChat.release();return new JSONObject().put("error","Not enough available RAM for this model. Try a smaller model or close other apps.");}
@@ -1842,6 +1843,8 @@ public class MainActivity extends Activity {
         final int[] cachedCount={0};final boolean[] thought={false};final String[] written={""};
         try { result=NativeChat.ask(path,modelPrompt,history,context.optString("system"),threads,batchThreads,policy,kvMb,(bytes,stage,tokens,millis,cache,cached)->{
             elapsed[0]=millis;count[0]=tokens;reused[0]=cache;cachedCount[0]=cached;
+            // Update 42: memory is watched while she writes. Before Android would close the app, she stops and keeps what is written.
+            if(stage==2&&!memoryStop){long nowMs=android.os.SystemClock.elapsedRealtime();if(nowMs-memoryChecked>3000){memoryChecked=nowMs;ActivityManager.MemoryInfo mi=new ActivityManager.MemoryInfo();manager.getMemoryInfo(mi);if(mi.lowMemory||mi.availMem<200L*1024*1024){memoryStop=true;DiagLog.add("memory","answer stopped early: "+DiagLog.megabytes(mi.availMem)+" free");NativeChat.cancel();}}}
             final String raw=stage>=2?NativeChat.partialText(bytes):"";
             if(stage>=2)written[0]=raw;
             final Reasoning split=stage>=2?Reasoning.split(raw):null;
@@ -1861,7 +1864,12 @@ public class MainActivity extends Activity {
         }); } catch(IllegalStateException ex) {
             android.util.Log.w("GENESIS_INFERENCE","inference-failed");
             // Stopped by the owner: everything already written is kept and saved, marked as stopped.
-            String kept=IMPORT_CANCELLED.get()?Reasoning.split(written[0]).answer.trim():"";
+            String kept=IMPORT_CANCELLED.get()||memoryStop?Reasoning.split(written[0]).answer.trim():"";
+            if(memoryStop&&!IMPORT_CANCELLED.get()){
+                String why=Lang.t("I stopped here because the phone was running out of free memory; otherwise Android would have closed me. Closing other apps helps.","Ich habe hier aufgehört, weil dem Handy der freie Arbeitsspeicher ausging; sonst hätte Android mich geschlossen. Es hilft, andere Apps zu schließen.");
+                if(kept.isEmpty())throw new IllegalStateException(why);
+                kept=kept+"\n\n— "+why;
+            }
             if(kept.isEmpty())throw ex;
             return new JSONObject().put("answer",kept).put("stopped",true).put("native_model",true).put("model_name",model.optString("name",model.optString("architecture"))).put("origin","Local llama.cpp").put("runtime",new JSONObject().put("millis",(int)Math.min(900000,elapsed[0])).put("tokens",Math.min(8192,count[0])).put("reused",reused[0]).put("finish","stopped"));
         }
@@ -2146,7 +2154,7 @@ public class MainActivity extends Activity {
     private void bringDraft(){if(!unlocked||question.getText().length()>0)return;
         if(draft!=null){if(!draft.isEmpty()){question.setText(draft);question.setSelection(question.getText().length());draft="";}return;}
         WORK.execute(()->{try{final String saved=call("draft",new JSONObject()).optString("draft");runOnUiThread(()->{if(draft==null){draft="";if(unlocked&&!busy&&!saved.isEmpty()&&question.getText().length()==0){question.setText(saved);question.setSelection(question.getText().length());}}});}catch(Exception ignored){}});}
-    private void hidePrivateUi(){waiting.clear();hideRemembered();semIndex=null;semanticFailed=false;sessionHandler.removeCallbacks(semanticStep);cloudOff();discardCloudRecording();recallNotes=false;voiceAuto=false;micApproved=false;lastVoiceLanguage=Lang.code();voicePanel.setVisibility(View.GONE);stopSpeech();status.setText("");clearLive();body.removeAllViews();unlocked=false;question.setText("");composer.setVisibility(View.GONE);fresh.setEnabled(false);bell.setEnabled(false);bell.setText("🔔");internet.setText("Web off");}
+    private void hidePrivateUi(){hideRemembered();semIndex=null;semanticFailed=false;sessionHandler.removeCallbacks(semanticStep);cloudOff();discardCloudRecording();recallNotes=false;voiceAuto=false;micApproved=false;lastVoiceLanguage=Lang.code();voicePanel.setVisibility(View.GONE);stopSpeech();status.setText("");clearLive();body.removeAllViews();unlocked=false;question.setText("");composer.setVisibility(View.GONE);fresh.setEnabled(false);bell.setEnabled(false);bell.setText("🔔");internet.setText("Web off");}
     // All lock and status operations share WORK: a queued lock always precedes a resumed status refresh.
     private void queueLock(){if(lockQueued)return;lockQueued=true;lifecycle("lock-queued");sessionHandler.removeCallbacks(idleRelease);WORK.execute(()->{if(NativeChat.AVAILABLE)NativeChat.release();if(hostReady&&bridge!=null)try{call("suspend",new JSONObject());}catch(Exception ignored){}});}
     private boolean deviceLocked(){android.app.KeyguardManager k=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);android.os.PowerManager p=(android.os.PowerManager)getSystemService(POWER_SERVICE);return (k!=null&&k.isDeviceLocked())||(p!=null&&!p.isInteractive());}
@@ -3064,6 +3072,7 @@ public class MainActivity extends Activity {
     }
     /** Update 43: why Android ended the app the last times. New entries go to the error log; a real problem is also said once. */
     private String lastExitProblem="";
+    private volatile boolean memoryStop;private volatile long memoryChecked;
     private void recordLastExits(){
         if(android.os.Build.VERSION.SDK_INT<30)return;
         try{
@@ -3074,8 +3083,9 @@ public class MainActivity extends Activity {
                 android.app.ApplicationExitInfo x=list.get(i);if(x.getTimestamp()<=seen)continue;newest=Math.max(newest,x.getTimestamp());
                 boolean visible=x.getImportance()<=android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE;
                 String what=DiagLog.exitName(x.getReason())+(visible?" while it was open or working":" while it was in the background")+(x.getRss()>0?", it used "+DiagLog.megabytes(x.getRss()*1024L):"")+" ("+new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.US).format(new java.util.Date(x.getTimestamp()))+")";
-                DiagLog.add("exit",what);
-                if(visible&&DiagLog.exitProblem(x.getReason()))lastExitProblem=x.getReason()==3||x.getReason()==9?Lang.t("Last time Android closed me because the phone ran out of free memory. Closing other apps before long answers helps. The details are in the error log.","Beim letzten Mal hat Android mich geschlossen, weil dem Handy der freie Arbeitsspeicher ausging. Es hilft, vor langen Antworten andere Apps zu schließen. Die Einzelheiten stehen im Fehlerprotokoll."):Lang.t("Last time I ended unexpectedly (","Beim letzten Mal bin ich unerwartet beendet worden (")+DiagLog.exitName(x.getReason())+Lang.t("). The details are in the error log under Settings → Advanced; please share it with the developer.","). Die Einzelheiten stehen im Fehlerprotokoll unter Einstellungen → Erweitert; bitte teile es mit dem Entwickler.");
+                DiagLog.add("exit",what+(x.getReason()==2?" signal "+x.getStatus():"")+(x.getDescription()==null?"":" · "+(x.getDescription().length()>80?x.getDescription().substring(0,80):x.getDescription())));
+                final boolean killed=x.getReason()==2&&x.getStatus()==9;
+                if(visible&&(DiagLog.exitProblem(x.getReason())||killed))lastExitProblem=x.getReason()==3||x.getReason()==9||killed?Lang.t("Last time Android closed me abruptly, most likely because the phone ran out of free memory. Closing other apps before long answers helps. The details are in the error log.","Beim letzten Mal hat Android mich abrupt geschlossen, höchstwahrscheinlich weil dem Handy der freie Arbeitsspeicher ausging. Es hilft, vor langen Antworten andere Apps zu schließen. Die Einzelheiten stehen im Fehlerprotokoll."):Lang.t("Last time I ended unexpectedly (","Beim letzten Mal bin ich unerwartet beendet worden (")+DiagLog.exitName(x.getReason())+Lang.t("). The details are in the error log under Settings → Advanced; please share it with the developer.","). Die Einzelheiten stehen im Fehlerprotokoll unter Einstellungen → Erweitert; bitte teile es mit dem Entwickler.");
             }
             if(newest>seen)prefs.edit().putLong("exit_seen",newest).apply();
         }catch(RuntimeException e){DiagLog.add("exit","exit reasons could not be read");}
@@ -3102,7 +3112,7 @@ public class MainActivity extends Activity {
     private boolean taskChat(final String text){
         if(!text.matches("(?is)^\\s*(task|aufgabe|auftrag)\\s*[:：].*"))return false;
         if(!online){error(Lang.t("A task needs the web. Web access is off; turn it on first.","Eine Aufgabe braucht das Web. Der Webzugriff ist aus; schalte ihn zuerst ein."));return true;}
-        final int requestGeneration=generation;question.setText("");
+        final int requestGeneration=generation;question.setText("");askedText=text;
         IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
         submit(()->{
             JSONObject plan=call("task_plan",args("text",text));
