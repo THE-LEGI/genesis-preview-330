@@ -2,7 +2,35 @@
 
 One sentence per feature of the update that is being developed. An entry moves to "Done" when it is built and tested on the computer.
 
-## Update 43 — ready for release
+## Update 44 — ready for release
+
+### Queue
+(empty — everything below is built and tested on the computer, not yet on a phone)
+
+### Done
+1. **Finished notice** — work that ends while she is not on screen is announced with one notification that shows no content.
+2. **Session stays when you leave** — with password protection off, the online chat mode and reading aloud continue; only the microphone always stops.
+3. **Pictures and videos of an opened page** — "show pictures" and "show videos" now also work for a page you only opened or named, not just one she read.
+4. **Refusal net for pages** — if her model says it cannot open, show or download something, one tap opens the page in her browser view.
+5. **Largest versions from the gallery** — under a numbered picture list one tap opens the same page in her browser view with the file list.
+
+## Update 45 — plan (not started)
+Theme: she works through several tasks on her own and learns from what she did.
+
+1. **Task list** — you give her several tasks at once; she plans the searches for all of them and shows them to you in one approval.
+2. **Works the list off alone** — after your one approval she does task after task in the background and writes a report for each.
+3. **Pause, skip, stop** — the list can be paused, a task skipped, or everything stopped from the app and from the notification.
+4. **Progress in the notification** — "Task 2 of 5", never the content.
+5. **Morning summary** — when you open her after a finished list she tells you in a few sentences what she found and what stayed open.
+6. **Learns from reports** — key facts of each report become encrypted notes that she uses in later answers, each one removable.
+7. **Self-review** — after a list she notes which searches found nothing and words them differently next time.
+8. **Smaller memory use of the model** — a lower memory budget on phones with 8 GB so the model and the browser view fit together more often.
+9. **Memory card fallback** — a download that fills the card continues on the phone instead of failing.
+10. **German error messages** — the remaining about 270 rare messages.
+11. **Old web interface removed from the core** — dead code out.
+Limits that stay: every search is shown before it is sent, sign-in pages are not read, nothing is downloaded without your tap.
+
+## Update 43 — published to main (build running)
 
 ### Queue
 (empty — everything below is built and tested on the computer, not yet on a phone)

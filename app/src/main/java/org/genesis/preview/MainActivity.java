@@ -707,7 +707,7 @@ public class MainActivity extends Activity {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);// the screen stays on while she works, so a long answer is not cut off by the screen timeout
         WORK.execute(()->{JSONObject response; try{response=job.run();}catch(Throwable e){if(e instanceof Error&&!(e instanceof LinkageError))DiagLog.crash("job",e);response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
             final JSONObject r=response;
-            runOnUiThread(()->{boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if(backgroundJob||WorkService.wanted()){backgroundJob=false;WorkService.end(getApplicationContext());}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
+            runOnUiThread(()->{boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if(backgroundJob||WorkService.wanted()){backgroundJob=false;WorkService.end(getApplicationContext());if(!resumed&&!closed)WorkService.done(getApplicationContext());}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
         });
     }
     private void refresh(){if(hostReady)submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),this::render);else if(startupError!=null)error(startupError+" · Tap to retry.");}
@@ -1543,7 +1543,7 @@ public class MainActivity extends Activity {
     }
     /** A message that could not be sent returns to the empty writing bar, so nothing typed is lost. */
     private void giveBack(String text){if(text!=null&&question.getText().toString().trim().isEmpty()){question.setText(text);question.setSelection(question.getText().length());}}
-    private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");if(r.has("error"))giveBack(text);clearLive();render(r);offerWebInstead(text,r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));semanticIndexSoon();
+    private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");if(r.has("error"))giveBack(text);clearLive();render(r);offerWebInstead(text,r);offerOpenInstead(text,r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));semanticIndexSoon();
         org.json.JSONArray history=r.optJSONArray("history");JSONObject latest=history==null||history.length()==0?null:history.optJSONObject(history.length()-1);
         String answer=latest==null?"":latest.optString("answer"),lang=outputLanguage(answer);
         boolean turn=voiceTurns.thinking();boolean allowed=latest!=null&&text.equals(latest.optString("question"))&&VoicePolicy.canAutoRead(turn||automaticVoice(),voiceReady(),latest.optBoolean("incomplete"),latest.optBoolean("excerpt"),latest.optString("problem"),answer);
@@ -2181,8 +2181,11 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);lifecycle("new-intent");if(resumed&&unlocked&&!busy){creatorSessionReady();if(!handleSharedUpdate())openUpdateNotice();}}
     /** True while GENESIS is on screen; the studio then shows results in the app instead of a notification. */
     static volatile boolean visible;
-    @Override protected void onResume(){super.onResume();resumed=true;visible=true;creatorSessionRequested=false;lifecycle("resume");sessionHandler.removeCallbacks(graceExpiry);boolean expired=sessionGrace.resume(android.os.SystemClock.elapsedRealtime());final boolean stay=stayOpen();boolean locked=deviceLocked();endBackgroundIfIdle();if((expired||locked)&&!stay){if(creatorLocalRunning)cancelWork();lifecycle(expired?"grace-expired":"device-locked");queueLock();}active=true;lockQueued=false;scheduleRelease();try{AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}if(stay&&!busy){status.post(this::refreshStatusCard);root.post(this::nextWaiting);}else if(!busy){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}else if(backgroundJob&&!stay){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Still working on your request… it appears here when it is finished.","Ich arbeite noch an deiner Anfrage … sie erscheint hier, sobald sie fertig ist."));stop.setVisibility(View.VISIBLE);}}
-    @Override protected void onPause(){keepDraft();if(stayOpen()&&(busy||Viewer.showing()))workInBackground();resumed=false;visible=false;if(keepWorking())deferredCloudOff=true;else cloudOff();discardCloudRecording();recallNotes=false;WORK.execute(()->{if(hostReady&&bridge!=null)try{call("recall_disable",new JSONObject());bridge.callAttr("cloud_revoke");}catch(Exception ignored){}});voiceAuto=false;micApproved=false;stopSpeech();super.onPause();}
+    @Override protected void onResume(){super.onResume();resumed=true;visible=true;WorkService.clearDone(getApplicationContext());creatorSessionRequested=false;lifecycle("resume");sessionHandler.removeCallbacks(graceExpiry);boolean expired=sessionGrace.resume(android.os.SystemClock.elapsedRealtime());final boolean stay=stayOpen();boolean locked=deviceLocked();endBackgroundIfIdle();if((expired||locked)&&!stay){if(creatorLocalRunning)cancelWork();lifecycle(expired?"grace-expired":"device-locked");queueLock();}active=true;lockQueued=false;scheduleRelease();try{AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}if(stay&&!busy){status.post(this::refreshStatusCard);root.post(this::nextWaiting);}else if(!busy){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}else if(backgroundJob&&!stay){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Still working on your request… it appears here when it is finished.","Ich arbeite noch an deiner Anfrage … sie erscheint hier, sobald sie fertig ist."));stop.setVisibility(View.VISIBLE);}}
+    @Override protected void onPause(){keepDraft();if(stayOpen()&&(busy||Viewer.showing()))workInBackground();resumed=false;visible=false;
+        // Update 44: with password protection off the session stays as it is (online mode, reading aloud); only the microphone always stops.
+        if(stayOpen()){discardCloudRecording();voiceAuto=false;micApproved=false;if(voiceTurns.thinking()||voiceTurns.pending(voiceTurns.epoch()))voiceTurns.cancelAutomatic();super.onPause();return;}
+        if(keepWorking())deferredCloudOff=true;else cloudOff();discardCloudRecording();recallNotes=false;WORK.execute(()->{if(hostReady&&bridge!=null)try{call("recall_disable",new JSONObject());bridge.callAttr("cloud_revoke");}catch(Exception ignored){}});voiceAuto=false;micApproved=false;stopSpeech();super.onPause();}
     @Override protected void onStop(){super.onStop();lifecycle("stop");if(stayOpen())return;active=false;generation++;if(!keepWorking())if(!creatorLocalRunning||!CreatorService.active()||deviceLocked())cancelWork();closeDialogs();hidePrivateUi();sessionGrace.background(android.os.SystemClock.elapsedRealtime());sessionHandler.removeCallbacks(graceExpiry);if(deviceLocked())queueLock();else if(!lockQueued)sessionHandler.postDelayed(graceExpiry,SessionGrace.GRACE_MS);final boolean preserve=exportPicker;if(!preserve)clearMedia();WORK.execute(()->{if(!preserve)cleanMediaCache();});}
     @Override protected void onDestroy(){StudioService.JOBS.unlisten(statusJobs);cloudOff();discardCloudRecording();stopSpeech();lifecycle("destroy");if(creatorLocalRunning){cancelWork();endCreatorLocal();}if(isFinishing())CreatorService.closeApp();closed=true;sessionHandler.removeCallbacks(graceExpiry);if(screenReceiverRegistered){unregisterReceiver(screenReceiver);screenReceiverRegistered=false;}queueLock();clearMedia();super.onDestroy();}
     // ============================================================================================ Update 31 shell
@@ -2563,13 +2566,13 @@ public class MainActivity extends Activity {
         if(n>0){givePicture(text,shots,n);return true;}
         boolean look=PagePictures.wantsLookAll(text);
         if(!look&&!PagePictures.wantsGallery(text))return false;
-        if(lastReadPage==null){
+        if(knownPage()==null){
             if(!PagePictures.namesPage(text))return false;
             error(Lang.t("Send me the link of the page first. When I have read it, I can show you all its pictures.","Schick mir zuerst den Link der Seite. Wenn ich sie gelesen habe, kann ich dir alle ihre Bilder zeigen."));return true;
         }
         if(look&&!Eyes.ready(this)){askAboutPicture();return true;}
         if(look&&StudioService.JOBS.running()!=null){error(Lang.t("A creation is running. Ask again when it has finished; both together need too much memory.","Gerade läuft eine Erstellung. Frag noch einmal, wenn sie fertig ist; beides zusammen braucht zu viel Speicher."));return true;}
-        final String page=lastReadPage;
+        final String page=knownPage();
         new PrivateDialogBuilder(this).setTitle(Lang.t("Pictures of this page","Bilder dieser Seite")).setMessage((look
             ?Lang.t("Fetch up to 40 pictures of this public page and look at each one with the vision model on this phone? That takes about 1–3 minutes per picture; you can stop at any time and keep what she has seen. What the pictures show is kept as an encrypted note.","Bis zu 40 Bilder dieser öffentlichen Seite holen und jedes mit dem Sehmodell auf diesem Handy ansehen? Das dauert etwa 1–3 Minuten pro Bild; du kannst jederzeit stoppen und behältst, was sie gesehen hat. Was die Bilder zeigen, wird als verschlüsselte Notiz behalten.")
             :Lang.t("Fetch up to 40 pictures of this public page and show them numbered? Only public HTTPS pictures are requested and the access rules of the site are respected.","Bis zu 40 Bilder dieser öffentlichen Seite holen und nummeriert zeigen? Es werden nur öffentliche HTTPS-Bilder angefragt und die Zugriffsregeln der Seite beachtet."))+"\n\n"+page)
@@ -2632,7 +2635,9 @@ public class MainActivity extends Activity {
                 +(look&&seen.length()>0?"\n"+Lang.t("The descriptions come from the vision model on this phone and are not verified.","Die Beschreibungen stammen vom Sehmodell auf diesem Handy und sind nicht geprüft.")+(kept?" "+Lang.t("Kept as an encrypted note.","Als verschlüsselte Notiz behalten."):""):"");
             if(answer.length()>15500)answer=answer.substring(0,15500);
             return saveChatResult(text,new JSONObject().put("answer",answer).put("origin","Public page pictures · "+page).put("stopped",IMPORT_CANCELLED.get()));
-        },r->{if(r.has("error")){error(r.optString("error"));return;}finishChat(text,r);galleryFresh=true;clipsLatest=false;showGalleryStrip();});
+        },r->{if(r.has("error")){error(r.optString("error"));return;}finishChat(text,r);galleryFresh=true;clipsLatest=false;showGalleryStrip();
+            TextView full=label(Lang.t("🌐  Open these pictures in my browser view (largest versions)","🌐  Diese Bilder in meiner Browser-Ansicht öffnen (größte Fassungen)"),15);full.setTextColor(accent());full.setPadding(0,dp(8),0,dp(8));full.setMinHeight(dp(44));full.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            full.setOnClickListener(v->{if(busy||!online||!unlocked)return;hideKeyboard();stopSpeech();freeForBrowser();lastPage=page;Viewer.browse(this,page,viewerHost(),true);});body.addView(full);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));});
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Reading the picture list of the page…","Lese die Bilderliste der Seite…"));
     }
     /** The numbered thumbnails under the latest answer. Tapping one is the same as saying its number. */
@@ -2765,11 +2770,11 @@ public class MainActivity extends Activity {
         if(n<0){clipsFresh=fresh;error(Lang.t("I have entries 1 to ","Ich habe die Einträge 1 bis ")+list.size()+Lang.t(" of this page."," dieser Seite."));return true;}
         if(n>0){giveClip(text,list,n);return true;}
         if(!PagePictures.wantsMedia(text))return false;
-        if(lastReadPage==null){
+        if(knownPage()==null){
             if(!PagePictures.namesPage(text))return false;
             error(Lang.t("Send me the link of the page first. When I have read it, I can list its videos and sounds.","Schick mir zuerst den Link der Seite. Wenn ich sie gelesen habe, kann ich ihre Videos und Töne auflisten."));return true;
         }
-        final String page=lastReadPage;
+        final String page=knownPage();
         new PrivateDialogBuilder(this).setTitle(Lang.t("Videos and sounds of this page","Videos und Töne dieser Seite")).setMessage(Lang.t(
             "Read this public page again and list its videos, music and sounds? Files the page offers openly can then be downloaded by number. Streams, players of other services and protected media are only opened for watching or listening.",
             "Diese öffentliche Seite noch einmal lesen und ihre Videos, Musik und Töne auflisten? Dateien, die die Seite offen anbietet, kannst du danach per Nummer herunterladen. Streams, Player anderer Dienste und geschützte Medien werden nur zum Ansehen oder Anhören geöffnet.")+"\n\n"+page)
@@ -2932,11 +2937,12 @@ public class MainActivity extends Activity {
     }
     /** Update 43: "Watch", "open it", "download it" mean the page she last had. It opens in her browser view; for a download the file list opens by itself. */
     private String lastPage,chatLink;
+    /** Update 44: the page a follow-up means: the one read last, else the one opened last, else the last link of this chat. */
+    private String knownPage(){String p=lastReadPage!=null?lastReadPage:lastPage!=null?lastPage:chatLink;return p!=null&&Viewer.allowed(p)?p:null;}
     private static final java.util.regex.Pattern LINK=java.util.regex.Pattern.compile("https://[^\\s<>\"]+");
     private boolean followChat(String text){
         char kind=PagePictures.follow(text);if(kind==0)return false;
-        String page=lastPage!=null?lastPage:lastReadPage;
-        if(page==null)page=chatLink;
+        String page=lastPage!=null?lastPage:knownPage();
         if(page==null||!Viewer.allowed(page)){error(Lang.t("Send me the link first. I then open the page in my browser view, where you can watch it and download what the page offers freely.","Schick mir zuerst den Link. Ich öffne die Seite dann in meiner Browser-Ansicht; dort kannst du sie ansehen und herunterladen, was die Seite frei anbietet."));return true;}
         if(!online){error(Lang.t("Web access is off. Turn it on first.","Der Webzugriff ist aus. Schalte ihn zuerst ein."));return true;}
         if(question.getText().toString().trim().equals(text))question.setText("");
@@ -3145,6 +3151,18 @@ public class MainActivity extends Activity {
     }
     /** Update 43: her model said it cannot look something up, although she can. One tap starts the web search for the same question. */
     private static final java.util.regex.Pattern NO_ACCESS=java.util.regex.Pattern.compile("(?is)\\b(?:(?:cannot|can't|can not|unable to|don't|do not)\\s+(?:have\\s+)?(?:access|browse|search|conduct|perform|take|do|retrieve)[^.\\n]{0,60}(?:internet|web|online|research|websites?|real[- ]time|external|current information)|(?:kann|habe)\\s+(?:nicht|keinen)[^.\\n]{0,40}(?:internet|web|online|recherch|zugriff auf)|knowledge (?:cutoff|cut-off)|my training data)");
+    private static final java.util.regex.Pattern NO_VIEW=java.util.regex.Pattern.compile("(?is)\\b(?:cannot|can't|can not|unable to|do not have the (?:capability|ability) to|don't have the (?:capability|ability) to)\\s+(?:\\w+\\s+){0,4}?(?:view|open|watch|play|download|access|provide|display)[^.\\n]{0,60}(?:videos?|websites?|links?|pages?|content|files?|urls?)|kann\\s+(?:\\w+\\s+){0,3}?(?:keine|nicht)[^.\\n]{0,40}(?:videos?|webseiten?|websites?|links?|seiten?|inhalte)[^.\\n]{0,30}(?:öffnen|ansehen|abspielen|herunterladen|anzeigen)");
+    /** Update 44: her model said it cannot open or show something although she knows a page: one tap opens it in her browser view. */
+    private void offerOpenInstead(final String text,JSONObject r){
+        try{
+            final String page=knownPage();if(r==null||r.has("error")||!online||page==null||text==null)return;
+            org.json.JSONArray history=r.optJSONArray("history");JSONObject latest=history==null||history.length()==0?null:history.optJSONObject(history.length()-1);
+            if(latest==null||!text.equals(latest.optString("question"))||!NO_VIEW.matcher(latest.optString("answer")).find())return;
+            TextView open=label(Lang.t("🌐  I can open it: show the page in my browser view","🌐  Das kann ich öffnen: die Seite in meiner Browser-Ansicht zeigen"),15);open.setTextColor(accent());open.setPadding(0,dp(8),0,dp(8));open.setMinHeight(dp(44));open.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            open.setOnClickListener(v->{if(busy)return;body.removeView(open);openBrowser(page);});
+            body.addView(open);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        }catch(RuntimeException ignored){}
+    }
     private void offerWebInstead(final String text,JSONObject r){
         try{
             if(r==null||r.has("error")||!online||text==null||text.length()<8||text.length()>170||text.contains("\n")||text.contains("://")||text.matches("(?is)^\\s*(local only|task|aufgabe|auftrag)\\s*:.*"))return;

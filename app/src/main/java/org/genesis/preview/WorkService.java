@@ -42,6 +42,19 @@ public final class WorkService extends Service {
         WorkService s=live;if(s!=null&&s.foreground)s.finish();
     }
     static boolean wanted(){return wanted;}
+    private static final String DONE_CHANNEL="genesis_done";private static final int DONE_NOTICE=27103;
+    /** Update 44: work that finished while GENESIS was not on screen is announced once. The notification never shows the question or the answer. */
+    static void done(Context c){
+        try{
+            if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
+            NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm==null)return;
+            if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(DONE_CHANNEL,Lang.t("GENESIS is finished","GENESIS ist fertig"),NotificationManager.IMPORTANCE_DEFAULT));
+            PendingIntent show=PendingIntent.getActivity(c,DONE_NOTICE,new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,DONE_CHANNEL):new Notification.Builder(c);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(c,R.drawable.genesis_face));
+            nm.notify(DONE_NOTICE,b.setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle(Lang.t("GENESIS is finished","GENESIS ist fertig")).setContentText(Lang.t("Your request is done. Tap to open.","Deine Anfrage ist fertig. Tippen zum Öffnen.")).setContentIntent(show).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());
+        }catch(RuntimeException ignored){}
+    }
+    static void clearDone(Context c){try{NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null)nm.cancel(DONE_NOTICE);}catch(RuntimeException ignored){}}
 
     @Override public void onCreate(){
         super.onCreate();live=this;
