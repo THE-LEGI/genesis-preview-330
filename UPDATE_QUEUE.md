@@ -13,22 +13,37 @@ One sentence per feature of the update that is being developed. An entry moves t
 3. **Pictures and videos of an opened page** — "show pictures" and "show videos" now also work for a page you only opened or named, not just one she read.
 4. **Refusal net for pages** — if her model says it cannot open, show or download something, one tap opens the page in her browser view.
 5. **Largest versions from the gallery** — under a numbered picture list one tap opens the same page in her browser view with the file list.
+6. **Developer place** — NEXUS, package tools, advanced workspace and the development charter moved into one "Developer" entry under Advanced; nothing was deleted.
+7. **Short Advanced page** — Advanced now shows only self-test, error log, diagnostics and Developer.
+8. **Quick replies** — under her own longer answers four buttons ask for it shorter, simpler, in more detail or with an example.
 
 ## Update 45 — plan (not started)
-Theme: she works through several tasks on her own and learns from what she did.
+Theme: she does more on the phone and works on her own. Second half of the cleanup.
 
-1. **Task list** — you give her several tasks at once; she plans the searches for all of them and shows them to you in one approval.
-2. **Works the list off alone** — after your one approval she does task after task in the background and writes a report for each.
-3. **Pause, skip, stop** — the list can be paused, a task skipped, or everything stopped from the app and from the notification.
-4. **Progress in the notification** — "Task 2 of 5", never the content.
-5. **Morning summary** — when you open her after a finished list she tells you in a few sentences what she found and what stayed open.
-6. **Learns from reports** — key facts of each report become encrypted notes that she uses in later answers, each one removable.
-7. **Self-review** — after a list she notes which searches found nothing and words them differently next time.
-8. **Smaller memory use of the model** — a lower memory budget on phones with 8 GB so the model and the browser view fit together more often.
-9. **Memory card fallback** — a download that fills the card continues on the phone instead of failing.
-10. **German error messages** — the remaining about 270 rare messages.
-11. **Old web interface removed from the core** — dead code out.
-Limits that stay: every search is shown before it is sent, sign-in pages are not read, nothing is downloaded without your tap.
+Her with other apps
+1. **Share to GENESIS** — a link, text or picture shared from any app lands in her chat, ready to read or look at.
+2. **More phone actions** — alarm, calendar entry, call or message draft, navigation, open a setting; each one asks before it leaves her.
+3. **Share from GENESIS** — every answer, report and file goes to another app with one tap.
+
+She acts on her own
+4. **Task list** — you give her several tasks at once and approve all planned searches in one step.
+5. **Works the list off alone** — task after task in the background, one report each.
+6. **Pause, skip, stop** — in the app and in the notification, which shows "Task 2 of 5" and never the content.
+7. **Summary when you come back** — what she found and what stayed open.
+8. **Learns from reports** — key facts become encrypted notes she uses later; each one removable.
+9. **Self-review** — searches that found nothing are worded differently next time.
+
+Talking with her
+10. **Asks back** — when a request is unclear she asks one short question instead of guessing.
+11. **Continue** — a stopped answer gets a "Continue" button that picks up where it ended.
+
+Cleanup, part two
+12. **Settings in plain words** — every settings row and dialog gets a short, simple description; old English-only dialogs get German.
+13. **Voice menu tidied** — voice audition and engine details move to Developer.
+14. **Less memory for the model** — so the model and the browser view fit together more often on 8 GB.
+15. **Memory card fallback**, **remaining German error messages**, **old web interface removed from the core**.
+
+Limits that stay: every search is shown before it is sent, sign-in pages are not read, nothing is downloaded or sent to another app without your tap.
 
 ## Update 43 — published to main (build running)
 

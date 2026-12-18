@@ -15,6 +15,8 @@ android {
         targetSdk 35
         versionCode 440000
         versionName '44.0.0'
+        // The app's name on the phone is "Gen" and the update number (Gen43, Gen44, …); it follows the version by itself.
+        manifestPlaceholders = [appLabel: 'Gen' + versionName.split('\\.')[0]]
         ndk {
             // Owner release: the phone's processor type only. Test build: the cloud emulator's type only (it is never
             // installed on a phone, so compiling the engines a third time for it was wasted time).

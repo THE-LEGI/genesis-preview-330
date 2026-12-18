@@ -86,6 +86,8 @@ public class MainActivity extends Activity {
     private void beginBackgroundJob(){if(busy||closed)return;backgroundJob=WorkService.begin(this,()->{stopSpeech();cancelWork();});}
     /** A question whose request ended while GENESIS was off screen without a saved answer; offered again on return. */
     private String askedText, unansweredText, unansweredWhy;
+    /** The name Android shows for the app: "Gen" and the update number, e.g. Gen43. */
+    private String appName(){try{return String.valueOf(getApplicationInfo().loadLabel(getPackageManager()));}catch(RuntimeException e){return "Gen";}}
     private boolean keepWorking(){return backgroundJob&&busy;}
     /** Update 43: with password protection off she behaves like any app: leaving closes nothing, hides nothing and stops nothing. With protection on, the old rules stay. */
     private boolean stayOpen(){return unlocked&&!appPasswordRequired&&hostReady;}
@@ -1543,7 +1545,7 @@ public class MainActivity extends Activity {
     }
     /** A message that could not be sent returns to the empty writing bar, so nothing typed is lost. */
     private void giveBack(String text){if(text!=null&&question.getText().toString().trim().isEmpty()){question.setText(text);question.setSelection(question.getText().length());}}
-    private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");if(r.has("error"))giveBack(text);clearLive();render(r);offerWebInstead(text,r);offerOpenInstead(text,r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));semanticIndexSoon();
+    private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");if(r.has("error"))giveBack(text);clearLive();render(r);offerWebInstead(text,r);offerOpenInstead(text,r);quickReplies(text,r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));semanticIndexSoon();
         org.json.JSONArray history=r.optJSONArray("history");JSONObject latest=history==null||history.length()==0?null:history.optJSONObject(history.length()-1);
         String answer=latest==null?"":latest.optString("answer"),lang=outputLanguage(answer);
         boolean turn=voiceTurns.thinking();boolean allowed=latest!=null&&text.equals(latest.optString("question"))&&VoicePolicy.canAutoRead(turn||automaticVoice(),voiceReady(),latest.optBoolean("incomplete"),latest.optBoolean("excerpt"),latest.optString("problem"),answer);
@@ -2429,8 +2431,8 @@ public class MainActivity extends Activity {
     private Button primaryButton(String t,View.OnClickListener l){Button b=button(t,l);styleButton(b,true);return b;}
     private void screenPermissionHelp(){
         new PrivateDialogBuilder(this).setTitle(Lang.t("One step in Android's settings","Ein Schritt in den Android-Einstellungen"))
-            .setMessage(Lang.t("Android only lets an app read the screen after you allow it yourself.\n\n1. Tap “Open settings”.\n2. Choose “Installed apps” (or “Downloaded apps”).\n3. Tap “GENESIS · Vom Bildschirm lernen” and switch it on.\n\nIf the switch is grey and Android says “restricted setting”: open Settings › Apps › GENESIS Preview, tap ⋮ at the top right, choose “Allow restricted settings”, then repeat the steps.\n\nYou can switch it off there at any time.",
-                "Android lässt eine App den Bildschirm erst lesen, wenn du es selbst erlaubst.\n\n1. Tippe auf „Einstellungen öffnen“.\n2. Wähle „Installierte Apps“ (oder „Heruntergeladene Apps“).\n3. Tippe auf „GENESIS · Vom Bildschirm lernen“ und schalte es ein.\n\nIst der Schalter grau und Android meldet „Eingeschränkte Einstellung“: Öffne Einstellungen › Apps › GENESIS Preview, tippe oben rechts auf ⋮, wähle „Eingeschränkte Einstellungen zulassen“ und wiederhole die Schritte.\n\nDu kannst es dort jederzeit wieder ausschalten."))
+            .setMessage(Lang.t("Android only lets an app read the screen after you allow it yourself.\n\n1. Tap “Open settings”.\n2. Choose “Installed apps” (or “Downloaded apps”).\n3. Tap “GENESIS · Vom Bildschirm lernen” and switch it on.\n\nIf the switch is grey and Android says “restricted setting”: open Settings › Apps › "+appName()+", tap ⋮ at the top right, choose “Allow restricted settings”, then repeat the steps.\n\nYou can switch it off there at any time.",
+                "Android lässt eine App den Bildschirm erst lesen, wenn du es selbst erlaubst.\n\n1. Tippe auf „Einstellungen öffnen“.\n2. Wähle „Installierte Apps“ (oder „Heruntergeladene Apps“).\n3. Tippe auf „GENESIS · Vom Bildschirm lernen“ und schalte es ein.\n\nIst der Schalter grau und Android meldet „Eingeschränkte Einstellung“: Öffne Einstellungen › Apps › "+appName()+", tippe oben rechts auf ⋮, wähle „Eingeschränkte Einstellungen zulassen“ und wiederhole die Schritte.\n\nDu kannst es dort jederzeit wieder ausschalten."))
             .setNegativeButton(Lang.t("Later","Später"),null).setPositiveButton(Lang.t("Open settings","Einstellungen öffnen"),(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(RuntimeException e){error(Lang.t("Open Android Settings › Accessibility yourself.","Öffne selbst Android-Einstellungen › Bedienungshilfen."));}}).show();
     }
     private LinearLayout buildMemoryPage(){
@@ -2484,21 +2486,50 @@ public class MainActivity extends Activity {
         p.addView(row("🔒",Lang.t("Lock now","Jetzt sperren"),"",()->{CreatorService.stopAll();creatorSessionRequested=true;FreeWorker.disable(this);AutomaticUpdateJob.disable(this);recallNotes=false;cloudOff();discardCloudRecording();stopSpeech();releaseModel();submit(()->call("lock",new JSONObject()),this::render);}));
         p.addView(groupTitle(Lang.t("System","System")));
         p.addView(row("⬆",Lang.t("Updates & version","Updates & Version"),"v"+installedVersion(),this::versionInfo));
-        p.addView(row("🛠",Lang.t("Advanced","Erweitert"),Lang.t("Connected services, tools, diagnostics, development","Verbundene Dienste, Werkzeuge, Diagnose, Entwicklung"),this::advancedSettings));
+        p.addView(row("🛠",Lang.t("Advanced","Erweitert"),Lang.t("Self-test, error log, diagnostics, developer tools","Selbsttest, Fehlerprotokoll, Diagnose, Entwickler-Werkzeuge"),this::advancedSettings));
         return p;
+    }
+    /** Update 44: everything that serves development, in one place, so Advanced stays short. Nothing was removed. */
+    private void developerSettings(){
+        if(!unlocked)return;
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(4),dp(4),dp(4),dp(4));
+        box.addView(row("🔗",Lang.t("NEXUS · Connected services","NEXUS · Verbundene Dienste"),Lang.t("OpenAI, MCP servers, development worker","OpenAI, MCP-Server, Entwicklungs-Worker"),this::nexusMenu));
+        box.addView(row("📦",Lang.t("Package tools","Paket-Werkzeuge"),Lang.t("Optional Python packages for calculations and files","Optionale Python-Pakete für Berechnungen und Dateien"),()->submit(()->call("tool_status",new JSONObject()),this::toolMenu)));
+        box.addView(row("🗃",Lang.t("Advanced workspace","Erweiterter Arbeitsbereich"),Lang.t("Workflows, documents, generation preferences","Abläufe, Dokumente, Generierungs-Einstellungen"),this::workspaceMenu));
+        box.addView(row("📜",Lang.t("Development charter","Entwicklungs-Charta"),Lang.t("Mission and review of proposed improvements","Mission und Prüfung vorgeschlagener Verbesserungen"),this::developmentMenu));
+        ScrollView sc=new ScrollView(this);sc.addView(box);
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Developer","Entwickler")).setView(sc).setNegativeButton(Lang.t("Close","Schließen"),null).show();
+    }
+    /** Update 44: quick replies under her latest own answer: one tap asks for it shorter, simpler, in more detail, or looks it up. */
+    private void quickReplies(final String text,JSONObject r){
+        try{
+            if(r==null||r.has("error")||text==null||voiceTurns.thinking())return;
+            org.json.JSONArray history=r.optJSONArray("history");JSONObject latest=history==null||history.length()==0?null:history.optJSONObject(history.length()-1);
+            if(latest==null||!text.equals(latest.optString("question")))return;
+            String origin=latest.optString("origin");boolean own=origin.contains("llama.cpp")||origin.startsWith("Online");
+            if(!own||latest.optString("answer").length()<120)return;
+            final android.widget.HorizontalScrollView strip=new android.widget.HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
+            LinearLayout line=new LinearLayout(this);line.setOrientation(LinearLayout.HORIZONTAL);line.setPadding(0,dp(4),0,dp(8));strip.addView(line);
+            String[][] replies={{Lang.t("Shorter","Kürzer"),Lang.t("Say that again, much shorter.","Sag das noch einmal, viel kürzer.")},{Lang.t("Simpler","Einfacher"),Lang.t("Explain that again in simpler words.","Erkläre das noch einmal mit einfacheren Worten.")},{Lang.t("More detail","Mehr Details"),Lang.t("Explain that in more detail.","Erkläre das ausführlicher.")},{Lang.t("Example","Beispiel"),Lang.t("Give me a concrete example for that.","Gib mir dazu ein konkretes Beispiel.")}};
+            for(final String[] reply:replies){
+                TextView chip=label(reply[0],14);chip.setTextColor(accent());chip.setPadding(dp(14),dp(8),dp(14),dp(8));chip.setMinHeight(dp(40));chip.setGravity(android.view.Gravity.CENTER);chip.setBackground(shape(surface(),20));chip.setFocusable(true);chip.setContentDescription(reply[1]);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.setMargins(0,0,dp(8),0);
+                chip.setOnClickListener(v->{if(busy||!question.getText().toString().trim().isEmpty())return;body.removeView(strip);question.setText(reply[1]);sendChat();});
+                line.addView(chip,lp);
+            }
+            body.addView(strip);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        }catch(RuntimeException ignored){}
     }
     /** Rarely needed settings in one place, so the settings page itself stays short. */
     private void advancedSettings(){
         if(!unlocked)return;
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(4),dp(4),dp(4),dp(4));
         AlertDialog[] holder=new AlertDialog[1];
-        {View v=row("🔗",Lang.t("NEXUS · Connected services","NEXUS · Verbundene Dienste"),Lang.t("OpenAI, MCP servers, development worker","OpenAI, MCP-Server, Entwicklungs-Worker"),this::nexusMenu);box.addView(v);}
-        {View v=row("📦",Lang.t("Package tools","Paket-Werkzeuge"),Lang.t("Optional Python packages for calculations and files","Optionale Python-Pakete für Berechnungen und Dateien"),()->submit(()->call("tool_status",new JSONObject()),this::toolMenu));box.addView(v);}
-        {View v=row("🗃",Lang.t("Advanced workspace","Erweiterter Arbeitsbereich"),Lang.t("Workflows, documents, generation preferences","Abläufe, Dokumente, Generierungs-Einstellungen"),this::workspaceMenu);box.addView(v);}
-        {View v=row("🩺",Lang.t("System diagnostics","Systemdiagnose"),Lang.t("Check memory, storage and model state","Speicher, Ablage und Modellzustand prüfen"),this::systemDiagnostics);box.addView(v);}
-        {View v=row("📜",Lang.t("Development charter","Entwicklungs-Charta"),Lang.t("Mission and review of proposed improvements","Mission und Prüfung vorgeschlagener Verbesserungen"),this::developmentMenu);box.addView(v);}
+        // Update 44: what the owner uses stays here; services and tools for development live one level deeper.
         {View v=row("🧪",Lang.t("Self-test","Selbsttest"),Lang.t("She checks her own functions on this phone","Sie prüft ihre eigenen Funktionen auf diesem Handy"),()->runSelfTest(false));box.addView(v);}
         {View v=row("📋",Lang.t("Error log","Fehlerprotokoll"),Lang.t("What went wrong; read, share or clear","Was schiefging; lesen, teilen oder leeren"),this::showErrorLog);box.addView(v);}
+        {View v=row("🩺",Lang.t("System diagnostics","Systemdiagnose"),Lang.t("Check memory, storage and model state","Speicher, Ablage und Modellzustand prüfen"),this::systemDiagnostics);box.addView(v);}
+        {View v=row("🧰",Lang.t("Developer","Entwickler"),Lang.t("Connected services, package tools, workspace, charter","Verbundene Dienste, Paket-Werkzeuge, Arbeitsbereich, Charta"),this::developerSettings);box.addView(v);}
         ScrollView sc=new ScrollView(this);sc.addView(box);
         holder[0]=new PrivateDialogBuilder(this).setTitle(Lang.t("Advanced","Erweitert")).setView(sc).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
