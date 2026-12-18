@@ -104,7 +104,8 @@ initial=creates()
 if len(initial)!=1:
     # Say what was seen, so a failure can be understood from the build log alone.
     print('Activity creations seen: %d %s' % (len(initial), initial), flush=True)
-    print(adb('logcat','-d','-t','200','-s','GENESIS_SESSION','AndroidRuntime','ActivityManager')[-6000:], flush=True)
+    print(adb('logcat','-d','-v','time','-s','GENESIS_SESSION','GENESIS_STARTUP')[-5000:], flush=True)
+    print(adb('logcat','-d','-v','time','-b','events','-s','configuration_changed','wm_relaunch_activity','wm_relaunch_resume_activity','am_proc_died','am_crash','wm_destroy_activity')[-3000:], flush=True)
     raise RuntimeError('Expected exactly one initial Activity creation, saw %d' % len(initial))
 for launcher in (True,False):
     adb('shell','input','keyevent','KEYCODE_HOME');time.sleep(3)
