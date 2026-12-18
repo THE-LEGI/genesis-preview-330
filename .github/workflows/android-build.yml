@@ -74,10 +74,11 @@ jobs:
           echo '3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  /tmp/json.jar' | sha256sum -c -
           javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-u35-tests app/src/main/java/org/genesis/preview/{VisionPolicy,ImageCatalog,ModelDownload,ModelStore,ScreenPolicy,Lang,UiGerman}.java host-tests/Update35Test.java
           java -cp /tmp/genesis-u35-tests:/tmp/json.jar org.genesis.preview.Update35Test
-          javac -encoding UTF-8 -d /tmp/genesis-u36-tests app/src/main/java/org/genesis/preview/{PagePictures,PhoneActions,ImagePolicy,Veil,Lang,UiGerman}.java host-tests/{Update36Test,Update37Test,PhoneActionsTest}.java
+          javac -encoding UTF-8 -d /tmp/genesis-u36-tests app/src/main/java/org/genesis/preview/{PagePictures,PhoneActions,ImagePolicy,Veil,Lang,UiGerman,ViewerRules}.java host-tests/{Update36Test,Update37Test,PhoneActionsTest,ViewerRulesTest}.java
           java -cp /tmp/genesis-u36-tests org.genesis.preview.Update36Test
           java -cp /tmp/genesis-u36-tests org.genesis.preview.PhoneActionsTest
           java -cp /tmp/genesis-u36-tests org.genesis.preview.Update37Test
+          java -cp /tmp/genesis-u36-tests org.genesis.preview.ViewerRulesTest
       - name: Test Update 31 studio (picture catalog, content policy, encrypted media vault)
         run: |
           set -euo pipefail

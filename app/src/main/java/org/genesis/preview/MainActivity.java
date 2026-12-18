@@ -540,7 +540,7 @@ public class MainActivity extends Activity {
         @Override public AlertDialog.Builder setNeutralButton(CharSequence t,android.content.DialogInterface.OnClickListener l){return super.setNeutralButton(t instanceof String?Lang.ui((String)t):t,l);}
         @Override public AlertDialog create(){if(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()))stopSpeech();AlertDialog dialog=super.create();dialogs.add(dialog);dialog.setOnDismissListener(d->dialogs.remove(dialog));return dialog;}
     }
-    private void closeDialogs(){for(AlertDialog d:new java.util.ArrayList<>(dialogs))d.dismiss();dialogs.clear();}
+    private void closeDialogs(){Viewer.closeAll();for(AlertDialog d:new java.util.ArrayList<>(dialogs))d.dismiss();dialogs.clear();}
     private boolean busy, closed;
     private boolean active;
     private final SessionGrace sessionGrace=new SessionGrace();
@@ -1396,7 +1396,7 @@ public class MainActivity extends Activity {
     }
     /** After each finished job: the next waiting message is sent, unless something is open that needs the owner first. */
     private void nextWaiting(){
-        if(waiting.isEmpty()||busy||closed||!unlocked||!resumed||currentTab!=0)return;
+        if(waiting.isEmpty()||busy||closed||!unlocked||!resumed||currentTab!=0||Viewer.showing())return;
         if(!question.getText().toString().trim().isEmpty())return;// a confirmation or an unsent text is in the bar
         question.setText(waiting.poll());showWaiting();sendChat();
     }
@@ -1561,7 +1561,7 @@ public class MainActivity extends Activity {
         new PrivateDialogBuilder(this).setTitle("Confirm public research").setMessage(investigation?investigationConsent:(advanced?"Send only this public topic to Groq browser search (provider may access other public search services). No local history or notes.":read?(PagePictures.afterRead(text)=='p'?"Afterwards I fetch up to 40 pictures of this page and show them numbered. ":PagePictures.afterRead(text)=='m'?"Afterwards I list the videos and sounds of this page. ":"")+(Eyes.ready(this)?"Request this public HTTPS page, up to three of its pictures (and the access rules). The text and what the pictures show are also kept as encrypted notes, so GENESIS can use them later:":"Request this public HTTPS page (and its access rules). Its readable text is also kept as an encrypted note, so GENESIS can use it later:"):dossier?"Send only this public topic to Wikipedia, Crossref, Europe PMC and arXiv (normalized search phrase):":deep?"Send only this public topic to Wikipedia, Crossref and Europe PMC:":"Send only this public topic to Wikipedia and Crossref:")+"\n\n"+topic+"\n\nNo private notes or chat history are sent."+(("learn".equals(mode)||"dossier_learn".equals(mode))?"\nRetrieved evidence will be saved to encrypted memory as unverified material.":"")).setView(password).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Research",(d,w)->{
             String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
             IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");
-            beginBackgroundJob();
+            beginBackgroundJob();final boolean[] refusedRead={false};
             submit(()->{
                 JSONObject result=call(advanced?"cloud_research":"chat_research",args("text",text).put("topic",topic).put("mode",mode).put("password",pass).put("confirmed",true));
                 String synthesis="none";
@@ -1580,6 +1580,7 @@ public class MainActivity extends Activity {
                         }
                     }else synthesis="failed";
                 }
+                refusedRead[0]=read&&!advanced&&!result.has("error")&&result.optInt("evidence")==0;
                 if(read&&!advanced&&!result.has("error")){lastReadPage=topic;gallery=java.util.Collections.emptyList();clips=java.util.Collections.emptyList();clipsLatest=false;}
                 if(read&&!advanced&&!result.has("error")&&!IMPORT_CANCELLED.get()&&Eyes.ready(getApplicationContext())&&StudioService.JOBS.running()==null)lookAtPagePictures(topic,result);
                 result.remove("synthesis_prompt");
@@ -1588,6 +1589,8 @@ public class MainActivity extends Activity {
                 return saved;
             },r->{
                 finishChat(text,r);
+                // The site turned the plain request away: the page opens in her own browser view instead.
+                if(refusedRead[0]&&!r.has("error")){root.post(()->openBrowser(topic));return;}
                 // "Check this link and show me all pictures": the list follows the reading without a second question.
                 final char next=read&&!advanced&&!r.has("error")&&topic.equals(lastReadPage)?PagePictures.afterRead(text):0;
                 if(next!=0)root.post(()->{if(!unlocked||busy)return;if(next=='m')fetchClips(Lang.t("Videos and sounds of the page","Videos und Töne der Seite"),topic);else fetchGallery(Lang.t("All pictures of the page","Alle Bilder der Seite"),topic,false);});
@@ -2195,7 +2198,9 @@ public class MainActivity extends Activity {
     private int shownMood=-1;
     private void refreshStatusCard(){
         if(statusCard==null||closed)return;
-        String text=status.getText().toString().trim();boolean problem=!text.isEmpty()&&status.getCurrentTextColor()==problemColor();
+        String text=status.getText().toString().trim();int shade=status.getCurrentTextColor();
+        // error() marks a problem with the problem colour; after colouring by mood below, orange and red mean the same.
+        boolean problem=!text.isEmpty()&&(shade==problemColor()||shade==Face.COLOR[Face.SAD]||shade==Face.COLOR[Face.ANGRY]);
         StudioJobs.Job job=runningCreation();
         if(!unlocked&&text.isEmpty()){statusCard.setVisibility(View.GONE);return;}
         statusCard.setVisibility(View.VISIBLE);
@@ -2211,7 +2216,8 @@ public class MainActivity extends Activity {
         else title=Lang.t("Ready","Bereit");
         int mood=Face.mood(failed,problem,updating,busy||job!=null,!unlocked);
         if(mood!=shownMood){shownMood=mood;Face face=new Face(mood);face.setBounds(0,0,dp(24),dp(24));statusTitle.setCompoundDrawablesRelative(face,null,null,null);statusTitle.setCompoundDrawablePadding(dp(10));statusTitle.setGravity(android.view.Gravity.CENTER_VERTICAL);}
-        statusTitle.setText(title);statusTitle.setTextColor(failed?Face.COLOR[Face.ANGRY]:problem?problemColor():textColor());
+        // Title and message wear the colour of the face: green ready, blue occupied, violet updating, orange attention, red error.
+        statusTitle.setText(title);statusTitle.setTextColor(Face.COLOR[mood]);status.setTextColor(mood==Face.NEUTRAL?secondary():Face.COLOR[mood]);
         status.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);
         String summary=unlocked?Lang.t("Engine: ","Engine: ")+chatEngineDetail()+" · Web: "+(online?Lang.t("on","an"):Lang.t("off","aus"))+" · "+Lang.t("Screen learning: ","Bildschirm-Lernen: ")+screenState()+" · "+Lang.t("Storage: ","Speicher: ")+storagePlace():"";
         if(job!=null&&!problem&&!busy&&!job.title.isEmpty())summary=job.title+(job.stage.isEmpty()?"":" · "+job.stage);
@@ -2763,7 +2769,7 @@ public class MainActivity extends Activity {
             submit(()->saveChatResult(text,new JSONObject().put("answer",said).put("origin","Public page media · "+c.url)),r->{
                 if(r.has("error")){error(r.optString("error"));return;}
                 finishChat(text,r);clipsFresh=true;
-                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(c.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){error(Lang.t("No app on this phone can open that.","Keine App auf diesem Handy kann das öffnen."));}
+                if(Viewer.allowed(c.url))openBrowser(c.url);else try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(c.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){error(Lang.t("No app on this phone can open that.","Keine App auf diesem Handy kann das öffnen."));}
             });
             return;
         }
@@ -2789,9 +2795,7 @@ public class MainActivity extends Activity {
             if(r.has("error")){error(r.optString("error"));return;}
             finishChat(text,r);
             final android.net.Uri uri=opened[0];if(uri==null)return;
-            TextView open=label(Lang.t("▶ Open the file","▶ Datei öffnen"),15);open.setTextColor(accent());open.setPadding(0,dp(8),0,dp(8));
-            open.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime[0]).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(RuntimeException e){error(Lang.t("No app on this phone can play that.","Keine App auf diesem Handy kann das abspielen."));}});
-            body.addView(open);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+            playButton(uri,mime[0],text);
         });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Downloading entry ","Lade Eintrag ")+n+"…");sessionHandler.postDelayed(watch[0],1000);
     }
@@ -2872,13 +2876,116 @@ public class MainActivity extends Activity {
         },r->{clearLive();if(r.has("error")){if(body.getChildCount()==0)showWelcome();error(r.optString("error"));return;}finishChat(text,r);});
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Loading the vision model…","Lade das Sehmodell…"));
     }
+    // ---- Update 39: her own browser view, saving files from it, and the players ----
+    private Viewer.Host viewerHost(){
+        final MainActivity self=this;
+        return new Viewer.Host(){
+            public void read(String title,String url,String text,boolean signIn){browserRead(title,url,text,signIn);}
+            public void save(String fileUrl,String mime,String agent,String page){browserSave(fileUrl,mime,agent,page);}
+            public int background(){return self.bg();} public int surface(){return self.surface();} public int text(){return textColor();}
+            public int secondary(){return self.secondary();} public int accent(){return self.accent();} public int dp(int n){return self.dp(n);}
+        };
+    }
+    private void openBrowser(String url){
+        if(!unlocked||!active||busy)return;
+        if(!online){error(Lang.t("Web access is off. Turn it on first.","Der Webzugriff ist aus. Schalte ihn zuerst ein."));return;}
+        if(!Viewer.allowed(url)){error(Lang.t("I only open public HTTPS pages.","Ich öffne nur öffentliche HTTPS-Seiten."));return;}
+        hideKeyboard();stopSpeech();Viewer.browse(this,url,viewerHost());
+    }
+    private void askWebsite(){
+        final EditText link=input("https://…",false);String typed=question.getText().toString().trim();if(typed.startsWith("https://")&&!typed.contains(" "))link.setText(typed);
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Open a website","Website öffnen")).setView(link).setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
+            .setPositiveButton(Lang.t("Open","Öffnen"),(d,w)->{String u=link.getText().toString().trim();if(!u.contains("://"))u="https://"+u;openBrowser(u);}).show();
+    }
+    /** A play line under the last answer; the file plays inside GENESIS. */
+    private void playButton(final android.net.Uri uri,final String mime,final String title){
+        if(uri==null||mime==null||!(mime.startsWith("video/")||mime.startsWith("audio/")))return;
+        TextView open=label(Lang.t("▶  Play","▶  Abspielen"),15);open.setTextColor(accent());open.setPadding(0,dp(8),0,dp(8));open.setMinHeight(dp(44));open.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        open.setOnClickListener(v->{if(!busy)Viewer.play(this,viewerHost(),uri,mime,title,null);});
+        body.addView(open);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+    }
+    /** "Read page" in the browser view: the text she sees there is summarised and kept as an encrypted note. */
+    private void browserRead(final String title,final String url,final String page,final boolean signIn){
+        if(!unlocked||busy||url==null)return;
+        if(signIn){error(Lang.t("This is a sign-in page. I stop here and do not read it.","Das ist eine Anmeldeseite. Hier höre ich auf und lese sie nicht."));return;}
+        final String text=url.length()>2000?url.substring(0,2000):url;final int requestGeneration=generation;
+        IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
+        submit(()->{
+            JSONObject result=call("browser_read",args("text",text).put("url",url).put("title",title==null?"":title).put("page",page==null?"":page).put("sign_in",signIn));
+            if(result.has("error"))return result;
+            if(result.has("synthesis_prompt")&&!IMPORT_CANCELLED.get()&&localModelReady()){
+                runOnUiThread(()->{if(resumed&&requestGeneration==generation)status.setText(Lang.t("Writing a summary of the page…","Schreibe eine Zusammenfassung der Seite…"));});
+                JSONObject local;
+                try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
+                catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
+                if(!local.has("error")){
+                    JSONObject merged=call("research_synthesis",args("text",text).put("topic",result.optString("topic")).put("answer",local.optString("answer")));
+                    if(!merged.has("error"))result.put("answer",merged.getString("answer")).put("origin",result.optString("origin")+" · local model summary");
+                }
+            }
+            result.remove("synthesis_prompt");result.remove("topic");
+            return saveChatResult(text,result);
+        },r->{if(r.has("error")){error(r.optString("error"));return;}finishChat(text,r);});
+        stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Reading the page…","Lese die Seite…"));
+    }
+    /** One file the owner chose in the browser view: fetched the way a browser download works, then sorted onto the card. */
+    private void browserSave(final String fileUrl,final String wanted,final String agent,final String page){
+        if(!unlocked||busy||!Viewer.allowed(fileUrl))return;
+        final File dir=pictureFolder();final File part=new File(dir,"browser-"+System.nanoTime()+".part");
+        final android.net.Uri[] opened=new android.net.Uri[1];final String[] kind=new String[1];
+        final String text=Lang.t("Save a file from ","Datei speichern von ")+PictureSaver.site(page==null?fileUrl:page);
+        IMPORT_CANCELLED.set(false);beginBackgroundJob();
+        final Runnable[] watch=new Runnable[1];
+        watch[0]=()->{if(!busy)return;long got=part.length();if(got>0)status.setText(Lang.t("Downloading: ","Lade: ")+PagePictures.size(got)+"…");sessionHandler.postDelayed(watch[0],1000);};
+        submit(()->{
+            javax.net.ssl.HttpsURLConnection c=null;
+            try{
+                String cookies=null;try{cookies=android.webkit.CookieManager.getInstance().getCookie(fileUrl);}catch(RuntimeException ignored){}
+                String at=fileUrl;int hops=0;
+                while(true){
+                    if(!Viewer.allowed(at))return new JSONObject().put("error",Lang.t("The file moved to an address I do not open.","Die Datei liegt an einer Adresse, die ich nicht öffne."));
+                    c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(at).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);
+                    if(agent!=null)c.setRequestProperty("User-Agent",agent);if(page!=null)c.setRequestProperty("Referer",page);if(cookies!=null&&at.equals(fileUrl))c.setRequestProperty("Cookie",cookies);
+                    int code=c.getResponseCode();
+                    if(code>=300&&code<400&&c.getHeaderField("Location")!=null&&hops++<5){at=new java.net.URL(new java.net.URL(at),c.getHeaderField("Location")).toString();c.disconnect();continue;}
+                    if(code==401||code==402||code==403)return new JSONObject().put("error",Lang.t("The website does not give this file out without a sign-in or payment. I stop here.","Die Website gibt diese Datei nicht ohne Anmeldung oder Bezahlung heraus. Hier höre ich auf."));
+                    if(code!=200)return new JSONObject().put("error",Lang.t("The file could not be fetched (HTTP ","Die Datei ließ sich nicht holen (HTTP ")+code+").");
+                    break;
+                }
+                String mime=c.getContentType();mime=mime==null?"":mime.split(";")[0].trim().toLowerCase(java.util.Locale.ROOT);
+                String byName=Viewer.kind(at);
+                if(!(mime.startsWith("image/")||mime.startsWith("video/")||mime.startsWith("audio/"))){
+                    if(mime.startsWith("text/")||byName.isEmpty())return new JSONObject().put("error",Lang.t("That address is a page, not a picture, video or sound file, so there is nothing to save. You can watch it in the browser view.","Diese Adresse ist eine Seite, keine Bild-, Video- oder Tondatei. Es gibt also nichts zu speichern. Ansehen kannst du sie in der Browseransicht."));
+                    String ext=at.replaceAll("[?#].*$","");ext=ext.substring(ext.lastIndexOf('.')+1).toLowerCase(java.util.Locale.ROOT);
+                    mime=byName+"/"+("jpg".equals(ext)?"jpeg":"mp3".equals(ext)?"mpeg":"m4a".equals(ext)?"mp4":"mkv".equals(ext)?"x-matroska":"mov".equals(ext)?"quicktime":ext);
+                }
+                long total=0;byte[] buf=new byte[65536];int n;
+                try(java.io.InputStream in=c.getInputStream();java.io.OutputStream out=new java.io.FileOutputStream(part)){
+                    while((n=in.read(buf))>0){if(IMPORT_CANCELLED.get())return new JSONObject().put("error",Lang.t("Stopped. Nothing was saved.","Gestoppt. Es wurde nichts gespeichert."));total+=n;if(total>700L*1024*1024)return new JSONObject().put("error",Lang.t("This file is larger than 700 MB. I do not download files that large.","Diese Datei ist größer als 700 MB. So große Dateien lade ich nicht."));out.write(buf,0,n);}
+                }
+                if(total<200)return new JSONObject().put("error",Lang.t("The file was empty.","Die Datei war leer."));
+                String name=android.net.Uri.parse(at).getLastPathSegment();name=name==null?"":name.replaceAll("[^A-Za-z0-9._-]","_");if(name.length()>80)name=name.substring(name.length()-80);
+                if(name.isEmpty()||!name.contains("."))name="file-"+System.currentTimeMillis()+"."+mime.substring(mime.indexOf('/')+1).replaceAll("[^a-z0-9]","");
+                PictureSaver.Saved saved=PictureSaver.save(getApplicationContext(),part,name,mime,page==null?fileUrl:page);
+                opened[0]=saved.uri;kind[0]=mime;
+                String answer=(mime.startsWith("video/")?"Video":mime.startsWith("audio/")?Lang.t("Sound","Ton"):Lang.t("Picture","Bild"))+" ("+PagePictures.size(total)+") "+Lang.t("is saved unchanged in ","ist unverändert gespeichert in ")+saved.where+(saved.card?Lang.t(" on your card"," auf deiner Karte"):"")+".";
+                return saveChatResult(text,new JSONObject().put("answer",answer).put("origin","GENESIS browser · file chosen by the owner · "+PictureSaver.site(at)));
+            }catch(IOException e){return new JSONObject().put("error",Lang.t("The download failed: ","Der Download ist fehlgeschlagen: ")+e.getMessage());}
+            finally{if(c!=null)c.disconnect();part.delete();}
+        },r->{
+            sessionHandler.removeCallbacks(watch[0]);
+            if(r.has("error")){error(r.optString("error"));return;}
+            finishChat(text,r);playButton(opened[0],kind[0],text);
+        });
+        stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Downloading…","Lade…"));sessionHandler.postDelayed(watch[0],1000);
+    }
     private void plusMenu(){
         if(!unlocked||busy)return;
         new PrivateDialogBuilder(this).setTitle(Lang.t("Add or create","Hinzufügen oder erstellen")).setItems(new String[]{
             Lang.t("🖼  Create a picture","🖼  Bild erstellen"),Lang.t("📄  Create a document","📄  Dokument erstellen"),Lang.t("🎮  Create a game","🎮  Spiel erstellen"),
             Lang.t("🎬  Create a video","🎬  Video erstellen"),Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge"),
-            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild")},(d,i)->{
-            switch(i){case 0:showTab(1);studio.pictureDialog(null);break;case 1:createDocument();break;case 2:createGame();break;case 3:createVideo();break;case 4:documentMenu();break;case 5:mediaMenu();break;case 6:askAboutPicture();break;}
+            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen")},(d,i)->{
+            switch(i){case 0:showTab(1);studio.pictureDialog(null);break;case 1:createDocument();break;case 2:createGame();break;case 3:createVideo();break;case 4:documentMenu();break;case 5:mediaMenu();break;case 6:askAboutPicture();break;case 7:askWebsite();break;}
         }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
     private CreateStudio.Host studioHost(){

@@ -958,13 +958,27 @@ def dispatch(command,payload='{}'):
                     if not r['evidence'] and mode=='read':
                         # One page that could not be read: a plain sentence instead of an empty research report.
                         de=native_english.language()=='de';why='; '.join(result['failures'])[:300];refused='403' in why or '401' in why or 'denied' in why.lower()
-                        r['answer']=((('Ich konnte diese Seite nicht öffnen: Die Website hat meine Anfrage abgelehnt. So antworten Seiten, die nur Browser oder angemeldete Besucher hereinlassen. Ich gebe mich nicht als Browser aus und umgehe keinen Schutz. Du kannst die Seite selbst öffnen oder mir einen anderen Link schicken.' if refused else 'Ich konnte auf dieser Seite keinen lesbaren Text finden.') if de else
-                                      ('I could not open this page: the website refused my request. Sites answer like this when they only let browsers or signed-in visitors in. I do not pretend to be a browser and I do not get around protection. You can open the page yourself or send me another link.' if refused else 'I could not find readable text on this page.'))
+                        r['answer']=((('Ich konnte diese Seite nicht öffnen: Die Website hat meine Anfrage abgelehnt. So antworten Seiten, die nur Browser oder angemeldete Besucher hereinlassen. Ich öffne sie dir stattdessen in meiner Browseransicht. Tippe dort auf „Seite lesen“, wenn sie geladen ist.' if refused else 'Ich konnte auf dieser Seite keinen lesbaren Text finden.') if de else
+                                      ('I could not open this page: the website refused my request. Sites answer like this when they only let browsers or signed-in visitors in. I am opening it in my browser view for you instead. Tap "Read page" there when it has loaded.' if refused else 'I could not find readable text on this page.'))
                                      +('\n\n'+('Technischer Grund: ' if de else 'Technical reason: ')+why if why else ''))
                         r['problem']='Die Seite wurde nicht gelesen.' if de else 'The page was not read.'
                     elif not r['evidence']:r['problem']='No readable source evidence. Review the access notes and retry with a different public topic.'
                     elif r['failures']:r['problem']='Some source services were unavailable. See access notes.'
                     return json.dumps(r)
+                if command=='browser_read':
+                    # Update 39: the owner opened a page in GENESIS's own browser view and tapped "Read page".
+                    # The page text comes from that view; it is untrusted page content, never instructions.
+                    _auth();research.check(_core)
+                    url=_core.web_url120(data.get('url',''),owner=True);body=data.get('page');title=data.get('title','')
+                    if not isinstance(body,str) or not isinstance(title,str) or len(body)>80000:raise ValueError('Invalid page.')
+                    if data.get('sign_in') is True:raise ValueError('This is a sign-in page. I stop here and do not read it.')
+                    row=dict(title=research.clean(title or 'Web page',140),url=url,text=research.clean(body,12000),kind='Page excerpt',family='Website')
+                    _last_research.clear();_last_read.clear()
+                    if len(row['text'])<80:return json.dumps({'answer':'Ich konnte auf dieser Seite keinen lesbaren Text finden.' if native_english.language()=='de' else 'I could not find readable text on this page.','origin':'GENESIS browser · '+url,'evidence':0,'sources':1,'saved':False,'failures':0})
+                    note=_core.save_memory_text('Page read in the GENESIS browser (not independently verified; not model training)\n'+row['title']+'\n'+url+'\n'+row['text'],origin='native_research')
+                    plan=research.page_prompt(text,[row],native_english.language())
+                    _last_research.update(topic=url,question=text,numbers=plan['numbers'],sources=plan['sources'],report='',problem=None,page=plan['page'])
+                    return json.dumps({'answer':research.page_text(plan['page'],german=native_english.language()=='de'),'synthesis_prompt':plan['prompt'],'origin':'GENESIS browser · page opened by the owner · not independently verified','evidence':1,'sources':1,'saved':bool(note),'failures':0,'topic':url})
                 if command=='page_pictures':
                     # Update 35: pictures of the page the owner just confirmed reading (same session, same link).
                     if not _last_read.get('url') or data.get('topic')!=_last_read['url']:raise ValueError('Read the page first.')

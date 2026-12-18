@@ -1,35 +1,37 @@
-# GENESIS 38.1.0 — Aufgeräumter Chat, Warteschlange, sortierte Downloads
+# GENESIS 39.0.0 — Eigener Browser, Player, aufgeräumter Chat
 
 Installiert sich direkt über v37 oder v38 (gleiche Signatur). Deine Daten bleiben erhalten.
 
+**Eigener Browser**
+- GENESIS hat jetzt eine eigene Browseransicht mit der echten Browser-Technik deines Handys. Lehnt eine Website ihre einfache Anfrage ab (wie HTTP 403 in deinem Bildschirmfoto), öffnet sich die Seite dort von selbst.
+- „Seite lesen“ fasst zusammen, was dort steht, und merkt es sich verschlüsselt. „Dateien“ listet Bilder, Videos und Töne der Seite: abspielen oder speichern. Langes Drücken auf ein Bild speichert es.
+- Auch über das Plus-Menü: „Website öffnen“.
+- Grenzen: nur HTTPS, keine Adressen im Heimnetz. Anmeldeseiten liest sie nicht, und was eine Seite nur gegen Anmeldung oder Bezahlung herausgibt, lädt sie nicht. Jeder Download fragt vorher.
+
+**Player**
+- Töne spielen in einem kleinen Player unten: Start/Pause, Zeitleiste zum Springen, Zeit, Schließen.
+- Videos spielen im Vollbild mit denselben Bedienelementen. Nach einem Download erscheint „▶ Abspielen“ im Chat.
+
 **Chat**
-- Beim Senden wird die Schreibzeile sofort frei. Schlägt das Senden fehl oder ist noch eine Bestätigung nötig, steht dein Text wieder in der Zeile.
-- Neu: Du kannst schreiben, während sie noch arbeitet. Die Nachricht wartet als blasse Blase mit ⏳ und wird der Reihe nach bearbeitet, sobald sie fertig ist. Bis zu fünf Nachrichten können warten; ein Tipp auf eine Blase holt sie zurück.
-- Ein getippter, noch nicht gesendeter Text bleibt erhalten, wenn du GENESIS verlässt und zurückkommst. Er wird verschlüsselt gespeichert, wie deine Chats.
-- Neue, schlichte Symbole für Kopieren, Vorlesen, Teilen, Daumen hoch und runter: dünne Linien in einer Farbe; das gewählte ist violett.
-- Unter deinen eigenen Nachrichten gibt es jetzt auch Kopieren, Vorlesen und Teilen.
+- Beim Senden wird die Schreibzeile sofort frei; bei einem Fehler kommt dein Text zurück.
+- Du kannst schreiben, während sie arbeitet: Die Nachricht wartet mit ⏳ und wird danach bearbeitet (bis zu fünf).
+- Ein nicht gesendeter Text bleibt beim Verlassen erhalten (verschlüsselt).
+- Schlichte Liniensymbole für Kopieren, Vorlesen, Teilen, Daumen. Eigene Nachrichten haben jetzt Kopieren, Vorlesen, Teilen.
+- Antworten dürfen doppelt so lang werden.
 
-**Status und Antwortlänge**
-- Oben zeigt jetzt ein farbiges Gesicht mit einem Wort, was sie gerade tut: grün „Bereit“, blau „Beschäftigt“, grau „Gesperrt“, orange „Braucht deine Aufmerksamkeit“, violett „Aktualisiert“, rot „Fehler“.
-- Antworten dürfen doppelt so lang werden wie bisher (normal 512 statt 256 Wortteile, ausführlich 1024 statt 512). Bei heißem Handy oder knappem Speicher gelten die alten Grenzen.
+**Status**
+- Oben zeigt ein farbiges Gesicht mit Wort, was sie tut: grün „Bereit“, blau „Beschäftigt“, grau „Gesperrt“, orange „Braucht deine Aufmerksamkeit“, violett „Aktualisiert“, rot „Fehler“. Die Meldungen tragen dieselbe Farbe.
 
-**Webseiten lesen**
-- Eine Seite, die du schickst, wird jetzt als Seite zusammengefasst: ein Satz, was die Seite ist, dann bis zu fünf Stichpunkte. Schreibst du etwas zum Link dazu, erledigt sie das anhand der Seite.
-- Lehnt eine Website sie ab (wie in deinem Bildschirmfoto, HTTP 403), steht dort jetzt ein klarer Satz mit dem Grund statt eines leeren Rechercheberichts.
-- Die Antwort ist kurz: Zusammenfassung, Quelle, ein kurzer Auszug. Der lange Rohtext und der Hinweis „The summary cites no source“ entfallen bei einzelnen Seiten.
+**Webseiten und Downloads**
+- Eine Seite wird als Seite zusammengefasst: ein Satz, dann bis zu fünf Stichpunkte, Quelle, kurzer Auszug.
+- Downloads landen immer auf der Speicherkarte, wenn eine steckt, sortiert nach Art und Website (z. B. Pictures/GENESIS/Web/seitenname, …/GIFs/…, Movies/…, Music/…).
 
-**Downloads**
-- Bilder, Videos und Töne von Webseiten landen jetzt immer auf der Speicherkarte, wenn eine im Handy steckt; sonst auf dem Handy.
-- Sortiert nach Art und Webseite: Pictures/GENESIS/Web/seitenname, Pictures/GENESIS/GIFs/seitenname, Movies/GENESIS/Web/seitenname, Music/GENESIS/Web/seitenname.
-
-**Symbole und Übersicht**
-- Die helle Linie am Rand der GENESIS-Symbole ist weg; alle Symbole wurden neu erzeugt.
-- In der Übersicht der offenen Apps ist GENESIS nicht mehr grau. Hinweis: Dort ist dann auch dein Chat zu sehen. Passwort- und Sicherungsdialoge bleiben verdeckt.
+**Symbole**
+- Die helle Linie um die GENESIS-Symbole ist weg. In der App-Übersicht ist GENESIS nicht mehr grau; dort ist dann auch dein Chat zu sehen.
 
 **Ehrlich zum Teststand**
-- Auf dem Computer geprüft und gebaut; Symbole in einer Vorschau angesehen.
-- Nicht auf einem Handy geprüft: die Warteschlange, das Wiederherstellen des Textes, die Ordner auf der Karte und wie gut das Sprachmodell Seiten zusammenfasst.
+- Auf dem Computer geprüft und gebaut. Die Browseransicht, die Player, die Warteschlange und die Ordner auf der Karte konnte ich nur auf einem echten Handy nicht ausprobieren; sie sind ungetestet auf dem Gerät. Ob die Seite aus deinem Bildschirmfoto in der Browseransicht lädt, zeigt dein Test.
 
 ---
 
-**English, short:** The writing bar empties on send; messages sent while she works wait their turn (up to five). An unsent text survives leaving the app. New plain line icons; your own messages get copy, read aloud and share. A page you send gets a short summary with source and excerpt. Web downloads always go to the memory card when present, sorted by kind and website. Icon rim removed; no grey card in recent apps. A coloured face with a word shows her state; answers may be twice as long. Tested on a computer, not yet on a phone.
+**English, short:** GENESIS has her own browser view (the phone's real browser engine); a page that refuses her plain request opens there, with "Read page" and "Files". Sound plays in a small player, video full screen, both with a seek bar. Messages can wait while she works, drafts survive, answers may be twice as long, a coloured face shows her state, downloads are sorted on the card. Sign-in pages and paid content stay untouched. Tested on a computer only, not on a phone.

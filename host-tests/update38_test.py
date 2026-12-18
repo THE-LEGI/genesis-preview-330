@@ -28,6 +28,13 @@ with tempfile.TemporaryDirectory() as d:
  ok(call('draft')['draft']=='' and call('draft_save',draft='Half a sentence I did not send yet')['saved'] and call('draft')['draft']=='Half a sentence I did not send yet','a message that was typed but not sent is kept')
  raw=gc.setting('draft380','');ok(raw and 'Half a sentence' not in raw and b'Half a sentence' not in __import__('base64').b64decode(raw),'the kept message is stored encrypted')
  ok(call('draft_save',draft='')['saved'] and call('draft')['draft']=='' and 'error' in call('draft_save',draft='x'*2001),'an empty bar removes it; oversized text is refused')
+ page='The lighthouse on the northern pier was built in 1887 and is open to visitors every weekend. '*12
+ r=call('browser_read',text='https://example.org/lighthouse?tab=2',url='https://example.org/lighthouse?tab=2',title='Lighthouse',page=page)
+ ok(r.get('evidence')==1 and r['saved'] and 'Summarise the web page' in r['synthesis_prompt'] and '🔗 Lighthouse\nhttps://example.org/lighthouse?tab=2' in r['answer'],'a page opened in the browser view is read, kept as a note and prepared for a summary')
+ m=call('research_synthesis',text='https://example.org/lighthouse?tab=2',topic=r['topic'],answer='A page about a lighthouse.\n- Built in 1887.')
+ ok(m['answer'].startswith('A page about a lighthouse.') and 'problem' not in m,'the summary of a browser page is combined like any read page')
+ ok('sign-in page' in call('browser_read',text='x',url='https://example.org/login',title='Login',page=page,sign_in=True).get('error','') and 'error' in call('browser_read',text='x',url='http://example.org/a',title='t',page=page) and 'error' in call('browser_read',text='x',url='https://example.org/a?token=abc',title='t',page=page),'sign-in pages, plain http and links that carry a key are not read')
+ ok(call('browser_read',text='x',url='https://example.org/empty',title='t',page='short').get('evidence')==0,'a page without readable text says so')
  call('lock');ok('error' in call('draft') and 'error' in call('draft_save',draft='x'),'locked: no draft is read or written');call('unlock',password=pw)
  def boom(*a,**k):raise ValueError('Nur öffentliche HTTPS-Links ohne Parameter oder Fragment.')
  old=b._status;b._status=boom
@@ -48,7 +55,7 @@ ok(nr.page_text(plan['page'],german=True).startswith('🔗 Harbour news') and 'A
 face=(ROOT/'app/src/main/java/org/genesis/preview/Face.java').read_text(encoding='utf-8')
 ok(all(k in face for k in ('HAPPY = 0','SMILE = 1','NEUTRAL = 2','SAD = 3','SURPRISED = 4','ANGRY = 5')) and 'new Face(mood)' in main and 'Lang.t("Occupied","Beschäftigt")' in main and 'Lang.t("Updating","Aktualisiert")' in main,'six drawn faces show the state next to a word')
 bridge=(ROOT/'app/src/main/python/native_bridge.py').read_text(encoding='utf-8')
-ok('the website refused my request' in bridge and 'I do not pretend to be a browser' in bridge,'a refused page gets a plain explanation instead of an empty research report')
+ok('the website refused my request' in bridge and 'browser view' in bridge and 'refusedRead[0]&&!r.has("error")){root.post(()->openBrowser(topic))' in main,'a refused page gets a plain explanation instead of an empty research report')
 saver=(ROOT/'app/src/main/java/org/genesis/preview/PictureSaver.java').read_text(encoding='utf-8')
 ok('"/GENESIS/" + ("image/gif".equals(mime) ? "GIFs" : "Web")' in saver and 'StorageHome.wanted' not in saver and ',lastReadPage);' in main,'downloads are sorted by kind and website, and go to the card whenever one is in the phone')
 ok('waiting.add(text)' in main and 'root.post(this::nextWaiting)' in main and 'if(busy){if(!voiceAutomatic)queueMessage();return;}' in main and 'waiting.clear();hideRemembered()' in main,'a message sent while she works waits and is handled when she is ready; locking empties the queue')
