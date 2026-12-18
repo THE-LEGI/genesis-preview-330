@@ -949,7 +949,7 @@ def dispatch(command,payload='{}'):
                     # Update 36: the full picture list of the page the owner read in this session and asked about.
                     if not _last_read.get('url') or data.get('topic')!=_last_read['url']:raise ValueError('Read the page first.')
                     _gallery.clear();_gallery.update(pictures.page_gallery(_core,_last_read['url']))
-                    return json.dumps({'count':len(_gallery['items']),'alts':[x['alt'] for x in _gallery['items']]})
+                    return json.dumps({'count':len(_gallery['items']),'alts':[x['alt'] for x in _gallery['items']],'shows':[x['show'] for x in _gallery['items']]})
                 if command=='gallery_picture':
                     i,folder=data.get('index'),data.get('folder')
                     if not _last_read.get('url') or _gallery.get('url')!=_last_read['url'] or type(i) is not int or not 0<=i<len(_gallery['items']):raise ValueError('Read the page first.')

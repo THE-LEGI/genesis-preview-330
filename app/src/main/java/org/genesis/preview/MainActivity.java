@@ -2471,8 +2471,15 @@ public class MainActivity extends Activity {
             int count=Math.min(listed.optInt("count"),PagePictures.MAX);org.json.JSONArray alts=listed.optJSONArray("alts");
             File[] old=dir.listFiles();if(old!=null)for(File f:old)f.delete();
             java.util.List<Shot> found=new java.util.ArrayList<>();org.json.JSONArray seen=new org.json.JSONArray();StringBuilder lines=new StringBuilder();
+            // The owner's exclusions apply to web pictures too: checked by the tags the page gives, before anything is fetched.
+            org.json.JSONArray shows=listed.optJSONArray("shows");java.util.List<String> captions=new java.util.ArrayList<>();
+            for(int i=0;i<count;i++)captions.add(alts==null?"":alts.optString(i));
+            final boolean adultPage=ImagePolicy.adultPage(page,captions);int excluded=0,unchecked=0;
             for(int i=0;i<count&&!IMPORT_CANCELLED.get();i++){
                 final int at=i+1,of=count;
+                int verdict=ImagePolicy.webPicture(captions.get(i),shows==null?"":shows.optString(i),adultPage);
+                if(verdict==ImagePolicy.WEB_EXCLUDED){excluded++;continue;}
+                if(verdict==ImagePolicy.WEB_UNCHECKED){unchecked++;continue;}
                 runOnUiThread(()->{if(busy)status.setText(Lang.t("Fetching picture ","Hole Bild ")+at+Lang.t(" of "," von ")+of+"…");});
                 JSONObject p=call("gallery_picture",args("text",text).put("index",i).put("folder",dir.getPath()));
                 if(p.has("error"))continue;
@@ -2499,11 +2506,13 @@ public class MainActivity extends Activity {
                 }catch(IOException|RuntimeException|OutOfMemoryError e){/* this picture is skipped */}
                 finally{full.delete();}
             }
-            if(found.isEmpty())return new JSONObject().put("error",IMPORT_CANCELLED.get()?"Cancelled.":Lang.t("I found no pictures I may fetch on this page.","Ich habe auf dieser Seite keine Bilder gefunden, die ich holen darf."));
+            final String skipped=(excluded>0?"\n"+excluded+Lang.t(" skipped: their tags name something you excluded (minors, animals, the excluded themes, real or faked people)."," übersprungen: Ihre Schlagwörter nennen etwas, das du ausgeschlossen hast (Minderjährige, Tiere, die ausgeschlossenen Themen, echte oder gefälschte Personen)."):"")
+                +(unchecked>0?"\n"+unchecked+Lang.t(" skipped: on an adult page I only fetch pictures whose tags I can check, and these had none."," übersprungen: Auf einer Erwachsenen-Seite hole ich nur Bilder, deren Schlagwörter ich prüfen kann, und diese hatten keine."):"");
+            if(found.isEmpty())return new JSONObject().put("error",IMPORT_CANCELLED.get()?"Cancelled.":Lang.t("I found no pictures I may fetch on this page.","Ich habe auf dieser Seite keine Bilder gefunden, die ich holen darf.")+skipped);
             gallery=found;
             boolean kept=seen.length()>0&&call("picture_notes",args("text",page).put("topic",page).put("pictures",seen)).optBoolean("saved");
-            String answer=(german?"Ich habe "+found.size()+(found.size()==1?" Bild":" Bilder")+" dieser Seite geholt"+(count>found.size()?" ("+(count-found.size())+" weitere ließen sich nicht laden)":"")+":":"I fetched "+found.size()+(found.size()==1?" picture":" pictures")+" of this page"+(count>found.size()?" ("+(count-found.size())+" more could not be loaded)":"")+":")
-                +lines+"\n\n"+Lang.t("Tell me a number and I give you that picture in the best resolution the page offers.","Sag mir eine Nummer, und ich gebe dir dieses Bild in der besten Auflösung, die die Seite anbietet.")
+            String answer=(german?"Ich habe "+found.size()+(found.size()==1?" Bild":" Bilder")+" dieser Seite geholt"+(count-excluded-unchecked>found.size()?" ("+(count-excluded-unchecked-found.size())+" weitere ließen sich nicht laden)":"")+":":"I fetched "+found.size()+(found.size()==1?" picture":" pictures")+" of this page"+(count-excluded-unchecked>found.size()?" ("+(count-excluded-unchecked-found.size())+" more could not be loaded)":"")+":")
+                +lines+skipped+"\n\n"+Lang.t("Tell me a number and I give you that picture in the best resolution the page offers.","Sag mir eine Nummer, und ich gebe dir dieses Bild in der besten Auflösung, die die Seite anbietet.")
                 +(look&&seen.length()>0?"\n"+Lang.t("The descriptions come from the vision model on this phone and are not verified.","Die Beschreibungen stammen vom Sehmodell auf diesem Handy und sind nicht geprüft.")+(kept?" "+Lang.t("Kept as an encrypted note.","Als verschlüsselte Notiz behalten."):""):"");
             if(answer.length()>15500)answer=answer.substring(0,15500);
             return saveChatResult(text,new JSONObject().put("answer",answer).put("origin","Public page pictures · "+page).put("stopped",IMPORT_CANCELLED.get()));
@@ -2660,8 +2669,13 @@ public class MainActivity extends Activity {
             if(listed.has("error"))return new JSONObject().put("error",galleryProblem(listed));
             org.json.JSONArray items=listed.optJSONArray("items");
             java.util.List<Clip> found=new java.util.ArrayList<>();StringBuilder lines=new StringBuilder();int open=0;
+            java.util.List<String> titles=new java.util.ArrayList<>();for(int i=0;items!=null&&i<items.length();i++)titles.add(items.getJSONObject(i).optString("title"));
+            final boolean adultPage=ImagePolicy.adultPage(page,titles);
             for(int i=0;items!=null&&i<items.length();i++){
-                JSONObject o=items.getJSONObject(i);Clip c=new Clip();c.index=i;c.url=o.getString("url");c.kind=o.optString("kind","video");c.title=o.optString("title");c.open=o.optBoolean("open");
+                JSONObject o=items.getJSONObject(i);
+                // Same exclusions as for pictures, including: nothing unchecked from an adult page.
+                if(ImagePolicy.webPicture(o.optString("title"),o.optString("url"),adultPage)!=ImagePolicy.WEB_OK)continue;
+                Clip c=new Clip();c.index=i;c.url=o.getString("url");c.kind=o.optString("kind","video");c.title=o.optString("title");c.open=o.optBoolean("open");
                 found.add(c);if(c.open)open++;
                 lines.append("\n").append(PagePictures.mediaLine(found.size(),c.kind,c.title,c.url,c.open));
             }

@@ -24,12 +24,18 @@ Installiert sich direkt über v35 oder v36 (gleiche Signatur). Deine Daten bleib
 - Es erscheint groß in allen GENESIS-Benachrichtigungen, im Widget und über „Wie kann ich helfen?“.
 - Das winzige Zeichen ganz oben in der Statusleiste bleibt ein einfaches Symbol: Android zeigt dort nur einfarbige Umrisse, ein Foto würde als weißer Fleck erscheinen.
 
+**Deine Inhaltsregeln gelten auch für Bilder und Videos aus dem Netz**
+- Inhalte für Erwachsene sind nicht eingeschränkt, auch gezeichnete.
+- Übersprungen wird, was die Schlagwörter der Seite als Minderjährige, Tiere, die ausgeschlossenen Themen oder als echte oder gefälschte Personen ausweisen. Die Antwort nennt die Anzahl.
+- Auf einer Erwachsenen-Seite holt sie nur Bilder, deren Schlagwörter sie prüfen kann. Bilder ganz ohne Schlagwörter überspringt sie dort.
+- Normale Seiten und normale Bilder sind davon nicht betroffen.
+
 **Schutz**
 - Nur öffentliche HTTPS-Dateien, die Zugriffsregeln der Seite werden beachtet, keine Anmeldung, kein Umgehen von Sperren oder Kopierschutz.
 - Medien, die eine Seite erst per Skript nachlädt, sieht sie nicht. Seiten, die automatisches Lesen verbieten oder eine Anmeldung verlangen, liest sie nicht und sagt das.
 
 **Ehrlich zum Teststand**
-- Auf dem Computer geprüft: 26 Python- und 51 Java-Prüfungen, darunter genau deine Nachrichten aus den Bildschirmfotos. Die App wurde gebaut und startet im Emulator.
+- Auf dem Computer geprüft: 26 Python- und 57 Java-Prüfungen, darunter genau deine Nachrichten aus den Bildschirmfotos. Die App wurde gebaut und startet im Emulator.
 - Noch nicht auf einem Handy geprüft: ein echter großer Download, das Speichern unter Filme und Musik, und wie das Symbol auf deinem Startbildschirm zugeschnitten wird.
 
 ---

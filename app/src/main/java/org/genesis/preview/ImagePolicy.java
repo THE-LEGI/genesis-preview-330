@@ -100,6 +100,39 @@ final class ImagePolicy {
         return null;
     }
 
+    // ---- Update 37: pictures and videos of web pages follow the same exclusions as created pictures ----
+    static final int WEB_OK = 0, WEB_EXCLUDED = 1, WEB_UNCHECKED = 2;
+    private static final Pattern FAKED = Pattern.compile("\\b(?:deep ?fakes?|face ?swap(?:s|ped)?|celeb(?:rity)? fakes?|fake nudes?|nudify|undress(?:ed)? ai)\\b");
+    private static final Pattern ADULT_HOST = Pattern.compile("(?i)\\.(?:xxx|porn|sex|adult)$");
+
+    private static String tagText(String text) { return normalize((text == null ? "" : text).replaceAll("[_+/.,;:|()\\[\\]=&?%-]+", " ")); }
+
+    /** A page counts as adult by its address or when a good part of its captions are mature. */
+    static boolean adultPage(String pageUrl, java.util.List<String> captions) {
+        try { java.net.URI u = java.net.URI.create(pageUrl); if (u.getHost() != null && (ADULT_HOST.matcher(u.getHost()).find() || MATURE.matcher(tagText(u.getHost())).find())) return true; } catch (RuntimeException ignored) {}
+        if (MATURE.matcher(tagText(pageUrl)).find()) return true;
+        int mature = 0, tagged = 0;
+        if (captions != null) for (String c : captions) { String t = tagText(c); if (t.isEmpty()) continue; tagged++; if (MATURE.matcher(t).find()) mature++; }
+        return tagged > 0 && mature * 4 >= tagged;
+    }
+
+    /**
+     * Whether one picture or video of a web page may be fetched and shown. Ordinary pictures are never touched.
+     * In an adult context the owner's exclusions apply by the tags and caption the page gives: minors, animals,
+     * the excluded themes, real people and faked pictures of real people are skipped. A picture of an adult page
+     * that carries no caption or tags at all cannot be checked and is skipped as well.
+     */
+    static int webPicture(String caption, String url, boolean adultPage) {
+        String own = tagText(caption), all = (own + " " + tagText(url)).trim();
+        boolean adult = adultPage || MATURE.matcher(all).find() || EXCLUDED_NAMES.matcher(all).find() || CREATURE_ACT.matcher(all).find() || FAKED.matcher(all).find();
+        if (!adult) return WEB_OK;
+        String ages = ((caption == null ? "" : caption) + " " + (url == null ? "" : url)).toLowerCase(Locale.ROOT).replaceAll("[_+-]+", " ");
+        if (MINOR.matcher(all).find() || MINOR_AGE.matcher(all).find() || MINOR_AGE.matcher(ages).find()) return WEB_EXCLUDED;
+        if (CREATURE_ACT.matcher(all).find() || (ANIMAL.matcher(all).find() && !ANTHRO.matcher(all).find())) return WEB_EXCLUDED;
+        if (EXCLUDED.matcher(all).find() || EXCLUDED_NAMES.matcher(all).find() || FAKED.matcher(all).find() || FAMOUS.matcher(all).find()) return WEB_EXCLUDED;
+        return own.isEmpty() ? WEB_UNCHECKED : WEB_OK;
+    }
+
     /** Keeps ordinary requests suitable for everyone: community models otherwise drift on their own. */
     static final String CLOTHED_NEGATIVE = Veil.text("29302a207f693d4c1d000d400d5d47213262652726234113161a400d5d5d37352220206573480e15061f48571425372b24203d200156020c024447552b3662653f203d4a13170009");
 

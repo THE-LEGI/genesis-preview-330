@@ -223,7 +223,7 @@ def gallery_links(page, base, limit=GALLERY_LIMIT):
         for c in ordered + [show]:
             for v in larger_variants(c) + [c]:
                 if v not in best: best.append(v)
-        out.append({'show': show, 'best': best[:5], 'alt': ' '.join(html.unescape(alt or '').split())[:160]})
+        out.append({'show': show, 'best': best[:5], 'alt': ' '.join(html.unescape(alt or '').split())[:600]})
 
     for m in _GTAG.finditer(page[:MAX_PAGE]):
         if len(out) >= limit: break
@@ -243,7 +243,7 @@ def gallery_links(page, base, limit=GALLERY_LIMIT):
             sets = srcset_links(a.get('srcset') or a.get('data-srcset'))
             lazy = [a.get(k) for k in ('data-full', 'data-original', 'data-zoom-src', 'data-large', 'data-large-file', 'data-orig-file', 'data-src', 'data-lazy-src') if a.get(k)]
             add(a.get('src') if a.get('src') and not a['src'].startswith('data:') else (lazy[-1] if lazy else None),
-                ([linked] if linked else []) + sets[:2] + extra + lazy, a.get('alt'))
+                ([linked] if linked else []) + sets[:2] + extra + lazy, ' '.join(dict.fromkeys(x for x in (a.get('alt'), a.get('title')) if x)))
     return out
 
 
