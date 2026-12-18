@@ -1608,7 +1608,7 @@ public class MainActivity extends Activity {
             status.setText(Lang.t("Researching public sources…","Recherchiere in öffentlichen Quellen…"));
             };
             // Update 41: an ordinary search runs in her own browser view; the fixed sources stay as the fallback.
-            if(webSearch){hideKeyboard();stopSpeech();Viewer.research(this,viewerHost(),Lang.t("Searching the web","Suche im Web"),java.util.Collections.singletonList(topic),3,(pages,stopped)->webAnswer(text,topic,pages,stopped,pass,false,classic));}
+            if(webSearch){hideKeyboard();stopSpeech();Viewer.research(this,viewerHost(),Lang.t("Searching the web","Suche im Web"),java.util.Collections.singletonList(topic),3,(pages,stopped)->webAnswer(text,topic,pages,stopped,pass,false,classic,false));}
             else classic.run();
         }).show();
     }
@@ -2946,7 +2946,7 @@ public class MainActivity extends Activity {
     }
     // ---- Update 41: answers and task reports from pages she read herself ----
     /** The pages of a finished web search become one answer. Nothing read: the fallback runs, or she says so. */
-    private void webAnswer(final String text,final String topic,final org.json.JSONArray pages,final boolean stopped,final String pass,final boolean task,final Runnable fallback){
+    private void webAnswer(final String text,final String topic,final org.json.JSONArray pages,final boolean stopped,final String pass,final boolean task,final Runnable fallback,final boolean more){
         if(!unlocked||closed)return;
         if(pages.length()==0){
             if(stopped){status.setVisibility(View.VISIBLE);status.setText(Lang.t("Stopped. Nothing was read.","Gestoppt. Es wurde nichts gelesen."));return;}
@@ -2954,11 +2954,11 @@ public class MainActivity extends Activity {
             if(fallback!=null){fallback.run();return;}
             error(Lang.t("I could not read a single page for this. The search page may be unreachable right now. Please try again later.","Ich konnte dazu keine einzige Seite lesen. Vielleicht ist die Suchseite gerade nicht erreichbar. Bitte versuche es später noch einmal."));return;
         }
-        if(busy){sessionHandler.postDelayed(()->webAnswer(text,topic,pages,stopped,pass,task,fallback),1500);return;}
-        final int requestGeneration=generation;
+        if(busy){sessionHandler.postDelayed(()->webAnswer(text,topic,pages,stopped,pass,task,fallback,more),1500);return;}
+        final int requestGeneration=generation;final String[] stillOpen={""};
         IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
         submit(()->{
-            JSONObject result=call("web_answer",args("text",text).put("topic",topic).put("pages",pages).put("password",pass).put("confirmed",true).put("task",task));
+            JSONObject result=call("web_answer",args("text",text).put("topic",topic).put("pages",pages).put("password",pass).put("confirmed",true).put("task",task).put("more",more));
             if(result.has("error"))return result;
             if(result.has("synthesis_prompt")&&!IMPORT_CANCELLED.get()&&localModelReady()){
                 runOnUiThread(()->{if(resumed&&requestGeneration==generation)status.setText(task?Lang.t("Writing the report…","Schreibe den Bericht…"):Lang.t("Writing the answer from the pages…","Schreibe die Antwort aus den Seiten…"));});
@@ -2971,13 +2971,85 @@ public class MainActivity extends Activity {
                         result.put("answer",merged.getString("answer")).put("origin",result.optString("origin")+" · written by the local model, citations checked");
                         if(merged.has("problem"))result.put("problem",merged.getString("problem"));
                         if(merged.optBoolean("saved"))result.put("saved",true);
+                        stillOpen[0]=merged.optString("open");
                     }
                 }
             }
             result.remove("synthesis_prompt");
             return saveChatResult(text,result);
-        },r->{if(r.has("error")){giveBack(text);error(r.optString("error"));return;}finishChat(text,r);});
+        },r->{
+            if(r.has("error")){giveBack(text);error(r.optString("error"));return;}
+            finishChat(text,r);
+            // Update 42: the report says something is still open, so she offers one more round.
+            if(task&&!more&&!stillOpen[0].isEmpty()){
+                TextView again=label(Lang.t("🔎  Look into what is still open: ","🔎  Dem nachgehen, was offen blieb: ")+stillOpen[0],15);again.setTextColor(accent());again.setPadding(0,dp(8),0,dp(8));again.setMinHeight(dp(44));again.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                again.setOnClickListener(v->{if(busy)return;body.removeView(again);taskFollowup(text);});
+                body.addView(again);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+            }
+        });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Sorting what I read…","Sortiere, was ich gelesen habe…"));
+    }
+    /** Second round of a task: up to two searches for what the report left open, shown before they run. */
+    private void taskFollowup(final String text){
+        if(!unlocked||busy)return;
+        if(!online){error(Lang.t("Web access is off. Turn it on first.","Der Webzugriff ist aus. Schalte ihn zuerst ein."));return;}
+        final int requestGeneration=generation;
+        IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
+        submit(()->{
+            JSONObject plan=call("task_followup",args("text",text));
+            if(plan.has("error")||plan.optString("open").isEmpty())return plan;
+            String proposal=plan.optString("open");// without a model the open point itself is searched
+            if(!IMPORT_CANCELLED.get()&&localModelReady()){
+                try{JSONObject local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",plan.getString("prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());if(!local.has("error"))proposal=local.optString("answer");}
+                catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;}
+            }
+            JSONObject checked=call("task_followup",args("text",text).put("answer",proposal));
+            if(!checked.has("error")&&checked.optJSONArray("queries")!=null&&checked.optJSONArray("queries").length()==0&&!proposal.equals(plan.optString("open")))checked=call("task_followup",args("text",text).put("answer",plan.optString("open")));
+            return checked;
+        },r->{
+            if(r.has("error")){error(r.optString("error"));return;}
+            final org.json.JSONArray qs=r.optJSONArray("queries");final String goal=r.optString("goal");
+            if(qs==null||qs.length()==0){error(Lang.t("I could not turn the open point into a useful search. Give me a new task with your own words for it.","Ich konnte aus dem offenen Punkt keine brauchbare Suche machen. Gib mir dafür eine neue Aufgabe mit deinen eigenen Worten."));return;}
+            if(!active||!unlocked||generation!=requestGeneration)return;
+            final java.util.List<String> queries=new java.util.ArrayList<>();StringBuilder shown=new StringBuilder();
+            for(int i=0;i<qs.length()&&i<2;i++){queries.add(qs.optString(i));shown.append(i+1).append(". ").append(qs.optString(i)).append('\n');}
+            final EditText password=actionPassword();
+            new PrivateDialogBuilder(this).setTitle(Lang.t("One more round?","Noch eine Runde?")).setMessage(Lang.t("Still open: ","Noch offen: ")+r.optString("open")+"\n\n"+Lang.t("I run these searches and add what I find to the report:","Ich starte diese Suchen und ergänze den Bericht um das, was ich finde:")+"\n\n"+shown+"\n"+Lang.t("Only these search words are sent. You can watch and stop at any time.","Gesendet werden nur diese Suchwörter. Du kannst zusehen und jederzeit stoppen."))
+                .setView(password).setNegativeButton(Lang.t("Cancel","Abbrechen"),(d,w)->password.setText(""))
+                .setPositiveButton(Lang.t("Start","Starten"),(d,w)->{
+                    final String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
+                    hideKeyboard();stopSpeech();
+                    Viewer.research(this,viewerHost(),Lang.t("Second round","Zweite Runde"),queries,2,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,true));
+                }).show();
+        });
+        stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Planning the second round…","Plane die zweite Runde…"));
+    }
+    /** Update 42: every task report she wrote, to read again, continue or delete. */
+    private void myReports(){
+        if(!unlocked||busy)return;
+        submit(()->call("reports",new JSONObject()),r->{
+            if(r.has("error")){error(r.optString("error"));return;}
+            final org.json.JSONArray list=r.optJSONArray("reports");
+            if(list==null||list.length()==0){new PrivateDialogBuilder(this).setTitle(Lang.t("My reports","Meine Berichte")).setMessage(Lang.t("No report yet. Give me a task from the plus menu, or write \"Task: …\" in the chat.","Noch kein Bericht. Gib mir eine Aufgabe über das Plus-Menü oder schreibe „Aufgabe: …“ in den Chat.")).setPositiveButton(Lang.t("Close","Schließen"),null).show();return;}
+            String[] names=new String[list.length()];
+            for(int i=0;i<names.length;i++){JSONObject o=list.optJSONObject(i);String task=o.optString("task");names[i]=(task.length()>70?task.substring(0,70)+"…":task)+"\n"+o.optString("created")+(o.optString("open").isEmpty()?"":Lang.t(" · something is open"," · etwas ist offen"));}
+            new PrivateDialogBuilder(this).setTitle(Lang.t("My reports","Meine Berichte")).setItems(names,(d,i)->openReport(list.optJSONObject(i))).setNegativeButton(Lang.t("Close","Schließen"),null).show();
+        });
+    }
+    private void openReport(final JSONObject entry){
+        if(entry==null||busy)return;final int id=entry.optInt("id");
+        submit(()->call("report",new JSONObject().put("id",id)),r->{
+            if(r.has("error")){error(r.optString("error"));return;}
+            final String task=r.optString("task"),open=entry.optString("open");
+            TextView text=label(r.optString("text"),15);text.setTextIsSelectable(true);text.setLineSpacing(dp(3),1f);text.setPadding(dp(20),dp(8),dp(20),dp(8));ScrollView sc=new ScrollView(this);sc.addView(text);
+            new PrivateDialogBuilder(this).setTitle(task.length()>80?task.substring(0,80)+"…":task).setView(sc).setNegativeButton(Lang.t("Close","Schließen"),null)
+                .setNeutralButton(Lang.t("Delete","Löschen"),(d,w)->{
+                    final EditText password=actionPassword();
+                    new PrivateDialogBuilder(this).setTitle(Lang.t("Delete this report?","Diesen Bericht löschen?")).setMessage(Lang.t("It is removed from my memory. This cannot be undone.","Er wird aus meinem Gedächtnis entfernt. Das lässt sich nicht rückgängig machen.")).setView(password).setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
+                        .setPositiveButton(Lang.t("Delete","Löschen"),(d2,w2)->{final String pass=password.getText().toString();password.setText("");submit(()->call("report_delete",new JSONObject().put("id",id).put("password",pass).put("confirmed",true)),x->{if(x.has("error"))error(x.optString("error"));else{semanticIndexSoon();myReports();}});}).show();
+                })
+                .setPositiveButton(Lang.t("Continue task","Aufgabe fortsetzen"),(d,w)->{String next=Lang.t("Task: ","Aufgabe: ")+(open.isEmpty()?task:open+" ("+task+")");question.setText(next.length()>400?next.substring(0,400):next);question.setSelection(question.getText().length());showTab(0);}).show();
+        });
     }
     private void askTask(){
         if(!unlocked||busy)return;
@@ -3012,7 +3084,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton(Lang.t("Start","Starten"),(d,w)->{
                     final String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
                     hideKeyboard();stopSpeech();
-                    Viewer.research(this,viewerHost(),Lang.t("Working on the task","Bearbeite die Aufgabe"),queries,queries.size()==1?4:2,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null));
+                    Viewer.research(this,viewerHost(),Lang.t("Working on the task","Bearbeite die Aufgabe"),queries,queries.size()==1?4:2,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,false));
                 }).show();
         });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Planning the task…","Plane die Aufgabe…"));
@@ -3095,8 +3167,8 @@ public class MainActivity extends Activity {
         new PrivateDialogBuilder(this).setTitle(Lang.t("Add or create","Hinzufügen oder erstellen")).setItems(new String[]{
             Lang.t("🖼  Create a picture","🖼  Bild erstellen"),Lang.t("📄  Create a document","📄  Dokument erstellen"),Lang.t("🎮  Create a game","🎮  Spiel erstellen"),
             Lang.t("🎬  Create a video","🎬  Video erstellen"),Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge"),
-            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🧭  Give her a task","🧭  Ihr eine Aufgabe geben"),Lang.t("📁  My files","📁  Meine Dateien")},(d,i)->{
-            switch(i){case 0:showTab(1);studio.pictureDialog(null);break;case 1:createDocument();break;case 2:createGame();break;case 3:createVideo();break;case 4:documentMenu();break;case 5:mediaMenu();break;case 6:askAboutPicture();break;case 7:askWebsite();break;case 8:askTask();break;case 9:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;}
+            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🧭  Give her a task","🧭  Ihr eine Aufgabe geben"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte")},(d,i)->{
+            switch(i){case 0:showTab(1);studio.pictureDialog(null);break;case 1:createDocument();break;case 2:createGame();break;case 3:createVideo();break;case 4:documentMenu();break;case 5:mediaMenu();break;case 6:askAboutPicture();break;case 7:askWebsite();break;case 8:askTask();break;case 9:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 10:myReports();break;}
         }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
     private CreateStudio.Host studioHost(){

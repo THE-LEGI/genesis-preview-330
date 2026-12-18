@@ -181,6 +181,7 @@ def _prompt_hint(query=""):
 
 _last_research={}     # evidence of the last chat research, for a cited local summary
 _last_read={}
+_task={}              # the task of this session that a second round may continue
 _gallery={}
 _media={}
 _conversations_ready=False   # Update 31: conversations migrated in this process
@@ -945,6 +946,15 @@ def dispatch(command,payload='{}'):
                     _action_owner_auth(data)
                     r=research.direct(_core,data.get('text','')) if command=='read_public' else research.search(_core,data.get('text',''),deep=command in ('deep_research','deep_learn'))
                     result=research.report(_core,r,save=command in ('learn','deep_learn'),synthesize=command in ('deep_research','deep_learn'));result['unread']=sum(not x.get('resolved',False) for x in _core.web_inbox120());return json.dumps(result)
+                if command=='reports':
+                    _auth();return json.dumps({'reports':research.report_list(_core)})
+                if command=='report':
+                    _auth();return json.dumps(research.report_text(_core,data.get('id')))
+                if command=='report_delete':
+                    _action_owner_auth(data);found=research.report_text(_core,data.get('id'))
+                    _core.edit_note(found['id'],'',delete=True)
+                    if _task.get('note_id')==found['id']:_task.clear()
+                    return json.dumps({'deleted':True})
                 text=data.get('text','')
                 if not isinstance(text,str) or not 1<=len(text.strip())<=2000:raise ValueError('Enter 1–2000 characters.')
                 if command=='remember':
@@ -1019,11 +1029,21 @@ def dispatch(command,payload='{}'):
                     out={'goal':goal,'queries':research.task_queries(_core,goal,raw)}
                     if raw is None:out['prompt']=research.task_prompt(goal,native_english.language())
                     return json.dumps(out)
+                if command=='task_followup':
+                    # Update 42: what the report left open becomes up to two more searches. The owner sees them before they run.
+                    _auth();research.check(_core)
+                    if not _task or text!=_task['text']:raise ValueError('Run the task first.')
+                    still=research.open_points(_task.get('report',''));raw=data.get('answer')
+                    if raw is None:return json.dumps({'open':still,'goal':_task['goal'],'prompt':research.followup_prompt(_task['goal'],still,native_english.language()) if still else ''})
+                    if not isinstance(raw,str) or len(raw)>4000:raise ValueError('Invalid plan.')
+                    return json.dumps({'open':still,'goal':_task['goal'],'queries':research.task_queries(_core,_task['goal'],raw,fallback=False)[:2]})
                 if command=='web_answer':
                     # Update 41: pages she opened herself in her browser view after the owner confirmed the search.
                     # Their text is untrusted page content, never instructions.
                     _action_owner_auth(data);research.check(_core)
                     pages,topic,task=data.get('pages'),data.get('topic'),data.get('task') is True
+                    more=task and data.get('more') is True
+                    if more and (not _task or text!=_task['text']):raise ValueError('Run the task first.')
                     if not isinstance(pages,list) or not 1<=len(pages)<=8 or not isinstance(topic,str) or not topic.strip():raise ValueError('Invalid pages.')
                     rows=[];seen=set()
                     for x in pages:
@@ -1036,13 +1056,24 @@ def dispatch(command,payload='{}'):
                     _last_research.clear();_last_read.clear()
                     if not rows:raise ValueError('No readable page.')
                     de=native_english.language()=='de';question=research.task_goal(_core,text) or text if task else text
-                    plan=research.web_prompt(question,rows,native_english.language(),task=task)
+                    fresh=len(rows)
+                    if more:
+                        # Second round: the new pages first, then what she read before.
+                        rows=(rows+[r for r in _task['rows'] if r['url'] not in seen])[:8]
+                    else:
+                        try:rows+=research.own_reports(_core,question)
+                        except Exception:pass
+                    plan=research.web_prompt(question,rows,native_english.language(),task=task,limit=8)
+                    if task:
+                        keep=[r for r in rows if r['kind']!='Own note'];note=_task.get('note_id') if more else None
+                        _task.clear();_task.update(text=text,goal=question,rows=keep,report='',round=2 if more else 1,note_id=note)
+                    else:_task.clear()
                     saved=False
                     if task:
                         _core.save_memory_text('Task evidence from the web (not independently verified; not model training)\nTask: '+question+'\n\n'+'\n\n'.join(r['title']+'\n'+r['url']+'\n'+plan['excerpts'].get(str(i),r['text'][:420]) for i,r in enumerate(rows,1)),origin='native_research');saved=True
                     _last_research.update(topic=topic,question=text,numbers=plan['numbers'],sources=plan['sources'],report='',problem=None,page=None,web=plan['excerpts'],task=question if task else None)
                     return json.dumps({'answer':research.web_text(None,[],plan['sources'],plan['excerpts'],german=de,task=task),'synthesis_prompt':plan['prompt'],
-                                       'origin':('GENESIS web task' if task else 'GENESIS web search')+' · '+str(len(rows))+' pages read in her browser view · not independently verified','evidence':len(rows),'sources':len(rows),'saved':saved,'failures':0})
+                                       'origin':('GENESIS web task' if task else 'GENESIS web search')+' · '+str(fresh)+(' new' if more else '')+' pages read in her browser view'+(' · own earlier report used' if any(r['kind']=='Own note' for r in rows) else '')+' · not independently verified','evidence':len(rows),'sources':len(rows),'saved':saved,'failures':0,'round':2 if more else 1})
                 if command=='page_pictures':
                     # Update 35: pictures of the page the owner just confirmed reading (same session, same link).
                     if not _last_read.get('url') or data.get('topic')!=_last_read['url']:raise ValueError('Read the page first.')
@@ -1085,7 +1116,16 @@ def dispatch(command,payload='{}'):
                         out={'answer':research.web_text(summary,used,_last_research['sources'],_last_research['web'],german=de,task=bool(_last_research.get('task'))),'cited':used}
                         if _last_research.get('task'):
                             # The finished report is kept, so she can build on it later.
-                            out['note_id']=_core.save_memory_text('Task report (written by the local model from web pages; not independently verified)\nTask: '+_last_research['task']+'\n\n'+out['answer'][:9000],origin='native_research');out['saved']=True
+                            body=research.REPORT_HEAD+'\nTask: '+_last_research['task']+'\n\n'+out['answer'][:9000]
+                            old=_task.get('note_id') if _task.get('round')==2 else None
+                            if old:
+                                # The fuller report of the second round replaces the first one instead of standing beside it.
+                                try:_core.edit_note(old,body);out['note_id']=old
+                                except ValueError:old=None
+                            if not old:out['note_id']=_core.save_memory_text(body,origin='native_research')
+                            out['saved']=True;still=research.open_points(summary)
+                            if _task:_task.update(report=summary,note_id=out['note_id'])
+                            if still and _task.get('round')==1:out['open']=still
                             _last_research.pop('task')
                     elif _last_research.get('page'):
                         # A single page needs no numbered citations: everything comes from that page.

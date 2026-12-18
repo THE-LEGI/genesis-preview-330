@@ -252,7 +252,52 @@ def task_prompt(goal,language='en'):
             'no numbering, no quotes, no explanation. Each query has 2 to 8 words and covers a different part of the task. '
             'Write the queries in '+('German' if language=='de' else 'English')+' unless the task is written in another language.\n\nTask: '+clean(goal,400))
 
-def task_queries(core,goal,raw=None):
+# Update 42: a second round for what a report left open; her own earlier reports; the list of reports.
+REPORT_HEAD='Task report (written by the local model from web pages; not independently verified)'
+_OPEN=re.compile(r'(?im)^\s*(?:[-*•]\s*)?\**(?:open|offen)\**\s*[:：]\**\s*(.+)$')
+def open_points(report):
+    """What the report itself says is still open, or '' when nothing is."""
+    m=_OPEN.search(str(report or ''))
+    if not m:return ''
+    v=_CITATION.sub('',m.group(1)).strip().strip('*').strip().rstrip('.').strip()
+    return '' if len(v)<6 or v.casefold() in ('nothing','nichts','none','keine','nothing open') else v[:300]
+
+def followup_prompt(goal,still_open,language='en'):
+    return ('A report on the task below left some points open. Write up to two web search queries that would answer the open points, one per line, nothing else: '
+            'no numbering, no quotes, no explanation. Each query has 2 to 8 words. Write the queries in '+('German' if language=='de' else 'English')+
+            ' unless the task is written in another language.\n\nTask: '+clean(goal,400)+'\nStill open: '+clean(still_open,300))
+
+def own_reports(core,question,limit=2):
+    """Earlier task reports that fit the question, as source rows. They are her own notes and are marked as such."""
+    rows=[]
+    for n in core.relevant_notes(question,6):
+        text=n.get('text') or ''
+        if not text.startswith(REPORT_HEAD):continue
+        lines=text.split('\n');task=lines[1][6:].strip() if len(lines)>1 and lines[1].startswith('Task: ') else 'earlier task'
+        body=clean('\n'.join(lines[2:]).split('\n\nSources:')[0].split('\n\nQuellen:')[0],1500)
+        if len(body)>=80:rows.append(dict(title='Own earlier report: '+clean(task,100),url='note #'+str(n['id']),text=body,kind='Own note',family='Memory'))
+        if len(rows)>=limit:break
+    return rows
+
+def report_list(core,limit=60):
+    out=[]
+    with core.db() as c:
+        for ident,body,created in c.execute('SELECT id,body,created FROM notes ORDER BY id DESC LIMIT 2000'):
+            if not isinstance(body,str) or not body.startswith(REPORT_HEAD):continue
+            lines=body.split('\n');task=lines[1][6:].strip() if len(lines)>1 and lines[1].startswith('Task: ') else ''
+            out.append({'id':ident,'task':task[:400],'created':str(created or '')[:16],'open':open_points(body)})
+            if len(out)>=limit:break
+    return out
+
+def report_text(core,ident):
+    if type(ident) is not int:raise ValueError('Unknown report.')
+    try:text=core.note_detail(ident)['text']
+    except ValueError:raise ValueError('Unknown report.')
+    if not text.startswith(REPORT_HEAD):raise ValueError('Unknown report.')
+    lines=text.split('\n')
+    return {'id':ident,'task':lines[1][6:].strip() if len(lines)>1 and lines[1].startswith('Task: ') else '','text':'\n'.join(lines[2:]).strip()}
+
+def task_queries(core,goal,raw=None,fallback=True):
     """Up to three public search queries for a task: the model's proposal when it is usable, else the goal itself."""
     out=[]
     for line in str(raw or '').splitlines():
@@ -263,7 +308,7 @@ def task_queries(core,goal,raw=None):
         except ValueError:continue
         if q.lower() not in [x.lower() for x in out]:out.append(q)
         if len(out)==3:break
-    if out:return out
+    if out or not fallback:return out
     words=goal.split();short=' '.join(words[:14])[:120]
     return [query_text(core,short)]
 

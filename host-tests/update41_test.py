@@ -55,7 +55,28 @@ with tempfile.TemporaryDirectory() as d:
  ok(w['saved'] and 'Task: '+goal in w['synthesis_prompt'] and w['origin'].startswith('GENESIS web task'),'a task keeps what she read as an encrypted note')
  m=call('research_synthesis',text='Task: '+goal,topic=goal,answer='Two lighthouses can be visited [1].\n- Open at weekends [1]\nOpen: prices')
  ok(m.get('saved') and type(m.get('note_id')) is int and m['answer'].startswith('Two lighthouses'),'the finished report is kept as a note')
+ first_note=m['note_id'];ok(m.get('open')=='prices','what the report leaves open is passed on')
  ok('error' in call('web_answer',text='q',topic='t',pages=[],confirmed=True,password=pw) and 'error' in call('web_answer',text='q',topic='t',pages=[dict(title='a',url='https://a.example/',text='tiny')],confirmed=True,password=pw),'no pages or no readable page: an error, so the app falls back')
+ # Update 42
+ ok(r.open_points('x\nOpen: nothing')=='' and r.open_points('x\n- **Offen:** Preise und Zeiten [2].')=='Preise und Zeiten' and r.open_points('no such line')=='','the open points are read from the report; "nothing" means nothing')
+ f=call('task_followup',text='Task: '+goal)
+ ok(f['open']=='prices' and 'Still open: prices' in f['prompt'] and 'error' in call('task_followup',text='Task: another one that never ran'),'a second round is only offered for the task that just ran')
+ f=call('task_followup',text='Task: '+goal,answer='lighthouse ticket prices 2026\nwrite to a@b.example\nlighthouse entry fee north sea\nthird one too many')
+ ok(f['queries']==['lighthouse ticket prices 2026','lighthouse entry fee north sea'] and call('task_followup',text='Task: '+goal,answer='???')['queries']==[],'two follow-up searches at most, checked like the first ones; none when the proposal is unusable')
+ extra=[dict(title='Prices',url='https://d.example/prices',text='A ticket for the lighthouse costs four euros for adults and two euros for children. '*6)]
+ w2=call('web_answer',text='Task: '+goal,topic=goal,pages=extra,confirmed=True,password=pw,task=True,more=True)
+ ok(w2.get('round')==2 and w2['evidence']==3 and '[1] Prices' in w2['synthesis_prompt'] and '[2] Lighthouse' in w2['synthesis_prompt'] and '1 new pages' in w2['origin'],'the second round puts the new page first and keeps what she read before: '+str(w2.get('error')))
+ m2=call('research_synthesis',text='Task: '+goal,topic=goal,answer='Two lighthouses can be visited [2]. A ticket costs four euros [1].\nOpen: nothing')
+ ok(m2['note_id']==first_note and 'open' not in m2 and 'four euros' in gc.note_detail(first_note)['text'],'the fuller report replaces the first one in her memory')
+ ok('error' in call('web_answer',text='Task: something else entirely here',topic='x',pages=extra,confirmed=True,password=pw,task=True,more=True),'a second round cannot be attached to another task')
+ reports=call('reports')['reports']
+ ok(len(reports)==1 and reports[0]['id']==first_note and reports[0]['task']==goal and reports[0]['open']=='','the list of reports shows the task and whether something is open')
+ one=call('report',id=first_note);ok(one['task']==goal and one['text'].startswith('Two lighthouses') and 'error' in call('report',id=1) and 'error' in call('report',id='x'),'a report opens by number; other notes do not open as reports')
+ w3=call('web_answer',text='Which lighthouses can be visited in northern Germany?',topic='lighthouses',pages=pages,confirmed=True,password=pw)
+ ok('Own earlier report' in w3['synthesis_prompt'] and 'note #'+str(first_note) in w3['answer'] and 'own earlier report used' in w3['origin'],'a later search uses her own earlier report as a marked source')
+ ok('error' in call('report_delete',id=first_note) and call('report_delete',id=first_note,confirmed=True,password=pw)['deleted'] and call('reports')['reports']==[],'a report is deleted only after confirmation')
+ call('lock');ok('error' in call('reports') and 'error' in call('task_followup',text='Task: '+goal),'locked: no reports')
+ call('unlock',password=pw)
  call('lock');ok('error' in call('web_answer',text='q',topic='t',pages=pages,confirmed=True,password=pw) and 'error' in call('task_plan',text='Task: '+goal),'locked: nothing runs')
 import native_english as ne,re,glob
 raised=set()
