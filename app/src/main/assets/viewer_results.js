@@ -4,6 +4,8 @@
 var out=[],seen={},here=location.hostname.replace(/^www\./,'');
 function unwrap(u){
   try{var q=new URL(u,location.href);
+    /* only the search site's own redirect links are unwrapped; an ordinary result keeps its address */
+    if(q.hostname.replace(/^www\./,'').split('.').slice(-2).join('.')!==here.split('.').slice(-2).join('.'))return q.href;
     var names=['uddg','u','url','q','target'];
     for(var i=0;i<names.length;i++){var v=q.searchParams.get(names[i]);if(v&&/^https:\/\//.test(v))return v;}
     return q.href;}catch(e){return ''}

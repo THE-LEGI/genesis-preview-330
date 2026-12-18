@@ -40,6 +40,7 @@ final class Sandbox {
                 return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", new java.util.HashMap<>(), new ByteArrayInputStream(new byte[0]));
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { DiagLog.add("browser", "Android ended the engine of a creation"); return true; }
         });
         w.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest r) { r.deny(); }
@@ -112,6 +113,7 @@ final class Sandbox {
                 return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", new java.util.HashMap<>(), new ByteArrayInputStream(new byte[0]));
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { DiagLog.add("browser", "Android ended the engine of a creation"); return true; }
             @Override public void onPageFinished(WebView v, String url) { if (index[0] == 0 && !finished[0]) next[0].run(); }
         });
         h.postDelayed(timeout[0], 6000);

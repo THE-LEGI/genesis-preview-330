@@ -57,7 +57,17 @@ final class Viewer {
 
     private static final List<Dialog> OPEN = new ArrayList<>();
     /** Closes the browser view and every player (leaving the app, locking). */
-    static void closeAll() { for (Dialog d : new ArrayList<>(OPEN)) try { d.dismiss(); } catch (RuntimeException ignored) {} OPEN.clear(); }
+    private static boolean closing;
+    static void closeAll() { closing = true; try { for (Dialog d : new ArrayList<>(OPEN)) try { d.dismiss(); } catch (RuntimeException ignored) {} OPEN.clear(); } finally { closing = false; } }
+    private static boolean gone(Activity a) { return closing || a == null || a.isFinishing() || a.isDestroyed(); }
+    /** Update 42: when Android takes the browser engine's process (usually for memory), only the browser windows close. Without this the whole app would be closed. */
+    private static class Guard extends WebViewClient {
+        @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+            DiagLog.add("browser", "Android ended the browser engine" + (Build.VERSION.SDK_INT >= 26 && detail != null && detail.didCrash() ? " (it crashed)" : " (most likely to free memory)") + "; the browser windows were closed");
+            new Handler(Looper.getMainLooper()).post(Viewer::closeAll);
+            return true;
+        }
+    }
     static boolean showing() { return !OPEN.isEmpty(); }
 
     static boolean allowed(String url) { return ViewerRules.allowed(url); }
@@ -127,7 +137,7 @@ final class Viewer {
         final Dialog dialog = fullScreen(a, root, h.background());
         final View[] custom = new View[1]; final WebChromeClient.CustomViewCallback[] customBack = new WebChromeClient.CustomViewCallback[1];
         final boolean[] loaded = {false};
-        web.setWebViewClient(new WebViewClient() {
+        web.setWebViewClient(new Guard() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 // Only HTTPS pages; links into other apps, files or plain http are not followed.
                 return !allowed(String.valueOf(request.getUrl()));
@@ -213,7 +223,7 @@ final class Viewer {
     private static final class Visitor {
         final Dialog dialog; final WebView web; final TextView steps, now; final android.widget.ScrollView stepScroll;
         final Handler ui = new Handler(Looper.getMainLooper()); final StringBuilder list = new StringBuilder();
-        boolean closed, finished; int token; Runnable pageFinished, pageFailed; Runnable onStopped; String lastHref = "";
+        boolean closed, finished; int token; Runnable pageFinished, pageFailed; Runnable onStopped; String lastHref = "", currentUrl = "", prevUrl = "";
 
         Visitor(Activity a, Host h, String heading) {
             LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(h.background());
@@ -230,12 +240,18 @@ final class Viewer {
             s.setBlockNetworkImage(true); s.setLoadWithOverviewMode(true); s.setUseWideViewPort(true);
             if (Build.VERSION.SDK_INT >= 26) { s.setSafeBrowsingEnabled(true); web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS); }
             try { CookieManager.getInstance().setAcceptThirdPartyCookies(web, false); } catch (RuntimeException ignored) {}
-            web.setWebViewClient(new WebViewClient() {
+            web.setWebViewClient(new Guard() {
                 @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return !allowed(String.valueOf(request.getUrl())); }
-                @Override public void onPageFinished(WebView view, String target) { if (target != null && target.equals(lastHref)) return; /* a late signal of the page before */ if (pageFinished != null) pageFinished.run(); }
+                @Override public void onPageFinished(WebView view, String target) { if (target != null && !target.equals(currentUrl) && (target.equals(lastHref) || target.equals(prevUrl))) return; /* a late signal of the page before */ if (pageFinished != null) pageFinished.run(); }
                 @Override public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) { if (request.isForMainFrame() && pageFailed != null) pageFailed.run(); }
             });
-            web.setWebChromeClient(new WebChromeClient());
+            web.setWebChromeClient(new WebChromeClient() {
+                // A page's own pop-up questions would hold up her reading; they are dismissed.
+                @Override public boolean onJsAlert(WebView view, String u, String m, android.webkit.JsResult r) { r.cancel(); return true; }
+                @Override public boolean onJsConfirm(WebView view, String u, String m, android.webkit.JsResult r) { r.cancel(); return true; }
+                @Override public boolean onJsPrompt(WebView view, String u, String m, String d, android.webkit.JsPromptResult r) { r.cancel(); return true; }
+                @Override public boolean onJsBeforeUnload(WebView view, String u, String m, android.webkit.JsResult r) { r.confirm(); return true; }
+            });
             final FrameLayout holder = new FrameLayout(a); holder.addView(web, new FrameLayout.LayoutParams(-1, -1)); root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 3f));
             dialog = fullScreen(a, root, h.background());
             if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -259,16 +275,20 @@ final class Viewer {
                 if (closed || mine != token || done[0]) return; done[0] = true; ui.removeCallbacks(eval[0]); pageFinished = null; pageFailed = null; try { web.stopLoading(); } catch (RuntimeException ignored) {}
                 // The page reports its own address too: a visit that never left the previous page (a blocked or failed load) is not read as the new one.
                 String body = js.trim(); while (body.endsWith(";")) body = body.substring(0, body.length() - 1).trim();
+                final boolean[] answered = {false};
+                // A page that hangs in its own script never answers; after six seconds the visit counts as not read.
+                ui.postDelayed(() -> { if (closed || mine != token || answered[0]) return; answered[0] = true; then.onReceiveValue(null); }, 6000);
                 web.evaluateJavascript("(function(){var v=null;try{v=" + body + ";}catch(e){}return JSON.stringify({h:location.href,v:v});})()", value -> {
-                    if (closed || mine != token) return;
+                    if (closed || mine != token || answered[0]) return; answered[0] = true;
                     String result = null;
-                    try { JSONObject o = object(value); String here = o.optString("h"); if (allowed(here) && !here.equals(lastHref) && !o.isNull("v")) { lastHref = here; result = o.getString("v"); } } catch (Exception ignored) {}
+                    try { JSONObject o = object(value); String here = o.optString("h"); if (allowed(here)) { boolean fresh = !here.equals(lastHref); lastHref = here; if (fresh && !o.isNull("v")) result = o.getString("v"); } } catch (Exception ignored) {}
                     then.onReceiveValue(result);
                 });
             };
             pageFinished = () -> { if (closed || mine != token || done[0]) return; ui.removeCallbacks(eval[0]); ui.postDelayed(eval[0], settle); };
             pageFailed = () -> { ui.removeCallbacks(eval[0]); ui.post(fail); };
-            if (!allowed(url)) { ui.post(fail); return; }
+            if (!allowed(url) || url.equals(lastHref)) { ui.post(fail); return; }
+            prevUrl = currentUrl; currentUrl = url;
             ui.postDelayed(eval[0], 15000);
             web.loadUrl(url);
         }
@@ -382,6 +402,8 @@ final class Viewer {
                 int sample = 1; while (o.outWidth / (sample * 2) >= m.widthPixels || o.outHeight / (sample * 2) >= m.heightPixels) sample *= 2;
                 o = new android.graphics.BitmapFactory.Options(); o.inSampleSize = sample;
                 try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { bitmap = android.graphics.BitmapFactory.decodeStream(in, null, o); }
+                int turn = 0; try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { int r = new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1); turn = r == 6 ? 90 : r == 3 ? 180 : r == 8 ? 270 : 0; } catch (Exception ignored) {}
+                if (bitmap != null && turn != 0) { android.graphics.Matrix mx = new android.graphics.Matrix(); mx.postRotate(turn); bitmap = android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), mx, true); }
             } catch (Exception | OutOfMemoryError ignored) {}
             final android.graphics.Bitmap shown = bitmap;
             ui.post(() -> { if (!dialog.isShowing()) return; if (shown != null) view.setImageBitmap(shown); else { dialog.dismiss(); say(a, Lang.t("I could not open this picture.", "Ich konnte dieses Bild nicht öffnen.")); } });
@@ -447,20 +469,23 @@ final class Viewer {
         final Visitor v = new Visitor(a, h, Lang.t("Collecting full pictures", "Sammle volle Bilder"));
         final JSONArray result = new JSONArray(); for (JSONObject o : others) result.put(o);
         final java.util.Set<String> seen = new java.util.HashSet<>();
-        final int total = Math.min(previews.size(), 40); final int[] index = {-1}, got = {0}; final Runnable[] next = new Runnable[1];
-        final Runnable show = () -> { try { showFiles(a, h, result, agent, page); } catch (RuntimeException ignored) {} };
+        final int total = Math.min(previews.size(), 40); final int[] index = {-1}, got = {0}, done = {0}; final Runnable[] next = new Runnable[1];
+        final boolean[] shown = {false}; final java.util.Set<String> visited = new java.util.HashSet<>();
+        // Previews she did not get to (stopped early, or more than 40) stay in the list as previews.
+        final Runnable show = () -> { if (shown[0]) return; shown[0] = true; for (int i = Math.max(0, index[0]); i < previews.size(); i++) if (i >= done[0]) result.put(previews.get(i)); if (gone(a)) return; try { showFiles(a, h, result, agent, page); } catch (RuntimeException ignored) {} };
         v.onStopped = show;
         next[0] = () -> {
             index[0]++;
             if (index[0] >= total) { v.line(got[0] > 0 ? "✓" : "✗", got[0] + Lang.t(" full pictures found", " volle Bilder gefunden")); v.finish(); show.run(); return; }
             final JSONObject p = previews.get(index[0]); final String target = p.optString("p");
+            if (!visited.add(target)) { done[0] = index[0] + 1; next[0].run(); return; }
             v.visit(target, js, 1100, value -> {
                 String u = ""; try { if (value != null) u = object(value).optString("u"); } catch (Exception ignored) {}
                 try {
                     if (allowed(u) && seen.add(u)) { result.put(new JSONObject().put("u", u).put("k", "image").put("l", p.optString("l")).put("w", 0).put("h", 0).put("p", "")); got[0]++; v.line("✓", (index[0] + 1) + "/" + total + " · " + Uri.parse(u).getLastPathSegment()); }
                     else { result.put(p); v.line("✗", (index[0] + 1) + "/" + total + Lang.t(" · no larger picture found", " · kein größeres Bild gefunden")); }
                 } catch (Exception ignored) {}
-                next[0].run();
+                done[0] = index[0] + 1; next[0].run();
             });
         };
         next[0].run();
@@ -480,6 +505,7 @@ final class Viewer {
 
     /** What the page holds, shown like a file app: Videos, Pictures and Audio as three buttons, each a list. */
     private static void showFiles(final Activity a, final Host h, JSONArray found, final String agent, final String page) {
+        if (gone(a)) return;
         final String[] kinds = {"video", "image", "audio"};
         final List<List<JSONObject>> lists = new ArrayList<>();
         for (int k = 0; k < 3; k++) lists.add(new ArrayList<JSONObject>());
@@ -573,7 +599,7 @@ final class Viewer {
         final WebView web = new WebView(a); web.setBackgroundColor(Color.BLACK);
         WebSettings s = web.getSettings(); s.setJavaScriptEnabled(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setBuiltInZoomControls(true); s.setDisplayZoomControls(false); s.setLoadWithOverviewMode(true); s.setUseWideViewPort(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        web.setWebViewClient(new WebViewClient() { @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; } });
+        web.setWebViewClient(new Guard() { @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; } });
         final FrameLayout holder = new FrameLayout(a); holder.addView(web, new FrameLayout.LayoutParams(-1, -1)); root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1f));
         final Dialog d = fullScreen(a, root, Color.BLACK);
         close.setOnClickListener(v -> d.dismiss());
@@ -582,6 +608,7 @@ final class Viewer {
     }
 
     private static void askSave(final Activity a, final Host h, final String fileUrl, final String mime, long length, final String agent, final String page) {
+        if (gone(a)) return;
         String name = Uri.parse(fileUrl).getLastPathSegment();
         new AlertDialog.Builder(a).setTitle(Lang.t("Save this file?", "Diese Datei speichern?"))
             .setMessage((name == null ? fileUrl : name) + (length > 0 ? " · " + PagePictures.size(length) : "") + "\n\n" + Lang.t("It is saved unchanged, sorted by website, on your memory card when one is in the phone.", "Sie wird unverändert gespeichert, nach Website sortiert, auf deiner Speicherkarte, wenn eine im Handy steckt."))
@@ -604,12 +631,14 @@ final class Viewer {
         final AlertDialog dialog = new AlertDialog.Builder(a).setTitle(Lang.t("Downloading", "Lade herunter")).setView(box).setCancelable(false)
             .setNegativeButton(Lang.t("Stop", "Stoppen"), null).setPositiveButton(Lang.t("Play", "Abspielen"), null).create();
         OPEN.add(dialog);
-        dialog.setOnDismissListener(d -> { OPEN.remove(dialog); stop.set(true); });
+        final java.util.concurrent.atomic.AtomicReference<java.net.HttpURLConnection> live = new java.util.concurrent.atomic.AtomicReference<>();
+        final Runnable cut = () -> { final java.net.HttpURLConnection c0 = live.get(); if (c0 != null) new Thread(() -> { try { c0.disconnect(); } catch (RuntimeException ignored) {} }).start(); };
+        dialog.setOnDismissListener(d -> { OPEN.remove(dialog); stop.set(true); cut.run(); });
         dialog.show();
         if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         final android.widget.Button stopButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE), playButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         playButton.setVisibility(View.GONE);
-        stopButton.setOnClickListener(v -> { if (finished.get()) dialog.dismiss(); else { stop.set(true); line.setText(Lang.t("Stopping…", "Stoppe…")); } });
+        stopButton.setOnClickListener(v -> { if (finished.get()) dialog.dismiss(); else { stop.set(true); cut.run(); line.setText(Lang.t("Stopping…", "Stoppe…")); } });
         final Handler ui = new Handler(Looper.getMainLooper());
         final long[] state = {0, -1};// bytes so far, total
         final long started = android.os.SystemClock.elapsedRealtime();
@@ -635,7 +664,7 @@ final class Viewer {
                 String at = fileUrl; int hops = 0;
                 while (true) {
                     if (!allowed(at)) { problem = Lang.t("The file moved to an address I do not open.", "Die Datei liegt an einer Adresse, die ich nicht öffne."); break; }
-                    c = (javax.net.ssl.HttpsURLConnection) new java.net.URL(at).openConnection();
+                    c = (javax.net.ssl.HttpsURLConnection) new java.net.URL(at).openConnection(); live.set(c);
                     c.setInstanceFollowRedirects(false); c.setConnectTimeout(20000); c.setReadTimeout(45000);
                     if (agent != null) c.setRequestProperty("User-Agent", agent);
                     c.setRequestProperty("Accept", "*/*"); c.setRequestProperty("Accept-Encoding", "identity");
@@ -674,7 +703,7 @@ final class Viewer {
                                     pending.out.write(buf, 0, n); state[0] = got;
                                 }
                             }
-                            if (problem == null && got < 200) problem = Lang.t("The file was empty.", "Die Datei war leer.");
+                            if (problem == null && got == 0) problem = Lang.t("The file was empty.", "Die Datei war leer.");
                             if (problem == null && total > 0 && got < total) problem = Lang.t("The connection ended before the file was complete. Nothing was saved.", "Die Verbindung endete, bevor die Datei vollständig war. Es wurde nichts gespeichert.");
                             if (problem == null) {
                                 pending.commit(); saved = pending.saved.uri;
@@ -685,7 +714,7 @@ final class Viewer {
                     }
                 }
             } catch (java.io.IOException | RuntimeException e) {
-                problem = Lang.t("The download failed: ", "Der Download ist fehlgeschlagen: ") + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                problem = stop.get() ? Lang.t("Stopped. Nothing was saved.", "Gestoppt. Es wurde nichts gespeichert.") : Lang.t("The download failed: ", "Der Download ist fehlgeschlagen: ") + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             } finally {
                 if (pending != null) pending.abort();
                 if (c != null) c.disconnect();
@@ -721,7 +750,7 @@ final class Viewer {
             @Override public void onHideCustomView() { if (custom[0] == null) return; holder.removeView(custom[0]); custom[0] = null; web.setVisibility(View.VISIBLE); top.setVisibility(View.VISIBLE); if (back[0] != null) back[0].onCustomViewHidden(); back[0] = null; }
         };
         web.setWebChromeClient(chrome);
-        web.setWebViewClient(new WebViewClient() { @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return !request.isRedirect() || !allowed(String.valueOf(request.getUrl())); } });
+        web.setWebViewClient(new Guard() { @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return !request.isRedirect() || !allowed(String.valueOf(request.getUrl())); } });
         final Dialog d = fullScreen(a, root, Color.BLACK);
         if (d.getWindow() != null) d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // A file the site only hands out as a download cannot play here; it goes to the download window instead.
