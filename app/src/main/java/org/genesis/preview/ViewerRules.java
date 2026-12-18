@@ -27,4 +27,45 @@ final class ViewerRules {
         int s = Math.max(0, millis / 1000);
         return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
     }
+
+    /** A safe file name: from the server's own name for the download when it gives one, else from the address. */
+    static String fileName(String disposition, String url) {
+        String name = "";
+        if (disposition != null) {
+            java.util.regex.Matcher star = java.util.regex.Pattern.compile("(?i)filename\\*\\s*=\\s*(?:UTF-8|ISO-8859-1)''([^;]+)").matcher(disposition);
+            java.util.regex.Matcher plain = java.util.regex.Pattern.compile("(?i)filename\\s*=\\s*\"?([^\";]+)\"?").matcher(disposition);
+            if (star.find()) { try { name = java.net.URLDecoder.decode(star.group(1).trim(), "UTF-8"); } catch (Exception e) { name = ""; } }
+            else if (plain.find()) name = plain.group(1).trim();
+        }
+        if (name.isEmpty() && url != null) {
+            String path = url.replaceAll("[?#].*$", ""); path = path.replaceAll("/+$", "");
+            name = path.substring(path.lastIndexOf('/') + 1);
+            try { name = java.net.URLDecoder.decode(name, "UTF-8"); } catch (Exception ignored) {}
+        }
+        name = name.replaceAll(".*[/\\\\]", "").replaceAll("[^\\p{L}\\p{N}._ ()\\[\\]-]", "_").replaceAll("^[. ]+", "").trim();
+        if (name.length() > 90) name = name.substring(name.length() - 90).replaceAll("^[. _]+", "");
+        return name.isEmpty() ? "file-" + System.currentTimeMillis() : name;
+    }
+
+    /** A usable type when the server only says "some file": kind from the name ("video"), detail from the ending. */
+    static String mime(String kind, String fileName) {
+        String ext = fileName == null || !fileName.contains(".") ? "" : fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+        switch (ext) {
+            case "jpg": case "jpeg": return "image/jpeg";
+            case "mp3": return "audio/mpeg"; case "m4a": case "aac": return "audio/mp4"; case "oga": case "opus": return "audio/ogg";
+            case "mkv": return "video/x-matroska"; case "mov": return "video/quicktime"; case "m4v": return "video/mp4"; case "3gp": return "video/3gpp";
+            case "": return kind + "/*";
+            default: return kind + "/" + ext;
+        }
+    }
+
+    /** The usual ending for a type, for files whose name has none. */
+    static String extension(String mime) {
+        String m = mime == null ? "" : mime.toLowerCase(java.util.Locale.ROOT);
+        switch (m) {
+            case "image/jpeg": return "jpg"; case "audio/mpeg": return "mp3"; case "audio/mp4": return "m4a"; case "video/quicktime": return "mov";
+            case "video/x-matroska": return "mkv"; case "video/3gpp": return "3gp"; case "image/svg+xml": return "svg";
+            default: String e = m.contains("/") ? m.substring(m.indexOf('/') + 1).replaceAll("[^a-z0-9]", "") : ""; return e.isEmpty() ? "bin" : e;
+        }
+    }
 }

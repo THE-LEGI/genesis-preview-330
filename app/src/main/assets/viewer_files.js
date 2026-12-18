@@ -1,0 +1,64 @@
+(function(mode,arg){
+/* Update 40: what a page offers as files. Runs inside GENESIS's browser view; reads the page, changes nothing.
+   mode "files": every video, sound and picture, each at the largest address the page itself offers.
+   mode "best":  the largest address for the one picture whose address is given. */
+var V=/\.(mp4|webm|m4v|mov|mkv|3gp)$/,A=/\.(mp3|ogg|oga|opus|m4a|aac|wav|flac)$/,I=/\.(jpe?g|png|gif|webp|avif|bmp)$/;
+var BIG=['data-original','data-orig-file','data-full','data-full-src','data-fullsize','data-large','data-large-src','data-large-file','data-zoom-src','data-zoom-image','data-hires','data-src-full','data-file-url','data-image-full','data-original-src'];
+function abs(u){try{u=new URL(u,location.href).href}catch(e){return ''}return u.indexOf('https://')===0?u:''}
+function path(u){return u.split(/[?#]/)[0].toLowerCase()}
+function clean(t){return (t||'').replace(/\s+/g,' ').trim().slice(0,80)}
+function fromSet(set,base,list){
+  if(!set)return;
+  set.split(',').forEach(function(part){
+    var b=part.trim().split(/\s+/);if(!b[0])return;
+    var m=/^(\d+(?:\.\d+)?)(w|x)$/.exec(b[1]||'1x');
+    list.push([b[0],m?(m[2]==='w'?+m[1]:+m[1]*base):base]);
+  });
+}
+function best(img){
+  var c=[],base=img.naturalWidth||1,a=img.closest('a[href]'),link=a?abs(a.href):'';
+  var linkIsPicture=link&&I.test(path(link));
+  if(linkIsPicture)c.push([link,1e9]);
+  BIG.forEach(function(n){var v=img.getAttribute(n);if(v)c.push([v,5e8]);});
+  fromSet(img.getAttribute('srcset')||img.getAttribute('data-srcset'),base,c);
+  var pic=img.closest('picture');
+  if(pic)pic.querySelectorAll('source').forEach(function(s){fromSet(s.getAttribute('srcset')||s.getAttribute('data-srcset'),base,c);});
+  var lazy=img.getAttribute('data-src')||img.getAttribute('data-lazy-src');if(lazy)c.push([lazy,base+1]);
+  var own=img.currentSrc||img.src;c.push([own,base]);
+  c.sort(function(x,y){return y[1]-x[1]});
+  for(var i=0;i<c.length;i++){var u=abs(c[i][0]);if(u)return {u:u,same:u===abs(own),page:(link&&!linkIsPicture)?link:''};}
+  return null;
+}
+if(mode==='best'){
+  var want=abs(arg),found='';
+  document.querySelectorAll('img').forEach(function(i){if(found)return;if(abs(i.currentSrc||i.src)===want||abs(i.src)===want){var b=best(i);if(b)found=b.u;}});
+  return JSON.stringify({u:found||want});
+}
+var out=[],seen={};
+function add(u,k,l,w,h,p){u=abs(u);if(!u||seen[u]||out.length>=600)return;seen[u]=1;out.push({u:u,k:k,l:clean(l),w:w||0,h:h||0,p:p||''});}
+function meta(names,k){names.forEach(function(n){document.querySelectorAll('meta[property="'+n+'"],meta[name="'+n+'"]').forEach(function(m){var v=m.getAttribute('content');if(v&&(k==='image'||V.test(path(abs(v)))||A.test(path(abs(v)))))add(v,k,document.title);});});}
+document.querySelectorAll('video,audio').forEach(function(m){
+  var k=m.tagName==='AUDIO'?'audio':'video',l=m.title||m.getAttribute('aria-label')||document.title;
+  if(m.currentSrc)add(m.currentSrc,k,l);if(m.getAttribute('src'))add(m.src,k,l);
+  m.querySelectorAll('source[src]').forEach(function(s){add(s.src,k,(s.getAttribute('label')||s.getAttribute('res')||s.getAttribute('size')||'')+' '+l);});
+});
+meta(['og:video:secure_url','og:video:url','og:video'],'video');meta(['og:audio:secure_url','og:audio:url','og:audio'],'audio');
+document.querySelectorAll('a[href]').forEach(function(a){
+  var u=abs(a.href);if(!u)return;var p=path(u),t=clean(a.innerText||a.title||a.getAttribute('download'));
+  if(V.test(p))add(u,'video',t);else if(A.test(p))add(u,'audio',t);
+  else if(I.test(p)){if(/original|full ?size|full ?res|hi-?res|download|view larger|originalbild|volle gr/i.test(t))add(u,'image',t||'Original');}
+  else if(a.hasAttribute('download')||/\b(download|herunterladen)\b/i.test(t)||/^\s*(mp4|webm|mkv|mov|mp3|flac|wav|m4a|ogg)\b/i.test(t)){
+    /* a download link whose address does not end in a file name, e.g. "MP4 - 1280x720 (428 MB)" */
+    if(/\b(mp4|webm|mkv|mov|m4v)\b/i.test(t))add(u,'video',t);else if(/\b(mp3|flac|wav|m4a|ogg|opus|aac)\b/i.test(t))add(u,'audio',t);
+  }
+});
+meta(['og:image:secure_url','og:image:url','og:image'],'image');
+document.querySelectorAll('img').forEach(function(i){
+  var b=best(i);if(!b)return;
+  var small=i.naturalWidth<120||i.naturalHeight<120;
+  if(small&&b.same&&!b.page)return;            /* icons and spacers */
+  if(small&&b.same&&b.page&&i.naturalWidth<60)return;
+  add(b.u,'image',i.alt||i.title,b.same?i.naturalWidth:0,b.same?i.naturalHeight:0,b.same?b.page:'');
+});
+return JSON.stringify(out);
+})

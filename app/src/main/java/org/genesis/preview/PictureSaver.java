@@ -75,6 +75,59 @@ final class PictureSaver {
     /** Pictures, Movies or Music, by the real file type. */
     static String folder(String mime) { return mime.startsWith("video/") ? Environment.DIRECTORY_MOVIES : mime.startsWith("audio/") ? Environment.DIRECTORY_MUSIC : Environment.DIRECTORY_PICTURES; }
 
+    /** Update 40: a file that is written straight into the collection while it downloads, without a second copy on the phone. */
+    static final class Pending {
+        OutputStream out; Saved saved = new Saved();
+        private ContentResolver resolver; private Uri item; private File file;
+        /** Makes the finished file visible. */
+        void commit() throws IOException {
+            try { out.close(); } catch (IOException e) { abort(); throw e; }
+            if (item != null) { ContentValues done = new ContentValues(); done.put(MediaStore.MediaColumns.IS_PENDING, 0); resolver.update(item, done, null, null); }
+        }
+        /** Removes what was written so far. */
+        void abort() {
+            try { if (out != null) out.close(); } catch (IOException ignored) {}
+            try { if (item != null) resolver.delete(item, null, null); } catch (RuntimeException ignored) {}
+            if (file != null) file.delete();
+        }
+    }
+
+    static Pending begin(Context c, String name, String mime, String pageUrl) throws IOException {
+        Pending p = new Pending();
+        final String place = place(mime, pageUrl);
+        if (Build.VERSION.SDK_INT < 29) {
+            File dir = c.getExternalFilesDir(place);
+            if (dir == null || !(dir.isDirectory() || dir.mkdirs())) throw new IOException("No folder for the file.");
+            p.file = new File(dir, name); p.out = new FileOutputStream(p.file); p.saved.where = p.file.getPath();
+            return p;
+        }
+        p.resolver = c.getContentResolver();
+        List<String> volumes = new ArrayList<>();
+        try { for (String v : MediaStore.getExternalVolumeNames(c)) if (!MediaStore.VOLUME_EXTERNAL_PRIMARY.equals(v)) volumes.add(v); } catch (RuntimeException ignored) {}
+        volumes.add(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        IOException last = null;
+        for (String volume : volumes) {
+            Uri item = null;
+            try {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, place);
+                v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                item = p.resolver.insert(mime.startsWith("video/") ? MediaStore.Video.Media.getContentUri(volume) : mime.startsWith("audio/") ? MediaStore.Audio.Media.getContentUri(volume) : MediaStore.Images.Media.getContentUri(volume), v);
+                if (item == null) throw new IOException("The collection refused the file.");
+                OutputStream o = p.resolver.openOutputStream(item);
+                if (o == null) throw new IOException("The collection refused the file.");
+                p.out = o; p.item = item; p.saved.uri = item; p.saved.card = !MediaStore.VOLUME_EXTERNAL_PRIMARY.equals(volume); p.saved.where = place + "/" + name;
+                return p;
+            } catch (IOException | RuntimeException e) {
+                if (item != null) try { p.resolver.delete(item, null, null); } catch (RuntimeException ignored) {}
+                last = e instanceof IOException ? (IOException) e : new IOException("The file could not be saved: " + e.getMessage());
+            }
+        }
+        throw last == null ? new IOException("The file could not be saved.") : last;
+    }
+
     /** Folder inside the collection: kind of file, then the website it came from. */
     static String place(String mime, String pageUrl) {
         String site = site(pageUrl);

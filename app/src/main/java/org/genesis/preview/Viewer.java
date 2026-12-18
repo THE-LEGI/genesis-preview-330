@@ -49,8 +49,8 @@ final class Viewer {
     interface Host {
         /** The owner tapped "Read page". */
         void read(String title, String url, String text, boolean signIn);
-        /** The owner confirmed saving one file of the page. */
-        void save(String fileUrl, String mime, String userAgent, String pageUrl);
+        /** A file the owner chose was saved; the app notes it in the chat. */
+        void saved(String answer, Uri uri, String mime, String pageUrl);
         int background(); int surface(); int text(); int secondary(); int accent();
         int dp(int n);
     }
@@ -65,10 +65,17 @@ final class Viewer {
     static String clock(int millis) { return ViewerRules.clock(millis); }
 
     private static final String READ_JS = "(function(){var b=document.body;return JSON.stringify({title:document.title||'',text:(b?b.innerText:'').slice(0,60000),signIn:!!document.querySelector('input[type=password]')});})()";
-    private static final String FILES_JS = "(function(){var out=[],seen={};function add(u,k,l){try{u=new URL(u,location.href).href}catch(e){return}if(u.indexOf('https://')!==0||seen[u]||out.length>=400)return;seen[u]=1;out.push({u:u,k:k,l:(l||'').replace(/\\s+/g,' ').trim().slice(0,80)});}"
-        + "document.querySelectorAll('video,audio').forEach(function(m){var k=m.tagName==='AUDIO'?'audio':'video';if(m.currentSrc)add(m.currentSrc,k,m.title);if(m.src)add(m.src,k,m.title);m.querySelectorAll('source[src]').forEach(function(s){add(s.src,k,m.title);});});"
-        + "document.querySelectorAll('a[href]').forEach(function(a){var p=a.href.split(/[?#]/)[0].toLowerCase();if(/\\.(mp4|webm|m4v|mov|mkv|3gp)$/.test(p))add(a.href,'video',a.innerText);else if(/\\.(mp3|ogg|oga|opus|m4a|aac|wav|flac)$/.test(p))add(a.href,'audio',a.innerText);});"
-        + "document.querySelectorAll('img').forEach(function(i){if(i.naturalWidth>=200&&i.naturalHeight>=200)add(i.currentSrc||i.src,'image',i.alt);});return JSON.stringify(out);})()";
+    private static String filesScript;
+    /** The page-file finder (assets/viewer_files.js), called as a function with a mode and an argument. */
+    private static String script(Activity a, String mode, String arg) throws Exception {
+        if (filesScript == null) {
+            try (java.io.InputStream in = a.getAssets().open("viewer_files.js"); java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                filesScript = out.toString("UTF-8").trim();
+            }
+        }
+        return filesScript + "(" + JSONObject.quote(mode) + "," + JSONObject.quote(arg == null ? "" : arg) + ")";
+    }
 
     private static JSONObject object(String evaluated) throws Exception { Object v = new JSONTokener(evaluated).nextValue(); return new JSONObject(String.valueOf(v)); }
     private static JSONArray array(String evaluated) throws Exception { Object v = new JSONTokener(evaluated).nextValue(); return new JSONArray(String.valueOf(v)); }
@@ -125,7 +132,7 @@ final class Viewer {
             @Override public void onPageStarted(WebView view, String target, android.graphics.Bitmap icon) { loaded[0] = false; read.setAlpha(0.4f); files.setAlpha(0.4f); where.setText(target == null ? "" : target.replaceFirst("^https://", "")); }
             @Override public void onPageFinished(WebView view, String target) { loaded[0] = true; read.setAlpha(1f); files.setAlpha(1f); where.setText(target == null ? "" : target.replaceFirst("^https://", "")); }
         });
-        web.setWebChromeClient(new WebChromeClient() {
+        final WebChromeClient chrome = new WebChromeClient() {
             @Override public void onProgressChanged(WebView view, int value) { progress.setProgress(value); progress.setVisibility(value >= 100 ? View.INVISIBLE : View.VISIBLE); }
             @Override public void onShowCustomView(View view, CustomViewCallback callback) {
                 // Full-screen video of the page.
@@ -137,7 +144,8 @@ final class Viewer {
                 holder.removeView(custom[0]); custom[0] = null; web.setVisibility(View.VISIBLE); bar.setVisibility(View.VISIBLE);
                 if (customBack[0] != null) customBack[0].onCustomViewHidden(); customBack[0] = null;
             }
-        });
+        };
+        web.setWebChromeClient(chrome);
         final String agent = s.getUserAgentString();
         web.setDownloadListener((fileUrl, userAgent, disposition, mime, length) -> {
             if (!allowed(fileUrl)) return;
@@ -147,7 +155,13 @@ final class Viewer {
             WebView.HitTestResult hit = web.getHitTestResult();
             if (hit == null || hit.getExtra() == null) return false;
             int type = hit.getType();
-            if ((type == WebView.HitTestResult.IMAGE_TYPE || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) && allowed(hit.getExtra())) { askSave(a, h, hit.getExtra(), "image/*", -1, agent, web.getUrl()); return true; }
+            if ((type == WebView.HitTestResult.IMAGE_TYPE || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) && allowed(hit.getExtra())) {
+                // Not the small picture that is shown, but the largest one the page offers for it.
+                final String shown = hit.getExtra(), page = web.getUrl();
+                try { web.evaluateJavascript(script(a, "best", shown), value -> { String best = shown; try { best = object(value).optString("u", shown); } catch (Exception ignored) {} askSave(a, h, allowed(best) ? best : shown, "image/*", -1, agent, page); }); }
+                catch (Exception e) { askSave(a, h, shown, "image/*", -1, agent, page); }
+                return true;
+            }
             return false;
         });
         close.setOnClickListener(v -> dialog.dismiss());
@@ -162,14 +176,14 @@ final class Viewer {
         files.setOnClickListener(v -> {
             if (!loaded[0]) return;
             final String page = web.getUrl();
-            web.evaluateJavascript(FILES_JS, value -> {
+            try { web.evaluateJavascript(script(a, "files", ""), value -> {
                 try { showFiles(a, h, array(value), agent, page); }
                 catch (Exception e) { where.setText(Lang.t("No files found on this page.", "Keine Dateien auf dieser Seite gefunden.")); }
-            });
+            }); } catch (Exception e) { where.setText(Lang.t("No files found on this page.", "Keine Dateien auf dieser Seite gefunden.")); }
         });
         dialog.setOnKeyListener((d, code, event) -> {
             if (code != KeyEvent.KEYCODE_BACK || event.getAction() != KeyEvent.ACTION_UP) return false;
-            if (custom[0] != null) { web.getWebChromeClient().onHideCustomView(); return true; }
+            if (custom[0] != null) { chrome.onHideCustomView(); return true; }
             if (web.canGoBack()) { web.goBack(); return true; }
             return false;
         });
@@ -215,7 +229,6 @@ final class Viewer {
         final TextView[] tab = new TextView[3];
         final LinearLayout list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(h.dp(8), 0, h.dp(8), h.dp(16));
         final Dialog dialog = fullScreen(a, root, h.background());
-        final Map<String, String> headers = new HashMap<>(); headers.put("User-Agent", agent); if (page != null) headers.put("Referer", page);
         final Runnable[] fill = new Runnable[1]; final int[] current = {lists.get(0).isEmpty() ? (lists.get(1).isEmpty() ? (lists.get(2).isEmpty() ? 0 : 2) : 1) : 0};
         fill[0] = () -> {
             for (int k = 0; k < 3; k++) {
@@ -240,10 +253,20 @@ final class Viewer {
                 row.addView(icon, new LinearLayout.LayoutParams(h.dp(40), h.dp(40)));
                 LinearLayout texts = new LinearLayout(a); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(h.dp(14), 0, h.dp(6), 0);
                 TextView name = new TextView(a); name.setText(shown); name.setTextSize(15); name.setTextColor(h.text()); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-                TextView sub = new TextView(a); sub.setText((i + 1) + " · " + (label.isEmpty() ? PictureSaver.site(u) : file)); sub.setTextSize(12); sub.setTextColor(h.secondary()); sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                final String pageOfPicture = o.optString("p"); final boolean thumbnail = "image".equals(kind) && allowed(pageOfPicture);
+                String size = o.optInt("w") > 0 ? o.optInt("w") + "×" + o.optInt("h") + " · " : "image".equals(kind) ? Lang.t("largest version · ", "größte Fassung · ") : "";
+                TextView sub = new TextView(a); sub.setText((i + 1) + " · " + (thumbnail ? Lang.t("preview · the full picture is on its own page", "Vorschau · das volle Bild liegt auf seiner eigenen Seite") : size + (label.isEmpty() ? PictureSaver.site(u) : file))); sub.setTextSize(12); sub.setTextColor(h.secondary()); sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
                 texts.addView(name); texts.addView(sub); row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
                 final Runnable download = () -> askSave(a, h, u, kind + "/*", -1, agent, page);
-                row.setOnClickListener(v -> { if ("image".equals(kind)) picture(a, h, u, shown, download); else play(a, h, Uri.parse(u), kind, shown, headers, download); });
+                row.setOnClickListener(v -> {
+                    if (thumbnail) {
+                        // The page only shows a small preview here; the full picture is one page further.
+                        new AlertDialog.Builder(a).setTitle(shown).setItems(new String[]{Lang.t("Open its page for the full picture", "Seine Seite für das volle Bild öffnen"), Lang.t("Show this preview", "Diese Vorschau zeigen")}, (dd, which) -> {
+                            if (which == 0) { dialog.dismiss(); browse(a, pageOfPicture, h); } else picture(a, h, u, shown, download);
+                        }).show();
+                    } else if ("image".equals(kind)) picture(a, h, u, shown, download);
+                    else watch(a, h, u, kind, shown, page, download);
+                });
                 list.addView(row);
             }
         };
@@ -279,12 +302,157 @@ final class Viewer {
         d.show(); web.loadUrl(url);
     }
 
-    private static void askSave(Activity a, final Host h, final String fileUrl, final String mime, long length, final String agent, final String page) {
+    private static void askSave(final Activity a, final Host h, final String fileUrl, final String mime, long length, final String agent, final String page) {
         String name = Uri.parse(fileUrl).getLastPathSegment();
         new AlertDialog.Builder(a).setTitle(Lang.t("Save this file?", "Diese Datei speichern?"))
             .setMessage((name == null ? fileUrl : name) + (length > 0 ? " · " + PagePictures.size(length) : "") + "\n\n" + Lang.t("It is saved unchanged, sorted by website, on your memory card when one is in the phone.", "Sie wird unverändert gespeichert, nach Website sortiert, auf deiner Speicherkarte, wenn eine im Handy steckt."))
             .setNegativeButton(Lang.t("Cancel", "Abbrechen"), null)
-            .setPositiveButton(Lang.t("Save", "Speichern"), (d, w) -> { h.save(fileUrl, mime, agent, page); android.widget.Toast.makeText(a, Lang.t("Download started. The result appears in the chat.", "Download gestartet. Das Ergebnis erscheint im Chat."), android.widget.Toast.LENGTH_SHORT).show(); }).show();
+            .setPositiveButton(Lang.t("Save", "Speichern"), (d, w) -> download(a, h, fileUrl, agent, page)).show();
+    }
+
+    static final long MAX_DOWNLOAD = 4L * 1024 * 1024 * 1024;
+
+    /** Update 40: one download with a window that shows how far it is, lets the owner stop it, and says plainly why it failed. */
+    static void download(final Activity a, final Host h, final String fileUrl, final String agent, final String page) {
+        if (!allowed(fileUrl) || a.isFinishing()) return;
+        LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(h.dp(20), h.dp(12), h.dp(20), h.dp(4));
+        final TextView name = new TextView(a); name.setTextSize(14); name.setTextColor(h.text()); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        String first = Uri.parse(fileUrl).getLastPathSegment(); name.setText(first == null || first.isEmpty() ? PictureSaver.site(fileUrl) : first);
+        final ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal); bar.setMax(1000); bar.setIndeterminate(true);
+        final TextView line = new TextView(a); line.setTextSize(13); line.setTextColor(h.secondary()); line.setText(Lang.t("Connecting…", "Verbinde…")); line.setPadding(0, h.dp(6), 0, 0);
+        box.addView(name); box.addView(bar, new LinearLayout.LayoutParams(-1, -2)); box.addView(line);
+        final java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean(false), finished = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final AlertDialog dialog = new AlertDialog.Builder(a).setTitle(Lang.t("Downloading", "Lade herunter")).setView(box).setCancelable(false)
+            .setNegativeButton(Lang.t("Stop", "Stoppen"), null).setPositiveButton(Lang.t("Play", "Abspielen"), null).create();
+        OPEN.add(dialog);
+        dialog.setOnDismissListener(d -> { OPEN.remove(dialog); stop.set(true); });
+        dialog.show();
+        if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        final android.widget.Button stopButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE), playButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        playButton.setVisibility(View.GONE);
+        stopButton.setOnClickListener(v -> { if (finished.get()) dialog.dismiss(); else { stop.set(true); line.setText(Lang.t("Stopping…", "Stoppe…")); } });
+        final Handler ui = new Handler(Looper.getMainLooper());
+        final long[] state = {0, -1};// bytes so far, total
+        final long started = android.os.SystemClock.elapsedRealtime();
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (finished.get() || stop.get()) return;
+            long got = state[0], total = state[1];
+            if (got > 0) {
+                long seconds = Math.max(1, (android.os.SystemClock.elapsedRealtime() - started) / 1000);
+                String speed = PagePictures.size(got / seconds) + "/s";
+                if (total > 0) { bar.setIndeterminate(false); bar.setProgress((int) (got * 1000 / total)); line.setText((got * 100 / total) + " % · " + PagePictures.size(got) + Lang.t(" of ", " von ") + PagePictures.size(total) + " · " + speed); }
+                else line.setText(PagePictures.size(got) + " · " + speed);
+            }
+            ui.postDelayed(tick[0], 400);
+        };
+        ui.postDelayed(tick[0], 400);
+        final String cookieStart; String c0 = null; try { c0 = CookieManager.getInstance().getCookie(fileUrl); } catch (RuntimeException ignored) {} cookieStart = c0;
+        final android.content.Context app = a.getApplicationContext();
+        new Thread(() -> {
+            String problem = null, answer = null; PictureSaver.Pending pending = null; String mime = ""; Uri saved = null;
+            javax.net.ssl.HttpsURLConnection c = null;
+            try {
+                String at = fileUrl; int hops = 0;
+                while (true) {
+                    if (!allowed(at)) { problem = Lang.t("The file moved to an address I do not open.", "Die Datei liegt an einer Adresse, die ich nicht öffne."); break; }
+                    c = (javax.net.ssl.HttpsURLConnection) new java.net.URL(at).openConnection();
+                    c.setInstanceFollowRedirects(false); c.setConnectTimeout(20000); c.setReadTimeout(45000);
+                    if (agent != null) c.setRequestProperty("User-Agent", agent);
+                    c.setRequestProperty("Accept", "*/*"); c.setRequestProperty("Accept-Encoding", "identity");
+                    if (page != null) c.setRequestProperty("Referer", page);
+                    String cookies = at.equals(fileUrl) ? cookieStart : null;
+                    if (cookies == null) try { cookies = CookieManager.getInstance().getCookie(at); } catch (RuntimeException ignored) {}
+                    if (cookies != null) c.setRequestProperty("Cookie", cookies);
+                    int code = c.getResponseCode();
+                    String location = c.getHeaderField("Location");
+                    if (code >= 300 && code < 400 && location != null && hops++ < 6) { at = new java.net.URL(new java.net.URL(at), location).toString(); c.disconnect(); c = null; continue; }
+                    if (code == 401 || code == 402 || code == 403) problem = Lang.t("The website does not give this file out without a sign-in or payment (HTTP ", "Die Website gibt diese Datei nicht ohne Anmeldung oder Bezahlung heraus (HTTP ") + code + ").";
+                    else if (code != 200) problem = Lang.t("The website did not deliver the file (HTTP ", "Die Website hat die Datei nicht geliefert (HTTP ") + code + ").";
+                    break;
+                }
+                if (problem == null) {
+                    mime = c.getContentType(); mime = mime == null ? "" : mime.split(";")[0].trim().toLowerCase(java.util.Locale.ROOT);
+                    String byName = kind(at); if (byName.isEmpty()) byName = kind(fileUrl);
+                    String fileName = ViewerRules.fileName(c.getHeaderField("Content-Disposition"), at);
+                    if (byName.isEmpty()) byName = kind("https://x.example/" + fileName);
+                    if (!(mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/"))) {
+                        if (mime.startsWith("text/") || byName.isEmpty()) problem = Lang.t("That address is a page, not a picture, video or sound file, so there is nothing to save. You can watch it in the browser view.", "Diese Adresse ist eine Seite, keine Bild-, Video- oder Tondatei. Es gibt also nichts zu speichern. Ansehen kannst du sie in der Browseransicht.");
+                        else mime = ViewerRules.mime(byName, fileName);
+                    }
+                    if (problem == null) {
+                        if (!fileName.contains(".")) fileName = fileName + "." + ViewerRules.extension(mime);
+                        long total = -1; try { total = Long.parseLong(c.getHeaderField("Content-Length")); } catch (RuntimeException ignored) {}
+                        if (total > MAX_DOWNLOAD) problem = Lang.t("This file is larger than 4 GB. I do not download files that large.", "Diese Datei ist größer als 4 GB. So große Dateien lade ich nicht.");
+                        else {
+                            state[1] = total;
+                            pending = PictureSaver.begin(app, fileName, mime, page == null ? fileUrl : page);
+                            byte[] buf = new byte[131072]; int n; long got = 0;
+                            try (java.io.InputStream in = c.getInputStream()) {
+                                while ((n = in.read(buf)) > 0) {
+                                    if (stop.get()) { problem = Lang.t("Stopped. Nothing was saved.", "Gestoppt. Es wurde nichts gespeichert."); break; }
+                                    got += n; if (got > MAX_DOWNLOAD) { problem = Lang.t("This file is larger than 4 GB. I do not download files that large.", "Diese Datei ist größer als 4 GB. So große Dateien lade ich nicht."); break; }
+                                    pending.out.write(buf, 0, n); state[0] = got;
+                                }
+                            }
+                            if (problem == null && got < 200) problem = Lang.t("The file was empty.", "Die Datei war leer.");
+                            if (problem == null && total > 0 && got < total) problem = Lang.t("The connection ended before the file was complete. Nothing was saved.", "Die Verbindung endete, bevor die Datei vollständig war. Es wurde nichts gespeichert.");
+                            if (problem == null) {
+                                pending.commit(); saved = pending.saved.uri;
+                                answer = (mime.startsWith("video/") ? "Video" : mime.startsWith("audio/") ? Lang.t("Sound", "Ton") : Lang.t("Picture", "Bild")) + " (" + PagePictures.size(got) + ") " + Lang.t("is saved unchanged in ", "ist unverändert gespeichert in ") + pending.saved.where + (pending.saved.card ? Lang.t(" on your card", " auf deiner Karte") : "") + ".";
+                                pending = null;
+                            }
+                        }
+                    }
+                }
+            } catch (java.io.IOException | RuntimeException e) {
+                problem = Lang.t("The download failed: ", "Der Download ist fehlgeschlagen: ") + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            } finally {
+                if (pending != null) pending.abort();
+                if (c != null) c.disconnect();
+            }
+            final String said = problem, done = answer, type = mime; final Uri uri = saved;
+            ui.post(() -> {
+                finished.set(true); bar.setIndeterminate(false);
+                if (!dialog.isShowing()) { if (done != null) h.saved(done, uri, type, page == null ? fileUrl : page); return; }
+                stopButton.setText(Lang.t("Close", "Schließen"));
+                if (done == null) { bar.setProgress(0); dialog.setTitle(Lang.t("Not saved", "Nicht gespeichert")); line.setTextColor(Face.COLOR[Face.SAD]); line.setText(said); return; }
+                bar.setProgress(1000); dialog.setTitle(Lang.t("Saved", "Gespeichert")); line.setTextColor(Face.COLOR[Face.HAPPY]); line.setText(done);
+                h.saved(done, uri, type, page == null ? fileUrl : page);
+                if (uri != null && (type.startsWith("video/") || type.startsWith("audio/"))) { playButton.setVisibility(View.VISIBLE); playButton.setOnClickListener(v -> { dialog.dismiss(); play(a, h, uri, type, name.getText().toString(), null); }); }
+            });
+        }, "genesis-download").start();
+    }
+
+    /** Plays a video or sound of a website in the browser engine itself, so it plays exactly as it would in a browser. */
+    static void watch(final Activity a, final Host h, final String url, String kind, String title, String page, Runnable download) {
+        if (!allowed(url) || a.isFinishing()) return;
+        LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.BLACK);
+        final LinearLayout top = new LinearLayout(a); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView close = chip(a, h, "✕", Color.WHITE);
+        TextView name = new TextView(a); name.setText(title == null ? "" : title); name.setTextSize(14); name.setTextColor(Color.WHITE); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) top.addView(more(a, h, Color.WHITE, download)); root.addView(top);
+        final WebView web = new WebView(a); web.setBackgroundColor(Color.BLACK);
+        WebSettings s = web.getSettings(); s.setJavaScriptEnabled(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false);
+        s.setMediaPlaybackRequiresUserGesture(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); s.setSupportMultipleWindows(false);
+        final FrameLayout holder = new FrameLayout(a); holder.addView(web, new FrameLayout.LayoutParams(-1, -1)); root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1f));
+        final View[] custom = new View[1]; final WebChromeClient.CustomViewCallback[] back = new WebChromeClient.CustomViewCallback[1];
+        final WebChromeClient chrome = new WebChromeClient() {
+            @Override public void onShowCustomView(View view, CustomViewCallback callback) { if (custom[0] != null) { callback.onCustomViewHidden(); return; } custom[0] = view; back[0] = callback; holder.addView(view, new FrameLayout.LayoutParams(-1, -1)); web.setVisibility(View.GONE); top.setVisibility(View.GONE); }
+            @Override public void onHideCustomView() { if (custom[0] == null) return; holder.removeView(custom[0]); custom[0] = null; web.setVisibility(View.VISIBLE); top.setVisibility(View.VISIBLE); if (back[0] != null) back[0].onCustomViewHidden(); back[0] = null; }
+        };
+        web.setWebChromeClient(chrome);
+        web.setWebViewClient(new WebViewClient() { @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return !request.isRedirect() || !allowed(String.valueOf(request.getUrl())); } });
+        final Dialog d = fullScreen(a, root, Color.BLACK);
+        if (d.getWindow() != null) d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // A file the site only hands out as a download cannot play here; it goes to the download window instead.
+        if (download != null) web.setDownloadListener((u, ua, cd, m, len) -> { d.dismiss(); download.run(); });
+        close.setOnClickListener(v -> d.dismiss());
+        d.setOnKeyListener((x, code, event) -> { if (code == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP && custom[0] != null) { chrome.onHideCustomView(); return true; } return false; });
+        d.setOnDismissListener(x -> { OPEN.remove(d); try { web.loadUrl("about:blank"); holder.removeAllViews(); web.destroy(); } catch (RuntimeException ignored) {} });
+        d.show();
+        Map<String, String> headers = new HashMap<>(); if (page != null) headers.put("Referer", page);
+        web.loadUrl(url, headers);
     }
 
     /** What both players need from the thing that plays. */
@@ -343,7 +511,7 @@ final class Viewer {
                 public int duration() { return Math.max(0, view.getDuration()); } public int position() { return Math.max(0, view.getCurrentPosition()); } public void seek(int ms) { view.seekTo(ms); }
             };
             Host dark = new Host() {
-                public void read(String t, String u, String x, boolean s) {} public void save(String f, String m, String ua, String p) {}
+                public void read(String t, String u, String x, boolean s) {} public void saved(String t, Uri u, String m, String p) {}
                 public int background() { return Color.BLACK; } public int surface() { return Color.BLACK; } public int text() { return Color.WHITE; } public int secondary() { return 0xFFB5B4C4; } public int accent() { return h.accent(); } public int dp(int n) { return h.dp(n); }
             };
             root.addView(controls(a, dark, c, ticks, tick, ready));

@@ -1,38 +1,28 @@
-# GENESIS 39.0.0 — Eigener Browser, Player, aufgeräumter Chat
+# GENESIS 40.0.0 — Downloads mit Fortschritt, Videos im Browser-Player, beste Bildqualität
 
-Installiert sich direkt über v37 oder v38 (gleiche Signatur). Deine Daten bleiben erhalten.
+Installiert sich direkt über v38 oder v39 (gleiche Signatur). Deine Daten bleiben erhalten.
 
-**Eigener Browser**
-- GENESIS hat jetzt eine eigene Browseransicht mit der echten Browser-Technik deines Handys. Lehnt eine Website ihre einfache Anfrage ab (wie HTTP 403 in deinem Bildschirmfoto), öffnet sich die Seite dort von selbst.
-- „Seite lesen“ fasst zusammen, was dort steht, und merkt es sich verschlüsselt.
-- „Dateien“ zeigt den Inhalt der Seite wie eine Datei-App: oben drei Knöpfe für Videos, Bilder und Audio, darunter je eine Liste mit bis zu 100 Einträgen. Ein Tipp öffnet den Videoplayer, das Bild oder den Audioplayer; über das Drei-Punkte-Menü ⋮ dort lädst du herunter.
-- Auch über das Plus-Menü: „Website öffnen“.
-- Grenzen: nur HTTPS, keine Adressen im Heimnetz. Anmeldeseiten liest sie nicht, und was eine Seite nur gegen Anmeldung oder Bezahlung herausgibt, lädt sie nicht. Jeder Download fragt vorher.
+**Downloads**
+- Jeder Download öffnet ein Fenster mit Fortschrittsbalken, Prozent, Größe, Tempo und „Stoppen“.
+- Schlägt ein Download fehl, steht dort der Grund: Anmeldung oder Bezahlung nötig, die Adresse ist eine Seite statt einer Datei, oder die Verbindung endete. Vorher passierte sichtbar nichts.
+- Die Datei wird direkt in ihren Ordner auf der Karte geschrieben. Große Dateien brauchen damit keinen freien Platz mehr auf dem Handy. Grenze: 4 GB statt 700 MB.
+- Gespeicherte Dateien behalten den Namen, den die Website ihnen gibt.
+- Download-Links wie „MP4 - 1280x720 (428 MB)“ werden als Video erkannt, auch wenn die Adresse nicht auf .mp4 endet.
 
-**Player**
-- Töne spielen in einem kleinen Player unten: Start/Pause, Zeitleiste zum Springen, Zeit, Schließen.
-- Videos spielen im Vollbild mit denselben Bedienelementen. Nach einem Download erscheint „▶ Abspielen“ im Chat.
+**Videos und Töne**
+- Ein Video oder Ton einer Website spielt jetzt im echten Browser-Player deines Handys, genau wie im Browser: Start, Zeitleiste, Lautstärke, Vollbild. Über ⋮ oben lädst du herunter.
+- Gespeicherte Dateien spielen weiter im eigenen Player von GENESIS.
 
-**Chat**
-- Beim Senden wird die Schreibzeile sofort frei; bei einem Fehler kommt dein Text zurück.
-- Du kannst schreiben, während sie arbeitet: Die Nachricht wartet mit ⏳ und wird danach bearbeitet (bis zu fünf).
-- Ein nicht gesendeter Text bleibt beim Verlassen erhalten (verschlüsselt).
-- Schlichte Liniensymbole für Kopieren, Vorlesen, Teilen, Daumen. Eigene Nachrichten haben jetzt Kopieren, Vorlesen, Teilen.
-- Antworten dürfen doppelt so lang werden.
-
-**Status**
-- Oben zeigt ein farbiges Gesicht mit Wort, was sie tut: grün „Bereit“, blau „Beschäftigt“, grau „Gesperrt“, orange „Braucht deine Aufmerksamkeit“, violett „Aktualisiert“, rot „Fehler“. Die Meldungen tragen dieselbe Farbe.
-
-**Webseiten und Downloads**
-- Eine Seite wird als Seite zusammengefasst: ein Satz, dann bis zu fünf Stichpunkte, Quelle, kurzer Auszug.
-- Downloads landen immer auf der Speicherkarte, wenn eine steckt, sortiert nach Art und Website (z. B. Pictures/GENESIS/Web/seitenname, …/GIFs/…, Movies/…, Music/…).
-
-**Symbole**
-- Die helle Linie um die GENESIS-Symbole ist weg. In der App-Übersicht ist GENESIS nicht mehr grau; dort ist dann auch dein Chat zu sehen.
+**Bilder in bester Qualität**
+- Bilder werden von der größten Adresse genommen, die die Seite anbietet (verlinktes Original, größte Fassung, Original-Angaben), nicht vom kleinen angezeigten Bild. Das gilt in der Liste „Dateien“ und beim langen Drücken auf ein Bild.
+- Die Liste zeigt die Maße, wenn sie bekannt sind.
+- Kleine Vorschauen, deren volles Bild auf einer eigenen Seite liegt, sind als „Vorschau“ markiert. Ein Tipp öffnet diese Seite; dort steht das volle Bild in „Dateien“.
 
 **Ehrlich zum Teststand**
-- Auf dem Computer geprüft und gebaut. Die Browseransicht, die Player, die Warteschlange und die Ordner auf der Karte konnte ich nur auf einem echten Handy nicht ausprobieren; sie sind ungetestet auf dem Gerät. Ob die Seite aus deinem Bildschirmfoto in der Browseransicht lädt, zeigt dein Test.
+- Auf dem Computer geprüft und gebaut. Die Erkennung von Dateien und der besten Bildadresse habe ich in einer echten Browser-Technik mit einer Testseite geprüft.
+- Nicht auf einem Handy geprüft: das Download-Fenster, der Browser-Player und das Schreiben auf die Karte.
+- Noch nicht gelöst: Vorschauen sammelt sie nicht selbstständig ein; du öffnest die jeweilige Seite mit einem Tipp. Videos, die nur gestreamt werden und keine Datei haben, lassen sich ansehen, aber nicht speichern.
 
 ---
 
-**English, short:** GENESIS has her own browser view (the phone's real browser engine); a page that refuses her plain request opens there, with "Read page" and a "Files" library (Videos, Pictures, Audio; up to 100 each; download through the ⋮ menu). Sound plays in a small player, video full screen, both with a seek bar. Messages can wait while she works, drafts survive, answers may be twice as long, a coloured face shows her state, downloads are sorted on the card. Sign-in pages and paid content stay untouched. Tested on a computer only, not on a phone.
+**English, short:** Every download shows a progress window with percent, size, speed and Stop, and says why it failed. Website videos and sounds play in the phone's real browser player. Pictures come from the largest address a page offers; small previews are marked and open their own page. Downloads go straight to the card (up to 4 GB) and keep the site's file name. Tested on a computer, not on a phone.

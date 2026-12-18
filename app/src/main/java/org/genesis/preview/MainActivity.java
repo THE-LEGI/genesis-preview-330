@@ -2881,7 +2881,7 @@ public class MainActivity extends Activity {
         final MainActivity self=this;
         return new Viewer.Host(){
             public void read(String title,String url,String text,boolean signIn){browserRead(title,url,text,signIn);}
-            public void save(String fileUrl,String mime,String agent,String page){browserSave(fileUrl,mime,agent,page);}
+            public void saved(String answer,android.net.Uri uri,String mime,String page){browserSaved(answer,uri,mime,page);}
             public int background(){return self.bg();} public int surface(){return self.surface();} public int text(){return textColor();}
             public int secondary(){return self.secondary();} public int accent(){return self.accent();} public int dp(int n){return self.dp(n);}
         };
@@ -2928,56 +2928,15 @@ public class MainActivity extends Activity {
         },r->{if(r.has("error")){error(r.optString("error"));return;}finishChat(text,r);});
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Reading the page…","Lese die Seite…"));
     }
-    /** One file the owner chose in the browser view: fetched the way a browser download works, then sorted onto the card. */
-    private void browserSave(final String fileUrl,final String wanted,final String agent,final String page){
-        if(!unlocked||busy||!Viewer.allowed(fileUrl))return;
-        final File dir=pictureFolder();final File part=new File(dir,"browser-"+System.nanoTime()+".part");
-        final android.net.Uri[] opened=new android.net.Uri[1];final String[] kind=new String[1];
-        final String text=Lang.t("Save a file from ","Datei speichern von ")+PictureSaver.site(page==null?fileUrl:page);
-        IMPORT_CANCELLED.set(false);beginBackgroundJob();
-        final Runnable[] watch=new Runnable[1];
-        watch[0]=()->{if(!busy)return;long got=part.length();if(got>0)status.setText(Lang.t("Downloading: ","Lade: ")+PagePictures.size(got)+"…");sessionHandler.postDelayed(watch[0],1000);};
-        submit(()->{
-            javax.net.ssl.HttpsURLConnection c=null;
-            try{
-                String cookies=null;try{cookies=android.webkit.CookieManager.getInstance().getCookie(fileUrl);}catch(RuntimeException ignored){}
-                String at=fileUrl;int hops=0;
-                while(true){
-                    if(!Viewer.allowed(at))return new JSONObject().put("error",Lang.t("The file moved to an address I do not open.","Die Datei liegt an einer Adresse, die ich nicht öffne."));
-                    c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(at).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);
-                    if(agent!=null)c.setRequestProperty("User-Agent",agent);if(page!=null)c.setRequestProperty("Referer",page);if(cookies!=null&&at.equals(fileUrl))c.setRequestProperty("Cookie",cookies);
-                    int code=c.getResponseCode();
-                    if(code>=300&&code<400&&c.getHeaderField("Location")!=null&&hops++<5){at=new java.net.URL(new java.net.URL(at),c.getHeaderField("Location")).toString();c.disconnect();continue;}
-                    if(code==401||code==402||code==403)return new JSONObject().put("error",Lang.t("The website does not give this file out without a sign-in or payment. I stop here.","Die Website gibt diese Datei nicht ohne Anmeldung oder Bezahlung heraus. Hier höre ich auf."));
-                    if(code!=200)return new JSONObject().put("error",Lang.t("The file could not be fetched (HTTP ","Die Datei ließ sich nicht holen (HTTP ")+code+").");
-                    break;
-                }
-                String mime=c.getContentType();mime=mime==null?"":mime.split(";")[0].trim().toLowerCase(java.util.Locale.ROOT);
-                String byName=Viewer.kind(at);
-                if(!(mime.startsWith("image/")||mime.startsWith("video/")||mime.startsWith("audio/"))){
-                    if(mime.startsWith("text/")||byName.isEmpty())return new JSONObject().put("error",Lang.t("That address is a page, not a picture, video or sound file, so there is nothing to save. You can watch it in the browser view.","Diese Adresse ist eine Seite, keine Bild-, Video- oder Tondatei. Es gibt also nichts zu speichern. Ansehen kannst du sie in der Browseransicht."));
-                    String ext=at.replaceAll("[?#].*$","");ext=ext.substring(ext.lastIndexOf('.')+1).toLowerCase(java.util.Locale.ROOT);
-                    mime=byName+"/"+("jpg".equals(ext)?"jpeg":"mp3".equals(ext)?"mpeg":"m4a".equals(ext)?"mp4":"mkv".equals(ext)?"x-matroska":"mov".equals(ext)?"quicktime":ext);
-                }
-                long total=0;byte[] buf=new byte[65536];int n;
-                try(java.io.InputStream in=c.getInputStream();java.io.OutputStream out=new java.io.FileOutputStream(part)){
-                    while((n=in.read(buf))>0){if(IMPORT_CANCELLED.get())return new JSONObject().put("error",Lang.t("Stopped. Nothing was saved.","Gestoppt. Es wurde nichts gespeichert."));total+=n;if(total>700L*1024*1024)return new JSONObject().put("error",Lang.t("This file is larger than 700 MB. I do not download files that large.","Diese Datei ist größer als 700 MB. So große Dateien lade ich nicht."));out.write(buf,0,n);}
-                }
-                if(total<200)return new JSONObject().put("error",Lang.t("The file was empty.","Die Datei war leer."));
-                String name=android.net.Uri.parse(at).getLastPathSegment();name=name==null?"":name.replaceAll("[^A-Za-z0-9._-]","_");if(name.length()>80)name=name.substring(name.length()-80);
-                if(name.isEmpty()||!name.contains("."))name="file-"+System.currentTimeMillis()+"."+mime.substring(mime.indexOf('/')+1).replaceAll("[^a-z0-9]","");
-                PictureSaver.Saved saved=PictureSaver.save(getApplicationContext(),part,name,mime,page==null?fileUrl:page);
-                opened[0]=saved.uri;kind[0]=mime;
-                String answer=(mime.startsWith("video/")?"Video":mime.startsWith("audio/")?Lang.t("Sound","Ton"):Lang.t("Picture","Bild"))+" ("+PagePictures.size(total)+") "+Lang.t("is saved unchanged in ","ist unverändert gespeichert in ")+saved.where+(saved.card?Lang.t(" on your card"," auf deiner Karte"):"")+".";
-                return saveChatResult(text,new JSONObject().put("answer",answer).put("origin","GENESIS browser · file chosen by the owner · "+PictureSaver.site(at)));
-            }catch(IOException e){return new JSONObject().put("error",Lang.t("The download failed: ","Der Download ist fehlgeschlagen: ")+e.getMessage());}
-            finally{if(c!=null)c.disconnect();part.delete();}
-        },r->{
-            sessionHandler.removeCallbacks(watch[0]);
-            if(r.has("error")){error(r.optString("error"));return;}
-            finishChat(text,r);playButton(opened[0],kind[0],text);
+    /** A file saved from the browser view is noted in the chat, with a play line, as soon as she is free. */
+    private void browserSaved(final String answer,final android.net.Uri uri,final String mime,final String page){
+        if(!unlocked||closed||answer==null)return;
+        if(busy){sessionHandler.postDelayed(()->browserSaved(answer,uri,mime,page),1500);return;}
+        final String text=Lang.t("Save a file from ","Datei speichern von ")+PictureSaver.site(page);
+        submit(()->saveChatResult(text,new JSONObject().put("answer",answer).put("origin","GENESIS browser · file chosen by the owner · "+PictureSaver.site(page))),r->{
+            if(r.has("error"))return;
+            finishChat(text,r);playButton(uri,mime,text);
         });
-        stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Downloading…","Lade…"));sessionHandler.postDelayed(watch[0],1000);
     }
     private void plusMenu(){
         if(!unlocked||busy)return;
