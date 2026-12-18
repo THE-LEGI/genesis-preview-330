@@ -2,21 +2,34 @@
 
 One sentence per feature of the update that is being developed. An entry moves to "Done" when it is built and tested on the computer.
 
-## Update 40 — built, waiting for "Go"
-
-### Done
-1. **Visible download progress** — every download opens a window with a progress bar, percent, size, speed and a Stop button.
-2. **Honest download errors** — when a download fails, the window says why (sign-in needed, page instead of file, connection ended) instead of nothing happening.
-3. **Videos play in the browser engine** — a video or sound of a website plays in the phone's real browser player, exactly as it would in a browser, with a ⋮ menu to download it.
-4. **Best picture quality** — pictures are taken from the largest address the page offers (linked original, srcset, original-data fields), not from the small picture that is shown.
-5. **Previews are marked** — a small preview whose full picture sits on its own page is labelled so, and a tap opens that page.
-6. **Download links without file endings** — links such as "MP4 - 1280x720 (428 MB)" are recognised as videos even when the address does not end in .mp4.
-7. **Direct to the card** — a download is written straight into its folder on the card, so large files no longer need free space on the phone; limit raised from 700 MB to 4 GB.
-8. **The server's file name** — a saved file keeps the name the website gives it.
+## Update 41 — in development
 
 ### Queue
-(empty)
+**Real web search**
+1. **Web search** — she searches the open web in her browser view and collects the best results.
+2. **Reads the results** — she opens the top results herself, skips sign-in pages, and answers from them with numbered sources.
+3. **Visible and stoppable** — a window shows which page she is on, with a Stop button; nothing runs after it is closed.
+
+**Works through tasks**
+4. **Task from one goal** — you give a goal; she splits it into up to three searches, reads the pages, and writes one report.
+5. **Task checklist** — the window lists her steps and ticks them off as she goes.
+6. **Report is kept** — the finished report is saved as an encrypted note she can use later.
+
+**Self-test and error log**
+7. **Error log** — errors, crashes and failed downloads are written to a local log without any chat content.
+8. **Send the log with one tap** — Settings → Advanced → Error log: read, share, clear.
+9. **Self-test** — she checks her own functions on the phone (storage, card, browser engine, encryption, model, network) and lists what passed and what failed.
+10. **Self-test after each update** — it runs once automatically after a new version is installed.
+
+**Media library and clean-up**
+11. **My files** — a library inside the app for everything she saved on the card, with Videos, Pictures and Audio.
+12. **Share and delete** — each saved file can be played, shared or deleted from the library.
+13. **Full pictures behind previews** — one button collects the full pictures of all previews on a page.
+14. **German error messages** — the remaining English error messages get German versions.
+15. **Old screens removed** — screens that no longer serve the goal are taken out.
+
+### Done
+(nothing yet)
 
 ## Ideas for later
-- Collect the full pictures behind previews automatically, without opening each page by hand.
-- List the media GENESIS has saved on the card inside the app.
+- A licensed natural voice (English).
