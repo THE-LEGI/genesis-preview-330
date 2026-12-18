@@ -234,7 +234,8 @@ def _research_route(text):
         if not _core.online_enabled():raise ValueError('Web research is disabled. Tap Web off to enable it, then retry.')
         return {'research_action':'dossier_learn','research_topic':research.query_text(_core,objective[1]),'objective_id':objective[0]}
     action=intents.research_intent(text)
-    if not action and (_cloud_mode in cloud.MODELS or _free_auto()) and cloud.fresh_question(text):
+    # Update 42: with Web on she also offers a search herself when a question asks for something current, in every mode.
+    if not action and (_cloud_mode in cloud.MODELS or _free_auto() or _core.online_enabled()) and cloud.fresh_question(text):
         # Preview only: user still has to approve the exact public query.
         try:action=('search',research.query_text(_core,text))
         except ValueError:return None

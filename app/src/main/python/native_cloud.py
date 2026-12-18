@@ -142,7 +142,7 @@ def transcribe(key,root,lang):
 
 def fresh_question(text):
     if not isinstance(text,str) or not 8<=len(text)<=180 or '\n' in text or '\r' in text:return False
-    return bool(re.match(r'(?i)^(?:what|who|when|where|how|which|is|are|has|have|was|were|was ist|wer ist|wie|wann|wo|welche|welcher)\b',text.strip()) and re.search(r'(?i)\b(?:latest|current|currently|today|this week|this month|right now|recent news|yesterday|aktuell(?:e|er|es|en)?|heute|gestern|diese woche|neuest\w*)\b',text))
+    return bool(re.match(r'(?i)^(?:what|who|when|where|how|which|is|are|has|have|was|were|was ist|wer ist|wie|wann|wo|welche|welcher|welches|was kostet|was kosten)\b',text.strip()) and re.search(r'(?i)\b(?:latest|current|currently|today|this week|this month|right now|recent news|yesterday|aktuell(?:e|er|es|en)?|heute|gestern|diese woche|neuest\w*|news|nachrichten|prices?|costs?|kostet|kosten|preise?|release date|erscheint|this year|dieses jahr|20[2-9]\d)\b',text))
 
 # An explicitly selected online English voice, NOT reference cloning.
 ORPHEUS='canopylabs/orpheus-v1-english'
