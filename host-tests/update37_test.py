@@ -9,6 +9,10 @@ def ok(value,label):
  assert value,label
  n+=1;print('PASS '+label,flush=True)
 def call(cmd,**data):return json.loads(b.dispatch(cmd,json.dumps(data)))
+import native_intents as intents
+ok(intents.research_intent('Check this link and show me all pictures.\n\nhttps://example.org/index.php?page=post&s=list&tags=all')==('read','https://example.org/index.php?page=post&s=list&tags=all'),'a link in a longer message with a line break is a request to read that page')
+ok(intents.research_intent('Check this link and show me everything.\n\nhttps://www.tagesschau.de/')==('read','https://www.tagesschau.de/') and intents.research_intent('Schau dir das an: https://example.org/a.')==('read','https://example.org/a') and intents.research_intent('https://example.org/x?y=1')==('read','https://example.org/x?y=1'),'any wording around one link leads to the read question')
+ok(intents.research_intent('Vergleiche https://a.example.org und https://b.example.org') is None and intents.research_intent('"quoted https://example.org/x"') is None and intents.research_intent('Open http://plain.example.org/') is None and intents.research_intent('What is https?') is None and intents.link_request('x'*800+' https://example.org/') is None,'two links, quoted text, insecure links and long texts are not turned into a read')
 page='''<html><head><meta property="og:video" content="https://www.youtube.com/embed/abc123"><meta property="og:audio" content="/audio/theme.mp3"></head><body>
 <video src="/media/intro.mp4" title="Intro  film"></video>
 <video poster="/p.jpg"><source src="/media/talk.webm" type="video/webm"><source src="/media/talk.mp4" type="video/mp4"></video>

@@ -1526,7 +1526,7 @@ public class MainActivity extends Activity {
         boolean investigation="investigation".equals(mode);
         String investigationConsent="";
         if(investigation){org.json.JSONArray qs=route.optJSONArray("research_queries");if(qs==null||qs.length()!=3){error("Invalid investigation plan.");return;}investigationConsent=(route.has("self_research_reason")?"I chose "+topic+" to "+route.optString("self_research_reason")+".\n\n":"")+"Send these public queries to Wikipedia, Crossref and (stage 1) Europe PMC. Completed stages are saved encrypted for resume; no private notes or history are sent.\n\n"+qs.optString(0)+"\n"+qs.optString(1)+"\n"+qs.optString(2);}
-        new PrivateDialogBuilder(this).setTitle("Confirm public research").setMessage(investigation?investigationConsent:(advanced?"Send only this public topic to Groq browser search (provider may access other public search services). No local history or notes.":read?(Eyes.ready(this)?"Request this public HTTPS page, up to three of its pictures (and the access rules). The text and what the pictures show are also kept as encrypted notes, so GENESIS can use them later:":"Request this public HTTPS page (and its access rules). Its readable text is also kept as an encrypted note, so GENESIS can use it later:"):dossier?"Send only this public topic to Wikipedia, Crossref, Europe PMC and arXiv (normalized search phrase):":deep?"Send only this public topic to Wikipedia, Crossref and Europe PMC:":"Send only this public topic to Wikipedia and Crossref:")+"\n\n"+topic+"\n\nNo private notes or chat history are sent."+(("learn".equals(mode)||"dossier_learn".equals(mode))?"\nRetrieved evidence will be saved to encrypted memory as unverified material.":"")).setView(password).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Research",(d,w)->{
+        new PrivateDialogBuilder(this).setTitle("Confirm public research").setMessage(investigation?investigationConsent:(advanced?"Send only this public topic to Groq browser search (provider may access other public search services). No local history or notes.":read?(PagePictures.afterRead(text)=='p'?"Afterwards I fetch up to 40 pictures of this page and show them numbered. ":PagePictures.afterRead(text)=='m'?"Afterwards I list the videos and sounds of this page. ":"")+(Eyes.ready(this)?"Request this public HTTPS page, up to three of its pictures (and the access rules). The text and what the pictures show are also kept as encrypted notes, so GENESIS can use them later:":"Request this public HTTPS page (and its access rules). Its readable text is also kept as an encrypted note, so GENESIS can use it later:"):dossier?"Send only this public topic to Wikipedia, Crossref, Europe PMC and arXiv (normalized search phrase):":deep?"Send only this public topic to Wikipedia, Crossref and Europe PMC:":"Send only this public topic to Wikipedia and Crossref:")+"\n\n"+topic+"\n\nNo private notes or chat history are sent."+(("learn".equals(mode)||"dossier_learn".equals(mode))?"\nRetrieved evidence will be saved to encrypted memory as unverified material.":"")).setView(password).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Research",(d,w)->{
             String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
             IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");
             beginBackgroundJob();
@@ -1548,13 +1548,18 @@ public class MainActivity extends Activity {
                         }
                     }else synthesis="failed";
                 }
-                if(read&&!advanced&&!result.has("error")&&result.optInt("evidence")>0){lastReadPage=topic;gallery=java.util.Collections.emptyList();clips=java.util.Collections.emptyList();clipsLatest=false;}
+                if(read&&!advanced&&!result.has("error")){lastReadPage=topic;gallery=java.util.Collections.emptyList();clips=java.util.Collections.emptyList();clipsLatest=false;}
                 if(read&&!advanced&&!result.has("error")&&!IMPORT_CANCELLED.get()&&Eyes.ready(getApplicationContext())&&StudioService.JOBS.running()==null)lookAtPagePictures(topic,result);
                 result.remove("synthesis_prompt");
                 JSONObject saved=saveChatResult(text,result);
                 if(!saved.has("error"))android.util.Log.i("GENESIS_RESEARCH","completed evidence="+result.optInt("evidence")+" failures="+result.optInt("failures")+" synthesis="+synthesis);
                 return saved;
-            },r->finishChat(text,r));stop.setVisibility(View.VISIBLE);
+            },r->{
+                finishChat(text,r);
+                // "Check this link and show me all pictures": the list follows the reading without a second question.
+                final char next=read&&!advanced&&!r.has("error")&&topic.equals(lastReadPage)?PagePictures.afterRead(text):0;
+                if(next!=0)root.post(()->{if(!unlocked||busy)return;if(next=='m')fetchClips(Lang.t("Videos and sounds of the page","Videos und Töne der Seite"),topic);else fetchGallery(Lang.t("All pictures of the page","Alle Bilder der Seite"),topic,false);});
+            });stop.setVisibility(View.VISIBLE);
             status.setText("Researching public sources…");
         }).show();
     }
@@ -2563,6 +2568,26 @@ public class MainActivity extends Activity {
     }
     // ---- Update 36: the owner asks in the chat to open something on the phone (map, route, an app, dialer, timer, alarm, search) ----
     /** Hands a clear command to the app that belongs to it. Always in the foreground and visible; nothing is done inside the other app. */
+    /** The phone's own app for an everyday purpose, whatever it is called on this phone. */
+    private Intent standardApp(String kind){
+        if(kind==null)return null;
+        switch(kind){
+            case "clock":return new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS);
+            case "camera":return new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
+            case "settings":return new Intent(android.provider.Settings.ACTION_SETTINGS);
+            case "phone":return new Intent(Intent.ACTION_DIAL);
+            case "calendar":return Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_CALENDAR);
+            case "contacts":return Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_CONTACTS);
+            case "browser":return Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_BROWSER);
+            case "gallery":return Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_GALLERY);
+            case "calculator":return Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_CALCULATOR);
+            case "messages":return Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_MESSAGING);
+            case "music":return Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_MUSIC);
+            case "email":return Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_EMAIL);
+            case "files":return android.os.Build.VERSION.SDK_INT>=29?Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_FILES):null;
+            default:return null;
+        }
+    }
     private boolean phoneChat(final String text){
         final PhoneActions.Action a=PhoneActions.detect(text);if(a==null)return false;
         final Intent go;String app=null;
@@ -2577,13 +2602,18 @@ public class MainActivity extends Activity {
                     java.util.List<android.content.pm.ResolveInfo> found=getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0);
                     java.util.List<String> names=new java.util.ArrayList<>();for(android.content.pm.ResolveInfo r:found)names.add(String.valueOf(r.loadLabel(getPackageManager())));
                     int i=PhoneActions.pick(a.value,names);
-                    // No such app: this was not a command for the phone, so it stays an ordinary message.
-                    if(i<0||getPackageName().equals(found.get(i).activityInfo.packageName))return false;
-                    app=names.get(i);
-                    go=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(found.get(i).activityInfo.packageName,found.get(i).activityInfo.name);break;}
+                    if(i>=0&&getPackageName().equals(found.get(i).activityInfo.packageName))return false;
+                    if(i>=0){app=names.get(i);go=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(found.get(i).activityInfo.packageName,found.get(i).activityInfo.name);break;}
+                    // Not installed under that name: the phone's own app for it ("clock" is "Uhr" on a German phone).
+                    Intent standard=standardApp(PhoneActions.standard(a.value));
+                    if(standard==null||standard.resolveActivity(getPackageManager())==null){
+                        // Say so plainly instead of letting the language model pretend it opened something.
+                        error(Lang.t("I found no app called \"","Ich habe keine App namens „")+a.value+Lang.t("\" on this phone. Tell me the name as it is written under its icon.","“ auf diesem Handy gefunden. Nenn mir den Namen so, wie er unter dem Symbol steht."));return true;
+                    }
+                    app=a.value;go=standard;break;}
                 case PhoneActions.DIAL:go=new Intent(Intent.ACTION_DIAL,Uri.parse("tel:"+Uri.encode(a.value)));break;
-                case PhoneActions.ALARM:go=new Intent(android.provider.AlarmClock.ACTION_SET_ALARM).putExtra(android.provider.AlarmClock.EXTRA_HOUR,a.a).putExtra(android.provider.AlarmClock.EXTRA_MINUTES,a.b).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI,true).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,"GENESIS");break;
-                case PhoneActions.TIMER:go=new Intent(android.provider.AlarmClock.ACTION_SET_TIMER).putExtra(android.provider.AlarmClock.EXTRA_LENGTH,a.a).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI,true).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,"GENESIS");break;
+                case PhoneActions.ALARM:go=new Intent(android.provider.AlarmClock.ACTION_SET_ALARM).putExtra(android.provider.AlarmClock.EXTRA_HOUR,a.a).putExtra(android.provider.AlarmClock.EXTRA_MINUTES,a.b).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI,false).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,"GENESIS");break;
+                case PhoneActions.TIMER:go=new Intent(android.provider.AlarmClock.ACTION_SET_TIMER).putExtra(android.provider.AlarmClock.EXTRA_LENGTH,a.a).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI,false).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,"GENESIS");break;
                 case PhoneActions.YOUTUBE:go=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/results?search_query="+Uri.encode(a.value)));break;
                 default:go=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/search?q="+Uri.encode(a.value)));
             }

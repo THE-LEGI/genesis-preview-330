@@ -80,6 +80,22 @@ final class PhoneActions {
         return p.length() >= 2 ? new Action(kind, p, 0, 0) : null;
     }
 
+    /** Everyday names of the apps every phone has, in English and German. The phone's own app for it is opened,
+     *  whatever it is called there ("clock" opens "Uhr" on a German Samsung). */
+    private static final String[][] STANDARD = {
+        {"clock", "clock|clock app|alarm clock|alarms|timer|stopwatch|uhr|die uhr|uhr app|wecker|stoppuhr"},
+        {"camera", "camera|cam|kamera"}, {"settings", "settings|phone settings|system settings|einstellungen|handy einstellungen|systemeinstellungen"},
+        {"calendar", "calendar|kalender"}, {"contacts", "contacts|kontakte|adressbuch|address book"}, {"browser", "browser|web browser|internet|internetbrowser"},
+        {"gallery", "gallery|photos|pictures|galerie|fotos|bilder"}, {"calculator", "calculator|rechner|taschenrechner"}, {"phone", "phone|dialer|telefon|telefon app"},
+        {"messages", "messages|sms|texts|nachrichten"}, {"files", "files|file manager|my files|dateien|eigene dateien|dateimanager"}, {"music", "music|music player|musik|musikplayer"}, {"email", "email|e-mail|mail|mails"}};
+
+    /** The standard app a name stands for ("clock", "camera", …), or null. */
+    static String standard(String name) {
+        String n = name == null ? "" : name.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").replaceAll("\\s+app$", "").replaceAll("-", " ");
+        for (String[] row : STANDARD) for (String word : row[1].split("\\|")) if (word.equals(n)) return row[0];
+        return null;
+    }
+
     private static String key(String s) { return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", ""); }
 
     /** Index of the installed app the owner named, or -1. Exact name first, then a name that starts with it, then one that contains it. */

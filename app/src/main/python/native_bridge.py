@@ -933,7 +933,7 @@ def dispatch(command,payload='{}'):
                     plan=research.synthesis_prompt(text,result['rows'])
                     _last_research.clear()
                     _last_read.clear()
-                    if mode=='read' and r['evidence']:_last_read['url']=route['research_topic']
+                    if mode=='read':_last_read['url']=route['research_topic']
                     if plan:
                         # The app may let the local model write a cited answer from these sources (research_synthesis).
                         r['synthesis_prompt']=plan['prompt']

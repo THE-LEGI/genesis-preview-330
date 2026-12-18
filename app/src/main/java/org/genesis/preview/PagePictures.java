@@ -28,6 +28,20 @@ final class PagePictures {
     /** The request names a web page, so a hint is better than a guess when no page was read yet. */
     static boolean namesPage(String text) { return PAGE.matcher(norm(text)).find(); }
 
+    private static final Pattern ALL = Pattern.compile("\\b(?:show|give|zeig\\w*|gib\\w*)\\b.{0,20}\\b(?:everything|all of it|alles)\\b");
+    /** What the owner also asked for in a message that carries a link: 'p' pictures, 'm' videos and sounds, or 0.
+     *  "Check this link and show me all pictures. https://…" and "… show me everything" both mean the pictures. */
+    static char afterRead(String text) {
+        String t = norm(text == null ? "" : text.replaceAll("https://\\S+", " "));
+        if (t.isEmpty() || t.length() > 200) return 0;
+        // Only a clear "show / give / list" counts here; a question about the page ("what does it say about pictures?") only reads it.
+        if (!SHOW_ONE.matcher(t).find()) return 0;
+        if (t.matches(".*\\b" + MEDIA + "\\b.*")) return 'm';
+        if (t.matches(".*\\b(?:pictures?|images?|photos?|pics?|bild|bilder[n]?|fotos?|gifs?)\\b.*") || ALL.matcher(t).find()) return 'p';
+        return 0;
+    }
+    private static final Pattern SHOW_ONE = Pattern.compile("\\b(?:show|give|get|list|zeig\\w*|gib\\w*|hol\\w*|liste\\w*)\\b");
+
     /** "Look at all pictures", "Sieh dir alle Bilder an". */
     static boolean wantsLookAll(String text) { String t = norm(text); return t.length() <= 120 && !t.contains("http") && LOOK.matcher(t).find(); }
 

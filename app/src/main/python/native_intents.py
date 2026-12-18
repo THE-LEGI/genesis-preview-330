@@ -41,8 +41,22 @@ def self_research_intent(text):
     if not isinstance(text,str) or not text.strip() or len(text)>400 or any(c in text for c in ('\n','\r',';',':','/','@','"','“','`')) or text.lstrip().startswith("'"):return False
     return bool(_SELF_RESEARCH.fullmatch(key(text)))
 
+_LINK=re.compile(r'https://[^\s<>"\'`]+')
+def link_request(text):
+    """Update 37: a message that carries exactly one public https link is a request to read that page, however it is
+    worded ("Check this link and show me all pictures.\n\nhttps://…"). The owner still confirms before anything is sent."""
+    if not isinstance(text,str) or len(text)>700:return None
+    s=unicodedata.normalize('NFKC',text).strip()
+    if s.startswith(('"',"'",'“','`')) or '```' in s:return None
+    links=_LINK.findall(s)
+    if len(links)!=1 or 'http://' in s:return None
+    link=links[0].rstrip('?!.,;:)]}»')
+    return link if len(link)>12 else None
+
 def research_intent(text):
     # Full anchored request, not quotes, fictional dialogue or tool commands embedded in text.
+    link=link_request(text)
+    if link:return ('read',link)
     s=unicodedata.normalize('NFKC',text).strip()
     if '\n' in s or '\r' in s or s.startswith(('"',"'",'“','`')):return None
     s=re.sub(r'^(?:hey[, ]+|hello[, ]+|hi[, ]+|hallo[, ]+)?(?:genesis[, ]+)?(?:please\s+|bitte\s+)?(?:can you\s+|could you\s+|kannst du\s+)?','',s,flags=re.I)

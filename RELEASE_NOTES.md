@@ -1,6 +1,13 @@
-# GENESIS 37.0.0 — Videos und Töne einer Webseite, und ihr eigenes Gesicht als App-Symbol
+# GENESIS 37.0.0 — Jeder Link wird erkannt, Uhr und Timer öffnen sich wirklich, Videos und Töne, ihr Gesicht als Symbol
 
 Installiert sich direkt über v35 oder v36 (gleiche Signatur). Deine Daten bleiben erhalten.
+
+**Behoben nach deinem Test von 36.0.0**
+- Links: Jede Nachricht mit einem Link führt jetzt zur Frage, ob sie die Seite lesen soll, egal was sonst dabeisteht und auch mit Zeilenumbruch. Vorher antwortete das Sprachmodell „Ich kann keine Links öffnen“.
+- „Check this link and show me all pictures“ liest die Seite und zeigt danach direkt die nummerierten Bilder, ohne zweite Nachfrage. Das geht auch bei Seiten, die fast nur aus Bildern bestehen.
+- „Open the clock app“ öffnet jetzt wirklich die Uhr, auch wenn sie auf deinem Handy „Uhr“ heißt. Gleiches gilt für Kamera, Einstellungen, Kalender, Kontakte, Galerie, Rechner, Dateien, Nachrichten, Musik, E-Mail und Browser.
+- Findet sie eine App nicht, sagt sie das klar, statt so zu tun, als hätte sie sie geöffnet.
+- Timer und Wecker: Die Uhr-App öffnet sich jetzt sichtbar mit dem Wert. In 36.0.0 wurde der Timer nur still im Hintergrund übergeben.
 
 **Videos, Musik und Töne einer Seite**
 1. Schick ihr einen Link und bestätige das Lesen wie bisher.
@@ -19,12 +26,11 @@ Installiert sich direkt über v35 oder v36 (gleiche Signatur). Deine Daten bleib
 
 **Schutz**
 - Nur öffentliche HTTPS-Dateien, die Zugriffsregeln der Seite werden beachtet, keine Anmeldung, kein Umgehen von Sperren oder Kopierschutz.
-- Medien, die eine Seite erst per Skript nachlädt, sieht sie nicht.
+- Medien, die eine Seite erst per Skript nachlädt, sieht sie nicht. Seiten, die automatisches Lesen verbieten oder eine Anmeldung verlangen, liest sie nicht und sagt das.
 
 **Ehrlich zum Teststand**
-- Auf dem Computer geprüft: 23 Python-Prüfungen (finden, offen oder nur ansehen, Download Stück für Stück, Abbruch, Schutzregeln) und 43 Java-Prüfungen (Sätze und Nummern). Die App wurde gebaut und startet im Emulator.
+- Auf dem Computer geprüft: 26 Python- und 51 Java-Prüfungen, darunter genau deine Nachrichten aus den Bildschirmfotos. Die App wurde gebaut und startet im Emulator.
 - Noch nicht auf einem Handy geprüft: ein echter großer Download, das Speichern unter Filme und Musik, und wie das Symbol auf deinem Startbildschirm zugeschnitten wird.
-- Die Prüfung im Emulator war bei 36.0.0 einmal ohne Grund fehlgeschlagen und beim zweiten Lauf gut; sie meldet ab jetzt genau, was sie gesehen hat.
 
 ---
 
