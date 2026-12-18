@@ -57,4 +57,11 @@ with tempfile.TemporaryDirectory() as d:
  ok(m.get('saved') and type(m.get('note_id')) is int and m['answer'].startswith('Two lighthouses'),'the finished report is kept as a note')
  ok('error' in call('web_answer',text='q',topic='t',pages=[],confirmed=True,password=pw) and 'error' in call('web_answer',text='q',topic='t',pages=[dict(title='a',url='https://a.example/',text='tiny')],confirmed=True,password=pw),'no pages or no readable page: an error, so the app falls back')
  call('lock');ok('error' in call('web_answer',text='q',topic='t',pages=pages,confirmed=True,password=pw) and 'error' in call('task_plan',text='Task: '+goal),'locked: nothing runs')
+import native_english as ne,re,glob
+raised=set()
+for f in glob.glob(str(ROOT/'app/src/main/python/*.py')):raised|=set(re.findall(r"raise ValueError\('((?:[^'\\\\]|\\\\.)*)'\)",open(f,encoding='utf-8').read()))
+ok(len(ne.GERMAN)>=85 and all(k in raised for k in ne.GERMAN),'every German wording belongs to a message the core really raises: '+str([k for k in ne.GERMAN if k not in raised][:3]))
+ok(all(k[-1]==v[-1] or v[-1] in '.“' for k,v in ne.GERMAN.items()) and not set(ne.GERMAN)&set(ne.TEXT),'the German wordings end like sentences and do not collide with the English table')
+ne.set_language('de');ok(ne.shown('Read the page first.')=='Lies zuerst die Seite.' and ne.shown('Something else.')=='Something else.','German app: newer messages are shown in German')
+ne.set_language('en');ok(ne.shown('Read the page first.')=='Read the page first.','English app: they stay English')
 print('update41_test:',n,'checks passed')

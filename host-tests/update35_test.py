@@ -27,8 +27,8 @@ ok(p.note_text('https://example.org/',[])=='','no pictures, no note')
 with tempfile.TemporaryDirectory() as d:
  b.configure(pathlib.Path(d)/'app');pw='Owner-update35-test-3500'
  ok(call('create',password=pw,confirm=pw)['unlocked'],'owner setup')
- ok('Read the page first' in call('page_pictures',text='https://example.org/article/1',topic='https://example.org/article/1').get('error',''),'pictures are only fetched for a page that was just read')
- ok('Read the page first' in call('picture_notes',text='https://example.org/article/1',topic='https://example.org/article/1',pictures=[{'url':'https://example.org/a.jpg','text':'A cat.'}]).get('error',''),'picture notes need the page that was just read')
+ ok('Lies zuerst die Seite' in call('page_pictures',text='https://example.org/article/1',topic='https://example.org/article/1').get('error',''),'pictures are only fetched for a page that was just read')
+ ok('Lies zuerst die Seite' in call('picture_notes',text='https://example.org/article/1',topic='https://example.org/article/1',pictures=[{'url':'https://example.org/a.jpg','text':'A cat.'}]).get('error',''),'picture notes need the page that was just read')
  core=b._core
  served={'https://example.org/article/1':(page.encode(),'text/html'),'https://example.org/media/cover.jpg':(jpeg,'image/jpeg'),'https://cdn.example.org/a/social.png':(b'<html>not a picture</html>'+b'x'*5000,'image/png'),
          'https://example.org/photos/panda.jpg':(png,'image/png'),'https://example.org/photos/lazy.webp':(b'\xff\xd8\xff'+b'q'*100,'image/jpeg')}

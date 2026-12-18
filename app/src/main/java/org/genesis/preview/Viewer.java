@@ -382,7 +382,7 @@ final class Viewer {
     }
 
     interface Collected { void done(JSONArray pages, boolean stopped); }
-    static final String SEARCH = "https://html.duckduckgo.com/html/?q=";
+    static final String[] SEARCH_SITES = {"https://html.duckduckgo.com/html/?q=", "https://www.mojeek.com/search?q="};
     static final int MAX_PAGES = 6, PAGE_TEXT = 6000;
 
     /** Web search: for each query the result page, then the top results one after another. Sign-in pages and empty pages are skipped. */
@@ -398,11 +398,12 @@ final class Viewer {
             if (qi[0] >= queries.size() || pages.length() >= MAX_PAGES) { v.finish(); done.done(pages, false); return; }
             final String query = queries.get(qi[0]);
             v.line("🔎", Lang.t("Search: ", "Suche: ") + query);
-            String address; try { address = SEARCH + java.net.URLEncoder.encode(query, "UTF-8"); } catch (Exception e) { nextQuery[0].run(); return; }
-            v.visit(address, resultsJs, 900, value -> {
+            final String words; try { words = java.net.URLEncoder.encode(query, "UTF-8"); } catch (Exception e) { nextQuery[0].run(); return; }
+            final int[] site = {0}; final Runnable[] ask = new Runnable[1];
+            ask[0] = () -> v.visit(SEARCH_SITES[site[0]] + words, resultsJs, 900, value -> {
                 final List<JSONObject> found = new ArrayList<>();
                 try { JSONArray list = array(value); for (int i = 0; i < list.length(); i++) { JSONObject o = list.optJSONObject(i); if (o != null && allowed(o.optString("u"))) found.add(o); } } catch (Exception ignored) {}
-                if (found.isEmpty()) { v.line("✗", value == null ? Lang.t("The search page did not load.", "Die Suchseite hat nicht geladen.") : Lang.t("The search page showed no results.", "Die Suchseite zeigte keine Ergebnisse.")); nextQuery[0].run(); return; }
+                if (found.isEmpty()) { v.line("✗", value == null ? Lang.t("The search page did not load.", "Die Suchseite hat nicht geladen.") : Lang.t("The search page showed no results.", "Die Suchseite zeigte keine Ergebnisse.")); if (site[0] + 1 < SEARCH_SITES.length) { site[0]++; v.line("🔎", Lang.t("Trying the second search site", "Versuche die zweite Suchseite")); ask[0].run(); } else nextQuery[0].run(); return; }
                 final int[] index = {-1}, taken = {0}; final Runnable[] nextPage = new Runnable[1];
                 nextPage[0] = () -> {
                     index[0]++;
@@ -428,6 +429,7 @@ final class Viewer {
                 };
                 nextPage[0].run();
             });
+            ask[0].run();
         };
         nextQuery[0].run();
     }

@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as d:
  ok(call('create',password=pw,confirm=pw)['unlocked'],'owner setup')
  url='https://example.org/article/1'
  folder=os.path.join(d,'page-pictures');os.mkdir(folder)
- ok('Read the page first' in call('gallery',text='show all pictures',topic=url).get('error','') and 'Read the page first' in call('gallery_picture',text='3',index=0,folder=folder).get('error',''),'the picture list needs a page that was read in this session')
+ ok('Lies zuerst die Seite' in call('gallery',text='show all pictures',topic=url).get('error','') and 'Lies zuerst die Seite' in call('gallery_picture',text='3',index=0,folder=folder).get('error',''),'the picture list needs a page that was read in this session')
  served={url:(page.encode(),'text/html'),'https://example.org/media/cover.jpg':(jpeg(1200,630),'image/jpeg'),'https://example.org/static/logo.png':(png(200,80),'image/png'),
          'https://example.org/photos/panda-300x200.jpg':(jpeg(300,200),'image/jpeg'),'https://example.org/full/panda-original.jpg':(jpeg(4000,3000,5000),'image/jpeg'),'https://example.org/photos/panda.jpg':(jpeg(2000,1500),'image/jpeg'),
          'https://example.org/photos/linked.png':(b'<html>not a picture</html>'+b'x'*900,'image/png'),'https://example.org/p/hero-800.jpg':(jpeg(800,450),'image/jpeg'),'https://example.org/p/hero-2400.webp':(webp(2400,1350),'image/webp'),
@@ -79,14 +79,14 @@ with tempfile.TemporaryDirectory() as d:
   real=p.raw_get;p.raw_get=get
   try:
    b._last_read['url']=url
-   ok('Read the page first' in call('gallery',text='show all pictures',topic='https://other.example.org/').get('error',''),'another page than the one read is refused')
+   ok('Lies zuerst die Seite' in call('gallery',text='show all pictures',topic='https://other.example.org/').get('error',''),'another page than the one read is refused')
    got=call('gallery',text='show all pictures',topic=url)
    ok(got.get('count')==7 and got['alts'][2]=='A red panda & a branch','the bridge returns the numbered list with captions')
-   ok('No picture folder' in call('gallery_picture',text='3',index=2,best=True,folder=d).get('error','') and 'Read the page first' in call('gallery_picture',text='3',index=7,best=True,folder=folder).get('error','') and 'Read the page first' in call('gallery_picture',text='3',index='2',best=True,folder=folder).get('error',''),'only the picture folder and numbers from the list are accepted')
+   ok('keinen Bilderordner' in call('gallery_picture',text='3',index=2,best=True,folder=d).get('error','') and 'Lies zuerst die Seite' in call('gallery_picture',text='3',index=7,best=True,folder=folder).get('error','') and 'Lies zuerst die Seite' in call('gallery_picture',text='3',index='2',best=True,folder=folder).get('error',''),'only the picture folder and numbers from the list are accepted')
    one=call('gallery_picture',text='3',index=2,best=True,folder=folder)
    ok(one.get('width')==4000 and os.path.basename(one['path'])=='best-2.jpg','the bridge delivers the best version of the named picture')
    b._last_read.clear()
-   ok('Read the page first' in call('gallery_picture',text='3',index=2,best=True,folder=folder).get('error',''),'after another research the old list is no longer served')
+   ok('Lies zuerst die Seite' in call('gallery_picture',text='3',index=2,best=True,folder=folder).get('error',''),'after another research the old list is no longer served')
   finally:
    p.raw_get=real
  note=p.note_text(url,[{'url':'https://example.org/p%d.jpg'%i,'text':'Picture %d.'%i} for i in range(60)])

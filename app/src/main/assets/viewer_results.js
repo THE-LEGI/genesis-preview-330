@@ -21,7 +21,7 @@ document.querySelectorAll('a.result__a').forEach(function(a){
   var box=a.closest('.result');if(box&&/result--ad/.test(box.className))return;
   var s=box?box.querySelector('.result__snippet'):null;add(a,s?s.innerText:'');
 });
-if(!out.length)document.querySelectorAll('li.b_algo h2 a, div.g a h3, article h2 a, .result h2 a, .result h3 a').forEach(function(n){
+if(!out.length)document.querySelectorAll('li.b_algo h2 a, div.g a h3, h2 a.title, a.title, article h2 a, .result h2 a, .result h3 a').forEach(function(n){
   var a=n.tagName==='A'?n:n.closest('a');if(!a)return;var box=a.closest('li,article,.result,div.g');add(a,box?box.innerText.replace(a.innerText,''):'');
 });
 if(!out.length)document.querySelectorAll('main a[href], #links a[href], body a[href]').forEach(function(a){if((a.innerText||'').trim().length>=20)add(a,'');});

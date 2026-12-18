@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as d:
   except ValueError:return True
  ok(refused(long_link,False) and refused('https://example.org/a?b=1',False),'links she finds herself still never carry parameters')
  ok(all(refused(x,True) for x in ('https://example.org/doc?token=abc123','https://example.org/doc?id=1&access_token=xyz','https://files.example.org/f?X-Amz-Signature=ab12','https://example.org/login?password=hunter2','https://example.org/a?session_id=77','http://example.org/a?b=1','https://example.org/reset-password/abc','https://example.org/a?'+'x'*2100)),'links with a login, key, signature or session are refused even from the owner')
- ok('Read the page first' in call('media',text='show all videos',topic=url).get('error','') and 'Read the page first' in call('media_file',text='2',index=0,folder=folder).get('error',''),'the list needs a page that was read in this session')
+ ok('Lies zuerst die Seite' in call('media',text='show all videos',topic=url).get('error','') and 'Lies zuerst die Seite' in call('media_file',text='2',index=0,folder=folder).get('error',''),'the list needs a page that was read in this session')
  mp4=b'\x00\x00\x00\x20ftypisom'+b'v'*300000;ogg=b'OggS'+b'a'*9000
  served={url:(page.encode(),'text/html'),'https://example.org/media/intro.mp4':(mp4,'video/mp4'),'https://example.org/audio/song.ogg':(ogg,'audio/ogg'),'https://example.org/media/talk.webm':(b'<html>Please sign in</html>'+b' '*5000,'video/webm'),
          'https://example.org/media/talk.mp4':(b'tiny','video/mp4'),'https://example.org/audio/theme.mp3':(b'ID3'+b'm'*5000,'text/html'),'https://example.org/downloads/album.flac':(b'fLaC'+b'f'*5000,'audio/flac')}
@@ -88,15 +88,15 @@ with tempfile.TemporaryDirectory() as d:
   real=p.raw_get;p.raw_get=get
   try:
    b._last_read['url']=url
-   ok('Read the page first' in call('media',text='show all videos',topic='https://other.example.org/').get('error',''),'another page than the one read is refused')
+   ok('Lies zuerst die Seite' in call('media',text='show all videos',topic='https://other.example.org/').get('error',''),'another page than the one read is refused')
    lst=call('media',text='show all videos',topic=url)
    ok(lst.get('count')==9 and lst['items'][2]['open'] is True and lst['items'][0]['open'] is False,'the bridge returns the list with what is open')
-   ok('No picture folder' in call('media_file',text='3',index=2,folder=d).get('error','') and 'Read the page first' in call('media_file',text='3',index=9,folder=folder).get('error',''),'only the app folder and numbers from the list are accepted')
+   ok('keinen Bilderordner' in call('media_file',text='3',index=2,folder=d).get('error','') and 'Lies zuerst die Seite' in call('media_file',text='3',index=9,folder=folder).get('error',''),'only the app folder and numbers from the list are accepted')
    one=call('media_file',text='3',index=2,folder=folder)
    ok(one.get('bytes')==len(mp4) and os.path.basename(one['path'])=='media-2.mp4','the bridge downloads the named open file')
    ok('watched or heard' in call('media_file',text='1',index=0,folder=folder).get('error',''),'the bridge refuses watch-only entries')
    b._last_read.clear()
-   ok('Read the page first' in call('media_file',text='3',index=2,folder=folder).get('error',''),'after another research the old list is no longer served')
+   ok('Lies zuerst die Seite' in call('media_file',text='3',index=2,folder=folder).get('error',''),'after another research the old list is no longer served')
   finally:
    p.raw_get=real
  # the picture path still returns bytes

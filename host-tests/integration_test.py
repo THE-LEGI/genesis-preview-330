@@ -140,7 +140,7 @@ with tempfile.TemporaryDirectory() as d:
   ok('DNS' in call('ask',text='Why?')['answer'],'followup explains actual failure')
  ok(call('research_online',enabled=False,password=pw,confirmed=True)['research_online'] is False,'disable web')
  with patch.object(b._core,'fetch_public',side_effect=AssertionError('unexpected network')):
-  ok('disabled' in call('ask',text=question)['error'],'offline research blocked explicitly')
+  ok(any(w in call('ask',text=question)['error'] for w in ('disabled','ist aus')),'offline research blocked explicitly')
   ok('disabled' in call('ask',text='Can you access the internet?')['answer'],'offline status accurately reported')
   ok('OFF' in call('native_context')['system'],'system prompt reflects web toggle')
   ok('error' in call('chat_research',text=question,topic=topic,password=pw,confirmed=True),'offline confirmation cannot bypass toggle')
