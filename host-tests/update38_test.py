@@ -8,7 +8,7 @@ def ok(c,m):
  if not c:raise AssertionError(m)
  n+=1;print('PASS',m)
 src=(ROOT/'app/src/main/python/genesis_core.py').read_text(encoding='utf-8')
-ok(len(ne.TEXT)==258 and all(k in src for k in ne.TEXT),'every entry of the table is a message the core really has')
+ok(len(ne.TEXT)==240 and all(k in src for k in ne.TEXT),'every entry of the table is a message the core really has')
 raised=set(re.findall(r"raise ValueError\('((?:[^'\\]|\\.)*)'",src))
 german=[m for m in raised if re.search('[äöüßÄÖÜ]',m)]
 ok(german and all(m in ne.TEXT for m in german),'every core error with German letters has an English wording: '+str([m for m in german if m not in ne.TEXT][:3]))
@@ -17,7 +17,7 @@ ok(all(k.endswith((' ',':'))==v.endswith((' ',':')) and k[-1:].isalnum()==v[-1:]
 ne.set_language('de');ok(ne.shown('Bitte bestätigen.')=='Bitte bestätigen.','German app: the message stays German')
 ne.set_language('en');ok(ne.shown('Bitte bestätigen.')=='Please confirm.','English app: the message is English')
 ok(ne.shown('Office-Datei nicht lesbar: BadZipFile')=='The Office file cannot be read: BadZipFile','a message with a changing ending keeps its ending')
-ok(ne.shown('Already English.')=='Already English.' and ne.shown(ValueError('Ungültige Einstellung.'))=='Invalid setting.','other messages pass through unchanged; exceptions are accepted')
+ok(ne.shown('Already English.')=='Already English.' and ne.shown(ValueError('Ungültiger Wissensschlüssel.'))=='Invalid knowledge key.','other messages pass through unchanged; exceptions are accepted')
 ok(ne.set_language('en-GB')=='en' and ne.set_language('system')=='de' and ne.set_language(None)=='de','only English switches; anything else keeps German')
 import native_bridge as b
 with tempfile.TemporaryDirectory() as d:

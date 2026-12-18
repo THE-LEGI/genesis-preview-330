@@ -792,7 +792,7 @@ def dispatch(command,payload='{}'):
                         except ValueError:return 'links recognised, private links refused'
                         raise ValueError('a link with a key was accepted')
                     def wording():
-                        if len(native_english.TEXT)<258 or native_english.english('Bitte bestätigen.')!='Please confirm.':raise ValueError('message table incomplete')
+                        if len(native_english.TEXT)<240 or native_english.english('Bitte bestätigen.')!='Please confirm.':raise ValueError('message table incomplete')
                         return str(len(native_english.TEXT))+' messages in both languages'
                     def summaries():
                         plan=research.page_prompt('https://example.org/x',[dict(title='t',url='https://example.org/x',text='word '*60,kind='Page excerpt',family='Website')],'en')
