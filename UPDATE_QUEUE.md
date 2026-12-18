@@ -16,6 +16,9 @@ One sentence per feature of the update that is being developed. An entry moves t
 6. **Summary gets a second try** — after a search she waits a moment and tries again if memory was short, and names the real reason if it still fails.
 7. **Earlier memory stop** — she stops writing sooner when free memory gets short, before Android closes her.
 8. **Doubled entries removed** — the memory search menu, the research menu and the plus menu no longer repeat what the tabs already offer.
+9. **"Watch" and "Download" understood** — short follow-ups open the last page in her browser view; for a download the file list opens by itself.
+10. **Right full picture** — on a picture page she now takes the picture shown largest at its largest address, not a smaller neighbour.
+11. **Model knows the browser view** — her language model no longer claims she cannot open or download from websites.
 
 ### Still open
 - About 270 rarely seen error messages are still English only.

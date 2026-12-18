@@ -1417,6 +1417,7 @@ public class MainActivity extends Activity {
         if(voiceTurns.beginThinking()&&localVoiceChat())stopVoiceTransport();else stopSpeech();
         if(!voiceAutomatic){if(freeWorkerChat(text)||developmentChat(text)||repositoryChat(text)){if(voiceTurns.thinking())stopSpeech();return;}}
         if(!voiceAutomatic&&(clipsLatest?mediaChat(text)||galleryChat(text):galleryChat(text)||mediaChat(text)))return;
+        if(!voiceAutomatic&&followChat(text))return;
         if(!voiceAutomatic&&taskChat(text))return;
         if(!voiceAutomatic&&phoneChat(text))return;
         if(!voiceAutomatic&&creationChat(text))return;
@@ -1597,7 +1598,7 @@ public class MainActivity extends Activity {
                     }else synthesis="failed";
                 }
                 refusedRead[0]=read&&!advanced&&!result.has("error")&&result.optInt("evidence")==0;
-                if(read&&!advanced&&!result.has("error")){lastReadPage=topic;gallery=java.util.Collections.emptyList();clips=java.util.Collections.emptyList();clipsLatest=false;}
+                if(read&&!advanced&&!result.has("error")){lastReadPage=topic;lastPage=topic;gallery=java.util.Collections.emptyList();clips=java.util.Collections.emptyList();clipsLatest=false;}
                 if(read&&!advanced&&!result.has("error")&&!IMPORT_CANCELLED.get()&&Eyes.ready(getApplicationContext())&&StudioService.JOBS.running()==null)lookAtPagePictures(topic,result);
                 result.remove("synthesis_prompt");
                 JSONObject saved=saveChatResult(text,result);
@@ -1619,6 +1620,7 @@ public class MainActivity extends Activity {
         }).show();
     }
     private void turn(JSONObject t){
+        {java.util.regex.Matcher m=LINK.matcher(t.optString("question"));while(m.find())chatLink=m.group().replaceAll("[.,;:!?)]+$","");}
         TextView q=label(t.optString("question"),16);q.setTextIsSelectable(true);q.setPadding(dp(12),dp(10),dp(12),dp(10));q.setBackground(shape(bubble(),16));LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-2,-2);qp.gravity=android.view.Gravity.END;qp.setMargins(dp(24),dp(12),0,0);body.addView(q,qp);
         if(!t.optString("question").trim().isEmpty())body.addView(questionActions(t.optString("question")));
         String problem=t.optString("problem");boolean mathFlag=problem.startsWith("Math review:");
@@ -1737,7 +1739,7 @@ public class MainActivity extends Activity {
     private void render(JSONObject s){renderInner(s);refreshStatusCard();showWaiting();root.post(this::nextWaiting);}
     private void renderInner(JSONObject s){
         retryStartup.setVisibility(View.GONE);
-        body.removeAllViews();unlocked=s.optBoolean("unlocked");appPasswordRequired=s.optBoolean("app_password_required",true);actionPasswordRequired=s.optBoolean("action_password_required",true);online=s.optBoolean("research_online");fresh.setEnabled(unlocked);chats.setEnabled(unlocked);tabBar.setVisibility(unlocked?View.VISIBLE:View.GONE);if(!unlocked)showTab(0);bell.setEnabled(unlocked);updateBell(s.optInt("unread"));internet.setText(Lang.ui(online?"Web allowed":"Web off"));version.setText("v"+s.optString("version",installedVersion()));composer.setVisibility(unlocked?View.VISIBLE:View.GONE);updateVoicePanelVisibility();
+        body.removeAllViews();chatLink=null;unlocked=s.optBoolean("unlocked");appPasswordRequired=s.optBoolean("app_password_required",true);actionPasswordRequired=s.optBoolean("action_password_required",true);online=s.optBoolean("research_online");fresh.setEnabled(unlocked);chats.setEnabled(unlocked);tabBar.setVisibility(unlocked?View.VISIBLE:View.GONE);if(!unlocked)showTab(0);bell.setEnabled(unlocked);updateBell(s.optInt("unread"));internet.setText(Lang.ui(online?"Web allowed":"Web off"));version.setText("v"+s.optString("version",installedVersion()));composer.setVisibility(unlocked?View.VISIBLE:View.GONE);updateVoicePanelVisibility();
         if(!unlocked){waiting.clear();cloudOff();discardCloudRecording();question.setText("");voiceAuto=false;micApproved=false;stopSpeech();semIndex=null;sessionHandler.removeCallbacks(semanticStep);}
         if(unlocked)biometricAsked=false;
         if(unlocked&&!busy)bringDraft();
@@ -2928,11 +2930,24 @@ public class MainActivity extends Activity {
             public int secondary(){return self.secondary();} public int accent(){return self.accent();} public int dp(int n){return self.dp(n);}
         };
     }
+    /** Update 43: "Watch", "open it", "download it" mean the page she last had. It opens in her browser view; for a download the file list opens by itself. */
+    private String lastPage,chatLink;
+    private static final java.util.regex.Pattern LINK=java.util.regex.Pattern.compile("https://[^\\s<>\"]+");
+    private boolean followChat(String text){
+        char kind=PagePictures.follow(text);if(kind==0)return false;
+        String page=lastPage!=null?lastPage:lastReadPage;
+        if(page==null)page=chatLink;
+        if(page==null||!Viewer.allowed(page)){error(Lang.t("Send me the link first. I then open the page in my browser view, where you can watch it and download what the page offers freely.","Schick mir zuerst den Link. Ich öffne die Seite dann in meiner Browser-Ansicht; dort kannst du sie ansehen und herunterladen, was die Seite frei anbietet."));return true;}
+        if(!online){error(Lang.t("Web access is off. Turn it on first.","Der Webzugriff ist aus. Schalte ihn zuerst ein."));return true;}
+        if(question.getText().toString().trim().equals(text))question.setText("");
+        hideKeyboard();stopSpeech();freeForBrowser();lastPage=page;Viewer.browse(this,page,viewerHost(),kind=='d');
+        return true;
+    }
     private void openBrowser(String url){
         if(!unlocked||!active||busy)return;
         if(!online){error(Lang.t("Web access is off. Turn it on first.","Der Webzugriff ist aus. Schalte ihn zuerst ein."));return;}
         if(!Viewer.allowed(url)){error(Lang.t("I only open public HTTPS pages.","Ich öffne nur öffentliche HTTPS-Seiten."));return;}
-        hideKeyboard();stopSpeech();freeForBrowser();Viewer.browse(this,url,viewerHost());
+        hideKeyboard();stopSpeech();freeForBrowser();lastPage=url;Viewer.browse(this,url,viewerHost());
     }
     private void askWebsite(){
         final EditText link=input("https://…",false);String typed=question.getText().toString().trim();if(typed.startsWith("https://")&&!typed.contains(" "))link.setText(typed);

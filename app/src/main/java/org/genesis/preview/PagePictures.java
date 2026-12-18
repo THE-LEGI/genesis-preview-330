@@ -40,6 +40,17 @@ final class PagePictures {
         if (t.matches(".*\\b(?:pictures?|images?|photos?|pics?|bild|bilder[n]?|fotos?|gifs?)\\b.*") || ALL.matcher(t).find()) return 'p';
         return 0;
     }
+    private static final Pattern FOLLOW_WATCH = Pattern.compile("^(?:please |bitte )?(?:watch|play|open|view|show|anschauen|ansehen|abspielen|öffnen|oeffnen|öffne|spiel|spiele|zeig|zeige)(?: (?:it|this|that|them|me|me it|me that|it for me|the (?:video|page|link|site|clip)|that (?:video|page|link)|es|sie|das|ihn|mir|mir das|es mir|es ab|das video|die seite|den link|das video ab))?(?: please| bitte| now| jetzt)?[.!]?$");
+    private static final Pattern FOLLOW_LOAD = Pattern.compile("^(?:please |bitte )?(?:download|save|get|herunterladen|runterladen|laden|speichern|speichere|lade|lad)(?: (?:it|this|that|them|the (?:video|file|clip|videos|files)|that video|es|sie|das|ihn|das video|die datei|die videos))?(?: herunter| runter)?(?: please| bitte| now| jetzt)?[.!]?$");
+    /** Update 43: a short follow-up about the page she last had: 'w' watch or open it, 'd' download from it, or 0.
+     *  "Watch", "play it", "open it", "download it", "lade es herunter". Anything longer is an ordinary message. */
+    static char follow(String text) {
+        String t = norm(text);
+        if (t.isEmpty() || t.length() > 40 || t.contains("http")) return 0;
+        if (FOLLOW_LOAD.matcher(t).matches()) return 'd';
+        if (FOLLOW_WATCH.matcher(t).matches()) return 'w';
+        return 0;
+    }
     private static final Pattern SHOW_ONE = Pattern.compile("\\b(?:show|give|get|list|zeig\\w*|gib\\w*|hol\\w*|liste\\w*)\\b");
 
     /** "Look at all pictures", "Sieh dir alle Bilder an". */

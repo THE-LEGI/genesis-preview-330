@@ -109,7 +109,9 @@ final class Viewer {
     }
 
     /** Opens one HTTPS page in GENESIS's browser view. */
-    static void browse(final Activity a, final String url, final Host h) {
+    static void browse(final Activity a, final String url, final Host h) { browse(a, url, h, false); }
+    /** openFiles: the list of videos, pictures and sounds opens by itself once the page has loaded. */
+    static void browse(final Activity a, final String url, final Host h, final boolean openFiles) {
         if (!allowed(url) || a.isFinishing()) return;
         LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(h.background());
         LinearLayout bar = new LinearLayout(a); bar.setOrientation(LinearLayout.HORIZONTAL); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackgroundColor(h.surface());
@@ -136,14 +138,15 @@ final class Viewer {
         try { CookieManager.getInstance().setAcceptThirdPartyCookies(web, false); } catch (RuntimeException ignored) {}
         final Dialog dialog = fullScreen(a, root, h.background());
         final View[] custom = new View[1]; final WebChromeClient.CustomViewCallback[] customBack = new WebChromeClient.CustomViewCallback[1];
-        final boolean[] loaded = {false};
+        final boolean[] loaded = {false}, listed = {!openFiles};
         web.setWebViewClient(new Guard() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 // Only HTTPS pages; links into other apps, files or plain http are not followed.
                 return !allowed(String.valueOf(request.getUrl()));
             }
             @Override public void onPageStarted(WebView view, String target, android.graphics.Bitmap icon) { loaded[0] = false; read.setAlpha(0.4f); files.setAlpha(0.4f); where.setText(target == null ? "" : target.replaceFirst("^https://", "")); }
-            @Override public void onPageFinished(WebView view, String target) { loaded[0] = true; read.setAlpha(1f); files.setAlpha(1f); where.setText(target == null ? "" : target.replaceFirst("^https://", "")); }
+            @Override public void onPageFinished(WebView view, String target) { loaded[0] = true; read.setAlpha(1f); files.setAlpha(1f); where.setText(target == null ? "" : target.replaceFirst("^https://", ""));
+                if (!listed[0]) { listed[0] = true; view.postDelayed(() -> { if (!gone(a) && loaded[0] && view.isAttachedToWindow()) files.performClick(); }, 2500); } }
         });
         final WebChromeClient chrome = new WebChromeClient() {
             @Override public void onProgressChanged(WebView view, int value) { progress.setProgress(value); progress.setVisibility(value >= 100 ? View.INVISIBLE : View.VISIBLE); }

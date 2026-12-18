@@ -18,6 +18,10 @@ Installiert sich direkt über v38 bis v42 (gleiche Signatur). Deine Daten bleibe
 - Egal warum eine Antwort endet (Stopp, Fehler, Speicher): Der bisher geschriebene Text bleibt im Chat, mit einem kurzen Hinweis.
 - Während sie schreibt, sichert sie die Antwort alle paar Sekunden verschlüsselt. Wird die App plötzlich beendet, steht der Text beim nächsten Start wieder im Chat.
 
+**„Watch“ und „Download“**
+- Kurze Folgewörter wie „Watch“, „Play it“, „Open it“, „Download it“, „Lade es herunter“ gingen bisher an das Sprachmodell, das dann ablehnte. Jetzt öffnet sie die zuletzt genannte Seite in ihrer Browser-Ansicht. Bei „Download“ öffnet sich die Dateiliste von selbst.
+- Volle Bilder: Beim Sammeln nahm sie auf einer Bildseite manchmal ein kleineres Nachbarbild statt des großen. Jetzt nimmt sie das größte gezeigte Bild in seiner größten Adresse.
+
 **Aufgeräumt**
 - Plus-Menü: „Bild, Dokument, Spiel, Video erstellen“ entfernt. Das bietet der Tab „Erstellen“.
 - Gedächtnis-Suche: „Notiz speichern“, „Übersicht“ und „Automatisch merken“ entfernt. Sie stehen direkt im Tab „Gedächtnis“.
@@ -35,5 +39,6 @@ Installs directly over v38 to v42 (same signature). Your data stays.
 - **Cause of the closes:** Android ran out of memory while the language model and the browser view were loaded together. The model is now released before the browser view opens, the summary gets a second try, and she stops writing earlier when memory is short.
 - **Like a normal app (password protection off):** leaving the app closes nothing, hides nothing and does not lock. Answers, searches and tasks continue in the background with a notification that can stop them. With password protection on, the old two-minute rule stays. The online chat mode still switches off when you leave.
 - **Nothing written is lost:** whatever ends an answer, the text so far stays in the chat. The answer is saved encrypted every few seconds and returns after a sudden close.
+- **"Watch" and "Download":** short follow-ups open the last page in her browser view instead of going to the language model; for a download the file list opens by itself. Collecting full pictures now takes the largest picture shown, not a smaller neighbour.
 - **Cleaner menus:** doubled entries removed from the plus menu, the memory search menu and the research menu.
 - **Checked:** all tests and the full build on the computer; not yet on a phone.
