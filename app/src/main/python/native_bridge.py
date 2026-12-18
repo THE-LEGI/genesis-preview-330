@@ -718,6 +718,37 @@ def dispatch(command,payload='{}'):
                     result={'installed':True,'slot':slot,'name':meta.get('name',''),'architecture':meta.get('architecture',''),'quantization':meta.get('quantization',''),'size_bytes':meta.get('size_bytes',0),'compatible_candidate':compatible}
                     if slot=='embed':result['prefixes']=semantic.profile(meta)
                     return json.dumps(result)
+                if command=='self_test':
+                    # Update 41: she checks her own core. Each check is [name, passed, detail]; nothing private is returned.
+                    _auth();checks=[]
+                    def probe(name,job):
+                        try:detail=job();checks.append([name,True,str(detail or '')[:120]])
+                        except Exception as e:checks.append([name,False,(type(e).__name__+': '+str(e))[:160]])
+                    def database():
+                        with _core.db() as c:row=c.execute('PRAGMA quick_check').fetchone()
+                        if not row or row[0]!='ok':raise ValueError('database check reported '+str(row[0] if row else 'nothing'))
+                        return 'intact'
+                    def sealing():
+                        if _core.unpack_text(_core.seal_text('probe 41 äöü'))!='probe 41 äöü':raise ValueError('text did not survive encryption')
+                        return 'round trip correct'
+                    def links():
+                        if intents.research_intent('https://example.org/a?b=1')!=('read','https://example.org/a?b=1'):raise ValueError('a plain link is not recognised')
+                        _core.web_url120('https://example.org/a?b=1',owner=True)
+                        try:_core.web_url120('https://example.org/a?token=abc',owner=True)
+                        except ValueError:return 'links recognised, private links refused'
+                        raise ValueError('a link with a key was accepted')
+                    def wording():
+                        if len(native_english.TEXT)<258 or native_english.english('Bitte bestätigen.')!='Please confirm.':raise ValueError('message table incomplete')
+                        return str(len(native_english.TEXT))+' messages in both languages'
+                    def summaries():
+                        plan=research.page_prompt('https://example.org/x',[dict(title='t',url='https://example.org/x',text='word '*60,kind='Page excerpt',family='Website')],'en')
+                        if not plan or 'Summarise the web page' not in plan['prompt']:raise ValueError('no page summary prompt')
+                        return 'page summary ready'
+                    def memory_store():
+                        with _core.db() as c:n=c.execute('SELECT COUNT(*) FROM settings').fetchone()[0]
+                        return str(n)+' settings readable'
+                    probe('Database',database);probe('Encryption',sealing);probe('Link rules',links);probe('Languages',wording);probe('Page summaries',summaries);probe('Settings store',memory_store)
+                    return json.dumps({'checks':checks,'version':_core.VERSION})
                 if command=='draft_save':
                     # The message being typed survives leaving the app. Stored encrypted like chats; empty removes it.
                     _auth();text=data.get('draft','')

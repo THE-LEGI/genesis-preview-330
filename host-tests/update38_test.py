@@ -35,6 +35,7 @@ with tempfile.TemporaryDirectory() as d:
  ok(m['answer'].startswith('A page about a lighthouse.') and 'problem' not in m,'the summary of a browser page is combined like any read page')
  ok('sign-in page' in call('browser_read',text='x',url='https://example.org/login',title='Login',page=page,sign_in=True).get('error','') and 'error' in call('browser_read',text='x',url='http://example.org/a',title='t',page=page) and 'error' in call('browser_read',text='x',url='https://example.org/a?token=abc',title='t',page=page),'sign-in pages, plain http and links that carry a key are not read')
  ok(call('browser_read',text='x',url='https://example.org/empty',title='t',page='short').get('evidence')==0,'a page without readable text says so')
+ st=call('self_test');ok(len(st['checks'])==6 and all(c[1] for c in st['checks']),'her core self-test passes: '+str([c for c in st['checks'] if not c[1]]))
  call('lock');ok('error' in call('draft') and 'error' in call('draft_save',draft='x'),'locked: no draft is read or written');call('unlock',password=pw)
  def boom(*a,**k):raise ValueError('Nur öffentliche HTTPS-Links ohne Parameter oder Fragment.')
  old=b._status;b._status=boom

@@ -416,7 +416,7 @@ final class Viewer {
                 finished.set(true); bar.setIndeterminate(false);
                 if (!dialog.isShowing()) { if (done != null) h.saved(done, uri, type, page == null ? fileUrl : page); return; }
                 stopButton.setText(Lang.t("Close", "Schließen"));
-                if (done == null) { bar.setProgress(0); dialog.setTitle(Lang.t("Not saved", "Nicht gespeichert")); line.setTextColor(Face.COLOR[Face.SAD]); line.setText(said); return; }
+                if (done == null) { DiagLog.add("download", said + " · " + fileUrl); bar.setProgress(0); dialog.setTitle(Lang.t("Not saved", "Nicht gespeichert")); line.setTextColor(Face.COLOR[Face.SAD]); line.setText(said); return; }
                 bar.setProgress(1000); dialog.setTitle(Lang.t("Saved", "Gespeichert")); line.setTextColor(Face.COLOR[Face.HAPPY]); line.setText(done);
                 h.saved(done, uri, type, page == null ? fileUrl : page);
                 if (uri != null && (type.startsWith("video/") || type.startsWith("audio/"))) { playButton.setVisibility(View.VISIBLE); playButton.setOnClickListener(v -> { dialog.dismiss(); play(a, h, uri, type, name.getText().toString(), null); }); }

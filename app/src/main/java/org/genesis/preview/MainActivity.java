@@ -563,7 +563,13 @@ public class MainActivity extends Activity {
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private interface Job { JSONObject run() throws Exception; }
     private interface Result { void accept(JSONObject data); }
+    private static volatile boolean crashHook;private boolean selfTestAsked;
+    /** The build machine's emulator is not the owner's phone; the automatic self-test stays out of its start-up check. */
+    private static boolean emulator(){String h=String.valueOf(android.os.Build.HARDWARE);return h.contains("ranchu")||h.contains("goldfish");}
     @Override public void onCreate(Bundle state) {
+        DiagLog.start(getFilesDir(),installedVersion());
+        if(!crashHook){crashHook=true;final Thread.UncaughtExceptionHandler before=Thread.getDefaultUncaughtExceptionHandler();
+            Thread.setDefaultUncaughtExceptionHandler((thread,problem)->{try{DiagLog.crash(thread.getName(),problem);}catch(Throwable ignored){}if(before!=null)before.uncaughtException(thread,problem);});}
         Lang.set(getPreferences(MODE_PRIVATE).getString("ui_language",Lang.SYSTEM),java.util.Locale.getDefault().getLanguage());
         lastVoiceLanguage=Lang.code();voiceChoiceLanguage=Lang.code();
         String appearance=getPreferences(MODE_PRIVATE).getString("appearance","dark");
@@ -691,7 +697,7 @@ public class MainActivity extends Activity {
         return new JSONObject(bridge.callAttr("dispatch",cmd,payload.toString()).toString());
     }
     private static volatile String bridgeLanguage="";
-    private void error(String msg) {if(voiceTurns.active())stopSpeech();status.setVisibility(View.VISIBLE);status.setTextColor(problemColor()); status.setText(msg);if(!hostReady){retryStartup.setVisibility(View.VISIBLE);android.util.Log.e("GENESIS_STARTUP",msg);}}
+    private void error(String msg) {DiagLog.add("error",msg);if(voiceTurns.active())stopSpeech();status.setVisibility(View.VISIBLE);status.setTextColor(problemColor()); status.setText(msg);if(!hostReady){retryStartup.setVisibility(View.VISIBLE);android.util.Log.e("GENESIS_STARTUP",msg);}}
     private void submit(Job job, Result cb) {
         if(busy||closed)return; if(voiceTurns.thinking())stopVoiceTransport();else stopSpeech();busy=true; final int gen=generation; status.setVisibility(View.VISIBLE);status.setTextColor(secondary()); status.setText("Working…");
         WORK.execute(()->{JSONObject response; try{response=job.run();}catch(Exception | LinkageError e){response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
@@ -1721,6 +1727,7 @@ public class MainActivity extends Activity {
         if(!unlocked){cloudOff();discardCloudRecording();question.setText("");voiceAuto=false;micApproved=false;stopSpeech();semIndex=null;sessionHandler.removeCallbacks(semanticStep);}
         if(unlocked)biometricAsked=false;
         if(unlocked&&!busy)bringDraft();
+        if(unlocked&&!busy&&hostReady&&!selfTestAsked&&!emulator()&&!installedVersion().equals(getPreferences(MODE_PRIVATE).getString("selftest_version",""))){selfTestAsked=true;root.postDelayed(()->{if(unlocked&&!busy&&resumed&&waiting.isEmpty())runSelfTest(true);else selfTestAsked=false;},2500);}
         if(unlocked){semanticIndexSoon();routePolicy=s.optString("route_policy","online");cloudContext=s.optString("cloud_context","online");autoRemember=s.optBoolean("auto_remember",true);}
         if(unlocked&&s.has("nexus_auto")){
             if(s.optBoolean("free_auto")&&online&&!actionPasswordRequired){nexusChatMode="free";cloudMode="quality";}
@@ -2452,6 +2459,8 @@ public class MainActivity extends Activity {
         {View v=row("🩺",Lang.t("System diagnostics","Systemdiagnose"),Lang.t("Check memory, storage and model state","Speicher, Ablage und Modellzustand prüfen"),this::systemDiagnostics);box.addView(v);}
         {View v=row("📜",Lang.t("Development charter","Entwicklungs-Charta"),Lang.t("Mission and review of proposed improvements","Mission und Prüfung vorgeschlagener Verbesserungen"),this::developmentMenu);box.addView(v);}
         {View v=row("✅",Lang.t("Release readiness","Release-Bereitschaft"),Lang.t("Local checklist before a new version","Lokale Checkliste vor einer neuen Version"),()->submit(()->readinessSnapshot(),r->showDevelopmentReport("Release readiness",r)));box.addView(v);}
+        {View v=row("🧪",Lang.t("Self-test","Selbsttest"),Lang.t("She checks her own functions on this phone","Sie prüft ihre eigenen Funktionen auf diesem Handy"),()->runSelfTest(false));box.addView(v);}
+        {View v=row("📋",Lang.t("Error log","Fehlerprotokoll"),Lang.t("What went wrong; read, share or clear","Was schiefging; lesen, teilen oder leeren"),this::showErrorLog);box.addView(v);}
         ScrollView sc=new ScrollView(this);sc.addView(box);
         holder[0]=new PrivateDialogBuilder(this).setTitle(Lang.t("Advanced","Erweitert")).setView(sc).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
@@ -2937,6 +2946,68 @@ public class MainActivity extends Activity {
             if(r.has("error"))return;
             finishChat(text,r);playButton(uri,mime,text);
         });
+    }
+    // ---- Update 41: self-test and error log ----
+    private void showErrorLog(){
+        final String log=DiagLog.read();
+        TextView content=label(log.isEmpty()?Lang.t("The log is empty. Nothing has gone wrong since it was last cleared.","Das Protokoll ist leer. Seit dem letzten Leeren ist nichts schiefgegangen."):log,12);content.setTextIsSelectable(true);content.setPadding(dp(18),dp(8),dp(18),dp(8));
+        ScrollView reader=new ScrollView(this);reader.addView(content);
+        AlertDialog.Builder b=new PrivateDialogBuilder(this).setTitle(Lang.t("Error log","Fehlerprotokoll")).setView(reader).setNegativeButton(Lang.t("Close","Schließen"),null);
+        if(!log.isEmpty()){
+            b.setPositiveButton(Lang.t("Share","Teilen"),(d,w)->shareText("GENESIS "+installedVersion()+" · Android "+android.os.Build.VERSION.RELEASE+" · "+android.os.Build.MODEL+"\n\n"+log));
+            b.setNeutralButton(Lang.t("Clear","Leeren"),(d,w)->DiagLog.clear());
+        }
+        b.show();
+    }
+    private static final byte[] TINY_PNG=android.util.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",android.util.Base64.DEFAULT);
+    /** She checks her own functions. Runs on request, and once by itself after a new version was installed. */
+    private void runSelfTest(final boolean automatic){
+        if(!unlocked||busy||!hostReady)return;
+        final org.json.JSONArray checks=new org.json.JSONArray();
+        // The browser engine can only be touched on this thread.
+        try{android.webkit.WebView probe=new android.webkit.WebView(this);String agent=probe.getSettings().getUserAgentString();probe.destroy();
+            java.util.regex.Matcher m=java.util.regex.Pattern.compile("Chrome/(\\d+)").matcher(agent==null?"":agent);
+            checks.put(new org.json.JSONArray().put(Lang.t("Browser engine","Browser-Technik")).put(agent!=null&&!agent.isEmpty()).put(m.find()?"Chrome "+m.group(1):""));}
+        catch(Throwable e){checks.put(new org.json.JSONArray().put(Lang.t("Browser engine","Browser-Technik")).put(false).put(e.getClass().getSimpleName()));}
+        final boolean web=online;
+        submit(()->{
+            JSONObject core=call("self_test",new JSONObject());
+            if(core.has("error"))checks.put(new org.json.JSONArray().put(Lang.t("Core","Kern")).put(false).put(core.optString("error")));
+            else{org.json.JSONArray list=core.optJSONArray("checks");for(int i=0;list!=null&&i<list.length();i++)checks.put(list.getJSONArray(i));}
+            try(java.io.InputStream in=getAssets().open("viewer_files.js")){checks.put(new org.json.JSONArray().put(Lang.t("File finder","Dateifinder")).put(in.read()=='(').put(""));}
+            catch(Exception e){checks.put(new org.json.JSONArray().put(Lang.t("File finder","Dateifinder")).put(false).put(e.getClass().getSimpleName()));}
+            long free=getFilesDir().getUsableSpace();
+            checks.put(new org.json.JSONArray().put(Lang.t("Free space on the phone","Freier Platz auf dem Handy")).put(free>300L*1024*1024).put(PagePictures.size(free)));
+            File card=StorageHome.card(getApplicationContext());
+            checks.put(new org.json.JSONArray().put(Lang.t("Memory card","Speicherkarte")).put(true).put(card==null?Lang.t("none in the phone; files go to the phone","keine im Handy; Dateien gehen aufs Handy"):PagePictures.size(card.getUsableSpace())+Lang.t(" free"," frei")));
+            try{PictureSaver.Pending p=PictureSaver.begin(getApplicationContext(),"genesis-selftest-"+System.currentTimeMillis()+".png","image/png","");p.out.write(TINY_PNG);String where=p.saved.where;boolean onCard=p.saved.card;p.abort();
+                checks.put(new org.json.JSONArray().put(Lang.t("Saving files","Dateien speichern")).put(true).put((onCard?Lang.t("card · ","Karte · "):Lang.t("phone · ","Handy · "))+where.replaceAll("/[^/]*$","")));}
+            catch(Exception e){checks.put(new org.json.JSONArray().put(Lang.t("Saving files","Dateien speichern")).put(false).put(String.valueOf(e.getMessage())));}
+            try{boolean ready=localModelReady();checks.put(new org.json.JSONArray().put(Lang.t("Language model","Sprachmodell")).put(true).put(ready?Lang.t("installed","installiert"):Lang.t("none installed yet","noch keins installiert")));}
+            catch(Exception e){checks.put(new org.json.JSONArray().put(Lang.t("Language model","Sprachmodell")).put(false).put(e.getClass().getSimpleName()));}
+            if(web){
+                javax.net.ssl.HttpsURLConnection c=null;
+                try{c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://html.duckduckgo.com/html/").openConnection();c.setRequestMethod("HEAD");c.setConnectTimeout(8000);c.setReadTimeout(8000);int code=c.getResponseCode();
+                    checks.put(new org.json.JSONArray().put(Lang.t("Internet and web search","Internet und Websuche")).put(code<500).put("HTTP "+code));}
+                catch(Exception e){checks.put(new org.json.JSONArray().put(Lang.t("Internet and web search","Internet und Websuche")).put(false).put(e.getClass().getSimpleName()));}
+                finally{if(c!=null)c.disconnect();}
+            }else checks.put(new org.json.JSONArray().put(Lang.t("Internet and web search","Internet und Websuche")).put(true).put(Lang.t("web access is off; not checked","Webzugriff ist aus; nicht geprüft")));
+            return new JSONObject().put("checks",checks);
+        },r->{
+            StringBuilder text=new StringBuilder();int passed=0,total=checks.length();StringBuilder failed=new StringBuilder();
+            for(int i=0;i<total;i++){org.json.JSONArray c=checks.optJSONArray(i);if(c==null)continue;boolean good=c.optBoolean(1);if(good)passed++;else failed.append(failed.length()==0?"":"; ").append(c.optString(0)).append(" (").append(c.optString(2)).append(")");
+                text.append(good?"✓  ":"✗  ").append(c.optString(0)).append(c.optString(2).isEmpty()?"":" · "+c.optString(2)).append('\n');}
+            final String head=passed+Lang.t(" of "," von ")+total+Lang.t(" checks passed"," Prüfungen bestanden");
+            DiagLog.add("selftest",head+(failed.length()==0?"":" · failed: "+failed));
+            getPreferences(MODE_PRIVATE).edit().putString("selftest_version",installedVersion()).apply();
+            // By itself she never opens a window: one line, and the details wait under Settings → Advanced → Self-test.
+            if(automatic){if(passed==total){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Self-test after the update: ","Selbsttest nach dem Update: ")+head+".");refreshStatusCard();}
+                else error(Lang.t("Self-test after the update: ","Selbsttest nach dem Update: ")+head+Lang.t(". Details: Settings → Advanced → Self-test.",". Details: Einstellungen → Erweitert → Selbsttest."));return;}
+            TextView content=label(head+(passed==total?"":Lang.t("\nThe failed checks are also in the error log.","\nDie fehlgeschlagenen Prüfungen stehen auch im Fehlerprotokoll."))+"\n\n"+text.toString().trim(),14);content.setTextIsSelectable(true);content.setPadding(dp(18),dp(8),dp(18),dp(8));
+            ScrollView reader=new ScrollView(this);reader.addView(content);
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Self-test","Selbsttest")+" · v"+installedVersion()).setView(reader).setPositiveButton(Lang.t("Close","Schließen"),null).show();
+        });
+        status.setText(automatic?Lang.t("Checking myself after the update…","Prüfe mich nach dem Update…"):Lang.t("Checking myself…","Prüfe mich…"));
     }
     private void plusMenu(){
         if(!unlocked||busy)return;
