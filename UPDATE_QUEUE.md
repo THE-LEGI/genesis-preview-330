@@ -1,6 +1,59 @@
 # Update queue
 
-One sentence per feature of the update that is being developed. An entry moves to "Done" when it is built and tested on the computer.
+One sentence per feature. This file is the single place for what is done, what is open and what is untested.
+
+## Where we stand after Gen46
+Gen46 is the base version for the new workflow. Updates 43 to 46 were built and checked on the computer and in the automatic test phone only. **None of them is tested on the owner's phone yet.** Testing starts from here, one area at a time.
+
+### Not yet tested on the phone (test in this order)
+1. Leaving the app and coming back: nothing closes, work continues, finished notice (43, 44).
+2. Stop and sudden close: written text stays, cut-off answer returns (43).
+3. Web search with summary, and whether Android still closes the app for memory (43).
+4. "Watch", "Download", pictures and videos of a page, full picture quality (43, 44).
+5. Share a link to Gen from another app; quick replies; Continue (44, 45).
+6. Task list: plan, one approval, works alone, skip, stop, summary (45, 46).
+7. Calendar entry and message draft (46).
+8. Short menus and Developer mode (44, 46).
+
+### Open after Gen46 (not built)
+- **Memory:** no change to how much memory the model uses; needs measurements on the phone first.
+- **Pause** in a task list (Stop and Skip exist).
+- **Self-review** of searches that found nothing; **key facts** of reports as separate notes (reports are already reused as her own source).
+- **One screen each** for online help, updates and backups: not merged, because the automatic phone test taps the current update screen.
+- **Core, part two:** self-description modules and old typed commands are still in the core; they only react to exact phrases and are hidden from menus.
+- **Passphrase once per session** when password protection is on.
+- **German** for about 280 rare error messages.
+- **"My files" on Android 7 to 9.**
+- **Voice:** waiting for a licensed natural voice or the performer's own consent recording.
+
+## Update 46 — ready for release (Gen46)
+
+### Done
+1. **Skip a task** — Stop in her browser window during a list asks: skip only this task, or stop the whole list.
+2. **Memory card room check** — a download that does not fit on the card goes to the phone instead of failing.
+3. **Calendar entry** — "create a calendar entry dentist" opens the calendar app filled in; you set the time and save.
+4. **Message draft** — "write a message to 0170…: text" opens the messages app filled in; you send it yourself.
+5. **Short media tools** — eight everyday tools in plain words; the full list shows in developer mode.
+6. **Short storage menu** — free space and backups; the separate SD-card archive shows in developer mode.
+7. **Short document menu** — Summary and Keywords; statistics, CSV and JSON show in developer mode.
+8. **Short memory search** — notes and past chats; the two review tools show in developer mode.
+
+## Update 45 — released (Gen45)
+
+### Done
+1. **Task list** — "Tasks:" with 2 to 5 tasks (or plus menu › Give her a task list); she plans the searches for all of them.
+2. **One approval** — all tasks and all planned searches are shown once; one Start approves the whole list.
+3. **Works the list off alone** — task after task, one report each, also while you are in another app (password protection off).
+4. **Progress notice** — the notification shows "Task 2 of 5", never the content; its Stop ends the list.
+5. **Closing summary** — one message: what is done, what stayed open, what was not reached.
+6. **Continue** — a stopped or cut-off answer gets a "Continue" button.
+7. **Asks back** — her model is told to ask one short question when a request is unclear.
+
+### Moved to 46
+- Pause and skip inside a list (Stop exists).
+- Key facts of reports as separate notes (reports themselves are already reused as her own source).
+- Self-review of searches that found nothing.
+- Calendar entry and message draft as phone actions (maps, navigation, apps, call, alarm, timer exist).
 
 ## Update 44 — released (Gen44)
 
@@ -23,36 +76,7 @@ Interaction
 13. **Refusal net** — if her model says it cannot open or show something, one tap opens the page in her browser view.
 14. **Largest versions from the gallery** — one tap opens the page in her browser view with the file list.
 
-## Update 45 — ready for release (Gen45)
-
-### Done
-1. **Task list** — "Tasks:" with 2 to 5 tasks (or plus menu › Give her a task list); she plans the searches for all of them.
-2. **One approval** — all tasks and all planned searches are shown once; one Start approves the whole list.
-3. **Works the list off alone** — task after task, one report each, also while you are in another app (password protection off).
-4. **Progress notice** — the notification shows "Task 2 of 5", never the content; its Stop ends the list.
-5. **Closing summary** — one message: what is done, what stayed open, what was not reached.
-6. **Continue** — a stopped or cut-off answer gets a "Continue" button.
-7. **Asks back** — her model is told to ask one short question when a request is unclear.
-
-### Moved to 46
-- Pause and skip inside a list (Stop exists).
-- Key facts of reports as separate notes (reports themselves are already reused as her own source).
-- Self-review of searches that found nothing.
-- Calendar entry and message draft as phone actions (maps, navigation, apps, call, alarm, timer exist).
-
-## Update 46 — plan: final cleanup and buffer
-1. **One research flow** — web search, read a link, Task; the old typed research commands go.
-2. **Two memory stores to see** — notes and conversations; no data deleted.
-3. **One online-help screen**, **one updates screen**, **one memory card & backup screen**.
-4. **Core, part two** — remove the self-description modules and unused tables' code.
-5. **Passphrase once per session** when protection is on.
-6. **Plain words everywhere**, German for the remaining messages.
-7. **Less memory for the model**, **memory card fallback for downloads**.
-8. From 45: pause and skip in a task list, key facts of reports as notes, self-review of empty searches, calendar entry and message draft.
-
-Limits that stay: every search is shown before it is sent, sign-in pages are not read, nothing is downloaded or sent to another app without your tap.
-
-## Update 43 — published to main (build running)
+## Update 43 — released
 
 ### Queue
 (empty — everything below is built and tested on the computer, not yet on a phone)

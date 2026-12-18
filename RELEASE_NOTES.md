@@ -1,32 +1,33 @@
-# Gen45 (GENESIS 45.0.0) — Sie arbeitet eine Aufgabenliste allein ab
+# Gen46 (GENESIS 46.0.0) — Letzter Aufräum-Schritt, Basis für den neuen Ablauf
 
-Installiert sich direkt über v38 bis v44 (gleiche Signatur). Deine Daten bleiben erhalten.
+Installiert sich direkt über v38 bis v45 (gleiche Signatur). Deine Daten bleiben erhalten.
 
 **Aufgabenliste**
-- Schreib „Aufgaben:“ und darunter 2 bis 5 Aufgaben, eine pro Zeile. Oder: Plus-Menü › „Ihr eine Aufgabenliste geben“.
-- Sie plant zu jeder Aufgabe die Websuchen und zeigt dir alles einmal. Ein Tipp auf „Starten“ gibt die ganze Liste frei.
-- Danach arbeitet sie Aufgabe für Aufgabe ab und schreibt zu jeder einen Bericht. Ist der Passwortschutz aus, läuft das auch weiter, wenn du in einer anderen App bist.
-- Die Benachrichtigung zeigt nur „Aufgabe 2 von 5“, nie den Inhalt. „Stopp“ dort oder in der App beendet die Liste.
-- Am Ende kommt eine Zusammenfassung: was erledigt ist, was offen blieb, was nicht erreicht wurde.
+- Tippst du während einer Liste in ihrem Browserfenster auf „Stopp“, fragt sie: nur diese Aufgabe überspringen oder die ganze Liste stoppen.
 
-**Gespräch**
-- Eine gestoppte oder abgeschnittene Antwort hat jetzt einen Knopf „Weiter“.
-- Ist eine Bitte unklar, soll sie erst kurz nachfragen statt zu raten.
+**Handy**
+- „Erstelle einen Kalendereintrag Zahnarzt“ öffnet die Kalender-App ausgefüllt. Zeit einstellen und speichern machst du selbst.
+- „Schreib eine SMS an 0170…: Text“ öffnet die Nachrichten-App ausgefüllt. Abschicken machst du selbst.
+- Passt ein Download nicht mehr auf die Speicherkarte, landet er auf dem Handy statt zu scheitern.
 
-**Grenzen**
-- Mit Passwortschutz stoppt die Liste, wenn die App sperrt.
-- Pausieren und Überspringen einzelner Aufgaben gibt es noch nicht.
+**Kürzere Menüs**
+- Bild-, Audio- und Videowerkzeuge: acht Alltagswerkzeuge in einfachen Worten.
+- Speicher & Sicherungen: freier Platz und Sicherungen.
+- Textdokument analysieren: Zusammenfassung und Stichwörter.
+- Gedächtnis durchsuchen: Notizen und frühere Chats.
+- Die technischen Einträge sind nicht gelöscht. Sie erscheinen im Entwicklermodus (Erweitert › Entwickler).
 
-**Geprüft**
-- Alle Tests und der vollständige Build auf dem Computer. Die Aufgabenliste ist auf keinem Handy getestet.
+**Stand**
+- Gen46 ist die Basis für den neuen Ablauf. Die Updates 43 bis 46 sind nur auf dem Computer und im automatischen Testhandy geprüft, nicht auf deinem Handy.
+- Was offen ist und was in welcher Reihenfolge zu testen ist, steht in UPDATE_QUEUE.md.
 
 ---
 
 # English
 
-Installs directly over v38 to v44 (same signature). Your data stays.
+Installs directly over v38 to v45 (same signature). Your data stays.
 
-- **Task list:** write "Tasks:" and 2 to 5 tasks below it, one per line, or use plus menu › "Give her a task list". She plans the searches for every task and shows everything once; one Start approves the whole list. She then works through it task by task and writes one report each, also while you are in another app when password protection is off. The notification shows only "Task 2 of 5". Stop there or in the app ends the list. A closing summary says what is done, what stayed open and what was not reached.
-- **Conversation:** a stopped or cut-off answer has a "Continue" button. When a request is unclear she is told to ask one short question first.
-- **Limits:** with password protection on, the list stops when the app locks. Pause and skip of single tasks do not exist yet.
-- **Checked:** all tests and the full build on the computer; the task list is not tested on a phone.
+- **Task list:** Stop in her browser window during a list asks whether to skip only this task or stop the whole list.
+- **Phone:** "create a calendar entry dentist" opens the calendar app filled in; "write a message to 0170…: text" opens the messages app filled in. You save or send yourself. A download that does not fit on the memory card goes to the phone.
+- **Shorter menus:** media tools, storage and backups, document analysis and memory search show only everyday entries in plain words. The technical entries are not deleted; they show in developer mode.
+- **State:** Gen46 is the base for the new workflow. Updates 43 to 46 are checked on the computer and in the automatic test phone only, not on your phone. Open points and the test order are in UPDATE_QUEUE.md.
