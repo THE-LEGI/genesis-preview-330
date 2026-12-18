@@ -197,6 +197,149 @@ final class Viewer {
 
     static final int PER_KIND = 100;
 
+    // ---- Update 41: she visits pages herself, one after another, in a window the owner can watch and stop ----
+
+    private static String asset(Activity a, String name) throws Exception {
+        try (java.io.InputStream in = a.getAssets().open(name); java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            return out.toString("UTF-8").trim();
+        }
+    }
+
+    /** A window with a checklist and a small browser view that loads one page at a time and runs one reading script on it. */
+    private static final class Visitor {
+        final Dialog dialog; final WebView web; final TextView steps, now; final android.widget.ScrollView stepScroll;
+        final Handler ui = new Handler(Looper.getMainLooper()); final StringBuilder list = new StringBuilder();
+        boolean closed, finished; int token; Runnable pageFinished, pageFailed; Runnable onStopped;
+
+        Visitor(Activity a, Host h, String heading) {
+            LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(h.background());
+            LinearLayout bar = new LinearLayout(a); bar.setOrientation(LinearLayout.HORIZONTAL); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackgroundColor(h.surface());
+            TextView title = new TextView(a); title.setText(heading); title.setTextSize(16); title.setTextColor(h.text()); title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.END); title.setPadding(h.dp(16), 0, h.dp(8), 0);
+            TextView stop = chip(a, h, Lang.t("Stop", "Stoppen"), Face.COLOR[Face.SAD]);
+            bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f)); bar.addView(stop); root.addView(bar);
+            steps = new TextView(a); steps.setTextSize(14); steps.setTextColor(h.text()); steps.setLineSpacing(h.dp(3), 1f); steps.setPadding(h.dp(16), h.dp(10), h.dp(16), h.dp(6));
+            stepScroll = new android.widget.ScrollView(a); stepScroll.addView(steps); root.addView(stepScroll, new LinearLayout.LayoutParams(-1, 0, 2f));
+            now = new TextView(a); now.setTextSize(12); now.setTextColor(Face.COLOR[Face.SMILE]); now.setSingleLine(true); now.setEllipsize(TextUtils.TruncateAt.MIDDLE); now.setPadding(h.dp(16), h.dp(4), h.dp(16), h.dp(6)); root.addView(now);
+            web = new WebView(a);
+            WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setGeolocationEnabled(false);
+            s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); s.setSupportMultipleWindows(false); s.setJavaScriptCanOpenWindowsAutomatically(false); s.setMediaPlaybackRequiresUserGesture(true); s.setSaveFormData(false);
+            s.setBlockNetworkImage(true); s.setLoadWithOverviewMode(true); s.setUseWideViewPort(true);
+            if (Build.VERSION.SDK_INT >= 26) { s.setSafeBrowsingEnabled(true); web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS); }
+            try { CookieManager.getInstance().setAcceptThirdPartyCookies(web, false); } catch (RuntimeException ignored) {}
+            web.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return !allowed(String.valueOf(request.getUrl())); }
+                @Override public void onPageFinished(WebView view, String target) { if (pageFinished != null) pageFinished.run(); }
+                @Override public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) { if (request.isForMainFrame() && pageFailed != null) pageFailed.run(); }
+            });
+            web.setWebChromeClient(new WebChromeClient());
+            final FrameLayout holder = new FrameLayout(a); holder.addView(web, new FrameLayout.LayoutParams(-1, -1)); root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 3f));
+            dialog = fullScreen(a, root, h.background());
+            if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            stop.setOnClickListener(v -> dialog.dismiss());
+            dialog.setOnDismissListener(d -> {
+                OPEN.remove(dialog); boolean stopped = !finished; closed = true; ui.removeCallbacksAndMessages(null);
+                try { web.stopLoading(); web.loadUrl("about:blank"); holder.removeAllViews(); web.destroy(); } catch (RuntimeException ignored) {}
+                if (stopped && onStopped != null) onStopped.run();
+            });
+            dialog.show();
+        }
+        void line(String mark, String text) { list.append(mark).append("  ").append(text).append('\n'); steps.setText(list.toString().trim()); stepScroll.post(() -> stepScroll.fullScroll(View.FOCUS_DOWN)); }
+        void finish() { finished = true; if (!closed) dialog.dismiss(); }
+        /** Loads one page, lets it settle, runs the script; `then` gets the script's value, or null when the page did not load in time. */
+        void visit(final String url, final String js, final int settle, final android.webkit.ValueCallback<String> then) {
+            if (closed) return;
+            final int mine = ++token; final boolean[] done = {false}; final Runnable[] eval = new Runnable[1];
+            now.setText(url.replaceFirst("^https://", ""));
+            final Runnable fail = () -> { if (closed || mine != token || done[0]) return; done[0] = true; pageFinished = null; pageFailed = null; try { web.stopLoading(); } catch (RuntimeException ignored) {} then.onReceiveValue(null); };
+            eval[0] = () -> {
+                if (closed || mine != token || done[0]) return; done[0] = true; ui.removeCallbacks(fail); pageFinished = null; pageFailed = null;
+                web.evaluateJavascript(js, value -> { if (!closed && mine == token) then.onReceiveValue(value); });
+            };
+            pageFinished = () -> { if (closed || mine != token || done[0]) return; ui.removeCallbacks(eval[0]); ui.postDelayed(eval[0], settle); };
+            pageFailed = () -> { ui.removeCallbacks(fail); ui.post(fail); };
+            ui.postDelayed(fail, 20000);
+            if (!allowed(url)) { ui.post(fail); return; }
+            web.loadUrl(url);
+        }
+    }
+
+    interface Collected { void done(JSONArray pages, boolean stopped); }
+    static final String SEARCH = "https://html.duckduckgo.com/html/?q=";
+    static final int MAX_PAGES = 6, PAGE_TEXT = 6000;
+
+    /** Web search: for each query the result page, then the top results one after another. Sign-in pages and empty pages are skipped. */
+    static void research(final Activity a, final Host h, String heading, final List<String> queries, final int perQuery, final Collected done) {
+        if (a.isFinishing() || queries == null || queries.isEmpty()) { done.done(new JSONArray(), false); return; }
+        final String resultsJs; try { resultsJs = asset(a, "viewer_results.js"); } catch (Exception e) { done.done(new JSONArray(), false); return; }
+        final Visitor v = new Visitor(a, h, heading);
+        final JSONArray pages = new JSONArray(); final java.util.Set<String> seen = new java.util.HashSet<>();
+        v.onStopped = () -> done.done(pages, true);
+        final Runnable[] nextQuery = new Runnable[1]; final int[] qi = {-1};
+        nextQuery[0] = () -> {
+            qi[0]++;
+            if (qi[0] >= queries.size() || pages.length() >= MAX_PAGES) { v.finish(); done.done(pages, false); return; }
+            final String query = queries.get(qi[0]);
+            v.line("🔎", Lang.t("Search: ", "Suche: ") + query);
+            String address; try { address = SEARCH + java.net.URLEncoder.encode(query, "UTF-8"); } catch (Exception e) { nextQuery[0].run(); return; }
+            v.visit(address, resultsJs, 900, value -> {
+                final List<JSONObject> found = new ArrayList<>();
+                try { JSONArray list = array(value); for (int i = 0; i < list.length(); i++) { JSONObject o = list.optJSONObject(i); if (o != null && allowed(o.optString("u"))) found.add(o); } } catch (Exception ignored) {}
+                if (found.isEmpty()) { v.line("✗", value == null ? Lang.t("The search page did not load.", "Die Suchseite hat nicht geladen.") : Lang.t("The search page showed no results.", "Die Suchseite zeigte keine Ergebnisse.")); nextQuery[0].run(); return; }
+                final int[] index = {-1}, taken = {0}; final Runnable[] nextPage = new Runnable[1];
+                nextPage[0] = () -> {
+                    index[0]++;
+                    if (taken[0] >= perQuery || index[0] >= found.size() || index[0] >= perQuery + 3 || pages.length() >= MAX_PAGES) { nextQuery[0].run(); return; }
+                    final JSONObject c = found.get(index[0]); final String u = c.optString("u"), site = PictureSaver.site(u);
+                    if (!seen.add(u.replaceAll("[?#].*$", ""))) { nextPage[0].run(); return; }
+                    v.visit(u, READ_JS, 1300, read -> {
+                        try {
+                            if (read == null) v.line("✗", site + Lang.t(" · did not load", " · hat nicht geladen"));
+                            else {
+                                JSONObject o = object(read); String text = o.optString("text").trim();
+                                if (o.optBoolean("signIn")) v.line("✗", site + Lang.t(" · sign-in page, skipped", " · Anmeldeseite, übersprungen"));
+                                else if (text.length() < 400) v.line("✗", site + Lang.t(" · no readable text", " · kein lesbarer Text"));
+                                else {
+                                    String title = o.optString("title").trim(); if (title.isEmpty()) title = c.optString("t");
+                                    pages.put(new JSONObject().put("title", title).put("url", u).put("text", text.length() > PAGE_TEXT ? text.substring(0, PAGE_TEXT) : text).put("query", query));
+                                    taken[0]++; v.line("✓", (title.length() > 60 ? title.substring(0, 60) + "…" : title) + " · " + site);
+                                }
+                            }
+                        } catch (Exception e) { v.line("✗", site + Lang.t(" · could not be read", " · ließ sich nicht lesen")); }
+                        nextPage[0].run();
+                    });
+                };
+                nextPage[0].run();
+            });
+        };
+        nextQuery[0].run();
+    }
+
+    /** Collects the full picture behind each preview: opens every picture page once and takes its main picture. */
+    private static void collectFull(final Activity a, final Host h, final List<JSONObject> previews, final List<JSONObject> others, final String agent, final String page) {
+        final String js; try { js = script(a, "main", ""); } catch (Exception e) { return; }
+        final Visitor v = new Visitor(a, h, Lang.t("Collecting full pictures", "Sammle volle Bilder"));
+        final JSONArray result = new JSONArray(); for (JSONObject o : others) result.put(o);
+        final java.util.Set<String> seen = new java.util.HashSet<>();
+        final int total = Math.min(previews.size(), 40); final int[] index = {-1}, got = {0}; final Runnable[] next = new Runnable[1];
+        final Runnable show = () -> { try { showFiles(a, h, result, agent, page); } catch (RuntimeException ignored) {} };
+        v.onStopped = show;
+        next[0] = () -> {
+            index[0]++;
+            if (index[0] >= total) { v.line(got[0] > 0 ? "✓" : "✗", got[0] + Lang.t(" full pictures found", " volle Bilder gefunden")); v.finish(); show.run(); return; }
+            final JSONObject p = previews.get(index[0]); final String target = p.optString("p");
+            v.visit(target, js, 1100, value -> {
+                String u = ""; try { if (value != null) u = object(value).optString("u"); } catch (Exception ignored) {}
+                try {
+                    if (allowed(u) && seen.add(u)) { result.put(new JSONObject().put("u", u).put("k", "image").put("l", p.optString("l")).put("w", 0).put("h", 0).put("p", "")); got[0]++; v.line("✓", (index[0] + 1) + "/" + total + " · " + Uri.parse(u).getLastPathSegment()); }
+                    else { result.put(p); v.line("✗", (index[0] + 1) + "/" + total + Lang.t(" · no larger picture found", " · kein größeres Bild gefunden")); }
+                } catch (Exception ignored) {}
+                next[0].run();
+            });
+        };
+        next[0].run();
+    }
+
     /** The three-dot menu of a viewer screen. */
     private static TextView more(final Activity a, Host h, int color, final Runnable download) {
         TextView dots = chip(a, h, "⋮", color); dots.setTextSize(22); dots.setContentDescription(Lang.t("More", "Mehr"));
@@ -237,6 +380,16 @@ final class Viewer {
             }
             list.removeAllViews();
             final List<JSONObject> items = lists.get(current[0]); final String kind = kinds[current[0]];
+            if ("image".equals(kind)) {
+                final List<JSONObject> previews = new ArrayList<>(), rest = new ArrayList<>();
+                for (int k = 0; k < 3; k++) for (JSONObject o : lists.get(k)) { if (k == 1 && allowed(o.optString("p"))) previews.add(o); else rest.add(o); }
+                if (!previews.isEmpty()) {
+                    TextView collect = new TextView(a); collect.setText(Lang.t("⤓  Collect the full pictures of ", "⤓  Volle Bilder sammeln für ") + Math.min(previews.size(), 40) + Lang.t(" previews", " Vorschauen"));
+                    collect.setTextSize(14); collect.setTextColor(h.accent()); collect.setMinHeight(h.dp(48)); collect.setGravity(Gravity.CENTER_VERTICAL); collect.setPadding(h.dp(8), 0, h.dp(8), 0); collect.setFocusable(true);
+                    collect.setOnClickListener(v -> { dialog.dismiss(); collectFull(a, h, previews, rest, agent, page); });
+                    list.addView(collect);
+                }
+            }
             if (items.isEmpty()) {
                 TextView none = new TextView(a); none.setTextColor(h.secondary()); none.setTextSize(14); none.setPadding(h.dp(8), h.dp(24), h.dp(8), 0);
                 none.setText("video".equals(kind) ? Lang.t("This page offers no video as a file. A video that only plays inside the page can be watched in the browser view, but not saved.", "Diese Seite bietet kein Video als Datei an. Ein Video, das nur in der Seite läuft, kannst du in der Browseransicht ansehen, aber nicht speichern.")

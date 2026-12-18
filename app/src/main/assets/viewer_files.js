@@ -60,5 +60,13 @@ document.querySelectorAll('img').forEach(function(i){
   if(small&&b.same&&b.page&&i.naturalWidth<60)return;
   add(b.u,'image',i.alt||i.title,b.same?i.naturalWidth:0,b.same?i.naturalHeight:0,b.same?b.page:'');
 });
+if(mode==='main'){
+  /* the one full picture of a picture page: a link named "original" first, else the largest picture shown, else the page's own preview picture */
+  var pics=out.filter(function(o){return o.k==='image'&&!o.p}),pick='';
+  for(var i=0;i<pics.length&&!pick;i++)if(/original|full ?size|full ?res|hi-?res|download|originalbild/i.test(pics[i].l)&&I.test(path(pics[i].u)))pick=pics[i].u;
+  if(!pick){var area=0;pics.forEach(function(o){if(o.w>=300&&o.w*o.h>area){area=o.w*o.h;pick=o.u;}});}
+  if(!pick){var big=pics.filter(function(o){return !o.w});if(big.length)pick=big[0].u;}
+  return JSON.stringify({u:pick});
+}
 return JSON.stringify(out);
 })
