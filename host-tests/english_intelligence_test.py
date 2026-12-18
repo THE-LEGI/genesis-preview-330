@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as d:
 java=(root/'app/src/main/java/org/genesis/preview/MainActivity.java').read_text()
 panel=java.split('private void voiceMenu(){',1)[1].split('private void toggleSimpleVoice()',1)[0]
 # Update 30: speech is bilingual (German first, English second); the English-only routing checks are obsolete.
-check(all(x in panel for x in ('Set up / change voice','Test voice','Voice settings','Speech language · English / Deutsch / Auto')),'top-level voice controls with language choice')
+check(all(x in panel for x in ('Choose voice','Test voice','Voice settings','Speech language')),'top-level voice controls with language choice')
 check('voice-auto-english' in java and 'VoicePolicy.canAutoRead(' in java,'persistent opt-in gates automatic speech')
 check('Speech finished.' in java and 'Accept voice' in java and 'referenceAuthorized()' in java,'audition before owner acceptance source wiring')
 check('candidateForVersion(this,installedVersion())' in java and 'pendingSourceBuild()' in java,'pending build and stale candidate checks')

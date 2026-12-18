@@ -2,46 +2,47 @@
 
 One sentence per feature of the update that is being developed. An entry moves to "Done" when it is built and tested on the computer.
 
-## Update 44 — ready for release
-
-### Queue
-(empty — everything below is built and tested on the computer, not yet on a phone)
+## Update 44 — ready for release (app name: Gen44)
 
 ### Done
-1. **Finished notice** — work that ends while she is not on screen is announced with one notification that shows no content.
-2. **Session stays when you leave** — with password protection off, the online chat mode and reading aloud continue; only the microphone always stops.
-3. **Pictures and videos of an opened page** — "show pictures" and "show videos" now also work for a page you only opened or named, not just one she read.
-4. **Refusal net for pages** — if her model says it cannot open, show or download something, one tap opens the page in her browser view.
-5. **Largest versions from the gallery** — under a numbered picture list one tap opens the same page in her browser view with the file list.
-6. **Developer place** — NEXUS, package tools, advanced workspace and the development charter moved into one "Developer" entry under Advanced; nothing was deleted.
-7. **Short Advanced page** — Advanced now shows only self-test, error log, diagnostics and Developer.
-8. **Quick replies** — under her own longer answers four buttons ask for it shorter, simpler, in more detail or with an example.
+Cleanup
+1. **Old web interface removed** — the core lost its unused browser interface and local server and is about a third smaller.
+2. **Developer mode** — one switch under Advanced › Developer, off by default; developer entries and typed development commands only show when it is on.
+3. **Developer place** — NEXUS, chat engine, package tools, workspace, charter, voice laboratory and diagnostics live there; nothing was deleted.
+4. **Short Advanced page** — only self-test, error log, diagnostics and Developer.
+5. **Simpler voice menu** — plain names, eight entries instead of ten.
+6. **Simpler research menu** — "Learn a topic and keep it" and "Turn internet off"; the deep variants only in developer mode.
+7. **App name** — the app is called "Gen" plus the update number (Gen44).
 
-## Update 45 — plan (not started)
-Theme: she does more on the phone and works on her own. Second half of the cleanup.
+Interaction
+8. **Share to GENESIS** — a link or text shared from another app lands in her message bar; you add what she should do and send.
+9. **Quick replies** — under her own longer answers: Shorter, Simpler, More detail, Example.
+10. **Finished notice** — one notification when work ends while she is not on screen, without content.
+11. **Session stays when you leave** — with password protection off, online mode and reading aloud continue; the microphone always stops.
+12. **Pictures and videos of an opened page** — work for a page you only opened or named.
+13. **Refusal net** — if her model says it cannot open or show something, one tap opens the page in her browser view.
+14. **Largest versions from the gallery** — one tap opens the page in her browser view with the file list.
 
-Her with other apps
-1. **Share to GENESIS** — a link, text or picture shared from any app lands in her chat, ready to read or look at.
-2. **More phone actions** — alarm, calendar entry, call or message draft, navigation, open a setting; each one asks before it leaves her.
-3. **Share from GENESIS** — every answer, report and file goes to another app with one tap.
+## Update 45 — plan: she acts on her own
+1. **Task list** — several tasks at once, all planned searches approved in one step.
+2. **Works the list off alone** — in the background, one report each, with pause, skip and stop.
+3. **Progress notice** — "Task 2 of 5", never the content.
+4. **Summary when you come back** — what she found and what stayed open.
+5. **Learns from reports** — key facts become removable encrypted notes.
+6. **Self-review** — searches that found nothing are worded differently next time.
+7. **Asks back** — one short question when a request is unclear.
+8. **Continue** — a stopped answer can be continued with one tap.
+9. **More phone actions** — alarm, calendar, call or message draft, navigation; each asks first.
 
-She acts on her own
-4. **Task list** — you give her several tasks at once and approve all planned searches in one step.
-5. **Works the list off alone** — task after task in the background, one report each.
-6. **Pause, skip, stop** — in the app and in the notification, which shows "Task 2 of 5" and never the content.
-7. **Summary when you come back** — what she found and what stayed open.
-8. **Learns from reports** — key facts become encrypted notes she uses later; each one removable.
-9. **Self-review** — searches that found nothing are worded differently next time.
-
-Talking with her
-10. **Asks back** — when a request is unclear she asks one short question instead of guessing.
-11. **Continue** — a stopped answer gets a "Continue" button that picks up where it ended.
-
-Cleanup, part two
-12. **Settings in plain words** — every settings row and dialog gets a short, simple description; old English-only dialogs get German.
-13. **Voice menu tidied** — voice audition and engine details move to Developer.
-14. **Less memory for the model** — so the model and the browser view fit together more often on 8 GB.
-15. **Memory card fallback**, **remaining German error messages**, **old web interface removed from the core**.
+## Update 46 — plan: final cleanup and buffer
+1. **One research flow** — web search, read a link, Task; the old typed research commands go.
+2. **Two memory stores to see** — notes and conversations; no data deleted.
+3. **One online-help screen**, **one updates screen**, **one memory card & backup screen**.
+4. **Core, part two** — remove the self-description modules and unused tables' code.
+5. **Passphrase once per session** when protection is on.
+6. **Plain words everywhere**, German for the remaining messages.
+7. **Less memory for the model**, **memory card fallback for downloads**.
+8. Whatever 44 and 45 leave open.
 
 Limits that stay: every search is shown before it is sent, sign-in pages are not read, nothing is downloaded or sent to another app without your tap.
 
