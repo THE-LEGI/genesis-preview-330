@@ -25,6 +25,9 @@ public final class DiagLogTest {
         ok(size <= DiagLog.MAX_BYTES + 1024 && log.contains("line 3999 ") && !log.contains("line 0 ") && log.startsWith("20"), "a full log keeps the newest entries and stays small");
         DiagLog.clear();
         ok(DiagLog.read().isEmpty(), "clearing empties it");
+                ok(DiagLog.exitName(3).contains("low memory") && DiagLog.exitName(5).contains("native") && DiagLog.exitName(99).contains("99"), "Android's exit reasons get plain words");
+        ok(DiagLog.exitProblem(3) && DiagLog.exitProblem(5) && DiagLog.exitProblem(6) && !DiagLog.exitProblem(10) && !DiagLog.exitProblem(16), "low memory, crashes and freezes count as problems; ordinary closes do not");
+        ok(DiagLog.megabytes(314572800L).equals("300 MB") && DiagLog.megabytes(0).isEmpty(), "memory is shown in megabytes");
         System.out.println(n + " error log checks passed");
     }
 }

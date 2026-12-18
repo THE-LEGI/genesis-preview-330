@@ -73,4 +73,28 @@ final class DiagLog {
     }
 
     static void clear() { File f = file; if (f != null) synchronized (LOCK) { f.delete(); } }
+    /** Update 43: Android's own reason why the app's process ended (ApplicationExitInfo), in plain words. */
+    static String exitName(int reason) {
+        switch (reason) {
+            case 1: return "the app ended itself";
+            case 2: return "ended by a system signal";
+            case 3: return "Android needed the memory (low memory)";
+            case 4: return "crash in the app code";
+            case 5: return "crash in the native engine";
+            case 6: return "the app did not respond (ANR)";
+            case 7: return "start failed";
+            case 8: return "a permission was changed";
+            case 9: return "Android stopped it for using too many resources";
+            case 10: return "closed by the user or the system on request";
+            case 11: return "stopped by the user";
+            case 12: return "a system part it depends on ended";
+            case 13: return "ended by the system for another reason";
+            case 14: return "ended while frozen in the background";
+            case 15: case 16: return "ended because the app was updated or changed";
+            default: return "unknown reason " + reason;
+        }
+    }
+    /** True for the reasons that mean something went wrong, not an ordinary close. */
+    static boolean exitProblem(int reason) { return reason == 3 || reason == 4 || reason == 5 || reason == 6 || reason == 7 || reason == 9 || reason == 12; }
+    static String megabytes(long bytes) { return bytes <= 0 ? "" : (bytes / 1048576) + " MB"; }
 }

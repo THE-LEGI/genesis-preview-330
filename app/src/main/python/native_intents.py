@@ -79,8 +79,24 @@ def research_intent(text):
     if m:return ('read',m[1])
     # Update 33: everyday wording. The owner still confirms the exact public query before anything is sent.
     m=re.fullmatch(r'(?:search for|google|browse for|search up|look up online|find out about|suche nach|such nach|google nach|finde heraus)\s+(.{2,200})',s,re.I)
-    if m and not re.match(r'(?:my|mein|meine|meinen|meiner|our|unser|the chat|memory|memories|notes?|notizen|chats?|past|old|saved|files?|dateien)\b',m[1],re.I):
+    PRIVATE=r'(?:(?:in|for|about|on|nach|über|zu|in)\s+)?(?:my|mein|meine|meinen|meiner|meinem|our|unser|unsere|the chat|memory|memories|notes?|notizen|chats?|past|old|saved|files?|dateien)\b'
+    if m and not re.match(PRIVATE,m[1],re.I):
         return ('search',m[1].strip().rstrip('?!.,'))
+    # Update 43: the ways people really ask for it ("take research on …", "research …", "look up …").
+    NATURAL=(r'(?:take|do|make|run|start|conduct|carry out)\s+(?:some\s+|a\s+|a bit of\s+|more\s+)?(?:web\s+|online\s+)?(?:research|search)\s+(?:on|about|into|for|of)\s+(.+)',
+              r'(?:research|google)\s+(?!dossier\b|plan\b|:)(?:on\s+|about\s+|into\s+)?(.{3,})',
+              r'(?:search|look)\s+(?:for|up)\s+(.{3,})',
+              r'(?:look into|find out about|find out more about|find something about|find more about)\s+(.{3,})',
+              r'what can you find(?:\s+out)?\s+(?:about|on)\s+(.{3,})',
+              r'(?:recherchiere|google|googel)\s+(?:mal\s+)?(?:nach\s+|über\s+|zu\s+)?(.{3,})',
+              r'(?:suche|such)\s+(?:mal\s+)?(?:nach|über)\s+(.{3,})',
+              r'(?:mach|mache|starte)\s+(?:mal\s+)?(?:eine\s+)?(?:recherche|suche)\s+(?:zu|über|nach)\s+(.{3,})',
+              r'(?:finde\s+(?:etwas\s+|mehr\s+)?(?:über|zu)|finde heraus über|informiere dich über)\s+(.{3,})')
+    for pat in NATURAL:
+        m=re.fullmatch(pat,s,re.I)
+        if m:
+            topic=re.sub(r'^(?:the\s+topic\s+|das\s+thema\s+)','',m[1].strip().rstrip('?!.,'),flags=re.I)
+            return None if re.match(PRIVATE,topic,re.I) or re.search(r'\b(?:my|mein|meine|meinen|meiner|meinem)\s+(?:notes?|notizen|memory|chats?|files?|dateien)\b',topic,re.I) else ('search',topic)
     return None
 
 def memory_intent(text):

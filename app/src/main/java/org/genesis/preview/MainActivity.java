@@ -90,8 +90,8 @@ public class MainActivity extends Activity {
     /** A failed or stopped request keeps what is already on screen; only the empty answer placeholder goes. */
     private void keepLive(){if(liveAnswer!=null&&liveAnswer.getText().length()==0)body.removeView(liveAnswer);liveQuestion=null;liveAnswer=null;}
     private void clearLive(){if(liveQuestion!=null)body.removeView(liveQuestion);if(liveAnswer!=null)body.removeView(liveAnswer);liveQuestion=null;liveAnswer=null;}
-    @Override public void onLowMemory(){super.onLowMemory();stopSpeech();if(liveAnswer!=null&&NativeChat.AVAILABLE)NativeChat.cancel();releaseModel();}
-    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)stopSpeech();if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL&&liveAnswer!=null&&NativeChat.AVAILABLE)NativeChat.cancel();if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)releaseModel();}
+    @Override public void onLowMemory(){super.onLowMemory();DiagLog.add("memory","Android reports low memory; the model is released");stopSpeech();if(liveAnswer!=null&&NativeChat.AVAILABLE)NativeChat.cancel();releaseModel();}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)DiagLog.add("memory","Android reports critically low memory while GENESIS is open"+(liveAnswer!=null?"; the running answer is stopped":""));if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)stopSpeech();if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL&&liveAnswer!=null&&NativeChat.AVAILABLE)NativeChat.cancel();if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)releaseModel();}
     private int mediaOp=-1;
     private boolean creatorSessionRequested, creatorLocalRunning;
     private final Runnable creatorLocalCancel=()->{if(creatorLocalRunning)cancelWork();};
@@ -567,7 +567,7 @@ public class MainActivity extends Activity {
     /** The build machine's emulator is not the owner's phone; the automatic self-test stays out of its start-up check. */
     private static boolean emulator(){String h=String.valueOf(android.os.Build.HARDWARE);return h.contains("ranchu")||h.contains("goldfish");}
     @Override public void onCreate(Bundle state) {
-        DiagLog.start(getFilesDir(),installedVersion());
+        DiagLog.start(getFilesDir(),installedVersion());recordLastExits();
         if(!crashHook){crashHook=true;final Thread.UncaughtExceptionHandler before=Thread.getDefaultUncaughtExceptionHandler();
             Thread.setDefaultUncaughtExceptionHandler((thread,problem)->{try{DiagLog.crash(thread.getName(),problem);}catch(Throwable ignored){}if(before!=null)before.uncaughtException(thread,problem);});}
         Lang.set(getPreferences(MODE_PRIVATE).getString("ui_language",Lang.SYSTEM),java.util.Locale.getDefault().getLanguage());
@@ -1536,7 +1536,7 @@ public class MainActivity extends Activity {
     }
     /** A message that could not be sent returns to the empty writing bar, so nothing typed is lost. */
     private void giveBack(String text){if(text!=null&&question.getText().toString().trim().isEmpty()){question.setText(text);question.setSelection(question.getText().length());}}
-    private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");if(r.has("error"))giveBack(text);clearLive();render(r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));semanticIndexSoon();
+    private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");if(r.has("error"))giveBack(text);clearLive();render(r);offerWebInstead(text,r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));semanticIndexSoon();
         org.json.JSONArray history=r.optJSONArray("history");JSONObject latest=history==null||history.length()==0?null:history.optJSONObject(history.length()-1);
         String answer=latest==null?"":latest.optString("answer"),lang=outputLanguage(answer);
         boolean turn=voiceTurns.thinking();boolean allowed=latest!=null&&text.equals(latest.optString("question"))&&VoicePolicy.canAutoRead(turn||automaticVoice(),voiceReady(),latest.optBoolean("incomplete"),latest.optBoolean("excerpt"),latest.optString("problem"),answer);
@@ -1566,7 +1566,7 @@ public class MainActivity extends Activity {
         boolean investigation="investigation".equals(mode);
         String investigationConsent="";
         if(investigation){org.json.JSONArray qs=route.optJSONArray("research_queries");if(qs==null||qs.length()!=3){error("Invalid investigation plan.");return;}investigationConsent=(route.has("self_research_reason")?"I chose "+topic+" to "+route.optString("self_research_reason")+".\n\n":"")+"Send these public queries to Wikipedia, Crossref and (stage 1) Europe PMC. Completed stages are saved encrypted for resume; no private notes or history are sent.\n\n"+qs.optString(0)+"\n"+qs.optString(1)+"\n"+qs.optString(2);}
-        (webSearch&&text.length()<=1900?new PrivateDialogBuilder(this).setNeutralButton(Lang.t("Without web","Ohne Web"),(d,w)->{question.setText("Local only: "+text);sendChat();}):new PrivateDialogBuilder(this)).setTitle(Lang.t("Search the web?","Im Web suchen?")).setMessage(investigation?investigationConsent:(webSearch?Lang.t("I search the web for this (DuckDuckGo, or Mojeek if that does not answer), open the best results in my browser view and read them. You can watch and stop at any time. Sign-in pages are skipped.","Ich suche das im Web (DuckDuckGo, sonst Mojeek), öffne die besten Treffer in meiner Browseransicht und lese sie. Du kannst zusehen und jederzeit stoppen. Anmeldeseiten überspringe ich."):advanced?"Send only this public topic to Groq browser search (provider may access other public search services). No local history or notes.":read?(PagePictures.afterRead(text)=='p'?"Afterwards I fetch up to 40 pictures of this page and show them numbered. ":PagePictures.afterRead(text)=='m'?"Afterwards I list the videos and sounds of this page. ":"")+(Eyes.ready(this)?"Request this public HTTPS page, up to three of its pictures (and the access rules). The text and what the pictures show are also kept as encrypted notes, so GENESIS can use them later:":"Request this public HTTPS page (and its access rules). Its readable text is also kept as an encrypted note, so GENESIS can use it later:"):dossier?"Send only this public topic to Wikipedia, Crossref, Europe PMC and arXiv (normalized search phrase):":deep?"Send only this public topic to Wikipedia, Crossref and Europe PMC:":"Send only this public topic to Wikipedia and Crossref:")+"\n\n"+topic+"\n\nNo private notes or chat history are sent."+(("learn".equals(mode)||"dossier_learn".equals(mode))?"\nRetrieved evidence will be saved to encrypted memory as unverified material.":"")).setView(password).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Research",(d,w)->{
+        (webSearch&&text.length()<=1900?new PrivateDialogBuilder(this).setNeutralButton(Lang.t("Without web","Ohne Web"),(d,w)->{question.setText("Local only: "+text);sendChat();}):new PrivateDialogBuilder(this)).setTitle("Confirm public research").setMessage(investigation?investigationConsent:(webSearch?Lang.t("I search the web for this (DuckDuckGo, or Mojeek if that does not answer), open the best results in my browser view and read them. You can watch and stop at any time. Sign-in pages are skipped.","Ich suche das im Web (DuckDuckGo, sonst Mojeek), öffne die besten Treffer in meiner Browseransicht und lese sie. Du kannst zusehen und jederzeit stoppen. Anmeldeseiten überspringe ich."):advanced?"Send only this public topic to Groq browser search (provider may access other public search services). No local history or notes.":read?(PagePictures.afterRead(text)=='p'?"Afterwards I fetch up to 40 pictures of this page and show them numbered. ":PagePictures.afterRead(text)=='m'?"Afterwards I list the videos and sounds of this page. ":"")+(Eyes.ready(this)?"Request this public HTTPS page, up to three of its pictures (and the access rules). The text and what the pictures show are also kept as encrypted notes, so GENESIS can use them later:":"Request this public HTTPS page (and its access rules). Its readable text is also kept as an encrypted note, so GENESIS can use it later:"):dossier?"Send only this public topic to Wikipedia, Crossref, Europe PMC and arXiv (normalized search phrase):":deep?"Send only this public topic to Wikipedia, Crossref and Europe PMC:":"Send only this public topic to Wikipedia and Crossref:")+"\n\n"+topic+"\n\nNo private notes or chat history are sent."+(("learn".equals(mode)||"dossier_learn".equals(mode))?"\nRetrieved evidence will be saved to encrypted memory as unverified material.":"")).setView(password).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Research",(d,w)->{
             String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
             final Runnable classic=()->{
             if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
@@ -1735,6 +1735,7 @@ public class MainActivity extends Activity {
         if(!unlocked){cloudOff();discardCloudRecording();question.setText("");voiceAuto=false;micApproved=false;stopSpeech();semIndex=null;sessionHandler.removeCallbacks(semanticStep);}
         if(unlocked)biometricAsked=false;
         if(unlocked&&!busy)bringDraft();
+        if(unlocked&&!lastExitProblem.isEmpty()&&!emulator()){final String why=lastExitProblem;lastExitProblem="";root.postDelayed(()->{if(unlocked&&!closed&&!isFinishing())new PrivateDialogBuilder(this).setTitle(Lang.t("I was closed unexpectedly","Ich wurde unerwartet geschlossen")).setMessage(why).setPositiveButton("OK",null).show();},900);}
         if(unlocked&&!busy&&hostReady&&!selfTestAsked&&!emulator()&&!installedVersion().equals(getPreferences(MODE_PRIVATE).getString("selftest_version",""))){selfTestAsked=true;root.postDelayed(()->{if(unlocked&&!busy&&resumed&&waiting.isEmpty())runSelfTest(true);else selfTestAsked=false;},2500);}
         if(unlocked){semanticIndexSoon();routePolicy=s.optString("route_policy","online");cloudContext=s.optString("cloud_context","online");autoRemember=s.optBoolean("auto_remember",true);}
         if(unlocked&&s.has("nexus_auto")){
@@ -2948,6 +2949,7 @@ public class MainActivity extends Activity {
     /** The pages of a finished web search become one answer. Nothing read: the fallback runs, or she says so. */
     private void webAnswer(final String text,final String topic,final org.json.JSONArray pages,final boolean stopped,final String pass,final boolean task,final Runnable fallback,final boolean more){
         if(!unlocked||closed)return;
+        android.util.Log.i("GENESIS_WEB","search finished pages="+pages.length()+" stopped="+stopped+" task="+task);
         if(pages.length()==0){
             if(stopped){status.setVisibility(View.VISIBLE);status.setText(Lang.t("Stopped. Nothing was read.","Gestoppt. Es wurde nichts gelesen."));return;}
             DiagLog.add("search","no page read for a "+(task?"task":"search"));
@@ -2976,7 +2978,10 @@ public class MainActivity extends Activity {
                 }
             }
             result.remove("synthesis_prompt");
-            return saveChatResult(text,result);
+            JSONObject saved=saveChatResult(text,result);
+            // Counts only, never content: lets the build check and the error log see that the web path finished.
+            if(!saved.has("error"))android.util.Log.i("GENESIS_RESEARCH","completed evidence="+result.optInt("evidence")+" failures=0 synthesis="+(result.optString("origin").contains("local model")?"local":"none")+" web=1");
+            return saved;
         },r->{
             if(r.has("error")){giveBack(text);error(r.optString("error"));return;}
             finishChat(text,r);
@@ -3056,6 +3061,36 @@ public class MainActivity extends Activity {
                 })
                 .setPositiveButton(Lang.t("Continue task","Aufgabe fortsetzen"),(d,w)->{String next=Lang.t("Task: ","Aufgabe: ")+(open.isEmpty()?task:open+" ("+task+")");question.setText(next.length()>400?next.substring(0,400):next);question.setSelection(question.getText().length());showTab(0);}).show();
         });
+    }
+    /** Update 43: why Android ended the app the last times. New entries go to the error log; a real problem is also said once. */
+    private String lastExitProblem="";
+    private void recordLastExits(){
+        if(android.os.Build.VERSION.SDK_INT<30)return;
+        try{
+            android.content.SharedPreferences prefs=getSharedPreferences("genesis_diag",0);long seen=prefs.getLong("exit_seen",0),newest=seen;
+            android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+            java.util.List<android.app.ApplicationExitInfo> list=am.getHistoricalProcessExitReasons(getPackageName(),0,8);
+            for(int i=list.size()-1;i>=0;i--){
+                android.app.ApplicationExitInfo x=list.get(i);if(x.getTimestamp()<=seen)continue;newest=Math.max(newest,x.getTimestamp());
+                boolean visible=x.getImportance()<=android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE;
+                String what=DiagLog.exitName(x.getReason())+(visible?" while it was open or working":" while it was in the background")+(x.getRss()>0?", it used "+DiagLog.megabytes(x.getRss()*1024L):"")+" ("+new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.US).format(new java.util.Date(x.getTimestamp()))+")";
+                DiagLog.add("exit",what);
+                if(visible&&DiagLog.exitProblem(x.getReason()))lastExitProblem=x.getReason()==3||x.getReason()==9?Lang.t("Last time Android closed me because the phone ran out of free memory. Closing other apps before long answers helps. The details are in the error log.","Beim letzten Mal hat Android mich geschlossen, weil dem Handy der freie Arbeitsspeicher ausging. Es hilft, vor langen Antworten andere Apps zu schließen. Die Einzelheiten stehen im Fehlerprotokoll."):Lang.t("Last time I ended unexpectedly (","Beim letzten Mal bin ich unerwartet beendet worden (")+DiagLog.exitName(x.getReason())+Lang.t("). The details are in the error log under Settings → Advanced; please share it with the developer.","). Die Einzelheiten stehen im Fehlerprotokoll unter Einstellungen → Erweitert; bitte teile es mit dem Entwickler.");
+            }
+            if(newest>seen)prefs.edit().putLong("exit_seen",newest).apply();
+        }catch(RuntimeException e){DiagLog.add("exit","exit reasons could not be read");}
+    }
+    /** Update 43: her model said it cannot look something up, although she can. One tap starts the web search for the same question. */
+    private static final java.util.regex.Pattern NO_ACCESS=java.util.regex.Pattern.compile("(?is)\\b(?:(?:cannot|can't|can not|unable to|don't|do not)\\s+(?:have\\s+)?(?:access|browse|search|conduct|perform|take|do|retrieve)[^.\\n]{0,60}(?:internet|web|online|research|websites?|real[- ]time|external|current information)|(?:kann|habe)\\s+(?:nicht|keinen)[^.\\n]{0,40}(?:internet|web|online|recherch|zugriff auf)|knowledge (?:cutoff|cut-off)|my training data)");
+    private void offerWebInstead(final String text,JSONObject r){
+        try{
+            if(r==null||r.has("error")||!online||text==null||text.length()<8||text.length()>170||text.contains("\n")||text.contains("://")||text.matches("(?is)^\\s*(local only|task|aufgabe|auftrag)\\s*:.*"))return;
+            org.json.JSONArray history=r.optJSONArray("history");JSONObject latest=history==null||history.length()==0?null:history.optJSONObject(history.length()-1);
+            if(latest==null||!text.equals(latest.optString("question"))||!NO_ACCESS.matcher(latest.optString("answer")).find())return;
+            TextView web=label(Lang.t("🔎  I can look this up: search the web for it","🔎  Das kann ich nachsehen: im Web danach suchen"),15);web.setTextColor(accent());web.setPadding(0,dp(8),0,dp(8));web.setMinHeight(dp(44));web.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            web.setOnClickListener(v->{if(busy||!question.getText().toString().trim().isEmpty())return;body.removeView(web);question.setText("Search the web for "+text.replaceAll("[?!.]+$",""));sendChat();});
+            body.addView(web);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        }catch(RuntimeException ignored){}
     }
     private void askTask(){
         if(!unlocked||busy)return;

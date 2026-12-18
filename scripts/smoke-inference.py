@@ -137,6 +137,7 @@ while time.monotonic()<deadline:
     if result:break
     time.sleep(1)
 else:raise RuntimeError('Chat research did not complete through the public adapter')
+print('Web search path:',adb('logcat','-d','-s','GENESIS_WEB').strip().splitlines()[-1:],flush=True)
 wait_node('Answer details')
 if int(result[1])==0:
     find_in_chat('No readable source evidence. Review the access notes and retry with a different public topic.')

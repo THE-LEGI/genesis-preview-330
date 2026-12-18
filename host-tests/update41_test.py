@@ -89,4 +89,9 @@ ok(len(ne.GERMAN)>=85 and all(k in raised for k in ne.GERMAN),'every German word
 ok(all(k[-1]==v[-1] or v[-1] in '.“' for k,v in ne.GERMAN.items()) and not set(ne.GERMAN)&set(ne.TEXT),'the German wordings end like sentences and do not collide with the English table')
 ne.set_language('de');ok(ne.shown('Read the page first.')=='Lies zuerst die Seite.' and ne.shown('Something else.')=='Something else.','German app: newer messages are shown in German')
 ne.set_language('en');ok(ne.shown('Read the page first.')=='Read the page first.','English app: they stay English')
+import native_intents as ni
+ok(ni.research_intent('Take research on redbear from the fnaf franchise')==('search','redbear from the fnaf franchise') and ni.research_intent('research the history of lighthouses')==('search','the history of lighthouses') and ni.research_intent('mach eine Recherche zu Wärmepumpen')==('search','Wärmepumpen'),'natural ways to ask for research are understood')
+ok(all(ni.research_intent(x) is None for x in ('Research plan: quantum computing','research my old chats','look up the weather in my notes','search for my notes about x','What is gravity?')),'plans, private lookups and ordinary questions do not become web searches')
+import native_identity as nid
+ok('never say you have no web access' in nid.MODEL_IDENTITY,'her model is told that she can search the web')
 print('update41_test:',n,'checks passed')
