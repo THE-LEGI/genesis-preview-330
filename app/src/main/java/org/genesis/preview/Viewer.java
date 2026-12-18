@@ -65,7 +65,7 @@ final class Viewer {
     static String clock(int millis) { return ViewerRules.clock(millis); }
 
     private static final String READ_JS = "(function(){var b=document.body;return JSON.stringify({title:document.title||'',text:(b?b.innerText:'').slice(0,60000),signIn:!!document.querySelector('input[type=password]')});})()";
-    private static final String FILES_JS = "(function(){var out=[],seen={};function add(u,k,l){try{u=new URL(u,location.href).href}catch(e){return}if(u.indexOf('https://')!==0||seen[u]||out.length>=60)return;seen[u]=1;out.push({u:u,k:k,l:(l||'').replace(/\\s+/g,' ').trim().slice(0,80)});}"
+    private static final String FILES_JS = "(function(){var out=[],seen={};function add(u,k,l){try{u=new URL(u,location.href).href}catch(e){return}if(u.indexOf('https://')!==0||seen[u]||out.length>=400)return;seen[u]=1;out.push({u:u,k:k,l:(l||'').replace(/\\s+/g,' ').trim().slice(0,80)});}"
         + "document.querySelectorAll('video,audio').forEach(function(m){var k=m.tagName==='AUDIO'?'audio':'video';if(m.currentSrc)add(m.currentSrc,k,m.title);if(m.src)add(m.src,k,m.title);m.querySelectorAll('source[src]').forEach(function(s){add(s.src,k,m.title);});});"
         + "document.querySelectorAll('a[href]').forEach(function(a){var p=a.href.split(/[?#]/)[0].toLowerCase();if(/\\.(mp4|webm|m4v|mov|mkv|3gp)$/.test(p))add(a.href,'video',a.innerText);else if(/\\.(mp3|ogg|oga|opus|m4a|aac|wav|flac)$/.test(p))add(a.href,'audio',a.innerText);});"
         + "document.querySelectorAll('img').forEach(function(i){if(i.naturalWidth>=200&&i.naturalHeight>=200)add(i.currentSrc||i.src,'image',i.alt);});return JSON.stringify(out);})()";
@@ -181,24 +181,102 @@ final class Viewer {
         web.loadUrl(url);
     }
 
+    static final int PER_KIND = 100;
+
+    /** The three-dot menu of a viewer screen. */
+    private static TextView more(final Activity a, Host h, int color, final Runnable download) {
+        TextView dots = chip(a, h, "⋮", color); dots.setTextSize(22); dots.setContentDescription(Lang.t("More", "Mehr"));
+        dots.setOnClickListener(v -> {
+            android.widget.PopupMenu menu = new android.widget.PopupMenu(a, v);
+            menu.getMenu().add(Lang.t("Download", "Herunterladen"));
+            menu.setOnMenuItemClickListener(item -> { download.run(); return true; });
+            menu.show();
+        });
+        return dots;
+    }
+
+    /** What the page holds, shown like a file app: Videos, Pictures and Audio as three buttons, each a list. */
     private static void showFiles(final Activity a, final Host h, JSONArray found, final String agent, final String page) {
-        final List<JSONObject> items = new ArrayList<>();
-        for (int i = 0; i < found.length(); i++) { JSONObject o = found.optJSONObject(i); if (o != null && allowed(o.optString("u"))) items.add(o); }
-        if (items.isEmpty()) { new AlertDialog.Builder(a).setMessage(Lang.t("I found no pictures, videos or sounds that this page offers as files. A video that only plays inside the page can be watched here, but not saved.", "Ich habe keine Bilder, Videos oder Töne gefunden, die diese Seite als Datei anbietet. Ein Video, das nur in der Seite läuft, kannst du hier ansehen, aber nicht speichern.")).setPositiveButton(Lang.t("Close", "Schließen"), null).show(); return; }
-        String[] labels = new String[items.size()];
-        for (int i = 0; i < labels.length; i++) {
-            JSONObject o = items.get(i); String k = o.optString("k"), name = o.optString("l");
-            if (name.isEmpty()) name = Uri.parse(o.optString("u")).getLastPathSegment();
-            labels[i] = ("video".equals(k) ? "🎬  " : "audio".equals(k) ? "🎵  " : "🖼  ") + (i + 1) + " · " + (name == null || name.isEmpty() ? o.optString("u") : name);
+        final String[] kinds = {"video", "image", "audio"};
+        final List<List<JSONObject>> lists = new ArrayList<>();
+        for (int k = 0; k < 3; k++) lists.add(new ArrayList<JSONObject>());
+        for (int i = 0; i < found.length(); i++) {
+            JSONObject o = found.optJSONObject(i); if (o == null || !allowed(o.optString("u"))) continue;
+            for (int k = 0; k < 3; k++) if (kinds[k].equals(o.optString("k")) && lists.get(k).size() < PER_KIND) lists.get(k).add(o);
         }
-        new AlertDialog.Builder(a).setTitle(Lang.t("Files on this page", "Dateien auf dieser Seite")).setItems(labels, (d, i) -> {
-            final JSONObject o = items.get(i); final String u = o.optString("u"), k = o.optString("k");
-            if ("image".equals(k)) { askSave(a, h, u, "image/*", -1, agent, page); return; }
-            new AlertDialog.Builder(a).setTitle(labels[i]).setItems(new String[]{Lang.t("▶  Play here", "▶  Hier abspielen"), Lang.t("⬇  Save to my card", "⬇  Auf meiner Karte speichern")}, (dd, which) -> {
-                if (which == 0) { Map<String, String> headers = new HashMap<>(); headers.put("User-Agent", agent); if (page != null) headers.put("Referer", page); play(a, h, Uri.parse(u), k, labels[i], headers); }
-                else askSave(a, h, u, "video".equals(k) ? "video/*" : "audio/*", -1, agent, page);
-            }).show();
-        }).setNegativeButton(Lang.t("Close", "Schließen"), null).show();
+        LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(h.background());
+        LinearLayout bar = new LinearLayout(a); bar.setOrientation(LinearLayout.HORIZONTAL); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackgroundColor(h.surface());
+        TextView close = chip(a, h, "✕", h.text());
+        TextView title = new TextView(a); title.setTextSize(16); title.setTextColor(h.text()); title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setText(Lang.t("Files · ", "Dateien · ") + PictureSaver.site(page));
+        bar.addView(close); bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f)); root.addView(bar);
+        LinearLayout tabs = new LinearLayout(a); tabs.setOrientation(LinearLayout.HORIZONTAL); tabs.setPadding(h.dp(8), h.dp(8), h.dp(8), h.dp(4));
+        final String[] names = {Lang.t("Videos", "Videos"), Lang.t("Pictures", "Bilder"), Lang.t("Audio", "Audio")};
+        final TextView[] tab = new TextView[3];
+        final LinearLayout list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(h.dp(8), 0, h.dp(8), h.dp(16));
+        final Dialog dialog = fullScreen(a, root, h.background());
+        final Map<String, String> headers = new HashMap<>(); headers.put("User-Agent", agent); if (page != null) headers.put("Referer", page);
+        final Runnable[] fill = new Runnable[1]; final int[] current = {lists.get(0).isEmpty() ? (lists.get(1).isEmpty() ? (lists.get(2).isEmpty() ? 0 : 2) : 1) : 0};
+        fill[0] = () -> {
+            for (int k = 0; k < 3; k++) {
+                android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); g.setCornerRadius(h.dp(14)); g.setColor(k == current[0] ? h.accent() : h.surface());
+                tab[k].setBackground(g); tab[k].setTextColor(k == current[0] ? h.background() : h.text());
+            }
+            list.removeAllViews();
+            final List<JSONObject> items = lists.get(current[0]); final String kind = kinds[current[0]];
+            if (items.isEmpty()) {
+                TextView none = new TextView(a); none.setTextColor(h.secondary()); none.setTextSize(14); none.setPadding(h.dp(8), h.dp(24), h.dp(8), 0);
+                none.setText("video".equals(kind) ? Lang.t("This page offers no video as a file. A video that only plays inside the page can be watched in the browser view, but not saved.", "Diese Seite bietet kein Video als Datei an. Ein Video, das nur in der Seite läuft, kannst du in der Browseransicht ansehen, aber nicht speichern.")
+                    : "audio".equals(kind) ? Lang.t("No sound files found on this page.", "Keine Tondateien auf dieser Seite gefunden.") : Lang.t("No pictures found on this page.", "Keine Bilder auf dieser Seite gefunden."));
+                list.addView(none); return;
+            }
+            for (int i = 0; i < items.size(); i++) {
+                final JSONObject o = items.get(i); final String u = o.optString("u");
+                String label = o.optString("l"); String file = Uri.parse(u).getLastPathSegment(); if (file == null || file.isEmpty()) file = PictureSaver.site(u);
+                final String shown = label.isEmpty() ? file : label;
+                LinearLayout row = new LinearLayout(a); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(h.dp(4), h.dp(8), h.dp(4), h.dp(8)); row.setMinimumHeight(h.dp(60)); row.setFocusable(true);
+                TextView icon = new TextView(a); icon.setText("video".equals(kind) ? "▶" : "audio".equals(kind) ? "♪" : "▣"); icon.setTextSize(18); icon.setTextColor(h.background()); icon.setGravity(Gravity.CENTER);
+                android.graphics.drawable.GradientDrawable round = new android.graphics.drawable.GradientDrawable(); round.setShape(android.graphics.drawable.GradientDrawable.OVAL); round.setColor(h.accent()); icon.setBackground(round);
+                row.addView(icon, new LinearLayout.LayoutParams(h.dp(40), h.dp(40)));
+                LinearLayout texts = new LinearLayout(a); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(h.dp(14), 0, h.dp(6), 0);
+                TextView name = new TextView(a); name.setText(shown); name.setTextSize(15); name.setTextColor(h.text()); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                TextView sub = new TextView(a); sub.setText((i + 1) + " · " + (label.isEmpty() ? PictureSaver.site(u) : file)); sub.setTextSize(12); sub.setTextColor(h.secondary()); sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                texts.addView(name); texts.addView(sub); row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+                final Runnable download = () -> askSave(a, h, u, kind + "/*", -1, agent, page);
+                row.setOnClickListener(v -> { if ("image".equals(kind)) picture(a, h, u, shown, download); else play(a, h, Uri.parse(u), kind, shown, headers, download); });
+                list.addView(row);
+            }
+        };
+        for (int k = 0; k < 3; k++) {
+            final int index = k;
+            tab[k] = new TextView(a); tab[k].setText(names[k] + " " + lists.get(k).size()); tab[k].setTextSize(14); tab[k].setGravity(Gravity.CENTER); tab[k].setMinHeight(h.dp(44)); tab[k].setFocusable(true);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f); lp.setMargins(h.dp(3), 0, h.dp(3), 0); tabs.addView(tab[k], lp);
+            tab[k].setOnClickListener(v -> { current[0] = index; fill[0].run(); });
+        }
+        root.addView(tabs);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(a); scroll.addView(list); root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        close.setOnClickListener(v -> dialog.dismiss());
+        dialog.setOnDismissListener(d -> OPEN.remove(dialog));
+        fill[0].run(); dialog.show();
+    }
+
+    /** One picture, full screen, zoomable; the three-dot menu downloads it. */
+    private static void picture(final Activity a, final Host h, final String url, String title, Runnable download) {
+        if (!allowed(url)) return;
+        LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.BLACK);
+        LinearLayout top = new LinearLayout(a); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView close = chip(a, h, "✕", Color.WHITE);
+        TextView name = new TextView(a); name.setText(title == null ? "" : title); name.setTextSize(14); name.setTextColor(Color.WHITE); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) top.addView(more(a, h, Color.WHITE, download)); root.addView(top);
+        final WebView web = new WebView(a); web.setBackgroundColor(Color.BLACK);
+        WebSettings s = web.getSettings(); s.setJavaScriptEnabled(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setBuiltInZoomControls(true); s.setDisplayZoomControls(false); s.setLoadWithOverviewMode(true); s.setUseWideViewPort(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.setWebViewClient(new WebViewClient() { @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; } });
+        final FrameLayout holder = new FrameLayout(a); holder.addView(web, new FrameLayout.LayoutParams(-1, -1)); root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1f));
+        final Dialog d = fullScreen(a, root, Color.BLACK);
+        close.setOnClickListener(v -> d.dismiss());
+        d.setOnDismissListener(x -> { OPEN.remove(d); try { web.loadUrl("about:blank"); holder.removeAllViews(); web.destroy(); } catch (RuntimeException ignored) {} });
+        d.show(); web.loadUrl(url);
     }
 
     private static void askSave(Activity a, final Host h, final String fileUrl, final String mime, long length, final String agent, final String page) {
@@ -206,7 +284,7 @@ final class Viewer {
         new AlertDialog.Builder(a).setTitle(Lang.t("Save this file?", "Diese Datei speichern?"))
             .setMessage((name == null ? fileUrl : name) + (length > 0 ? " · " + PagePictures.size(length) : "") + "\n\n" + Lang.t("It is saved unchanged, sorted by website, on your memory card when one is in the phone.", "Sie wird unverändert gespeichert, nach Website sortiert, auf deiner Speicherkarte, wenn eine im Handy steckt."))
             .setNegativeButton(Lang.t("Cancel", "Abbrechen"), null)
-            .setPositiveButton(Lang.t("Save", "Speichern"), (d, w) -> h.save(fileUrl, mime, agent, page)).show();
+            .setPositiveButton(Lang.t("Save", "Speichern"), (d, w) -> { h.save(fileUrl, mime, agent, page); android.widget.Toast.makeText(a, Lang.t("Download started. The result appears in the chat.", "Download gestartet. Das Ergebnis erscheint im Chat."), android.widget.Toast.LENGTH_SHORT).show(); }).show();
     }
 
     /** What both players need from the thing that plays. */
@@ -243,7 +321,10 @@ final class Viewer {
     }
 
     /** Plays a saved file or a file address: a small player for sound, a full-screen one for video. */
-    static void play(final Activity a, final Host h, final Uri uri, String kindOrMime, String title, final Map<String, String> headers) {
+    static void play(Activity a, Host h, Uri uri, String kindOrMime, String title, Map<String, String> headers) { play(a, h, uri, kindOrMime, title, headers, null); }
+
+    /** The same with a three-dot menu that downloads what is playing. */
+    static void play(final Activity a, final Host h, final Uri uri, String kindOrMime, String title, final Map<String, String> headers, final Runnable download) {
         if (uri == null || a.isFinishing()) return;
         final boolean video = kindOrMime != null && kindOrMime.startsWith("video");
         final Handler ticks = new Handler(Looper.getMainLooper()); final Runnable[] tick = new Runnable[1]; final boolean[] ready = {false};
@@ -253,7 +334,7 @@ final class Viewer {
             LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.BLACK);
             LinearLayout top = new LinearLayout(a); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
             TextView close = chip(a, h, "✕", Color.WHITE); name.setTextColor(Color.WHITE); note.setTextColor(0xFFB5B4C4); note.setPadding(h.dp(12), 0, h.dp(12), 0);
-            top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); root.addView(top);
+            top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) top.addView(more(a, h, Color.WHITE, download)); root.addView(top);
             FrameLayout stage = new FrameLayout(a); final VideoView view = new VideoView(a);
             stage.addView(view, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)); root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1f));
             root.addView(note);
@@ -282,7 +363,7 @@ final class Viewer {
         LinearLayout top = new LinearLayout(a); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
         name.setTextColor(h.text()); name.setPadding(h.dp(12), 0, 0, 0); note.setTextColor(h.secondary()); note.setPadding(h.dp(12), 0, h.dp(12), 0);
         TextView close = chip(a, h, "✕", h.text());
-        top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); top.addView(close); root.addView(top); root.addView(note);
+        top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) top.addView(more(a, h, h.text(), download)); top.addView(close); root.addView(top); root.addView(note);
         Control c = new Control() {
             public void start() { player.start(); } public void pause() { player.pause(); } public boolean playing() { return player.isPlaying(); }
             public int duration() { return Math.max(0, player.getDuration()); } public int position() { return Math.max(0, player.getCurrentPosition()); } public void seek(int ms) { player.seekTo(ms); }

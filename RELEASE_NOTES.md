@@ -4,7 +4,8 @@ Installiert sich direkt über v37 oder v38 (gleiche Signatur). Deine Daten bleib
 
 **Eigener Browser**
 - GENESIS hat jetzt eine eigene Browseransicht mit der echten Browser-Technik deines Handys. Lehnt eine Website ihre einfache Anfrage ab (wie HTTP 403 in deinem Bildschirmfoto), öffnet sich die Seite dort von selbst.
-- „Seite lesen“ fasst zusammen, was dort steht, und merkt es sich verschlüsselt. „Dateien“ listet Bilder, Videos und Töne der Seite: abspielen oder speichern. Langes Drücken auf ein Bild speichert es.
+- „Seite lesen“ fasst zusammen, was dort steht, und merkt es sich verschlüsselt.
+- „Dateien“ zeigt den Inhalt der Seite wie eine Datei-App: oben drei Knöpfe für Videos, Bilder und Audio, darunter je eine Liste mit bis zu 100 Einträgen. Ein Tipp öffnet den Videoplayer, das Bild oder den Audioplayer; über das Drei-Punkte-Menü ⋮ dort lädst du herunter.
 - Auch über das Plus-Menü: „Website öffnen“.
 - Grenzen: nur HTTPS, keine Adressen im Heimnetz. Anmeldeseiten liest sie nicht, und was eine Seite nur gegen Anmeldung oder Bezahlung herausgibt, lädt sie nicht. Jeder Download fragt vorher.
 
@@ -34,4 +35,4 @@ Installiert sich direkt über v37 oder v38 (gleiche Signatur). Deine Daten bleib
 
 ---
 
-**English, short:** GENESIS has her own browser view (the phone's real browser engine); a page that refuses her plain request opens there, with "Read page" and "Files". Sound plays in a small player, video full screen, both with a seek bar. Messages can wait while she works, drafts survive, answers may be twice as long, a coloured face shows her state, downloads are sorted on the card. Sign-in pages and paid content stay untouched. Tested on a computer only, not on a phone.
+**English, short:** GENESIS has her own browser view (the phone's real browser engine); a page that refuses her plain request opens there, with "Read page" and a "Files" library (Videos, Pictures, Audio; up to 100 each; download through the ⋮ menu). Sound plays in a small player, video full screen, both with a seek bar. Messages can wait while she works, drafts survive, answers may be twice as long, a coloured face shows her state, downloads are sorted on the card. Sign-in pages and paid content stay untouched. Tested on a computer only, not on a phone.
