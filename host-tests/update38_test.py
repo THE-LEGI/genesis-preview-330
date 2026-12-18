@@ -25,6 +25,10 @@ with tempfile.TemporaryDirectory() as d:
  def call(c,**k):return json.loads(b.dispatch(c,json.dumps(k)))
  ok(call('create',password=pw,confirm=pw)['unlocked'],'owner setup')
  gc=b._core
+ ok(call('draft')['draft']=='' and call('draft_save',draft='Half a sentence I did not send yet')['saved'] and call('draft')['draft']=='Half a sentence I did not send yet','a message that was typed but not sent is kept')
+ raw=gc.setting('draft380','');ok(raw and 'Half a sentence' not in raw and b'Half a sentence' not in __import__('base64').b64decode(raw),'the kept message is stored encrypted')
+ ok(call('draft_save',draft='')['saved'] and call('draft')['draft']=='' and 'error' in call('draft_save',draft='x'*2001),'an empty bar removes it; oversized text is refused')
+ call('lock');ok('error' in call('draft') and 'error' in call('draft_save',draft='x'),'locked: no draft is read or written');call('unlock',password=pw)
  def boom(*a,**k):raise ValueError('Nur öffentliche HTTPS-Links ohne Parameter oder Fragment.')
  old=b._status;b._status=boom
  try:
@@ -32,5 +36,18 @@ with tempfile.TemporaryDirectory() as d:
   b.set_language('de');ok(call('status')['error']=='Nur öffentliche HTTPS-Links ohne Parameter oder Fragment.','and in German when the app is German')
  finally:b._status=old
 main=(ROOT/'app/src/main/java/org/genesis/preview/MainActivity.java').read_text(encoding='utf-8')
+import native_research as nr
+rows=[{'kind':'Web page','title':'Harbour news','url':'https://example.org/news?id=4','text':'The harbour reopens on Monday after two weeks of repairs. '*30}]
+plan=nr.page_prompt('https://example.org/news?id=4',rows,'en')
+ok(plan and plan['page']['url']=='https://example.org/news?id=4' and 'Summarise the web page' in plan['prompt'] and 'The person also wrote' not in plan['prompt'] and 'https://' not in plan['prompt'].split('Page title')[0],'a bare link asks for a page summary, not for an answer to a link')
+ok('The person also wrote: "when does it reopen?"' in nr.page_prompt('https://example.org/news?id=4 when does it reopen?',rows,'en')['prompt'] and 'Write in German' in nr.page_prompt('https://example.org/x',rows,'de')['prompt'],'words next to the link become the task; the app language decides for a bare link')
+ok(nr.page_prompt('x',rows+rows) is None and nr.page_prompt('x',[{'kind':'Metadata only','title':'t','url':'u','text':'x'*200}]) is None,'several sources or no readable text: the ordinary research answer is used')
+out=nr.page_text(plan['page'],'The harbour reopens on Monday [1].\n- Repairs took two weeks [1].')
+ok(out.startswith('The harbour reopens on Monday.') and '[1]' not in out and '🔗 Harbour news\nhttps://example.org/news?id=4' in out and 'From the page:' in out and 'cites no source' not in out and len(out)<1400,'the answer is summary, source and a short excerpt, without citation numbers or warnings')
+ok(nr.page_text(plan['page'],german=True).startswith('🔗 Harbour news') and 'Auszug aus der Seite:' in nr.page_text(plan['page'],german=True),'without a model the page is still shown tidily')
+saver=(ROOT/'app/src/main/java/org/genesis/preview/PictureSaver.java').read_text(encoding='utf-8')
+ok('"/GENESIS/" + ("image/gif".equals(mime) ? "GIFs" : "Web")' in saver and 'StorageHome.wanted' not in saver and ',lastReadPage);' in main,'downloads are sorted by kind and website, and go to the card whenever one is in the phone')
+ok('waiting.add(text)' in main and 'root.post(this::nextWaiting)' in main and 'if(busy){if(!voiceAutomatic)queueMessage();return;}' in main and 'waiting.clear();hideRemembered()' in main,'a message sent while she works waits and is handled when she is ready; locking empties the queue')
+ok('question.setText("");// sent' in main and 'giveBack(text)' in main and 'keepDraft();resumed=false' in main and 'questionActions(' in main and all((ROOT/('app/src/main/res/drawable/ic_act_%s.xml'%k)).is_file() for k in ('copy','speak','share','up','down')),'the bar empties on send, an unsent message returns, the draft is kept on leaving, own messages have actions, five line icons exist')
 ok('bridge.callAttr("set_language",code)' in main and 'Lang.code()' in main,'the app tells the bridge its language before a call whenever it changed')
 print(n,'Update 38 checks passed')

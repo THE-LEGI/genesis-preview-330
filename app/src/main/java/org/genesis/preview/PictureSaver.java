@@ -21,11 +21,15 @@ final class PictureSaver {
     private PictureSaver() {}
     static final class Saved { Uri uri; String where = ""; boolean card; }
 
-    static Saved save(Context c, File source, String name, String mime) throws IOException {
+    static Saved save(Context c, File source, String name, String mime) throws IOException { return save(c, source, name, mime, ""); }
+
+    /** The same, sorted by where it came from: Pictures/GENESIS/Web/example.org, …/GIFs/example.org, Movies/…, Music/…. */
+    static Saved save(Context c, File source, String name, String mime, String pageUrl) throws IOException {
         Saved out = new Saved();
+        final String place = place(mime, pageUrl);
         if (Build.VERSION.SDK_INT < 29) {
             // Older Android: GENESIS's own picture folder, no storage permission needed.
-            File dir = c.getExternalFilesDir(folder(mime));
+            File dir = c.getExternalFilesDir(place);
             if (dir == null || !(dir.isDirectory() || dir.mkdirs())) throw new IOException("No picture folder.");
             File target = new File(dir, name);
             try (InputStream in = new FileInputStream(source); OutputStream o = new FileOutputStream(target)) { copy(in, o); }
@@ -35,7 +39,8 @@ final class PictureSaver {
         ContentResolver r = c.getContentResolver();
         List<String> volumes = new ArrayList<>();
         // The owner's card first when it is chosen as GENESIS's home and mounted.
-        if (StorageHome.wanted(c) && StorageHome.card(c) != null) try { for (String v : MediaStore.getExternalVolumeNames(c)) if (!MediaStore.VOLUME_EXTERNAL_PRIMARY.equals(v)) volumes.add(v); } catch (RuntimeException ignored) {}
+        // Downloads always go to the memory card when one is in the phone; the phone itself is the fallback.
+        try { for (String v : MediaStore.getExternalVolumeNames(c)) if (!MediaStore.VOLUME_EXTERNAL_PRIMARY.equals(v)) volumes.add(v); } catch (RuntimeException ignored) {}
         volumes.add(MediaStore.VOLUME_EXTERNAL_PRIMARY);
         IOException last = null;
         for (String volume : volumes) {
@@ -44,7 +49,7 @@ final class PictureSaver {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-                v.put(MediaStore.MediaColumns.RELATIVE_PATH, folder(mime) + "/GENESIS");
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, place);
                 v.put(MediaStore.MediaColumns.IS_PENDING, 1);
                 item = r.insert(mime.startsWith("video/") ? MediaStore.Video.Media.getContentUri(volume) : mime.startsWith("audio/") ? MediaStore.Audio.Media.getContentUri(volume) : MediaStore.Images.Media.getContentUri(volume), v);
                 if (item == null) throw new IOException("The picture collection refused the file.");
@@ -57,7 +62,7 @@ final class PictureSaver {
                 r.update(item, done, null, null);
                 out.uri = item;
                 out.card = !MediaStore.VOLUME_EXTERNAL_PRIMARY.equals(volume);
-                out.where = folder(mime) + "/GENESIS/" + name;
+                out.where = place + "/" + name;
                 return out;
             } catch (IOException | RuntimeException e) {
                 if (item != null) try { r.delete(item, null, null); } catch (RuntimeException ignored) {}
@@ -69,6 +74,21 @@ final class PictureSaver {
 
     /** Pictures, Movies or Music, by the real file type. */
     static String folder(String mime) { return mime.startsWith("video/") ? Environment.DIRECTORY_MOVIES : mime.startsWith("audio/") ? Environment.DIRECTORY_MUSIC : Environment.DIRECTORY_PICTURES; }
+
+    /** Folder inside the collection: kind of file, then the website it came from. */
+    static String place(String mime, String pageUrl) {
+        String site = site(pageUrl);
+        return folder(mime) + "/GENESIS/" + ("image/gif".equals(mime) ? "GIFs" : "Web") + (site.isEmpty() ? "" : "/" + site);
+    }
+
+    /** Host name of the page as a safe folder name ("www." removed); empty when there is none. */
+    static String site(String pageUrl) {
+        if (pageUrl == null) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^https://([A-Za-z0-9.-]{1,120})(?::\\d+)?(?:[/?#]|$)").matcher(pageUrl.trim());
+        if (!m.find()) return "";
+        String host = m.group(1).toLowerCase(java.util.Locale.ROOT).replaceAll("^www\\.", "").replaceAll("\\.{2,}", ".").replaceAll("^[.-]+|[.-]+$", "");
+        return host.length() > 60 ? host.substring(0, 60) : host;
+    }
 
     private static void copy(InputStream in, OutputStream out) throws IOException { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); }
 }

@@ -718,6 +718,16 @@ def dispatch(command,payload='{}'):
                     result={'installed':True,'slot':slot,'name':meta.get('name',''),'architecture':meta.get('architecture',''),'quantization':meta.get('quantization',''),'size_bytes':meta.get('size_bytes',0),'compatible_candidate':compatible}
                     if slot=='embed':result['prefixes']=semantic.profile(meta)
                     return json.dumps(result)
+                if command=='draft_save':
+                    # The message being typed survives leaving the app. Stored encrypted like chats; empty removes it.
+                    _auth();text=data.get('draft','')
+                    if not isinstance(text,str) or len(text)>2000:raise ValueError('Invalid draft.')
+                    _core.put_setting('draft380',base64.b64encode(_core.seal_text(text)).decode('ascii') if text else '');return json.dumps({'saved':True})
+                if command=='draft':
+                    _auth();raw=_core.setting('draft380','')
+                    try:text=_core.unpack_text(base64.b64decode(raw,validate=True)) if raw else ''
+                    except Exception:text=''
+                    return json.dumps({'draft':text if isinstance(text,str) else ''})
                 if command=='inbox':
                     with _core.WEB120_LOCK:
                         items=_core.web_inbox120()
@@ -935,14 +945,16 @@ def dispatch(command,payload='{}'):
                     # Update 34: a link the owner sends is also kept as an encrypted note, so she can use it later.
                     r=research.report(_core,result,save=mode in ('learn','read'),compact=True,synthesize=True)
                     r['origin']='Public research · '+result['kind']+' · retrieved excerpts, not independently verified'
-                    plan=research.synthesis_prompt(text,result['rows'])
+                    plan=(research.page_prompt(text,result['rows'],native_english.language()) if mode=='read' else None) or research.synthesis_prompt(text,result['rows'])
+                    # One read page: a tidy answer even when no model writes a summary.
+                    if plan and plan.get('page'):r['answer']=research.page_text(plan['page'],german=native_english.language()=='de')+('\n\nAccess notes: '+'; '.join(result['failures']) if result['failures'] else '')
                     _last_research.clear()
                     _last_read.clear()
                     if mode=='read':_last_read['url']=route['research_topic']
                     if plan:
                         # The app may let the local model write a cited answer from these sources (research_synthesis).
                         r['synthesis_prompt']=plan['prompt']
-                        _last_research.update(topic=route['research_topic'],question=text,numbers=plan['numbers'],sources=plan['sources'],report=r['answer'],problem=r.get('problem'))
+                        _last_research.update(topic=route['research_topic'],question=text,numbers=plan['numbers'],sources=plan['sources'],report=r['answer'],problem=r.get('problem'),page=plan.get('page'))
                     if not r['evidence']:r['problem']='No readable source evidence. Review the access notes and retry with a different public topic.'
                     elif r['failures']:r['problem']='Some source services were unavailable. See access notes.'
                     return json.dumps(r)
@@ -980,9 +992,14 @@ def dispatch(command,payload='{}'):
                     if not _last_research or data.get('topic')!=_last_research['topic'] or text!=_last_research['question']:raise ValueError('Research results changed. Run the research again.')
                     raw=data.get('answer')
                     if not isinstance(raw,str) or not raw.strip() or len(raw)>16000:raise ValueError('Invalid summary.')
-                    summary,used,problem=research.cite_check(raw,_last_research['numbers'])
-                    if not summary.strip():raise ValueError('Empty summary.')
-                    out={'answer':research.compose(summary,used,_last_research['sources'],_last_research['report']),'cited':used}
+                    if _last_research.get('page'):
+                        # A single page needs no numbered citations: everything comes from that page.
+                        summary=raw.strip();used=[1];problem=None
+                        out={'answer':research.page_text(_last_research['page'],summary,german=native_english.language()=='de'),'cited':used}
+                    else:
+                        summary,used,problem=research.cite_check(raw,_last_research['numbers'])
+                        if not summary.strip():raise ValueError('Empty summary.')
+                        out={'answer':research.compose(summary,used,_last_research['sources'],_last_research['report']),'cited':used}
                     problem=problem or evolution.response_problem(summary) or _last_research.get('problem')
                     if problem:out['problem']=problem
                     return json.dumps(out)

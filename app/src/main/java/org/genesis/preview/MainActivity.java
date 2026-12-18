@@ -613,7 +613,7 @@ public class MainActivity extends Activity {
         Button talk=button("🎤",v->dictation());talk.setContentDescription(Lang.t("Speak instead of typing","Sprechen statt tippen"));talk.setMinWidth(0);talk.setMinimumWidth(0);talk.setPadding(0,0,0,0);talk.setBackground(actionBackground(Color.TRANSPARENT));
         talk.setOnLongClickListener(v->{if(!busy)new PrivateDialogBuilder(this).setTitle("Dictation").setItems(new String[]{"Offline Android recognition","Online Whisper recognition"},(d,i)->{if(i==0)dictation();else cloudDictation();}).setNegativeButton("Cancel",null).show();return true;});
         composer.addView(talk,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        Button send=button("↑",v->sendChat());styleButton(send,true);send.setContentDescription("Send message");composer.addView(send,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        Button send=button("↑",v->sendChat());send.setOnClickListener(v->sendChat());/* works while she is busy: the message waits its turn */styleButton(send,true);send.setContentDescription("Send message");composer.addView(send,new LinearLayout.LayoutParams(dp(48),dp(48)));
         tabBar=new LinearLayout(this);tabBar.setGravity(android.view.Gravity.CENTER);tabBar.setPadding(0,dp(6),0,0);tabBar.setVisibility(View.GONE);root.addView(tabBar);
         String[][] tabs={{"💬",Lang.t("Chat","Chat")},{"✨",Lang.t("Create","Erstellen")},{"🧠",Lang.t("Memory","Gedächtnis")},{"⚙",Lang.t("Settings","Einstellungen")}};
         for(int t=0;t<tabs.length;t++){final int index=t;LinearLayout tab=new LinearLayout(this);tab.setOrientation(LinearLayout.VERTICAL);tab.setGravity(android.view.Gravity.CENTER);tab.setMinimumHeight(dp(56));tab.setClickable(true);tab.setFocusable(true);
@@ -696,7 +696,7 @@ public class MainActivity extends Activity {
         if(busy||closed)return; if(voiceTurns.thinking())stopVoiceTransport();else stopSpeech();busy=true; final int gen=generation; status.setVisibility(View.VISIBLE);status.setTextColor(secondary()); status.setText("Working…");
         WORK.execute(()->{JSONObject response; try{response=job.run();}catch(Exception | LinkageError e){response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
             final JSONObject r=response;
-            runOnUiThread(()->{boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;status.post(this::refreshStatusCard);if(backgroundJob||WorkService.wanted()){backgroundJob=false;WorkService.end(getApplicationContext());}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
+            runOnUiThread(()->{boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if(backgroundJob||WorkService.wanted()){backgroundJob=false;WorkService.end(getApplicationContext());}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
         });
     }
     private void refresh(){if(hostReady)submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),this::render);else if(startupError!=null)error(startupError+" · Tap to retry.");}
@@ -1373,7 +1373,34 @@ public class MainActivity extends Activity {
     private void faceOn(TextView welcome){try{android.graphics.drawable.Drawable face=getDrawable(R.drawable.genesis_face);if(face!=null){face.setBounds(0,0,dp(112),dp(112));welcome.setCompoundDrawables(null,face,null,null);welcome.setCompoundDrawablePadding(dp(16));welcome.setGravity(android.view.Gravity.CENTER_HORIZONTAL);welcome.setPadding(welcome.getPaddingLeft(),dp(72),welcome.getPaddingRight(),welcome.getPaddingBottom());}}catch(RuntimeException ignored){}}
     private void showWelcome(){TextView welcome=label(Lang.ui("How can I help?"),23);welcome.setGravity(android.view.Gravity.CENTER);faceOn(welcome);body.addView(welcome,new LinearLayout.LayoutParams(-1,-1));}
     private void sendChat(){sendChat(false);}
-    private void sendChat(boolean voiceAutomatic){if(!unlocked||busy)return;final String text=question.getText().toString().trim();if(text.isEmpty()||text.length()>2000){error("Enter 1–2000 characters.");return;}
+    /** Messages sent while she is still working. They wait here and are handled in order when she is ready. */
+    private final java.util.ArrayDeque<String> waiting=new java.util.ArrayDeque<>();
+    private static final int WAITING_MAX=5;
+    private void queueMessage(){
+        final String text=question.getText().toString().trim();
+        if(text.isEmpty()||text.length()>2000)return;
+        if(waiting.size()>=WAITING_MAX){status.setVisibility(View.VISIBLE);status.setTextColor(problemColor());status.setText(Lang.t("Five messages are already waiting. Please let me finish first.","Es warten schon fünf Nachrichten. Bitte lass mich erst fertig werden."));return;}
+        waiting.add(text);question.setText("");showWaiting();
+    }
+    /** Waiting messages as dim bubbles at the end of the chat; tap one to take it back. */
+    private void showWaiting(){
+        for(int i=body.getChildCount()-1;i>=0;i--)if("waiting".equals(body.getChildAt(i).getTag()))body.removeViewAt(i);
+        if(!unlocked||waiting.isEmpty())return;
+        for(final String text:waiting){
+            TextView q=label("⏳ "+text,15);q.setTag("waiting");q.setTextColor(secondary());q.setPadding(dp(12),dp(8),dp(12),dp(8));q.setBackground(shape(bubble(),16));q.setAlpha(0.75f);
+            q.setContentDescription(Lang.t("Waiting message. Tap to take it back: ","Wartende Nachricht. Tippen, um sie zurückzunehmen: ")+text);
+            q.setOnClickListener(v->{if(waiting.remove(text)){if(question.getText().toString().trim().isEmpty())question.setText(text);showWaiting();}});
+            LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-2,-2);qp.gravity=android.view.Gravity.END;qp.setMargins(dp(24),dp(8),0,0);body.addView(q,qp);
+        }
+        scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+    }
+    /** After each finished job: the next waiting message is sent, unless something is open that needs the owner first. */
+    private void nextWaiting(){
+        if(waiting.isEmpty()||busy||closed||!unlocked||!resumed||currentTab!=0)return;
+        if(!question.getText().toString().trim().isEmpty())return;// a confirmation or an unsent text is in the bar
+        question.setText(waiting.poll());showWaiting();sendChat();
+    }
+    private void sendChat(boolean voiceAutomatic){if(!unlocked)return;if(busy){if(!voiceAutomatic)queueMessage();return;}final String text=question.getText().toString().trim();if(text.isEmpty()||text.length()>2000){error("Enter 1–2000 characters.");return;}
         if(voiceAutomatic&&(!voiceReady()||!localVoiceChat()||!microphoneGranted()||!voiceTurns.pending(voiceTurns.epoch())||!VoiceTurnSession.ordinaryQuestion(text))){voiceTurns.cancelAutomatic();return;}
         if(voiceTurns.beginThinking()&&localVoiceChat())stopVoiceTransport();else stopSpeech();
         if(!voiceAutomatic){if(freeWorkerChat(text)||developmentChat(text)||repositoryChat(text)){if(voiceTurns.thinking())stopSpeech();return;}}
@@ -1390,6 +1417,7 @@ public class MainActivity extends Activity {
         if(body.getChildCount()==1&&body.getChildAt(0) instanceof TextView&&Lang.ui("How can I help?").contentEquals(((TextView)body.getChildAt(0)).getText()))body.removeAllViews();
         liveQuestion=label(text,16);liveQuestion.setBackground(shape(bubble(),16));liveQuestion.setPadding(dp(12),dp(10),dp(12),dp(10));LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-2,-2);qp.gravity=android.view.Gravity.END;body.addView(liveQuestion,qp);
         liveAnswer=label("",16);liveAnswer.setLineSpacing(dp(3),1f);body.addView(liveAnswer);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        question.setText("");// sent: the writing bar is free at once; it comes back if sending fails
         askedText=text;beginBackgroundJob();
         submit(()->{JSONObject r;
             if(automatic){
@@ -1499,7 +1527,9 @@ public class MainActivity extends Activity {
         if(IMPORT_CANCELLED.get()&&!r.optBoolean("stopped"))return new JSONObject().put("error","Cancelled.");
         return call("record_chat",args("text",text).put("stopped",r.optBoolean("stopped")).put("answer",r.optString("answer")).put("kind",r.optBoolean("nexus_model")?"nexus":r.optBoolean("cloud_model")?"cloud":r.optBoolean("native_model")?"model":"tool").put("model",r.optString("model_name")).put("tool_origin",r.optString("origin")).put("runtime",r.optJSONObject("runtime")).put("problem",r.optString("problem")));
     }
-    private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");clearLive();render(r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));semanticIndexSoon();
+    /** A message that could not be sent returns to the empty writing bar, so nothing typed is lost. */
+    private void giveBack(String text){if(text!=null&&question.getText().toString().trim().isEmpty()){question.setText(text);question.setSelection(question.getText().length());}}
+    private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");if(r.has("error"))giveBack(text);clearLive();render(r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));semanticIndexSoon();
         org.json.JSONArray history=r.optJSONArray("history");JSONObject latest=history==null||history.length()==0?null:history.optJSONObject(history.length()-1);
         String answer=latest==null?"":latest.optString("answer"),lang=outputLanguage(answer);
         boolean turn=voiceTurns.thinking();boolean allowed=latest!=null&&text.equals(latest.optString("question"))&&VoicePolicy.canAutoRead(turn||automaticVoice(),voiceReady(),latest.optBoolean("incomplete"),latest.optBoolean("excerpt"),latest.optString("problem"),answer);
@@ -1520,6 +1550,7 @@ public class MainActivity extends Activity {
     }
     private void confirmChatResearch(String text,JSONObject route){
         if(!active||!unlocked||deviceLocked())return;
+        giveBack(text);// stays in the bar until the research is confirmed and answered
         final int requestGeneration=generation;String topic=route.optString("research_topic"),mode=route.optString("research_action");boolean read="read".equals(mode),deep="deep".equals(mode)||"learn".equals(mode),dossier="dossier".equals(mode)||"dossier_learn".equals(mode);
         final boolean advanced=!"local".equals(cloudMode)&&("search".equals(mode)||"deep".equals(mode)||"dossier".equals(mode));
         EditText password=actionPassword();
@@ -1565,7 +1596,8 @@ public class MainActivity extends Activity {
         }).show();
     }
     private void turn(JSONObject t){
-        TextView q=label(t.optString("question"),16);q.setTextIsSelectable(true);q.setPadding(dp(12),dp(10),dp(12),dp(10));q.setBackground(shape(bubble(),16));LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-2,-2);qp.gravity=android.view.Gravity.END;qp.setMargins(dp(24),dp(12),0,dp(4));body.addView(q,qp);
+        TextView q=label(t.optString("question"),16);q.setTextIsSelectable(true);q.setPadding(dp(12),dp(10),dp(12),dp(10));q.setBackground(shape(bubble(),16));LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-2,-2);qp.gravity=android.view.Gravity.END;qp.setMargins(dp(24),dp(12),0,0);body.addView(q,qp);
+        if(!t.optString("question").trim().isEmpty())body.addView(questionActions(t.optString("question")));
         String problem=t.optString("problem");boolean mathFlag=problem.startsWith("Math review:");
         if(mathFlag){TextView reason=label(problem,14);reason.setTextColor(problemColor());body.addView(reason);body.addView(label("Original model response · review required",12));}
         formattedAnswer(t.optString("answer")+(t.optBoolean("excerpt")?"\n[Excerpt]":""));
@@ -1588,21 +1620,31 @@ public class MainActivity extends Activity {
     private View answerActions(JSONObject t){
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         final String answer=t.optString("answer");final int id=t.optInt("id");
-        row.addView(actionChip("⧉",Lang.t("Copy answer","Antwort kopieren"),false,v->copyText(answer)));
-        if(t.optString("problem").isEmpty())row.addView(actionChip("🔊",Lang.t("Read aloud","Vorlesen"),false,v->readAnswer(answer)));
-        row.addView(actionChip("↗",Lang.t("Share answer","Antwort teilen"),false,v->shareText(answer)));
+        row.addView(actionChip(R.drawable.ic_act_copy,Lang.t("Copy answer","Antwort kopieren"),false,v->copyText(answer)));
+        if(t.optString("problem").isEmpty())row.addView(actionChip(R.drawable.ic_act_speak,Lang.t("Read aloud","Vorlesen"),false,v->readAnswer(answer)));
+        row.addView(actionChip(R.drawable.ic_act_share,Lang.t("Share answer","Antwort teilen"),false,v->shareText(answer)));
         if(id>0){
             int rating=t.optInt("rating",0);
-            row.addView(actionChip("👍",Lang.t("Good answer","Gute Antwort"),rating>0,v->rateAnswer(t,rating>0?0:1,"")));
-            row.addView(actionChip("👎",Lang.t("Bad answer","Schlechte Antwort"),rating<0,v->{if(rating<0)rateAnswer(t,0,"");else chooseDownReason(t);}));
+            row.addView(actionChip(R.drawable.ic_act_up,Lang.t("Good answer","Gute Antwort"),rating>0,v->rateAnswer(t,rating>0?0:1,"")));
+            row.addView(actionChip(R.drawable.ic_act_down,Lang.t("Bad answer","Schlechte Antwort"),rating<0,v->{if(rating<0)rateAnswer(t,0,"");else chooseDownReason(t);}));
         }
         return row;
     }
-    private TextView actionChip(String icon,String description,boolean selected,View.OnClickListener action){
-        TextView v=label(icon,16);v.setGravity(android.view.Gravity.CENTER);v.setMinWidth(dp(48));v.setMinHeight(dp(44));v.setPadding(dp(6),0,dp(6),0);
+    /** One plain line icon in a 44 dp touch field; the selected one is tinted with the accent colour. */
+    private View actionChip(int icon,String description,boolean selected,View.OnClickListener action){
+        android.widget.ImageView v=new android.widget.ImageView(this);v.setImageResource(icon);v.setColorFilter(selected?accent():secondary());
+        v.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);v.setPadding(dp(12),dp(12),dp(12),dp(12));
         v.setContentDescription(description+(selected?" · "+Lang.t("selected","ausgewählt"):""));v.setFocusable(true);
         v.setBackground(selected?shape(bubble(),14):actionBackground(Color.TRANSPARENT));v.setOnClickListener(x->{if(!busy)action.onClick(x);});
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.setMargins(0,0,dp(4),0);v.setLayoutParams(lp);return v;
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(44),dp(44));lp.setMargins(0,0,dp(2),0);v.setLayoutParams(lp);return v;
+    }
+    /** Copy, read aloud and share for the owner's own message, right-aligned under its bubble. */
+    private View questionActions(String text){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(android.view.Gravity.END|android.view.Gravity.CENTER_VERTICAL);
+        row.addView(actionChip(R.drawable.ic_act_copy,Lang.t("Copy my message","Meine Nachricht kopieren"),false,v->copyText(text)));
+        row.addView(actionChip(R.drawable.ic_act_speak,Lang.t("Read my message aloud","Meine Nachricht vorlesen"),false,v->readAnswer(text)));
+        row.addView(actionChip(R.drawable.ic_act_share,Lang.t("Share my message","Meine Nachricht teilen"),false,v->shareText(text)));
+        return row;
     }
     private void shareText(String text){
         if(text==null||text.trim().isEmpty())return;
@@ -1669,12 +1711,13 @@ public class MainActivity extends Activity {
         boolean install=i.getBooleanExtra("genesis_install_ready",false);i.removeExtra("genesis_update_notice");i.removeExtra("genesis_install_ready");
         if(install&&RemoteUpdates.ready(this).isFile()){installReady();}else releaseCenter();
     }
-    private void render(JSONObject s){renderInner(s);refreshStatusCard();}
+    private void render(JSONObject s){renderInner(s);refreshStatusCard();showWaiting();root.post(this::nextWaiting);}
     private void renderInner(JSONObject s){
         retryStartup.setVisibility(View.GONE);
         body.removeAllViews();unlocked=s.optBoolean("unlocked");appPasswordRequired=s.optBoolean("app_password_required",true);actionPasswordRequired=s.optBoolean("action_password_required",true);online=s.optBoolean("research_online");fresh.setEnabled(unlocked);chats.setEnabled(unlocked);tabBar.setVisibility(unlocked?View.VISIBLE:View.GONE);if(!unlocked)showTab(0);bell.setEnabled(unlocked);updateBell(s.optInt("unread"));internet.setText(Lang.ui(online?"Web allowed":"Web off"));version.setText("v"+s.optString("version",installedVersion()));composer.setVisibility(unlocked?View.VISIBLE:View.GONE);updateVoicePanelVisibility();
         if(!unlocked){cloudOff();discardCloudRecording();question.setText("");voiceAuto=false;micApproved=false;stopSpeech();semIndex=null;sessionHandler.removeCallbacks(semanticStep);}
         if(unlocked)biometricAsked=false;
+        if(unlocked&&!busy)bringDraft();
         if(unlocked){semanticIndexSoon();routePolicy=s.optString("route_policy","online");cloudContext=s.optString("cloud_context","online");autoRemember=s.optBoolean("auto_remember",true);}
         if(unlocked&&s.has("nexus_auto")){
             if(s.optBoolean("free_auto")&&online&&!actionPasswordRequired){nexusChatMode="free";cloudMode="quality";}
@@ -2077,7 +2120,14 @@ public class MainActivity extends Activity {
             } finally {tmp.delete();}
         },this::render);}).show();
     }
-    private void hidePrivateUi(){hideRemembered();semIndex=null;semanticFailed=false;sessionHandler.removeCallbacks(semanticStep);cloudOff();discardCloudRecording();recallNotes=false;voiceAuto=false;micApproved=false;lastVoiceLanguage=Lang.code();voicePanel.setVisibility(View.GONE);stopSpeech();status.setText("");clearLive();body.removeAllViews();unlocked=false;question.setText("");composer.setVisibility(View.GONE);fresh.setEnabled(false);bell.setEnabled(false);bell.setText("🔔");internet.setText("Web off");}
+    /** The message being typed, kept while the app is left (in memory, and encrypted on the phone). */
+    private static volatile String draft;
+    private void keepDraft(){if(!unlocked||question==null)return;final String text=question.getText().toString();if(text.length()>2000)return;draft=text;
+        WORK.execute(()->{if(hostReady&&bridge!=null)try{call("draft_save",new JSONObject().put("draft",text));}catch(Exception ignored){}});}
+    private void bringDraft(){if(!unlocked||question.getText().length()>0)return;
+        if(draft!=null){if(!draft.isEmpty()){question.setText(draft);question.setSelection(question.getText().length());draft="";}return;}
+        WORK.execute(()->{try{final String saved=call("draft",new JSONObject()).optString("draft");runOnUiThread(()->{if(draft==null){draft="";if(unlocked&&!busy&&!saved.isEmpty()&&question.getText().length()==0){question.setText(saved);question.setSelection(question.getText().length());}}});}catch(Exception ignored){}});}
+    private void hidePrivateUi(){waiting.clear();hideRemembered();semIndex=null;semanticFailed=false;sessionHandler.removeCallbacks(semanticStep);cloudOff();discardCloudRecording();recallNotes=false;voiceAuto=false;micApproved=false;lastVoiceLanguage=Lang.code();voicePanel.setVisibility(View.GONE);stopSpeech();status.setText("");clearLive();body.removeAllViews();unlocked=false;question.setText("");composer.setVisibility(View.GONE);fresh.setEnabled(false);bell.setEnabled(false);bell.setText("🔔");internet.setText("Web off");}
     // All lock and status operations share WORK: a queued lock always precedes a resumed status refresh.
     private void queueLock(){if(lockQueued)return;lockQueued=true;lifecycle("lock-queued");sessionHandler.removeCallbacks(idleRelease);WORK.execute(()->{if(NativeChat.AVAILABLE)NativeChat.release();if(hostReady&&bridge!=null)try{call("suspend",new JSONObject());}catch(Exception ignored){}});}
     private boolean deviceLocked(){android.app.KeyguardManager k=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);android.os.PowerManager p=(android.os.PowerManager)getSystemService(POWER_SERVICE);return (k!=null&&k.isDeviceLocked())||(p!=null&&!p.isInteractive());}
@@ -2086,7 +2136,7 @@ public class MainActivity extends Activity {
     /** True while GENESIS is on screen; the studio then shows results in the app instead of a notification. */
     static volatile boolean visible;
     @Override protected void onResume(){super.onResume();resumed=true;visible=true;creatorSessionRequested=false;lifecycle("resume");sessionHandler.removeCallbacks(graceExpiry);boolean expired=sessionGrace.resume(android.os.SystemClock.elapsedRealtime());boolean locked=deviceLocked();if(expired||locked){if(creatorLocalRunning)cancelWork();lifecycle(expired?"grace-expired":"device-locked");queueLock();}active=true;lockQueued=false;scheduleRelease();try{AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}if(!busy){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}else if(backgroundJob){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Still working on your request… it appears here when it is finished.","Ich arbeite noch an deiner Anfrage … sie erscheint hier, sobald sie fertig ist."));stop.setVisibility(View.VISIBLE);}}
-    @Override protected void onPause(){resumed=false;visible=false;if(keepWorking())deferredCloudOff=true;else cloudOff();discardCloudRecording();recallNotes=false;WORK.execute(()->{if(hostReady&&bridge!=null)try{call("recall_disable",new JSONObject());bridge.callAttr("cloud_revoke");}catch(Exception ignored){}});voiceAuto=false;micApproved=false;stopSpeech();super.onPause();}
+    @Override protected void onPause(){keepDraft();resumed=false;visible=false;if(keepWorking())deferredCloudOff=true;else cloudOff();discardCloudRecording();recallNotes=false;WORK.execute(()->{if(hostReady&&bridge!=null)try{call("recall_disable",new JSONObject());bridge.callAttr("cloud_revoke");}catch(Exception ignored){}});voiceAuto=false;micApproved=false;stopSpeech();super.onPause();}
     @Override protected void onStop(){super.onStop();lifecycle("stop");active=false;generation++;if(!keepWorking())if(!creatorLocalRunning||!CreatorService.active()||deviceLocked())cancelWork();closeDialogs();hidePrivateUi();sessionGrace.background(android.os.SystemClock.elapsedRealtime());sessionHandler.removeCallbacks(graceExpiry);if(deviceLocked())queueLock();else if(!lockQueued)sessionHandler.postDelayed(graceExpiry,SessionGrace.GRACE_MS);final boolean preserve=exportPicker;if(!preserve)clearMedia();WORK.execute(()->{if(!preserve)cleanMediaCache();});}
     @Override protected void onDestroy(){StudioService.JOBS.unlisten(statusJobs);cloudOff();discardCloudRecording();stopSpeech();lifecycle("destroy");if(creatorLocalRunning){cancelWork();endCreatorLocal();}if(isFinishing())CreatorService.closeApp();closed=true;sessionHandler.removeCallbacks(graceExpiry);if(screenReceiverRegistered){unregisterReceiver(screenReceiver);screenReceiverRegistered=false;}queueLock();clearMedia();super.onDestroy();}
     // ============================================================================================ Update 31 shell
@@ -2558,7 +2608,7 @@ public class MainActivity extends Activity {
             android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(full.getPath(),o);
             if(o.outWidth<=0||o.outHeight<=0){full.delete();return new JSONObject().put("error",Lang.t("This picture could not be opened.","Dieses Bild ließ sich nicht öffnen."));}
             PictureSaver.Saved saved;
-            try{saved=PictureSaver.save(getApplicationContext(),full,PagePictures.fileName(p.getString("url"),n,ext),PagePictures.mime(ext));}
+            try{saved=PictureSaver.save(getApplicationContext(),full,PagePictures.fileName(p.getString("url"),n,ext),PagePictures.mime(ext),lastReadPage);}
             catch(IOException e){full.delete();return new JSONObject().put("error",Lang.t("The picture was fetched but could not be saved: ","Das Bild wurde geholt, ließ sich aber nicht speichern: ")+e.getMessage());}
             shown[0]=full;opened[0]=saved.uri;
             boolean bigger=(long)o.outWidth*o.outHeight>(long)s.width*s.height;
@@ -2720,7 +2770,7 @@ public class MainActivity extends Activity {
             if(p.has("error"))return new JSONObject().put("error",galleryProblem(p));
             File full=new File(p.getString("path"));String name=full.getName(),ext=name.substring(name.lastIndexOf('.')+1);
             try{
-                PictureSaver.Saved saved=PictureSaver.save(getApplicationContext(),full,PagePictures.mediaName(p.getString("url"),n,ext),p.getString("mime"));
+                PictureSaver.Saved saved=PictureSaver.save(getApplicationContext(),full,PagePictures.mediaName(p.getString("url"),n,ext),p.getString("mime"),lastReadPage);
                 opened[0]=saved.uri;mime[0]=p.getString("mime");
                 String answer=Lang.t("Entry ","Eintrag ")+n+" ("+("audio".equals(p.optString("kind"))?Lang.t("sound","Ton"):"Video")+", "+PagePictures.size(full.length())+") "
                     +Lang.t("is saved unchanged in ","ist unverändert gespeichert in ")+saved.where+(saved.card?Lang.t(" on your card"," auf deiner Karte"):"")+".";

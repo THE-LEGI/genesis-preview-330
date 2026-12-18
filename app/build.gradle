@@ -13,8 +13,8 @@ android {
         applicationId 'org.genesis.preview'
         minSdk 24
         targetSdk 35
-        versionCode 380001
-        versionName '38.0.1'
+        versionCode 380100
+        versionName '38.1.0'
         ndk {
             // Owner release: the phone's processor type only. Test build: the cloud emulator's type only (it is never
             // installed on a phone, so compiling the engines a third time for it was wasted time).
