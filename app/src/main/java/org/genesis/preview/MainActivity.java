@@ -411,16 +411,14 @@ public class MainActivity extends Activity {
         if(!ready)state.setTextColor(problemColor());panel.addView(state);
         ScrollView voiceOptions=new ScrollView(this);voiceOptions.addView(panel);
         AlertDialog dialog=new PrivateDialogBuilder(this).setTitle("GENESIS Voice").setView(voiceOptions).create();
-        panel.addView(button(automaticVoice()?"1. Automatic voice · ON (turn off)":"1. Automatic voice · OFF (turn on)",v->{dialog.dismiss();toggleSimpleVoice();}));
-        panel.addView(button("2. Set up / change voice",v->{dialog.dismiss();simpleVoiceSetup();}));
-        panel.addView(button("3. Test voice",v->{dialog.dismiss();testEnglishVoice();}));
-        panel.addView(button("4. Voice settings",v->{dialog.dismiss();simpleVoiceSettings();}));
-        panel.addView(button(Lang.t("5. Natural speech · pauses & pronunciation","5. Natürliches Sprechen · Pausen & Aussprache"),v->{dialog.dismiss();naturalSpeechSettings();}));
-        panel.addView(button("Start voice conversation",v->{dialog.dismiss();startVoiceConversation(false);}));
-        panel.addView(button("Start hands-free conversation",v->{dialog.dismiss();startVoiceConversation(true);}));
-        panel.addView(button("Speech language · English / Deutsch / Auto",v->{dialog.dismiss();chooseSpeechLanguage();}));
-        panel.addView(button("Reference laboratory",v->{dialog.dismiss();voiceLab();}));
-        panel.addView(button("Voice diagnostics",v->{dialog.dismiss();voiceDiagnostics();}));
+        panel.addView(button(automaticVoice()?Lang.t("Automatic voice · on (tap to turn off)","Automatisch vorlesen · an (tippen zum Ausschalten)"):Lang.t("Automatic voice · off (tap to turn on)","Automatisch vorlesen · aus (tippen zum Einschalten)"),v->{dialog.dismiss();toggleSimpleVoice();}));
+        panel.addView(button(Lang.t("Choose voice","Stimme wählen"),v->{dialog.dismiss();simpleVoiceSetup();}));
+        panel.addView(button(Lang.t("Test voice","Stimme testen"),v->{dialog.dismiss();testEnglishVoice();}));
+        panel.addView(button(Lang.t("Voice settings","Stimm-Einstellungen"),v->{dialog.dismiss();simpleVoiceSettings();}));
+        panel.addView(button(Lang.t("Natural speech · pauses & pronunciation","Natürliches Sprechen · Pausen & Aussprache"),v->{dialog.dismiss();naturalSpeechSettings();}));
+        panel.addView(button(Lang.t("Start voice conversation","Sprachgespräch starten"),v->{dialog.dismiss();startVoiceConversation(false);}));
+        panel.addView(button(Lang.t("Start hands-free conversation","Freihändiges Gespräch starten"),v->{dialog.dismiss();startVoiceConversation(true);}));
+        panel.addView(button(Lang.t("Speech language","Sprache beim Sprechen"),v->{dialog.dismiss();chooseSpeechLanguage();}));
         dialog.show();
     }
     private void chooseSpeechLanguage(){
@@ -843,6 +841,13 @@ public class MainActivity extends Activity {
         setIntent(new Intent(this,MainActivity.class));
         try{
             String mime=incoming.getType();
+            // Update 44: a link or text shared from another app lands in the message bar. It is not sent by itself; the owner reads it and taps send.
+            if(mime!=null&&mime.startsWith("text/")){
+                CharSequence shared=incoming.getCharSequenceExtra(Intent.EXTRA_TEXT);String text=shared==null?"":shared.toString().trim();
+                if(text.isEmpty()){error(Lang.t("Nothing readable was shared.","Es wurde nichts Lesbares geteilt."));return true;}
+                if(text.length()>2000)text=text.substring(0,2000);
+                showTab(0);question.setText(text);question.setSelection(text.length());status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Shared with me. Add what I should do with it and send.","Mit mir geteilt. Schreib dazu, was ich damit tun soll, und sende."));return true;
+            }
             if(!"application/octet-stream".equals(mime)&&!"application/x-gupdate".equals(mime)&&!"application/zip".equals(mime)&&!"*/*".equals(mime)){error("Share the downloaded .gupdate file, not a link or other media.");return true;}
             if(!BuildSubmit.connected(this)||!RemoteUpdates.connected(this)){error("Connect source and release access before sharing an update.");return true;}
             android.os.Parcelable raw=incoming.getParcelableExtra(Intent.EXTRA_STREAM);
@@ -1417,7 +1422,7 @@ public class MainActivity extends Activity {
     private void sendChat(boolean voiceAutomatic){if(!unlocked)return;if(busy){if(!voiceAutomatic)queueMessage();return;}final String text=question.getText().toString().trim();if(text.isEmpty()||text.length()>2000){error("Enter 1–2000 characters.");return;}
         if(voiceAutomatic&&(!voiceReady()||!localVoiceChat()||!microphoneGranted()||!voiceTurns.pending(voiceTurns.epoch())||!VoiceTurnSession.ordinaryQuestion(text))){voiceTurns.cancelAutomatic();return;}
         if(voiceTurns.beginThinking()&&localVoiceChat())stopVoiceTransport();else stopSpeech();
-        if(!voiceAutomatic){if(freeWorkerChat(text)||developmentChat(text)||repositoryChat(text)){if(voiceTurns.thinking())stopSpeech();return;}}
+        if(!voiceAutomatic){if((developerMode()&&(freeWorkerChat(text)||developmentChat(text)))||repositoryChat(text)){if(voiceTurns.thinking())stopSpeech();return;}}
         if(!voiceAutomatic&&(clipsLatest?mediaChat(text)||galleryChat(text):galleryChat(text)||mediaChat(text)))return;
         if(!voiceAutomatic&&followChat(text))return;
         if(!voiceAutomatic&&taskChat(text))return;
@@ -2076,7 +2081,8 @@ public class MainActivity extends Activity {
             EditText password=actionPassword();
             new PrivateDialogBuilder(this).setTitle("Enable internet research?").setMessage("Public research requires approval. Local mode stays local; advanced online chat is authorized separately in Intelligence & capabilities.").setView(password).setNegativeButton("Cancel",null).setPositiveButton("Enable",(d,w)->{String pass=password.getText().toString();password.setText("");submit(()->call("research_online",args("password",pass).put("enabled",true).put("confirmed",true)),this::render);}).show();return;
         }
-        new PrivateDialogBuilder(this).setTitle("Research & learning").setItems(new String[]{"Learn from a public topic","Deep research (3 source families)","Learn from extended public evidence","Turn internet off"},(d,pick)->{
+        new PrivateDialogBuilder(this).setTitle("Research & learning").setItems(developerMode()?new String[]{"Learn from a public topic","Deep research (3 source families)","Learn from extended public evidence","Turn internet off"}:new String[]{Lang.t("Learn a topic and keep it","Ein Thema lernen und behalten"),Lang.t("Turn internet off","Internet ausschalten")},(d,pick0)->{
+            final int pick=developerMode()?pick0:(pick0==0?0:3);
             // Update 43: a plain search belongs in the chat and a single page under "Open a website"; both are no longer repeated here.
             final int which=new int[]{1,4,5,3}[pick];
             LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);EditText topic=input(which==2?"Public HTTPS link":"Public topic",false),password=actionPassword();
@@ -2479,7 +2485,6 @@ public class MainActivity extends Activity {
         p.addView(row("🧩",Lang.t("Local language model","Lokales Sprachmodell"),Lang.t("Download, import or switch the chat model","Chat-Modell laden, importieren oder wechseln"),()->submit(()->call("model_info",new JSONObject()),this::modelMenu)));
         p.addView(row("🖼",Lang.t("Picture models","Bildmodelle"),Lang.t("Photo, anime and upscaler models","Foto-, Anime- und Hochskalier-Modelle"),()->{showTab(1);studio.modelsDialog();}));
         p.addView(row("⚡",Lang.t("Intelligence & capabilities","Intelligenz & Fähigkeiten"),Lang.t("Online help, routing, performance","Online-Hilfe, Routing, Leistung"),this::intelligenceMenu));
-        p.addView(row("☁",Lang.t("Chat engine","Chat-Engine"),chatEngineDetail(),this::nexusChatMenu));
         p.addView(groupTitle(Lang.t("Security","Sicherheit")));
         p.addView(row("🔐",Lang.t("Password protection","Passwortschutz"),Lang.t("When GENESIS asks for the passphrase","Wann GENESIS nach der Passphrase fragt"),this::passwordMenu));
         p.addView(row("👆",Lang.t("Unlock with fingerprint or PIN","Mit Fingerabdruck oder PIN entsperren"),Lang.t("Android Keystore protected","Durch Android Keystore geschützt"),this::quickUnlockMenu));
@@ -2490,15 +2495,21 @@ public class MainActivity extends Activity {
         return p;
     }
     /** Update 44: everything that serves development, in one place, so Advanced stays short. Nothing was removed. */
+    /** Update 44: off by default. When off, developer entries in menus and the typed development commands stay out of the way. Nothing is deleted. */
+    private boolean developerMode(){return getPreferences(MODE_PRIVATE).getBoolean("developer-mode",false);}
     private void developerSettings(){
         if(!unlocked)return;
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(4),dp(4),dp(4),dp(4));
+        final AlertDialog[] own=new AlertDialog[1];
+        box.addView(row("🧰",Lang.t("Developer mode","Entwicklermodus"),developerMode()?Lang.t("On · developer entries and typed development commands are active","An · Entwickler-Einträge und getippte Entwicklungsbefehle sind aktiv"):Lang.t("Off · menus stay simple","Aus · Menüs bleiben einfach"),()->{getPreferences(MODE_PRIVATE).edit().putBoolean("developer-mode",!developerMode()).apply();if(own[0]!=null)own[0].dismiss();showTab(3);developerSettings();}));
+        box.addView(row("☁",Lang.t("Chat engine","Chat-Engine"),chatEngineDetail(),this::nexusChatMenu));
+        box.addView(row("🎙",Lang.t("Voice laboratory & diagnostics","Stimmlabor & Diagnose"),Lang.t("Reference voice, audition, engine details","Referenzstimme, Hörprobe, Engine-Details"),()->new PrivateDialogBuilder(this).setTitle(Lang.t("Voice laboratory & diagnostics","Stimmlabor & Diagnose")).setItems(new String[]{"Reference laboratory","Voice diagnostics"},(d,i)->{if(i==0)voiceLab();else voiceDiagnostics();}).setNegativeButton(Lang.t("Close","Schließen"),null).show()));
         box.addView(row("🔗",Lang.t("NEXUS · Connected services","NEXUS · Verbundene Dienste"),Lang.t("OpenAI, MCP servers, development worker","OpenAI, MCP-Server, Entwicklungs-Worker"),this::nexusMenu));
         box.addView(row("📦",Lang.t("Package tools","Paket-Werkzeuge"),Lang.t("Optional Python packages for calculations and files","Optionale Python-Pakete für Berechnungen und Dateien"),()->submit(()->call("tool_status",new JSONObject()),this::toolMenu)));
         box.addView(row("🗃",Lang.t("Advanced workspace","Erweiterter Arbeitsbereich"),Lang.t("Workflows, documents, generation preferences","Abläufe, Dokumente, Generierungs-Einstellungen"),this::workspaceMenu));
         box.addView(row("📜",Lang.t("Development charter","Entwicklungs-Charta"),Lang.t("Mission and review of proposed improvements","Mission und Prüfung vorgeschlagener Verbesserungen"),this::developmentMenu));
         ScrollView sc=new ScrollView(this);sc.addView(box);
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Developer","Entwickler")).setView(sc).setNegativeButton(Lang.t("Close","Schließen"),null).show();
+        own[0]=new PrivateDialogBuilder(this).setTitle(Lang.t("Developer","Entwickler")).setView(sc).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
     /** Update 44: quick replies under her latest own answer: one tap asks for it shorter, simpler, in more detail, or looks it up. */
     private void quickReplies(final String text,JSONObject r){
