@@ -2,6 +2,8 @@ package org.genesis.preview;
 
 /** Update 39: the plain rules of the browser view and the players, kept apart so a host test can check them. */
 final class ViewerRules {
+    /** Whether a file of this size fits: unknown sizes and unknown free space count as fitting. */
+    static boolean fits(long need, long free) { return need <= 0 || free < 0 || free >= need + 32L * 1024 * 1024; }
     private ViewerRules() {}
 
     /** Only HTTPS, no addresses inside the phone or the home network. Plain rule, checked by a host test. */

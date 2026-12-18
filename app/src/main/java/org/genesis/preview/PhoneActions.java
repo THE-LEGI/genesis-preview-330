@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * app that belongs to it, in the foreground and visibly; it never acts inside another app. Pure Java.
  */
 final class PhoneActions {
-    static final String MAPS = "maps", PLACE = "place", NAVIGATE = "navigate", APP = "app", DIAL = "dial", ALARM = "alarm", TIMER = "timer", YOUTUBE = "youtube", WEB = "web";
+    static final String MAPS = "maps", PLACE = "place", NAVIGATE = "navigate", APP = "app", DIAL = "dial", ALARM = "alarm", TIMER = "timer", YOUTUBE = "youtube", WEB = "web", CALENDAR = "calendar", MESSAGE = "message";
     static final class Action {
         final String kind, value; final int a, b;
         Action(String kind, String value, int a, int b) { this.kind = kind; this.value = value; this.a = a; this.b = b; }
@@ -38,10 +38,15 @@ final class PhoneActions {
     private static final Pattern OPEN_AFTER = Pattern.compile(POL + "(?:(?:die|das|den|the|meine|my)\\s+)?(?:app\\s+)?(.{2,40}?)(?:\\s+app)?\\s+(?:öffnen|oeffnen|starten|aufmachen)" + END, F);
     private static final Pattern IS_MAPS = Pattern.compile("(?:google\\s*)?maps|(?:die\\s+)?(?:land)?karten?|(?:the\\s+)?maps?", F);
 
+    // Update 46: a calendar entry and a message draft. Both only open the other app filled in; the owner saves or sends there.
+    private static final Pattern CAL_A = Pattern.compile(POL + "(?:(?:create|add|make|new|erstell\\w*|mach\\w*|neuer|neuen)\\s+)?(?:(?:a|an|einen|ein)\\s+)?(?:calendar\\s+(?:entry|event)|appointment|kalendereintrag|termin)\\s*(?:for|called|named|titled|für|namens|mit\\s+dem\\s+titel)?\\s*[:：]?\\s+(.{2,100}?)" + END, F);
+    private static final Pattern CAL_B = Pattern.compile(POL + "(?:put|add|trag\\w*|schreib\\w*)\\s+(.{2,100}?)\\s+(?:(?:in|into|to)\\s+(?:my\\s+|the\\s+)?calendar|in\\s+(?:den|meinen)\\s+kalender(?:\\s+ein)?)" + END, F);
+    private static final Pattern MSG = Pattern.compile(POL + "(?:write|send|text|schreib\\w*|schick\\w*|sende?)\\s+(?:(?:a|an|eine)\\s+)?(?:message|sms|text|nachricht)\\s+(?:to|an)\\s+(?:the\\s+number\\s+|die\\s+nummer\\s+)?(\\+?[0-9][0-9 ()/\\-]{2,24}?)\\s*[:：,]\\s*(.{1,400})$", F);
     static Action detect(String text) {
         String t = text == null ? "" : text.trim().replaceAll("\\s+", " ");
-        if (t.length() < 4 || t.length() > 200 || t.contains("\n") || t.toLowerCase(Locale.ROOT).contains("http")) return null;
+        if (t.length() < 4 || t.length() > 460 || t.contains("\n") || t.toLowerCase(Locale.ROOT).contains("http")) return null;
         Matcher m;
+        if (t.length() > 200 && !MSG.matcher(t).matches()) return null;
         if ((m = TIMER_P.matcher(t)).matches() || (m = TIMER_B.matcher(t)).matches()) {
             long n = Long.parseLong(m.group(1)); String u = m.group(2).toLowerCase(Locale.ROOT);
             long seconds = u.startsWith("s") && !u.startsWith("st") ? n : u.startsWith("m") ? n * 60 : n * 3600;
@@ -53,6 +58,14 @@ final class PhoneActions {
             if (half.equals("pm") && h >= 1 && h < 12) h += 12; else if (half.equals("am") && h == 12) h = 0;
             if ((half.equals("am") || half.equals("pm")) && Integer.parseInt(m.group(1)) > 12) return null;
             return h <= 23 && min <= 59 ? new Action(ALARM, "", h, min) : null;
+        }
+        if (t.length() <= 460 && (m = MSG.matcher(t)).matches()) {
+            String number = m.group(1).replaceAll("[^0-9+]", ""), body = m.group(2).trim();
+            return number.replace("+", "").length() >= 3 && !body.isEmpty() ? new Action(MESSAGE, number + "\n" + body, 0, 0) : null;
+        }
+        if ((m = CAL_B.matcher(t)).matches() || (m = CAL_A.matcher(t)).matches()) {
+            String title = m.group(1).trim().replaceAll("^[\"„“'‚‘]+|[\"“”'’]+$", "");
+            return title.length() >= 2 ? new Action(CALENDAR, title, 0, 0) : null;
         }
         if ((m = NAV.matcher(t)).matches()) return place(NAVIGATE, m.group(1));
         if ((m = MAPS_WITH.matcher(t)).matches()) return place(PLACE, m.group(1));
@@ -122,6 +135,8 @@ final class PhoneActions {
             case DIAL: return Lang.t("I am opening the dialer with ", "Ich öffne die Telefon-App mit ") + a.value + Lang.t(". You start the call yourself.", ". Den Anruf startest du selbst.");
             case ALARM: return Lang.t("I am setting an alarm for ", "Ich stelle einen Wecker auf ") + String.format(Locale.ROOT, "%02d:%02d", a.a, a.b) + Lang.t(" in the clock app.", " Uhr in der Uhr-App.");
             case TIMER: return Lang.t("I am starting a timer of ", "Ich starte einen Timer von ") + (a.a % 3600 == 0 ? a.a / 3600 + Lang.t(" h", " Std.") : a.a % 60 == 0 ? a.a / 60 + Lang.t(" min", " Min.") : a.a + Lang.t(" s", " Sek.")) + Lang.t(" in the clock app.", " in der Uhr-App.");
+            case CALENDAR: return Lang.t("I am opening a new calendar entry: ", "Ich öffne einen neuen Kalendereintrag: ") + a.value + Lang.t(". You set the time and save it yourself.", ". Zeit einstellen und speichern machst du selbst.");
+            case MESSAGE: return Lang.t("I am opening a message to ", "Ich öffne eine Nachricht an ") + a.value.split("\n", 2)[0] + Lang.t(" with your text. You send it yourself.", " mit deinem Text. Abschicken machst du selbst.");
             case YOUTUBE: return Lang.t("I am searching YouTube for: ", "Ich suche auf YouTube nach: ") + a.value;
             default: return Lang.t("I am opening a Google search for: ", "Ich öffne eine Google-Suche nach: ") + a.value;
         }

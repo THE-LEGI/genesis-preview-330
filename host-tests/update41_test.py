@@ -134,4 +134,11 @@ main45=(ROOT/'app/src/main/java/org/genesis/preview/MainActivity.java').read_tex
 ok('if(!voiceAutomatic&&taskListChat(text))return;\n        if(!voiceAutomatic&&taskChat(text))return;' in main45 and 'private void nextListTask(){' in main45 and 'private void finishTaskList(){' in main45 and 'This is your one approval for the whole list.' in main45,'a task list is planned, approved once and worked off one after another')
 ok('(backgroundJob||WorkService.wanted())&&taskList==null' in main45 and 'taskStopped=true;stopSpeech();cancelWork();' in main45 and 'static void note(Context c,String line)' in (ROOT/'app/src/main/java/org/genesis/preview/WorkService.java').read_text(encoding='utf-8'),'the background service stays for the whole list, shows only "Task 2 of 5" and its Stop ends the list')
 ok('Lang.t("Continue","Weiter")' in main45 and 'ask one short question first instead of guessing' in nid.MODEL_IDENTITY,'a stopped answer can be continued; she asks back when a request is unclear')
+# Update 46
+main46=(ROOT/'app/src/main/java/org/genesis/preview/MainActivity.java').read_text(encoding='utf-8')
+saver46=(ROOT/'app/src/main/java/org/genesis/preview/PictureSaver.java').read_text(encoding='utf-8')
+ok('Lang.t("Skip this task","Diese überspringen")' in main46 and 't.skipped?Lang.t("skipped.","übersprungen.")' in main46,'a task of a list can be skipped; the summary says so')
+ok('!ViewerRules.fits(need, free(c, volume))' in saver46 and 'PictureSaver.begin(app, fileName, mime, page == null ? fileUrl : page, total)' in (ROOT/'app/src/main/java/org/genesis/preview/Viewer.java').read_text(encoding='utf-8'),'a download that does not fit on the memory card goes to the phone')
+ok('final int[] simple={0,1,21,2,4,3,5,6};' in main46 and 'final int[] simple={0,2,4,5,8};' in main46 and 'final int i=all?pick:(pick==0?0:2);documentMode=modes[i];' in main46,'media, storage and document menus are short; the full lists show in developer mode')
+ok('case PhoneActions.CALENDAR:' in main46 and 'case PhoneActions.MESSAGE:' in main46 and 'ACTION_SENDTO' in main46,'a calendar entry and a message draft are handed to the phone apps; the owner saves or sends')
 print('update41_test:',n,'checks passed')

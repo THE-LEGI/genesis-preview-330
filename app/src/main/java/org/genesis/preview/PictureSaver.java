@@ -92,7 +92,22 @@ final class PictureSaver {
         }
     }
 
-    static Pending begin(Context c, String name, String mime, String pageUrl) throws IOException {
+    static Pending begin(Context c, String name, String mime, String pageUrl) throws IOException { return begin(c, name, mime, pageUrl, -1); }
+    /** Free bytes on a storage place of the phone, or -1 when Android does not tell. */
+    static long free(Context c, String volume) {
+        if (Build.VERSION.SDK_INT < 30) return -1;
+        try {
+            android.os.storage.StorageManager sm = (android.os.storage.StorageManager) c.getSystemService(Context.STORAGE_SERVICE);
+            for (File dir : c.getExternalFilesDirs(null)) {
+                if (dir == null) continue;
+                android.os.storage.StorageVolume v = sm.getStorageVolume(dir);
+                if (v != null && volume.equalsIgnoreCase(String.valueOf(v.getMediaStoreVolumeName()))) return dir.getUsableSpace();
+            }
+        } catch (RuntimeException ignored) {}
+        return -1;
+    }
+    /** Update 46: need = size of the file when the website tells it. A memory card without room for it is passed over and the phone is used. */
+    static Pending begin(Context c, String name, String mime, String pageUrl, long need) throws IOException {
         Pending p = new Pending();
         final String place = place(mime, pageUrl);
         if (Build.VERSION.SDK_INT < 29) {
@@ -108,6 +123,7 @@ final class PictureSaver {
         IOException last = null;
         for (String volume : volumes) {
             Uri item = null;
+            if (!MediaStore.VOLUME_EXTERNAL_PRIMARY.equals(volume) && !ViewerRules.fits(need, free(c, volume))) { last = new IOException("The memory card has too little room for this file."); continue; }
             try {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);

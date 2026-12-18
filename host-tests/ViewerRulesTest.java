@@ -5,6 +5,7 @@ public final class ViewerRulesTest {
     static int n;
     static void ok(boolean value, String label) { if (!value) throw new AssertionError(label); n++; System.out.println("PASS " + label); }
     public static void main(String[] x) {
+        ok(ViewerRules.fits(-1, 5) && ViewerRules.fits(100, -1) && ViewerRules.fits(1000, 1000 + 32L * 1024 * 1024) && !ViewerRules.fits(1000, 1000) && !ViewerRules.fits(3L << 30, 1L << 30), "a file fits when its size or the free room is unknown, or when the room is enough with a reserve");
         ok(ViewerRules.allowed("https://example.org") && ViewerRules.allowed("https://example.org/index.php?page=post&s=list&tags=all") && ViewerRules.allowed("https://cdn.example.org:8443/a/b.mp4#t=3"), "ordinary HTTPS pages and files open");
         ok(!ViewerRules.allowed("http://example.org/") && !ViewerRules.allowed("file:///sdcard/a.html") && !ViewerRules.allowed("intent://scan/#Intent;end") && !ViewerRules.allowed("javascript:alert(1)") && !ViewerRules.allowed("content://media/1") && !ViewerRules.allowed(null) && !ViewerRules.allowed(""), "plain http, files, other apps and scripts do not open");
         ok(!ViewerRules.allowed("https://localhost/") && !ViewerRules.allowed("https://192.168.1.1/admin") && !ViewerRules.allowed("https://10.0.0.2:8443/") && !ViewerRules.allowed("https://[::1]/") && !ViewerRules.allowed("https://router.local/") && !ViewerRules.allowed("https://intranet/") && !ViewerRules.allowed("https://db.internal/x"), "addresses inside the phone or the home network do not open");

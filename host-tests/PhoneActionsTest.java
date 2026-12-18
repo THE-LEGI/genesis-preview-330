@@ -41,6 +41,15 @@ public final class PhoneActionsTest {
         is("Google nach Wetter Berlin", PhoneActions.WEB, "Wetter Berlin");
         is("Google the weather in Paris", PhoneActions.WEB, "the weather in Paris");
         is("Suche bei Google nach Bahnverbindungen", PhoneActions.WEB, "Bahnverbindungen");
+        is("Create a calendar entry dentist", PhoneActions.CALENDAR, "dentist");
+        is("New appointment: lunch with Sam", PhoneActions.CALENDAR, "lunch with Sam");
+        is("Trag Zahnarzt in den Kalender ein", PhoneActions.CALENDAR, "Zahnarzt");
+        is("Put team meeting in my calendar", PhoneActions.CALENDAR, "team meeting");
+        is("Write a message to 0170 1234567: I am running ten minutes late", PhoneActions.MESSAGE, "01701234567\nI am running ten minutes late");
+        is("Schreib eine SMS an +49 170 1234567: Bin gleich da", PhoneActions.MESSAGE, "+491701234567\nBin gleich da");
+        none("What is a calendar entry?");
+        none("Write a message to my boss about the delay");
+        none("How do I add an appointment in Outlook, step by step, and what do I need to watch out for?");
         PhoneActions.Action a = PhoneActions.detect("Stell einen Timer auf 10 Minuten");
         ok(a != null && a.kind.equals(PhoneActions.TIMER) && a.a == 600, "timer of ten minutes");
         a = PhoneActions.detect("Set a timer for 90 seconds"); ok(a != null && a.kind.equals(PhoneActions.TIMER) && a.a == 90, "timer of ninety seconds");

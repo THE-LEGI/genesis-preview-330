@@ -697,7 +697,7 @@ final class Viewer {
                         if (total > MAX_DOWNLOAD) problem = Lang.t("This file is larger than 4 GB. I do not download files that large.", "Diese Datei ist größer als 4 GB. So große Dateien lade ich nicht.");
                         else {
                             state[1] = total;
-                            pending = PictureSaver.begin(app, fileName, mime, page == null ? fileUrl : page);
+                            pending = PictureSaver.begin(app, fileName, mime, page == null ? fileUrl : page, total);
                             byte[] buf = new byte[131072]; int n; long got = 0;
                             try (java.io.InputStream in = c.getInputStream()) {
                                 while ((n = in.read(buf)) > 0) {

@@ -501,8 +501,9 @@ public class MainActivity extends Activity {
     }
     private void documentMenu(){
         String[] modes={"document summary","text statistics","keyword analysis","csv analysis","json analysis"};
-        new PrivateDialogBuilder(this).setTitle("Local documents · UTF-8 only").setItems(new String[]{"Extractive summary","Text statistics","Keywords","CSV statistics","JSON structure"},(d,i)->{
-            documentMode=modes[i];Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("*/*");intent.addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(intent,92);}catch(RuntimeException e){error("Document picker unavailable.");}
+        final boolean all=developerMode();
+        new PrivateDialogBuilder(this).setTitle(all?"Local documents · UTF-8 only":Lang.t("Analyse a text document","Textdokument analysieren")).setItems(all?new String[]{"Extractive summary","Text statistics","Keywords","CSV statistics","JSON structure"}:new String[]{Lang.t("Summary","Zusammenfassung"),Lang.t("Keywords","Stichwörter")},(d,pick)->{
+            final int i=all?pick:(pick==0?0:2);documentMode=modes[i];Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("*/*");intent.addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(intent,92);}catch(RuntimeException e){error("Document picker unavailable.");}
         }).setNegativeButton("Close",null).show();
     }
     private void processDocument(Uri uri){
@@ -1163,7 +1164,11 @@ public class MainActivity extends Activity {
         if(!unlocked||deviceLocked())return;
         submit(()->new JSONObject().put("answer",StorageArchive.report(this)),r->{
             String[] options={"Storage capacity & status","Choose dedicated SD-card folder","Create verified encrypted vault backup","Archive a public resource / model file","Export encrypted backup to another provider","Verify an encrypted backup","Disconnect SD folder (keep files)","Inspect archive inventory",Lang.t("Backups from before updates","Sicherungen vor Updates")};
-            new PrivateDialogBuilder(this).setTitle("Storage & backups").setItems(options,(d,i)->{
+            // Update 46: backups and free space in plain words; the separate SD-card archive shows in developer mode.
+            final boolean all=developerMode();final int[] simple={0,2,4,5,8};
+            final String[] plain={Lang.t("Free space and status","Freier Platz und Status"),Lang.t("Make an encrypted backup","Verschlüsselte Sicherung anlegen"),Lang.t("Save a backup somewhere else","Sicherung woanders speichern"),Lang.t("Check a backup","Eine Sicherung prüfen"),Lang.t("Backups from before updates","Sicherungen vor Updates")};
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Storage & backups","Speicher & Sicherungen")).setItems(all?options:plain,(d,pick)->{
+                final int i=all?pick:simple[pick];
                 switch(i){case 0:toolResult(r,"Storage capacity");break;
                 case 1:storagePicker(470,true);break;
                 case 2:storageAction(null,0,0);break;
@@ -1342,10 +1347,9 @@ public class MainActivity extends Activity {
             if(url.startsWith("https://"))dialog.setPositiveButton("Open in browser",(a,b)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(RuntimeException e){error("Browser unavailable.");}});dialog.show();
         }).setNegativeButton("Close",null).show();
     }
-    private void memoryMenu(){new PrivateDialogBuilder(this).setTitle("Memory & history").setItems(new String[]{"Search memory","Search past chats","Review knowledge & connections","Recall unified memory"},(d,pick)->{
-        // Update 43: saving a note, the overview and automatic remembering have their own rows on the Memory tab; they are no longer repeated here.
+    private void memoryMenu(){new PrivateDialogBuilder(this).setTitle(Lang.t("Search memory","Gedächtnis durchsuchen")).setItems(developerMode()?new String[]{"Search memory","Search past chats","Review knowledge & connections","Recall unified memory"}:new String[]{Lang.t("Search my notes and knowledge","Meine Notizen und mein Wissen durchsuchen"),Lang.t("Search past chats","Frühere Chats durchsuchen")},(d,pick)->{
+        // Saving a note, the overview and automatic remembering have their own rows on the Memory tab. The two review tools show in developer mode.
         final int i=new int[]{0,1,3,5}[pick];
-        if(i==4){submit(()->call("ask",args("text","Memory overview")),r->toolResult(r,"Unified memory"));return;}
         String[] commands={"search","history","remember","ask","ask","ask"};EditText q=input(i==2?"What should I remember?":"Search for…",false);
         new PrivateDialogBuilder(this).setTitle(i==2?"Save note":"Search").setView(q).setNegativeButton("Cancel",null).setPositiveButton(i==2?"Save":"Search",(a,b)->{String typed=q.getText().toString();submit(()->{JSONObject request=args("text",i==3?"Review knowledge: "+typed:i==5?"Recall unified memory: "+typed:typed);if(i==0)request.put("semantic_hits",semanticHits(typed));return call(commands[i],request);},r->{toolResult(r,"Memory");if(i==2)semanticIndexSoon();});}).show();
     }).show();}
@@ -2099,11 +2103,15 @@ public class MainActivity extends Activity {
         }).setNegativeButton("Close",null).show();
     }
     private void mediaMenu(){
-        clearMedia();String[] choices=new String[NativeMedia.LABELS.length+1];choices[0]="Background Creator · status / stop";System.arraycopy(NativeMedia.LABELS,0,choices,1,NativeMedia.LABELS.length);
-        new PrivateDialogBuilder(this).setTitle("Creator · Local media").setItems(choices,(d,which)->{
+        clearMedia();
+        // Update 46: eight everyday tools in plain words; the full technical list shows in developer mode.
+        final boolean all=developerMode();final int[] simple={0,1,21,2,4,3,5,6};
+        final String[] plain={Lang.t("Picture: make smaller","Bild: verkleinern"),Lang.t("Picture: turn 90°","Bild: um 90° drehen"),Lang.t("Picture: cut to a square","Bild: quadratisch zuschneiden"),Lang.t("Picture: black and white","Bild: schwarz-weiß"),Lang.t("Video: save a still picture","Video: ein Standbild speichern"),Lang.t("Video: show details","Video: Details zeigen"),Lang.t("Sound: show details","Ton: Details zeigen"),Lang.t("Sound (WAV): even out the volume","Ton (WAV): Lautstärke angleichen")};
+        String[] choices=new String[(all?NativeMedia.LABELS.length:plain.length)+1];choices[0]=all?"Background Creator · status / stop":Lang.t("Running work · status / stop","Laufende Arbeit · Status / Stopp");System.arraycopy(all?NativeMedia.LABELS:plain,0,choices,1,choices.length-1);
+        new PrivateDialogBuilder(this).setTitle(all?"Creator · Local media":Lang.t("Picture, audio and video tools","Bild-, Audio- und Videowerkzeuge")).setItems(choices,(d,which)->{
             if(which==0){showCreatorStatus();return;}
             if(CreatorService.running()||CreatorService.hasResult()){showCreatorStatus();return;}
-            mediaOp=which-1;if(NativeMedia.generated(mediaOp)){processMedia(null);return;}
+            mediaOp=all?which-1:simple[which-1];if(NativeMedia.generated(mediaOp)){processMedia(null);return;}
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType(NativeMedia.mime(mediaOp));i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,90);
         }).setNegativeButton("Close",null).show();
     }
@@ -2790,6 +2798,8 @@ public class MainActivity extends Activity {
                 case PhoneActions.DIAL:go=new Intent(Intent.ACTION_DIAL,Uri.parse("tel:"+Uri.encode(a.value)));break;
                 case PhoneActions.ALARM:go=new Intent(android.provider.AlarmClock.ACTION_SET_ALARM).putExtra(android.provider.AlarmClock.EXTRA_HOUR,a.a).putExtra(android.provider.AlarmClock.EXTRA_MINUTES,a.b).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI,false).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,"GENESIS");break;
                 case PhoneActions.TIMER:go=new Intent(android.provider.AlarmClock.ACTION_SET_TIMER).putExtra(android.provider.AlarmClock.EXTRA_LENGTH,a.a).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI,false).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,"GENESIS");break;
+                case PhoneActions.CALENDAR:go=new Intent(Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI).putExtra(android.provider.CalendarContract.Events.TITLE,a.value);break;
+                case PhoneActions.MESSAGE:{String[] parts=a.value.split("\n",2);go=new Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:"+Uri.encode(parts[0]))).putExtra("sms_body",parts.length>1?parts[1]:"");break;}
                 case PhoneActions.YOUTUBE:go=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.youtube.com/results?search_query="+Uri.encode(a.value)));break;
                 default:go=new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/search?q="+Uri.encode(a.value)));
             }
@@ -3221,7 +3231,7 @@ public class MainActivity extends Activity {
         }catch(RuntimeException ignored){}
     }
     // ---- Update 45: a list of tasks she works off on her own after one approval ----
-    private static final class ListTask{String text,goal;final java.util.List<String> queries=new java.util.ArrayList<>();boolean done;String open="";int pages=-1;}
+    private static final class ListTask{String text,goal;final java.util.List<String> queries=new java.util.ArrayList<>();boolean done,skipped;String open="";int pages=-1;}
     private java.util.List<ListTask> taskList;private int taskAt=-1;private volatile boolean taskStopped;private String taskPass="";
     static final int TASK_LIST_MAX=5;
     private String taskLine(){return Lang.t("Task ","Aufgabe ")+(taskAt+1)+Lang.t(" of "," von ")+(taskList==null?0:taskList.size());}
@@ -3282,10 +3292,15 @@ public class MainActivity extends Activity {
         IMPORT_CANCELLED.set(false);hideKeyboard();stopSpeech();freeForBrowser();
         Viewer.research(this,viewerHost(),line,t.queries,t.queries.size()==1?4:2,(pages,stopped)->{
             if(taskList==null)return;
-            if(stopped)taskStopped=true;t.pages=pages.length();
-            webAnswer(t.text,t.goal,pages,stopped,taskPass,true,null,false);
-            // Whether the report was written, failed or was stopped: when she is free again, the list goes on.
-            sessionHandler.postDelayed(this::nextListTask,2000);
+            t.pages=pages.length();
+            final Runnable write=()->{if(taskList==null)return;webAnswer(t.text,t.goal,pages,stopped,taskPass,true,null,false);
+                // Whether the report was written, failed or was stopped: when she is free again, the list goes on.
+                sessionHandler.postDelayed(this::nextListTask,2000);};
+            if(!stopped||taskStopped||!resumed||isFinishing()){if(stopped)taskStopped=true;write.run();return;}
+            // Update 46: Stop in her browser window during a list asks what is meant: only this task, or the whole list.
+            new PrivateDialogBuilder(this).setTitle(line).setMessage(Lang.t("You stopped this task. Skip only this one and go on with the next, or stop the whole list?","Du hast diese Aufgabe gestoppt. Nur diese überspringen und mit der nächsten weitermachen, oder die ganze Liste stoppen?")).setCancelable(false)
+                .setNegativeButton(Lang.t("Stop the list","Liste stoppen"),(d,w)->{taskStopped=true;write.run();})
+                .setPositiveButton(Lang.t("Skip this task","Diese überspringen"),(d,w)->{t.skipped=true;nextListTask();}).show();
         });
     }
     /** One closing message: what is done, what stayed open, what was not reached. */
@@ -3295,7 +3310,7 @@ public class MainActivity extends Activity {
         taskList=null;taskAt=-1;taskPass="";
         int count=0;StringBuilder lines=new StringBuilder();int n=0;
         for(ListTask t:list){n++;if(t.done)count++;
-            lines.append(n).append(". ").append(t.goal).append(" — ").append(t.done?(t.open.isEmpty()?Lang.t("report written.","Bericht geschrieben."):Lang.t("report written; still open: ","Bericht geschrieben; noch offen: ")+t.open):t.pages==0?Lang.t("no page could be read.","keine Seite ließ sich lesen."):t.pages<0?Lang.t("not started.","nicht begonnen."):Lang.t("no report was written.","kein Bericht geschrieben.")).append('\n');}
+            lines.append(n).append(". ").append(t.goal).append(" — ").append(t.skipped?Lang.t("skipped.","übersprungen."):t.done?(t.open.isEmpty()?Lang.t("report written.","Bericht geschrieben."):Lang.t("report written; still open: ","Bericht geschrieben; noch offen: ")+t.open):t.pages==0?Lang.t("no page could be read.","keine Seite ließ sich lesen."):t.pages<0?Lang.t("not started.","nicht begonnen."):Lang.t("no report was written.","kein Bericht geschrieben.")).append('\n');}
         final int done=count;final String answer=(taskStopped?Lang.t("The task list was stopped. ","Die Aufgabenliste wurde gestoppt. "):"")+Lang.t("I finished ","Ich habe ")+done+Lang.t(" of "," von ")+list.size()+Lang.t(" tasks:"," Aufgaben erledigt:")+"\n\n"+lines+"\n"+Lang.t("The reports are above in this chat and under \"My reports\".","Die Berichte stehen oben in diesem Chat und unter „Meine Berichte“.");
         final String title=Lang.t("Task list","Aufgabenliste")+" ("+list.size()+")";DiagLog.add("tasks","list ended: "+done+" of "+list.size()+(taskStopped?" (stopped)":""));
         IMPORT_CANCELLED.set(false);
