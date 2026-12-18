@@ -1,29 +1,14 @@
-# GENESIS 38.0.0 — Jeder Link, eine Sprache, aufgeräumte Einstellungen
+# GENESIS 38.0.1 — Saubere Symbole, sichtbare Vorschau
 
-Installiert sich direkt über v36 oder v37 (gleiche Signatur). Deine Daten bleiben erhalten.
+Installiert sich direkt über v37 oder v38 (gleiche Signatur). Deine Daten bleiben erhalten.
 
-**Links, die du schickst**
-- Links mit Parametern („…/index.php?page=post&s=list&tags=all“) werden jetzt gelesen. Vorher kam „Nur öffentliche HTTPS-Links ohne Parameter oder Fragment“.
-- Eine Seite, die du selbst schickst und bestätigst, öffnet sie jetzt wie ein Browser. Die Datei robots.txt richtet sich an automatische Suchroboter und hält sie bei deinen Links nicht mehr auf. Das gilt auch für die Bilder, Videos und Töne dieser Seite.
-- Weiter gestoppt wird nur echter Zugangsschutz: Anmeldeseiten, Bezahlschranken und Links, die selbst ein Passwort, einen Schlüssel oder eine Sitzung tragen. Sie gibt sich auch nicht als anderer Browser aus. Lehnt eine Seite sie ab, sagt sie das ehrlich.
-- Bei allem, was sie von sich aus nachschlägt, gelten die Regeln für Suchroboter unverändert.
-
-**Eine Sprache statt Mischung**
-- Die deutschen Meldungen in der englischen App kamen aus dem älteren Kern. Alle 258 Meldungen haben jetzt eine englische Fassung. Steht die App auf Englisch, erscheinen sie englisch; auf Deutsch bleiben sie deutsch. Ein Sprachwechsel wirkt sofort.
-- Die Java-Oberfläche habe ich komplett durchsucht: Dort gab es keinen deutschen Text ohne englisches Gegenstück.
-- Noch offen: Steht die App auf Deutsch, sind einige seltene Fehlermeldungen der neueren Teile noch englisch. Das folgt im nächsten Update.
-
-**Einstellungen aufgeräumt**
-- Sechs selten gebrauchte Einträge (NEXUS, Paket-Werkzeuge, Erweiterter Arbeitsbereich, Systemdiagnose, Entwicklungs-Charta, Release-Bereitschaft) liegen jetzt gemeinsam unter „Erweitert“. Die Seite hat damit 12 statt 17 Zeilen. Nichts wurde entfernt.
-- Jeder dieser Einträge hat jetzt eine kurze Erklärung, was er tut.
-
-**Stabilität**
-- Die App behält ihren Bildschirm, wenn sich am Gerät etwas ändert (Tastatur, Dunkelmodus, Schriftgröße, Anzeige). Vorher konnte Android ihn mitten in der Arbeit neu aufbauen.
+**Geändert**
+- Die helle Linie am Rand der GENESIS-Symbole ist weg. Sie stammte aus dem Rahmen des Originalbilds. Alle Symbole wurden neu erzeugt: App-Symbol, Benachrichtigungen, Widget und das Bild über „Wie kann ich helfen?“.
+- In der Übersicht der offenen Apps ist GENESIS nicht mehr grau, sondern zeigt ihren Bildschirm wie jede andere App. Hinweis: Dort ist dann auch dein Chat zu sehen. Die Passwort- und Sicherungsdialoge bleiben weiterhin verdeckt.
 
 **Ehrlich zum Teststand**
-- Auf dem Computer geprüft: alle Python- und Java-Tests, darunter dein Link aus dem Bildschirmfoto in gleicher Form und der Sprachwechsel. Die App wurde gebaut.
-- Nicht auf einem Handy geprüft. Ob die Seite aus deinem Bildschirmfoto antwortet oder Programme grundsätzlich ablehnt, zeigt erst dein Test.
+- Auf dem Computer geprüft und gebaut; die neuen Symbole habe ich in einer Vorschau angesehen. Nicht auf einem Handy geprüft.
 
 ---
 
-**English, short:** Links you send are opened like a browser would: parameters are fine and robots.txt no longer stops a page you typed and confirmed. Only real access protection stops her (sign-in pages, paywalls, links that carry a password, key or session). All 258 German core messages now appear in English when the app is English. Six rarely used settings moved under "Advanced"; nothing was removed. Tested on a computer, not yet on a phone.
+**English, short:** The pale line around the GENESIS icons is gone (all icons regenerated). GENESIS is no longer grey in the recent-apps overview; password and backup dialogs stay hidden. Built and tested on a computer, not yet on a phone.

@@ -624,7 +624,6 @@ public class MainActivity extends Activity {
         setContentView(root);
         // Leave the conversation visible on compact windows and while the IME is open.
         root.getViewTreeObserver().addOnGlobalLayoutListener(this::updateVoicePanelVisibility);
-        if(android.os.Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);
         android.content.IntentFilter screenFilter=new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);
         if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(screenReceiver,screenFilter,android.content.Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(screenReceiver,screenFilter);
