@@ -40,4 +40,4 @@ Installiert sich direkt über v35 oder v36 (gleiche Signatur). Deine Daten bleib
 
 ---
 
-**English, short:** Every link is recognised; the clock app and timers really open; videos and sounds of a page can be listed and open files downloaded; your content exclusions apply to web pictures; your picture is the app icon. Not yet tested on a phone.
+**English, short:** Every link is recognised; the clock app and timers really open; videos and sounds of a page can be listed and open files downloaded; your content exclusions apply to web pictures; your picture is the icon. Untested on a phone.
