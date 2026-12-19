@@ -32,7 +32,7 @@ final class VoicePack {
 
     /** The voices offered: {number inside voices.bin, name, short description (English), (German)}. All female, American English. */
     static final String[][] VOICES = {
-        {"10", "Bella · relaxed", "her own voice: calm, ends sentences like a person", "ihre eigene Stimme: ruhig, beendet Sätze wie ein Mensch"},
+        {"10", "Bella · relaxed", "her own voice: Bella's sound, speaks like a person", "ihre eigene Stimme: Bellas Klang, spricht wie ein Mensch"},
         {"2", "Bella", "lively, bright", "lebhaft, hell"},
         {"3", "Heart", "warm, calm", "warm, ruhig"},
         {"6", "Nicole", "soft, close", "weich, nah"},
@@ -44,13 +44,12 @@ final class VoicePack {
         {"8", "River", "low, relaxed", "tief, entspannt"},
         {"0", "Alloy", "plain, steady", "schlicht, stetig"},
     };
-    /** Her own voice, stored in place 10: Bella's sound with the falling sentence endings of Sarah and the calm of River.
-     *  Measured on 40 statements: Bella alone ends 50 % of them rising; this mix 10 %, and 2.2 semitones below
-     *  her middle pitch. Three real speakers measured the same way end 2.4 to 3.4 semitones lower. */
-    static final int[] MIX_VOICES = {2, 9, 8};
-    static final float[] MIX_SHARES = {0.45f, 0.45f, 0.10f};
+    /** Her own voice: Bella's sound with a human way of speaking, as a ladder of eight melodies in places 10 to 17
+     *  (see VoiceMix and VoiceMood). Number 10 is also the name of this voice in the settings. */
     static final int MIX_SLOT = 10;
-    static final String MIXED = "voices-gen47-b45s45r10.bin";
+    static final String MIXED = "voices-gen47-ladder.bin";
+    /** The place in the voice file for a sentence: her own voice moves along the ladder, other voices stay as they are. */
+    static int place(int voice, float energy) { return voice == MIX_SLOT ? MIX_SLOT + VoiceMood.step(energy) : voice; }
     static final int DEFAULT_VOICE = MIX_SLOT;
     /** A little slower than the model's own tempo; calm voices speak slower and with softer sound. */
     static final int DEFAULT_RATE = 94;
@@ -58,7 +57,7 @@ final class VoicePack {
     /** The voice file with her own voice in it; made once from the downloaded file. */
     static File voices(Context c) throws IOException {
         File d = dir(c), mixed = new File(d, MIXED), source = new File(d, FILES[1]);
-        if (mixed.length() != SIZES[1]) VoiceMix.write(source, mixed, MIX_VOICES, MIX_SHARES, MIX_SLOT);
+        if (mixed.length() != SIZES[1]) VoiceMix.write(source, mixed, MIX_SLOT);
         return mixed;
     }
 

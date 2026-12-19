@@ -54,11 +54,6 @@ final class NaturalVoice {
     }
     private static final Piece END = new Piece(-1, 0, null, 0, 0);
 
-    /** Whether the next sentence is spoken in the same breath: not after a long pause (new line, new paragraph), and not too long. */
-    static boolean joins(int have, int add, int pauseBefore, boolean first) {
-        return pauseBefore < 700 && have + 1 + add <= (first ? 110 : 240);
-    }
-
     boolean running() { return !stopped && maker != null; }
 
     /** Loads the model when needed. Called with the ENGINE lock held. */
@@ -138,21 +133,11 @@ final class NaturalVoice {
             try {
                 // Sentences that belong together are spoken in one breath: the voice then shapes the melody across
                 // them, like a person does. The first group stays short so she starts quickly.
-                final List<String> groups = new java.util.ArrayList<>();
-                final List<int[]> facts = new java.util.ArrayList<>();          // {pause after, tempo}
+                final List<VoicePlan.Part> groups;
                 synchronized (ENGINE) {
                     if (stopped) return;
                     ensure(app);
-                    for (int i = 0; i < plan.size(); i++) {
-                        SpeechText.Segment segment = plan.get(i);
-                        String sounds = phonemizer.sounds(segment.text);
-                        if (sounds.isEmpty()) continue;
-                        int last = groups.size() - 1;
-                        if (last >= 0 && joins(groups.get(last).length(), sounds.length(), facts.get(last)[0], last == 0)) {
-                            groups.set(last, groups.get(last) + " " + sounds);
-                            facts.get(last)[0] = segment.pauseMs;
-                        } else { groups.add(sounds); facts.add(new int[]{segment.pauseMs, segment.ratePercent}); }
-                    }
+                    groups = VoicePlan.of(phonemizer, plan);
                 }
                 final int count = groups.size();
                 for (int i = 0; i < count && !stopped; i++) {
@@ -163,9 +148,10 @@ final class NaturalVoice {
                         ensure(app);
                         long start = System.nanoTime();
                         rate = tts.sampleRate();
-                        for (String sounds : Phonemizer.pieces(groups.get(i), MAX_SIGNS)) {
+                        for (String sounds : Phonemizer.pieces(groups.get(i).sounds, MAX_SIGNS)) {
                             if (stopped) break;
-                            float[] made = make(sounds, sid, Math.max(0.6f, Math.min(1.5f, speed * facts.get(i)[1] / 100f)));
+                            float lower = VoiceMood.pitch(groups.get(i).energy);
+                            float[] made = VoicePlan.repitch(make(sounds, VoicePack.place(sid, groups.get(i).energy), Math.max(0.6f, Math.min(1.5f, speed * groups.get(i).tempo / lower))), lower);
                             if (made == null || made.length == 0) continue;
                             if (joined == null) joined = made;
                             else { float[] both = new float[joined.length + made.length]; System.arraycopy(joined, 0, both, 0, joined.length); System.arraycopy(made, 0, both, joined.length, made.length); joined = both; }
@@ -176,7 +162,7 @@ final class NaturalVoice {
                     if (joined == null) joined = new float[0];
                     audioSeconds += joined.length / (float) rate;
                     shape(joined, rate);
-                    queue.put(new Piece(i, count, joined, rate, facts.get(i)[0]));
+                    queue.put(new Piece(i, count, joined, rate, groups.get(i).pauseMs));
                 }
                 if (audioSeconds > 0) { lastAudioSeconds = audioSeconds; lastWorkSeconds = workSeconds; }
                 queue.put(END);

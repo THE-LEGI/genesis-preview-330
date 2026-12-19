@@ -48,16 +48,42 @@ public final class PhonemizerTest {
         ok(Phonemizer.pieces("abc", 400).size() == 1 && Phonemizer.pieces("", 400).isEmpty(), "short text stays whole");
         ok(VoicePackFacts.check(), "voice file list is consistent");
         java.io.File src = java.io.File.createTempFile("voices", ".bin"), dst = java.io.File.createTempFile("mixed", ".bin");
-        java.nio.ByteBuffer three = java.nio.ByteBuffer.allocate(3 * VoiceMix.VOICE_BYTES).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        for (int v = 0; v < 3; v++) for (int i = 0; i < VoiceMix.VOICE_BYTES / 4; i++) three.putFloat(v == 0 ? 1f : v == 1 ? 3f : 9f);
-        Files.write(src.toPath(), three.array());
-        VoiceMix.write(src, dst, new int[]{0, 1}, new float[]{0.75f, 0.25f}, 2);
-        java.nio.ByteBuffer got = java.nio.ByteBuffer.wrap(Files.readAllBytes(dst.toPath())).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        ok(dst.length() == src.length() && got.getFloat(0) == 1f && got.getFloat(VoiceMix.VOICE_BYTES) == 3f && got.getFloat(2 * VoiceMix.VOICE_BYTES) == 1.5f && got.getFloat(3 * VoiceMix.VOICE_BYTES - 4) == 1.5f, "her own voice is three quarters of one voice and one quarter of another; the other voices stay as they are");
-        boolean refused = false; try { VoiceMix.write(src, dst, new int[]{0, 7}, new float[]{0.75f, 0.25f}, 2); } catch (java.io.IOException e) { refused = true; }
-        boolean uneven = false; try { VoiceMix.write(src, dst, new int[]{0, 1}, new float[]{0.75f, 0.5f}, 2); } catch (java.io.IOException e) { uneven = true; }
-        ok(uneven, "shares that do not add up to one are refused");
-        ok(refused, "a voice that is not in the file is refused");
+        int voices = 18, per = VoiceMix.VOICE_BYTES / 4;
+        java.nio.ByteBuffer file = java.nio.ByteBuffer.allocate(voices * VoiceMix.VOICE_BYTES).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        for (int v = 0; v < voices; v++) for (int i = 0; i < per; i++) file.putFloat(v);
+        Files.write(src.toPath(), file.array());
+        VoiceMix.write(src, dst, 10);
+        java.nio.FloatBuffer got = java.nio.ByteBuffer.wrap(Files.readAllBytes(dst.toPath())).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer();
+        ok(dst.length() == src.length() && got.get(2 * per) == 2f && got.get(9 * per + 200) == 9f, "the other voices stay as they are");
+        int neutral = 10 + VoiceMood.step(0f), bright = 10 + VoiceMood.step(1f), calm = 10 + VoiceMood.step(-0.4f);
+        ok(got.get(neutral * per) == 2f && got.get(neutral * per + 127) == 2f && Math.abs(got.get(neutral * per + 128) - 9f) < 1e-4, "her voice has Bella's sound and Sarah's way of speaking");
+        ok(got.get(bright * per) == 2f && Math.abs(got.get(bright * per + 255) - 10.5f) < 1e-4, "the bright step keeps Bella's sound and moves the melody away from the flat voice");
+        ok(Math.abs(got.get(calm * per + 128) - 8.6f) < 1e-4 && Math.abs(got.get(calm * per) - (2f + 4f * 0.4f / 3f)) < 1e-4, "the calm step leans to the low voice and is a little softer");
+        ok(bright == 17 && calm == 10 && VoiceMood.STEPS == 8, "the ladder has eight steps in the places 10 to 17");
+        boolean refused = false; try { VoiceMix.write(src, dst, 11); } catch (java.io.IOException e) { refused = true; }
+        ok(refused, "a ladder that does not fit into the file is refused");
+        String sorry = "Sorry, I could not open the last website because it asked me to sign in.", news = "But here is the good news, your report is finished and it looks great!", plain = "The largest picture is in the folder with the other downloads.";
+        float eSorry = VoiceMood.energy(sorry, 3, false, false), eNews = VoiceMood.energy(news, 4, false, false), ePlain = VoiceMood.energy(plain, 1, false, false);
+        ok(eSorry < -0.2f && eNews > 0.6f && ePlain > eSorry && ePlain < eNews, "a sorry is spoken low, good news bright, a plain sentence in between");
+        ok(VoiceMood.tempo(sorry, 3) < VoiceMood.tempo(news, 4), "a sorry is slower than good news");
+        ok(VoiceMood.energy(plain, 1, false, false) == ePlain && VoiceMood.energy(plain, 2, false, false) != ePlain, "the same sentence in the same place always sounds the same; in another place it differs a little");
+        ok(VoiceMood.energy("Great, thanks!", 0, true, true) <= 0f, "very short sentences are never pushed higher");
+        boolean inside = true;
+        for (int i = 0; i < 200; i++) { String t = "Sentence number " + i + (i % 3 == 0 ? "!" : i % 3 == 1 ? "?" : "."); float e = VoiceMood.energy(t, i, i % 5 == 0, i % 7 == 0), k = VoiceMood.tempo(t, i); inside &= e >= VoiceMood.MIN && e <= VoiceMood.MAX && k >= 0.82f && k <= 1.14f; }
+        ok(inside, "energy and tempo stay inside their limits");
+        ok(VoiceMood.pitch(0.5f) == 1f && VoiceMood.pitch(-0.4f) < 0.95f && VoiceMood.pitch(-0.4f) > 0.93f && VoiceMood.pitch(-3f) == VoiceMood.pitch(-0.4f), "only calm moments are played lower, at most one semitone");
+        float[] tone = new float[2400]; for (int i = 0; i < tone.length; i++) tone[i] = (float) Math.sin(i * 0.05);
+        float[] low = VoicePlan.repitch(tone, 0.944f);
+        ok(VoicePlan.repitch(tone, 1f) == tone && Math.abs(low.length - 2400 / 0.944f) < 2 && Math.abs(low[1000] - (float) Math.sin(1000 * 0.944 * 0.05)) < 0.01f, "lowering the pitch stretches the sound by the same amount");
+        ok(VoicePlan.joins(60, 40, 300, true) && !VoicePlan.joins(60, 60, 300, true) && VoicePlan.joins(120, 100, 300, false) && !VoicePlan.joins(60, 40, 800, false), "sentences share a breath only when they are close together and short enough");
+        List<SpeechText.Segment> talk = new java.util.ArrayList<>();
+        talk.add(new SpeechText.Segment("Good morning, I checked your list and two of the five things are done already.", 350));
+        talk.add(new SpeechText.Segment(sorry, 350)); talk.add(new SpeechText.Segment("That is a rule I keep and it protects your accounts.", 800)); talk.add(new SpeechText.Segment(news, 350)); talk.add(new SpeechText.Segment("Okay.", 0));
+        List<VoicePlan.Part> breaths = VoicePlan.of(p, talk);
+        int said = 0; float lowest = 9, highest = -9; boolean sane = true;
+        for (VoicePlan.Part part : breaths) { said += part.sentences; lowest = Math.min(lowest, part.energy); highest = Math.max(highest, part.energy); sane &= !part.sounds.isEmpty() && part.tempo >= 0.82f && part.tempo <= 1.14f; }
+        ok(said == talk.size() && sane && breaths.size() >= 3 && breaths.size() < talk.size(), "every sentence is spoken once; the short last one shares a breath");
+        ok(lowest < -0.1f && highest > 0.6f, "the breaths of one answer differ in mood");
         src.delete(); dst.delete();
         System.out.println("PhonemizerTest: " + n + " checks passed");
     }
@@ -66,7 +92,7 @@ public final class PhonemizerTest {
         static boolean check() throws Exception {
             String s = new String(Files.readAllBytes(Paths.get("app/src/main/java/org/genesis/preview/VoicePack.java")), "UTF-8");
             return s.contains("325560556L, 28200960L") && s.contains("b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11") && s.contains("1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29")
-                && s.contains("/resolve/f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b/") && s.contains("MIX_VOICES = {2, 9, 8}") && s.contains("MIX_SHARES = {0.45f, 0.45f, 0.10f}") && s.contains("DEFAULT_VOICE = MIX_SLOT");
+                && s.contains("/resolve/f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b/") && s.contains("MIX_SLOT = 10") && s.contains("MIXED = \"voices-gen47-ladder.bin\"") && s.contains("DEFAULT_VOICE = MIX_SLOT");
         }
     }
 }

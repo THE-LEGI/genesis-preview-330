@@ -7,40 +7,65 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 /**
- * Update 47: her own voice. Every voice in voices.bin is a table of numbers that describes how it sounds.
- * Mixing tables gives a new voice between them. Bella alone ends half of her statements with rising pitch,
- * which sounds like a question; people end statements two to three semitones lower. Sarah and River end
- * their sentences that way, so her voice is Bella with their sentence melody (measured, see UPDATE_QUEUE.md).
- * The mix is written into a copy of the file, in the place of one voice the app does not offer.
+ * Update 47: her own voice. Every voice in voices.bin is a table of numbers; in each row the first half
+ * describes how the voice sounds, the second half how it speaks (melody, tempo, stress).
+ *
+ * Her voice keeps Bella's sound and takes another way of speaking. Bella's own melody ends half of her
+ * statements with rising pitch, like a question, and moves over 7 semitones; people end statements two to
+ * three semitones low and move over 11 to 14. Sarah's melody does that, so it is the base. From there a
+ * ladder of eight melodies runs from low and calm (towards River, a little of Nicole's softness in the
+ * sound) to bright (away from Nicole's flat melody). VoiceMood picks a step for every sentence.
+ * The steps are written into a copy of the file, in places the app does not offer as voices.
  */
 final class VoiceMix {
     private VoiceMix() {}
     /** Bytes of one voice: 510 rows of 256 numbers, four bytes each. */
     static final int VOICE_BYTES = 510 * 256 * 4;
 
-    static void write(File source, File target, int[] voices, float[] shares, int slot) throws IOException {
+    static final int HALF = 128, ROW = 256;
+    static final int BELLA = 2, NICOLE = 6, RIVER = 8, SARAH = 9;
+
+    private static float[] read(RandomAccessFile in, int voice) throws IOException {
+        byte[] raw = new byte[VOICE_BYTES];
+        in.seek((long) voice * VOICE_BYTES); in.readFully(raw);
+        float[] out = new float[VOICE_BYTES / 4];
+        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(out);
+        return out;
+    }
+
+    /** One step of the ladder: sound and melody for an energy from VoiceMood.MIN to VoiceMood.MAX. */
+    static float[] step(float energy, float[] bella, float[] nicole, float[] river, float[] sarah) {
+        float[] out = new float[bella.length];
+        for (int i = 0; i < out.length; i++) {
+            boolean melody = i % ROW >= HALF;
+            if (energy >= 0) {
+                float k = energy * 0.5f;
+                out[i] = melody ? sarah[i] + k * (sarah[i] - nicole[i]) : bella[i];
+            } else {
+                float calm = -energy, soft = -energy / 3f;
+                out[i] = melody ? (1f - calm) * sarah[i] + calm * river[i] : (1f - soft) * bella[i] + soft * nicole[i];
+            }
+        }
+        return out;
+    }
+
+    /** Writes a copy of the voice file with the ladder in the places firstSlot, firstSlot + 1, … */
+    static void write(File source, File target, int firstSlot) throws IOException {
         long size = source.length();
         if (size <= 0 || size % VOICE_BYTES != 0) throw new IOException("Unexpected voice file.");
         int count = (int) (size / VOICE_BYTES);
-        if (voices == null || shares == null || voices.length == 0 || voices.length != shares.length || slot < 0 || slot >= count) throw new IOException("Unknown voice.");
-        float sum = 0;
-        for (int i = 0; i < voices.length; i++) { if (voices[i] < 0 || voices[i] >= count || shares[i] < 0) throw new IOException("Unknown voice."); sum += shares[i]; }
-        if (Math.abs(sum - 1f) > 0.001f) throw new IOException("The shares of a mixed voice must add up to one.");
+        if (count <= SARAH || firstSlot < 0 || firstSlot + VoiceMood.STEPS > count) throw new IOException("Unknown voice.");
         File part = new File(target.getPath() + ".part");
-        float[] mixed = new float[VOICE_BYTES / 4];
-        byte[] one = new byte[VOICE_BYTES];
         try (RandomAccessFile in = new RandomAccessFile(source, "r"); RandomAccessFile out = new RandomAccessFile(part, "rw")) {
             out.setLength(0);
             byte[] buffer = new byte[1 << 16];
             for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
-            for (int v = 0; v < voices.length; v++) {
-                in.seek((long) voices[v] * VOICE_BYTES); in.readFully(one);
-                ByteBuffer x = ByteBuffer.wrap(one).order(ByteOrder.LITTLE_ENDIAN);
-                for (int i = 0; i < mixed.length; i++) mixed[i] += x.getFloat(i * 4) * shares[v];
+            float[] bella = read(in, BELLA), nicole = read(in, NICOLE), river = read(in, RIVER), sarah = read(in, SARAH);
+            byte[] raw = new byte[VOICE_BYTES];
+            for (int s = 0; s < VoiceMood.STEPS; s++) {
+                ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().put(step(VoiceMood.energyOf(s), bella, nicole, river, sarah));
+                out.seek((long) (firstSlot + s) * VOICE_BYTES); out.write(raw);
             }
-            ByteBuffer y = ByteBuffer.wrap(one).order(ByteOrder.LITTLE_ENDIAN);
-            for (int i = 0; i < mixed.length; i++) y.putFloat(i * 4, mixed[i]);
-            out.seek((long) slot * VOICE_BYTES); out.write(one);
             out.getFD().sync();
         }
         target.delete();
