@@ -47,6 +47,16 @@ public final class PhonemizerTest {
         ok(fit, "a very long sentence is cut into parts the voice can take");
         ok(Phonemizer.pieces("abc", 400).size() == 1 && Phonemizer.pieces("", 400).isEmpty(), "short text stays whole");
         ok(VoicePackFacts.check(), "voice file list is consistent");
+        java.io.File src = java.io.File.createTempFile("voices", ".bin"), dst = java.io.File.createTempFile("mixed", ".bin");
+        java.nio.ByteBuffer three = java.nio.ByteBuffer.allocate(3 * VoiceMix.VOICE_BYTES).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        for (int v = 0; v < 3; v++) for (int i = 0; i < VoiceMix.VOICE_BYTES / 4; i++) three.putFloat(v == 0 ? 1f : v == 1 ? 3f : 9f);
+        Files.write(src.toPath(), three.array());
+        VoiceMix.write(src, dst, 0, 1, 0.25f, 2);
+        java.nio.ByteBuffer got = java.nio.ByteBuffer.wrap(Files.readAllBytes(dst.toPath())).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        ok(dst.length() == src.length() && got.getFloat(0) == 1f && got.getFloat(VoiceMix.VOICE_BYTES) == 3f && got.getFloat(2 * VoiceMix.VOICE_BYTES) == 1.5f && got.getFloat(3 * VoiceMix.VOICE_BYTES - 4) == 1.5f, "her own voice is three quarters of one voice and one quarter of another; the other voices stay as they are");
+        boolean refused = false; try { VoiceMix.write(src, dst, 0, 7, 0.25f, 2); } catch (java.io.IOException e) { refused = true; }
+        ok(refused, "a voice that is not in the file is refused");
+        src.delete(); dst.delete();
         System.out.println("PhonemizerTest: " + n + " checks passed");
     }
     /** The file list of the voice without Android classes: read from the source text. */
@@ -54,7 +64,7 @@ public final class PhonemizerTest {
         static boolean check() throws Exception {
             String s = new String(Files.readAllBytes(Paths.get("app/src/main/java/org/genesis/preview/VoicePack.java")), "UTF-8");
             return s.contains("325560556L, 28200960L") && s.contains("b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11") && s.contains("1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29")
-                && s.contains("/resolve/f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b/") && !s.contains("af_sky") && !s.contains("{\"10\"");
+                && s.contains("/resolve/f7b96bb6bef5c5da4d3aa4f4e0498fbbf62dc78b/") && s.contains("MIX_FIRST = 2, MIX_SECOND = 6, MIX_SLOT = 10") && s.contains("DEFAULT_VOICE = MIX_SLOT");
         }
     }
 }

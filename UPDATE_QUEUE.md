@@ -32,7 +32,9 @@ Gen46 is the base version for the new workflow. Updates 43 to 46 were built and 
 1. **Natural voice** — a computer-made female voice (Kokoro-82M, free licence) that runs on the phone; not a copy of a real person.
 2. **Voice engine in the app** — sherpa-onnx 2.0.4 is fetched at build time and checked by its checksum.
 3. **Voice download** — 337 MB once from huggingface.co after you tap Download; checked by size and checksum; can be stopped and continued.
-4. **Ten voices** — tap a voice to hear it; the last one tapped is kept.
+4. **Her own voice "Bella · relaxed"** — three quarters Bella, one quarter Nicole (softer, lower), a little slower; it is the default.
+4b. **Ten more voices** — tap a voice to hear it; the last one tapped is kept.
+4c. **One breath** — sentences that belong together are spoken in one go, so the melody runs across them like a person's.
 5. **Own pronunciation** — 183,000-word list and rules (the/to/a, verb or noun, endings, USB, WhatsApp, unknown words) in `Phonemizer.java`.
 6. **Smooth speaking** — the next sentence is made while the current one plays; every sentence has the same loudness.
 7. **Memory care** — the voice needs 900 MB free to start, and gives its memory back after two minutes or when Android runs low.
@@ -43,7 +45,7 @@ Gen46 is the base version for the new workflow. Updates 43 to 46 were built and 
 - Not known yet: speed, memory use and sound on the Galaxy A54.
 
 ### Planned
-- **Part 2 (48):** fixes from the phone test; her own unique voice mixed from two voices; she starts speaking while she is still writing.
+- **Part 2 (48):** fixes from the phone test; a slider for how soft her voice is; she starts speaking while she is still writing.
 - **Part 3 (49):** more feeling in the voice (calm, happy, serious by the text); British voices; fine tuning.
 
 ## Update 46 — ready for release (Gen46)

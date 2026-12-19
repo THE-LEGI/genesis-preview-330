@@ -32,8 +32,9 @@ final class VoicePack {
 
     /** The voices offered: {number inside voices.bin, name, short description (English), (German)}. All female, American English. */
     static final String[][] VOICES = {
-        {"3", "Heart", "warm, calm", "warm, ruhig"},
+        {"10", "Bella · relaxed", "her own voice: soft, calm", "ihre eigene Stimme: weich, ruhig"},
         {"2", "Bella", "lively, bright", "lebhaft, hell"},
+        {"3", "Heart", "warm, calm", "warm, ruhig"},
         {"6", "Nicole", "soft, close", "weich, nah"},
         {"9", "Sarah", "clear, friendly", "klar, freundlich"},
         {"1", "Aoede", "light, melodic", "leicht, melodisch"},
@@ -43,7 +44,20 @@ final class VoicePack {
         {"8", "River", "low, relaxed", "tief, entspannt"},
         {"0", "Alloy", "plain, steady", "schlicht, stetig"},
     };
-    static final int DEFAULT_VOICE = 3;
+    /** Her own voice: three quarters Bella, one quarter Nicole (softer and a little lower), stored in place 10. */
+    static final int MIX_FIRST = 2, MIX_SECOND = 6, MIX_SLOT = 10;
+    static final float MIX_SHARE = 0.25f;
+    static final String MIXED = "voices-gen47.bin";
+    static final int DEFAULT_VOICE = MIX_SLOT;
+    /** A little slower than the model's own tempo; calm voices speak slower and with softer sound. */
+    static final int DEFAULT_RATE = 94;
+
+    /** The voice file with her own voice in it; made once from the downloaded file. */
+    static File voices(Context c) throws IOException {
+        File d = dir(c), mixed = new File(d, MIXED), source = new File(d, FILES[1]);
+        if (mixed.length() != SIZES[1]) VoiceMix.write(source, mixed, MIX_FIRST, MIX_SECOND, MIX_SHARE, MIX_SLOT);
+        return mixed;
+    }
 
     static boolean voiceKnown(int id) { for (String[] v : VOICES) if (Integer.parseInt(v[0]) == id) return true; return false; }
     static String voiceName(int id) { for (String[] v : VOICES) if (Integer.parseInt(v[0]) == id) return v[1]; return VOICES[0][1]; }
@@ -91,6 +105,7 @@ final class VoicePack {
             byte[] b = new byte[4096];
             for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
         }
+        voices(c);
         if (!ready(c).createNewFile() && !ready(c).isFile()) throw new IOException("Cannot finish the voice setup.");
     }
 

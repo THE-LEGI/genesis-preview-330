@@ -5,7 +5,8 @@ Installiert sich direkt über v38 bis v46 (gleiche Signatur). Deine Daten bleibe
 **Neu: natürliche Frauenstimme**
 - Eine vom Computer erzeugte Frauenstimme (Kokoro). Sie ist keine Kopie einer echten Person.
 - Sie läuft auf dem Handy. Was sie sagt, wird nirgendwohin gesendet.
-- Zehn Stimmen zur Auswahl (z. B. Heart, Bella, Nicole, Sarah). Antippen = anhören.
+- Voreingestellt ist „Bella · relaxed“: ihre eigene Stimme, gemischt aus drei Vierteln Bella und einem Viertel der weicheren, tieferen Nicole. Sie spricht etwas langsamer und Sätze, die zusammengehören, in einem Atemzug.
+- Zehn weitere Stimmen zur Auswahl (z. B. Bella pur, Heart, Sarah). Antippen = anhören.
 - Sie spricht Englisch. Deutsche Texte liest weiter die Stimme des Telefons.
 
 **So schaltest du sie ein**
@@ -31,7 +32,7 @@ Installiert sich direkt über v38 bis v46 (gleiche Signatur). Deine Daten bleibe
 
 Installs directly over v38 to v46 (same signature). Your data stays.
 
-- **New: natural female voice.** A computer-made voice (Kokoro), not a copy of a real person. It runs on the phone; nothing she says is sent anywhere. Ten voices to choose from; tap one to hear it. English only; German text is still read by the phone's voice.
+- **New: natural female voice.** A computer-made voice (Kokoro), not a copy of a real person. It runs on the phone; nothing she says is sent anywhere. The default is "Bella · relaxed": her own voice, three quarters Bella and one quarter of the softer, lower Nicole, a little slower, with sentences that belong together spoken in one breath. Ten more voices to choose from; tap one to hear it. English only; German text is still read by the phone's voice.
 - **Turn it on:** Voice › "Natural voice (new)" › Download (337 MB once, from huggingface.co) › tap a voice › Done.
 - **Pronunciation:** own rules with 183,000 words ("the"/"to" by the next word, "record" as verb or noun, USB spelled, WhatsApp and YouTube known). Pauses, numbers and your pronunciation list work as before.
 - **Memory:** the voice gives its memory back two minutes after the last sentence.
