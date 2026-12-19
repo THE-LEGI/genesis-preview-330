@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
     /** A failed or stopped request keeps what is already on screen; only the empty answer placeholder goes. */
     private void keepLive(){if(liveAnswer!=null&&liveAnswer.getText().length()==0)body.removeView(liveAnswer);liveQuestion=null;liveAnswer=null;}
     private void clearLive(){if(liveQuestion!=null)body.removeView(liveQuestion);if(liveAnswer!=null)body.removeView(liveAnswer);liveQuestion=null;liveAnswer=null;}
-    @Override public void onLowMemory(){super.onLowMemory();DiagLog.add("memory","Android reports low memory; the model is released");stopSpeech();if(liveAnswer!=null&&NativeChat.AVAILABLE)NativeChat.cancel();releaseModel();}
+    @Override public void onLowMemory(){super.onLowMemory();DiagLog.add("memory","Android reports low memory; the model is released");stopSpeech();NaturalVoice.release();if(liveAnswer!=null&&NativeChat.AVAILABLE)NativeChat.cancel();releaseModel();}
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)DiagLog.add("memory","Android reports critically low memory while GENESIS is open"+(liveAnswer!=null?"; the running answer is stopped":""));if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)stopSpeech();if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL&&liveAnswer!=null&&NativeChat.AVAILABLE)NativeChat.cancel();if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)releaseModel();}
     private int mediaOp=-1;
     private boolean creatorSessionRequested, creatorLocalRunning;
@@ -272,7 +272,63 @@ public class MainActivity extends Activity {
     }
     private void stopSpeech(){voiceTurns.stop();stopVoiceTransport();}
     private void stopVoiceTransport(){if(voiceInterrupt!=null)voiceInterrupt.setVisibility(View.GONE);voiceAudition=false;auditionId="";stopCloudPlayback();voiceRequest++;voicePreparing=false;if(voice!=null)voice.stop();if(voiceStop!=null)voiceStop.setVisibility(View.GONE);if(voiceStatus!=null){voiceStatus.setText("");voiceStatus.setTextColor(secondary());}}
-    private boolean neuralMode(){return getPreferences(MODE_PRIVATE).getBoolean("neural-voice-mode",true);}
+    private boolean neuralMode(){return !naturalVoiceOn()&&getPreferences(MODE_PRIVATE).getBoolean("neural-voice-mode",true);}
+    // ---- Update 47: the natural voice. A computer-made female voice (Kokoro) that runs on this phone; not a copy of a real person.
+    private boolean naturalVoiceOn(){return getPreferences(MODE_PRIVATE).getBoolean("natural-voice",false)&&VoicePack.installed(this);}
+    private int naturalVoiceId(){int id=getPreferences(MODE_PRIVATE).getInt("natural-voice-id",VoicePack.DEFAULT_VOICE);return VoicePack.voiceKnown(id)?id:VoicePack.DEFAULT_VOICE;}
+    private final java.util.concurrent.atomic.AtomicBoolean voicePackCancel=new java.util.concurrent.atomic.AtomicBoolean();
+    private boolean voicePackLoading;
+    private static final String NATURAL_SAMPLE="Hello, I am Genesis. This is how I sound with this voice. Do you like it, or should we try another one?";
+    private void speakNaturalNow(String text){if(!voiceReady())return;stopSpeech();voice.speakNatural(text,naturalVoiceId(),voiceValue("natural-rate",100,70,130),voiceValue("voice-volume",85,0,100),pronunciations(),voiceValue("speech-pauses",100,50,150));if(voice.running())voiceStop.setVisibility(View.VISIBLE);}
+    private void naturalVoiceMenu(){
+        if(!voiceReady())return;stopSpeech();
+        if(!VoicePack.installed(this)){
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Natural voice","Natürliche Stimme")).setMessage(Lang.t("A natural female voice made by a computer. It is not a copy of a real person. It speaks English and runs on this phone, so nothing she says is sent anywhere.\n\nIt needs one download of "+VoicePack.TOTAL_MB+" MB from huggingface.co (Wi-Fi recommended). Nothing about you is sent with it.","Eine natürliche Frauenstimme, vom Computer erzeugt. Sie ist keine Kopie einer echten Person. Sie spricht Englisch und läuft auf diesem Telefon; nichts, was sie sagt, wird irgendwohin gesendet.\n\nDafür ist ein Download von "+VoicePack.TOTAL_MB+" MB von huggingface.co nötig (WLAN empfohlen). Dabei wird nichts über dich gesendet.")).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Download","Laden"),(d,w)->downloadVoicePack()).show();return;
+        }
+        boolean on=naturalVoiceOn();
+        String measured=NaturalVoice.lastWorkSeconds>0?String.format(java.util.Locale.US,Lang.t("Last time: %.0f s of speech made in %.0f s","Zuletzt: %.0f s Sprache in %.0f s erzeugt"),NaturalVoice.lastAudioSeconds,NaturalVoice.lastWorkSeconds):Lang.t("Speed on this phone: not measured yet","Tempo auf diesem Telefon: noch nicht gemessen");
+        String[] items={on?Lang.t("Natural voice · on (tap to turn off)","Natürliche Stimme · an (tippen zum Ausschalten)"):Lang.t("Natural voice · off (tap to turn on)","Natürliche Stimme · aus (tippen zum Einschalten)"),Lang.t("Choose voice · ","Stimme wählen · ")+VoicePack.voiceName(naturalVoiceId()),Lang.t("Speed","Tempo"),Lang.t("Test","Testen"),Lang.t("Remove voice files (","Stimm-Dateien entfernen (")+VoicePack.TOTAL_MB+" MB)",measured};
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Natural voice","Natürliche Stimme")).setItems(items,(d,i)->{
+            if(!voiceReady())return;
+            switch(i){
+                case 0:getPreferences(MODE_PRIVATE).edit().putBoolean("natural-voice",!on).apply();if(on)NaturalVoice.release();voiceState(on?Lang.t("Natural voice off. The phone's voice is used again.","Natürliche Stimme aus. Die Stimme des Telefons wird wieder benutzt."):Lang.t("Natural voice on.","Natürliche Stimme an."),false);break;
+                case 1:chooseNaturalVoice();break;
+                case 2:{LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(18),0,dp(18),0);SeekBar rate=voiceSlider(box,Lang.t("Speed","Tempo"),70,130,voiceValue("natural-rate",100,70,130));
+                    new PrivateDialogBuilder(this).setTitle(Lang.t("Speed of the natural voice","Tempo der natürlichen Stimme")).setView(box).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Save","Speichern"),(a,b)->{getPreferences(MODE_PRIVATE).edit().putInt("natural-rate",70+rate.getProgress()).apply();}).show();break;}
+                case 3:getPreferences(MODE_PRIVATE).edit().putBoolean("natural-voice",true).apply();speakNaturalNow(NATURAL_SAMPLE);break;
+                case 4:new PrivateDialogBuilder(this).setTitle(Lang.t("Remove the natural voice?","Natürliche Stimme entfernen?")).setMessage(Lang.t("This frees "+VoicePack.TOTAL_MB+" MB. You can download it again at any time.","Das gibt "+VoicePack.TOTAL_MB+" MB frei. Du kannst sie jederzeit wieder laden.")).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Remove","Entfernen"),(a,b)->{stopSpeech();NaturalVoice.release();getPreferences(MODE_PRIVATE).edit().putBoolean("natural-voice",false).apply();VoicePack.delete(this);voiceState(Lang.t("Natural voice removed.","Natürliche Stimme entfernt."),false);}).show();break;
+                default:break;
+            }
+        }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
+    }
+    private void chooseNaturalVoice(){
+        if(!voiceReady())return;
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(18),dp(6),dp(18),dp(6));
+        box.addView(label(Lang.t("Tap a voice to hear it. The last one you tap is kept.","Tippe eine Stimme an, um sie zu hören. Die zuletzt angetippte bleibt."),13));
+        for(String[] v:VoicePack.VOICES){final int id=Integer.parseInt(v[0]);box.addView(button(v[1]+" · "+Lang.t(v[2],v[3]),x->{getPreferences(MODE_PRIVATE).edit().putInt("natural-voice-id",id).putBoolean("natural-voice",true).apply();speakNaturalNow(NATURAL_SAMPLE);}));}
+        ScrollView sc=new ScrollView(this);sc.addView(box);
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Choose her voice","Wähle ihre Stimme")).setView(sc).setPositiveButton(Lang.t("Done","Fertig"),(d,w)->stopSpeech()).show();
+    }
+    private void downloadVoicePack(){
+        if(voicePackLoading)return;
+        if(!VoicePack.enoughStorage(this)){voiceState(Lang.t("Not enough free storage for the natural voice (","Nicht genug freier Speicher für die natürliche Stimme (")+VoicePack.TOTAL_MB+" MB).",true);return;}
+        voicePackLoading=true;voicePackCancel.set(false);
+        final TextView status=label(Lang.t("Starting…","Starte…"),15);status.setPadding(dp(22),dp(14),dp(22),dp(14));
+        final AlertDialog dialog=new PrivateDialogBuilder(this).setTitle(Lang.t("Downloading the natural voice","Lade die natürliche Stimme")).setView(status).setCancelable(false).setNegativeButton(Lang.t("Stop","Stopp"),(d,w)->voicePackCancel.set(true)).create();dialog.show();
+        final android.content.Context app=getApplicationContext();
+        new Thread(()->{
+            String problem=null;final long[] shown={-1};
+            try{VoicePack.download(app,voicePackCancel::get,(done,total)->{long pct=done*100/total;if(pct==shown[0])return;shown[0]=pct;runOnUiThread(()->status.setText((done/1048576)+" / "+(total/1048576)+" MB ("+pct+" %)"));});}
+            catch(Exception e){problem=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
+            final String p=problem;
+            runOnUiThread(()->{
+                voicePackLoading=false;try{dialog.dismiss();}catch(RuntimeException ignored){}
+                if(p!=null){DiagLog.add("voice","Natural voice download stopped: "+p);if(voiceReady())voiceState(Lang.t("Natural voice not ready: ","Natürliche Stimme nicht bereit: ")+p,true);return;}
+                getPreferences(MODE_PRIVATE).edit().putBoolean("natural-voice",true).apply();
+                if(voiceReady()){voiceState(Lang.t("Natural voice downloaded. Choose how she sounds.","Natürliche Stimme geladen. Wähle, wie sie klingt."),false);chooseNaturalVoice();}
+            });
+        },"genesis-voice-download").start();
+    }
     private String neuralId(String lang){return getPreferences(MODE_PRIVATE).getString("neural-voice-"+lang,"");}
     private String neuralApproved(String lang){return getPreferences(MODE_PRIVATE).getString("neural-approved-"+lang,"");}
     private boolean referenceAuthorized(){return getPreferences(MODE_PRIVATE).getBoolean("neural-reference-authorized",false);}
@@ -280,6 +336,7 @@ public class MainActivity extends Activity {
     private void startSpeech(String text,String lang,boolean preview){startSpeechInternal(text,lang,preview,false);}
     private void startSpeechInternal(String text,String lang,boolean preview,boolean conversation){
         if(!voiceReady())return;if(conversation)stopVoiceTransport();else stopSpeech();
+        if("en".equals(lang)&&naturalVoiceOn()&&!preview){voice.speakNatural(text,naturalVoiceId(),voiceValue("natural-rate",100,70,130),voiceValue("voice-volume",85,0,100),pronunciations(),voiceValue("speech-pauses",100,50,150));if(voice.running())voiceStop.setVisibility(View.VISIBLE);return;}
         if(!neuralMode()&&!preview){if(!voiceMemory())return;voice.speak(text,lang,"",getPreferences(MODE_PRIVATE).getString("voice-name-"+lang,""),voiceValue("voice-rate",100,60,150),voiceValue("voice-pitch",100,70,150),voiceValue("voice-volume",85,0,100),naturalSpeech(),pronunciations(),voiceValue("speech-pauses",100,50,150));if(voice.running())voiceStop.setVisibility(View.VISIBLE);return;}
         final String chosen=neuralId(lang);
         if(!NeuralVoicePolicy.ready(true,true,referenceAuthorized(),chosen,neuralApproved(lang),preview)){voiceState("Reference voice for this language is not ready. Open Voice → Reference laboratory. No automatic fallback.",true);return;}
@@ -407,11 +464,12 @@ public class MainActivity extends Activity {
         if(!voiceReady())return;
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(8),dp(20),dp(12));
         boolean ready=!neuralMode()||referenceReady(inputLanguage());
-        TextView state=label((neuralMode()?(ready?"Reference · owner accepted":"Reference · setup required"):"Ordinary offline device voice (not reference)")+"\nAutomatic answers: "+(automaticVoice()?"ON":"OFF")+" · Language: "+voiceLanguage(),14);
+        TextView state=label((naturalVoiceOn()?Lang.t("Natural voice · ","Natürliche Stimme · ")+VoicePack.voiceName(naturalVoiceId())+Lang.t(" (on this phone, English)"," (auf diesem Telefon, Englisch)"):neuralMode()?(ready?"Reference · owner accepted":"Reference · setup required"):"Ordinary offline device voice (not reference)")+"\nAutomatic answers: "+(automaticVoice()?"ON":"OFF")+" · Language: "+voiceLanguage(),14);
         if(!ready)state.setTextColor(problemColor());panel.addView(state);
         ScrollView voiceOptions=new ScrollView(this);voiceOptions.addView(panel);
         AlertDialog dialog=new PrivateDialogBuilder(this).setTitle("GENESIS Voice").setView(voiceOptions).create();
         panel.addView(button(automaticVoice()?Lang.t("Automatic voice · on (tap to turn off)","Automatisch vorlesen · an (tippen zum Ausschalten)"):Lang.t("Automatic voice · off (tap to turn on)","Automatisch vorlesen · aus (tippen zum Einschalten)"),v->{dialog.dismiss();toggleSimpleVoice();}));
+        panel.addView(button(Lang.t("Natural voice (new)","Natürliche Stimme (neu)"),v->{dialog.dismiss();naturalVoiceMenu();}));
         panel.addView(button(Lang.t("Choose voice","Stimme wählen"),v->{dialog.dismiss();simpleVoiceSetup();}));
         panel.addView(button(Lang.t("Test voice","Stimme testen"),v->{dialog.dismiss();testEnglishVoice();}));
         panel.addView(button(Lang.t("Voice settings","Stimm-Einstellungen"),v->{dialog.dismiss();simpleVoiceSettings();}));
@@ -3188,7 +3246,7 @@ public class MainActivity extends Activity {
         },r->{if(r.optBoolean("none"))return;if(r.has("error")){DiagLog.add("answer","restore failed: "+r.optString("error"));return;}clearLive();render(r);});
     }
     /** Frees the language model before the browser engine needs the memory; both together were what made Android close the app. */
-    private void freeForBrowser(){WORK.execute(()->{try{if(NativeChat.AVAILABLE)NativeChat.release();}catch(RuntimeException ignored){}});DiagLog.add("memory","model released before the browser view opened");}
+    private void freeForBrowser(){NaturalVoice.release();WORK.execute(()->{try{if(NativeChat.AVAILABLE)NativeChat.release();}catch(RuntimeException ignored){}});DiagLog.add("memory","model released before the browser view opened");}
     private void recordLastExits(){
         if(android.os.Build.VERSION.SDK_INT<30)return;
         try{

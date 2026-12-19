@@ -44,13 +44,15 @@ final class VoiceController {
     private List<SpeechText.Segment> chunks;
     private float volume;
     VoiceController(Activity activity,Host host){this.activity=activity;this.host=host;}
-    boolean running(){return tts!=null||recognizer!=null;}
-    boolean speaking(){return tts!=null&&chunks!=null;}
+    private NaturalVoice natural;
+    boolean running(){return tts!=null||recognizer!=null||natural!=null;}
+    boolean speaking(){return (tts!=null||natural!=null)&&chunks!=null;}
     private boolean valid(int token){return token==epoch&&host.available();}
     private void clearDeadline(){if(deadline!=null){main.removeCallbacks(deadline);deadline=null;}}
     private void timeout(int token,long ms,String reason){clearDeadline();deadline=()->{if(token==epoch){stop();if(host.available())host.state(reason,true);}};main.postDelayed(deadline,ms);}
     void stop(){
         epoch++;clearDeadline();chunks=null;part=0;neuralSpeech=false;
+        NaturalVoice n=natural;natural=null;if(n!=null)n.stop();
         SpeechRecognizer r=recognizer;recognizer=null;if(r!=null){try{r.cancel();}catch(RuntimeException ignored){}try{r.destroy();}catch(RuntimeException ignored){}}
         TextToSpeech t=tts;tts=null;if(t!=null){try{t.stop();}catch(RuntimeException ignored){}try{t.shutdown();}catch(RuntimeException ignored){}}
         AudioManager.OnAudioFocusChangeListener f=focus;focus=null;if(f!=null)try{AudioManager am=(AudioManager)activity.getSystemService(Context.AUDIO_SERVICE);if(am!=null)am.abandonAudioFocus(f);}catch(RuntimeException ignored){}
@@ -134,6 +136,25 @@ final class VoiceController {
                 }
             }catch(RuntimeException e){fail(token,"Offline speech interrupted. Try another installed voice.");return;}
             progress(token);
+        });
+    }
+    /** Update 47: the natural voice (Kokoro on this phone). Same pauses and number wording as the device voice;
+     *  the host hears the same "Speech finished." at the end, so voice conversations work unchanged. */
+    void speakNatural(String text,int voiceId,int rate,int loudness,String dictionary,int pausePercent){
+        stop();if(!host.available())return;final int token=epoch;
+        if(text==null||text.trim().isEmpty()||text.length()>VoicePolicy.MAX_TEXT){host.state("No readable answer or speech text exceeds 24,000 characters.",true);return;}
+        final List<SpeechText.Segment> plan;
+        try{plan=SpeechText.segments(text,"en",SpeechText.dictionary(dictionary),pausePercent,500,VoicePolicy.bounded(rate,70,130));}
+        catch(IllegalArgumentException e){host.state(Lang.t("Nothing in this answer can be read aloud.","In dieser Antwort gibt es nichts zum Vorlesen."),true);return;}
+        if(!takeFocus(token)){fail(token,"Audio is unavailable. Close competing audio or retry while GENESIS is foreground.");return;}
+        chunks=plan;part=0;neuralSpeech=false;
+        host.state(NaturalVoice.loaded()?Lang.t("Natural voice · preparing…","Natürliche Stimme · bereite vor…"):Lang.t("Natural voice · loading (a few seconds)…","Natürliche Stimme · wird geladen (ein paar Sekunden)…"),false);
+        timeout(token,180000,Lang.t("The natural voice took too long. Try again.","Die natürliche Stimme hat zu lange gebraucht. Versuche es noch einmal."));
+        final NaturalVoice n=new NaturalVoice();natural=n;
+        n.speak(activity,plan,voiceId,VoicePolicy.bounded(rate,70,130)/100f,VoicePolicy.bounded(loudness,0,100)/100f,new NaturalVoice.Events(){
+            public void part(int index,int count){main.post(()->{if(token!=epoch||natural!=n)return;if(!host.available()){stop();return;}part=index;host.state(Lang.t("Natural voice · ","Natürliche Stimme · ")+(index+1)+" / "+count,false);timeout(token,180000,Lang.t("The natural voice took too long. Try again.","Die natürliche Stimme hat zu lange gebraucht. Versuche es noch einmal."));});}
+            public void done(){main.post(()->{if(token!=epoch||natural!=n)return;stop();if(host.available())host.state("Speech finished.",false);});}
+            public void failed(String message){main.post(()->{if(token==epoch&&natural==n)fail(token,message);});}
         });
     }
     private String utterance(int token,int index){return "genesis-voice-"+token+"-"+index;}

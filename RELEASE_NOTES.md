@@ -1,33 +1,38 @@
-# Gen46 (GENESIS 46.0.0) — Letzter Aufräum-Schritt, Basis für den neuen Ablauf
+# Gen47 (GENESIS 47.0.0) — Natürliche Stimme, Teil 1
 
-Installiert sich direkt über v38 bis v45 (gleiche Signatur). Deine Daten bleiben erhalten.
+Installiert sich direkt über v38 bis v46 (gleiche Signatur). Deine Daten bleiben erhalten.
 
-**Aufgabenliste**
-- Tippst du während einer Liste in ihrem Browserfenster auf „Stopp“, fragt sie: nur diese Aufgabe überspringen oder die ganze Liste stoppen.
+**Neu: natürliche Frauenstimme**
+- Eine vom Computer erzeugte Frauenstimme (Kokoro). Sie ist keine Kopie einer echten Person.
+- Sie läuft auf dem Handy. Was sie sagt, wird nirgendwohin gesendet.
+- Zehn Stimmen zur Auswahl (z. B. Heart, Bella, Nicole, Sarah). Antippen = anhören.
+- Sie spricht Englisch. Deutsche Texte liest weiter die Stimme des Telefons.
 
-**Handy**
-- „Erstelle einen Kalendereintrag Zahnarzt“ öffnet die Kalender-App ausgefüllt. Zeit einstellen und speichern machst du selbst.
-- „Schreib eine SMS an 0170…: Text“ öffnet die Nachrichten-App ausgefüllt. Abschicken machst du selbst.
-- Passt ein Download nicht mehr auf die Speicherkarte, landet er auf dem Handy statt zu scheitern.
+**So schaltest du sie ein**
+1. Stimme › „Natürliche Stimme (neu)“.
+2. „Laden“ tippen: einmal 337 MB von huggingface.co (WLAN empfohlen).
+3. Stimme antippen und „Fertig“.
 
-**Kürzere Menüs**
-- Bild-, Audio- und Videowerkzeuge: acht Alltagswerkzeuge in einfachen Worten.
-- Speicher & Sicherungen: freier Platz und Sicherungen.
-- Textdokument analysieren: Zusammenfassung und Stichwörter.
-- Gedächtnis durchsuchen: Notizen und frühere Chats.
-- Die technischen Einträge sind nicht gelöscht. Sie erscheinen im Entwicklermodus (Erweitert › Entwickler).
+**Was dazugehört**
+- Eigene Aussprache-Regeln mit 183.000 Wörtern: „the“ und „to“ klingen je nach nächstem Wort richtig, „record“ als Verb anders als als Nomen, Abkürzungen wie USB werden buchstabiert, WhatsApp und YouTube werden erkannt.
+- Pausen, Zahlen und deine Aussprache-Liste gelten wie bisher.
+- Der nächste Satz wird vorbereitet, während der aktuelle zu hören ist.
+- Die Stimme gibt ihren Speicher zwei Minuten nach dem letzten Satz wieder frei.
+- Im Menü steht, wie schnell dein Handy die letzte Antwort gesprochen hat.
 
-**Stand**
-- Gen46 ist die Basis für den neuen Ablauf. Die Updates 43 bis 46 sind nur auf dem Computer und im automatischen Testhandy geprüft, nicht auf deinem Handy.
-- Was offen ist und was in welcher Reihenfolge zu testen ist, steht in UPDATE_QUEUE.md.
+**Ehrlicher Stand**
+- Geprüft am Computer: Die Stimme spricht, und eine Spracherkennung hat alle Wörter eines Testtexts verstanden.
+- Nicht geprüft: Tempo, Speicher und Klang auf deinem Handy. Das zeigt erst dein Test.
+- Die App wird etwa 30 MB größer (Sprach-Motor).
 
 ---
 
 # English
 
-Installs directly over v38 to v45 (same signature). Your data stays.
+Installs directly over v38 to v46 (same signature). Your data stays.
 
-- **Task list:** Stop in her browser window during a list asks whether to skip only this task or stop the whole list.
-- **Phone:** "create a calendar entry dentist" opens the calendar app filled in; "write a message to 0170…: text" opens the messages app filled in. You save or send yourself. A download that does not fit on the memory card goes to the phone.
-- **Shorter menus:** media tools, storage and backups, document analysis and memory search show only everyday entries in plain words. The technical entries are not deleted; they show in developer mode.
-- **State:** Gen46 is the base for the new workflow. Updates 43 to 46 are checked on the computer and in the automatic test phone only, not on your phone. Open points and the test order are in UPDATE_QUEUE.md.
+- **New: natural female voice.** A computer-made voice (Kokoro), not a copy of a real person. It runs on the phone; nothing she says is sent anywhere. Ten voices to choose from; tap one to hear it. English only; German text is still read by the phone's voice.
+- **Turn it on:** Voice › "Natural voice (new)" › Download (337 MB once, from huggingface.co) › tap a voice › Done.
+- **Pronunciation:** own rules with 183,000 words ("the"/"to" by the next word, "record" as verb or noun, USB spelled, WhatsApp and YouTube known). Pauses, numbers and your pronunciation list work as before.
+- **Memory:** the voice gives its memory back two minutes after the last sentence.
+- **Honest state:** checked on the computer only (a speech recogniser understood every word of a test text). Speed, memory and sound on your phone are not tested yet. The app grows by about 30 MB.

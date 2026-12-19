@@ -1,0 +1,10 @@
+Natural voice (Update 47) - parts made by others, all free to use
+
+Kokoro-82M v1.0 voice model and voices        hexgrad                 Apache License 2.0   https://huggingface.co/hexgrad/Kokoro-82M
+  packaged for sherpa-onnx                     csukuangfj              Apache License 2.0   https://huggingface.co/csukuangfj/kokoro-multi-lang-v1_0
+sherpa-onnx speech engine 2.0.4                k2-fsa / Xiaomi         Apache License 2.0   https://github.com/k2-fsa/sherpa-onnx
+ONNX Runtime (inside the engine)               Microsoft               MIT License          https://github.com/microsoft/onnxruntime
+Misaki pronunciation dictionaries and rules    hexgrad                 Apache License 2.0   https://github.com/hexgrad/misaki
+  lexicon.tsv is built from us_gold.json and us_silver.json; Phonemizer.java follows the rules of misaki/en.py.
+
+The voices are computer-made. None of them is a recording or a copy of a real person's voice.

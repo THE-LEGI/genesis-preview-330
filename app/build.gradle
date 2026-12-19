@@ -13,8 +13,8 @@ android {
         applicationId 'org.genesis.preview'
         minSdk 24
         targetSdk 35
-        versionCode 460000
-        versionName '46.0.0'
+        versionCode 470000
+        versionName '47.0.0'
         // The app's name on the phone is "Gen" and the update number (Gen43, Gen44, …); it follows the version by itself.
         manifestPlaceholders = [appLabel: 'Gen' + versionName.split('\\.')[0]]
         ndk {
@@ -30,6 +30,8 @@ android {
             else arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
         } }
     }
+    // Only the voice engine itself is packed; its two extra programming interfaces are not used.
+    packagingOptions { jniLibs { excludes += ['**/libsherpa-onnx-c-api.so', '**/libsherpa-onnx-cxx-api.so'] } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildTypes {
         // Owner release (30.0.0+): not debuggable, so USB debugging cannot read private app data.
@@ -37,6 +39,32 @@ android {
         // No code shrinking: Python (Chaquopy) and JNI call Java members by name.
         release { debuggable false; minifyEnabled false; shrinkResources false }
     }
+}
+// Update 47: the engine of the natural voice (sherpa-onnx, Apache-2.0). The 58 MB package is not kept in the
+// repository; it is fetched once per build machine from the project's GitHub release and checked by its SHA-256.
+def voiceEngine = file('libs/sherpa-onnx-2.0.4.aar')
+def voiceEngineSha = '1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc'
+def voiceEngineHash = { f -> def d = java.security.MessageDigest.getInstance('SHA-256'); f.withInputStream { s -> byte[] b = new byte[1 << 16]; int n; while ((n = s.read(b)) > 0) d.update(b, 0, n) }; d.digest().encodeHex().toString() }
+if (!voiceEngine.isFile() || voiceEngineHash(voiceEngine) != voiceEngineSha) {
+    voiceEngine.parentFile.mkdirs()
+    def part = new File(voiceEngine.path + '.part')
+    def last = null
+    for (int attempt = 1; attempt <= 4 && !voiceEngine.isFile(); attempt++) {
+        try {
+            new URL('https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar').openConnection().with { c ->
+                c.connectTimeout = 30000; c.readTimeout = 120000
+                c.inputStream.withStream { i -> part.withOutputStream { o -> o << i } }
+            }
+            if (voiceEngineHash(part) != voiceEngineSha) throw new GradleException('wrong SHA-256')
+            if (!part.renameTo(voiceEngine)) throw new GradleException('cannot store the file')
+        } catch (Exception e) { last = e; part.delete(); voiceEngine.delete(); sleep(attempt * 5000L) }
+    }
+    if (!voiceEngine.isFile()) throw new GradleException('Voice engine download failed (sherpa-onnx-2.0.4.aar from github.com): ' + last)
+}
+dependencies {
+    implementation files(voiceEngine)
+    // The engine's Java classes are written in Kotlin and need its small standard library.
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
 }
 chaquopy {
     defaultConfig {

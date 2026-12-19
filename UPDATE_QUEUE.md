@@ -24,7 +24,27 @@ Gen46 is the base version for the new workflow. Updates 43 to 46 were built and 
 - **Passphrase once per session** when password protection is on.
 - **German** for about 280 rare error messages.
 - **"My files" on Android 7 to 9.**
-- **Voice:** waiting for a licensed natural voice or the performer's own consent recording.
+- **Voice, parts 2 and 3:** see Update 47 below.
+
+## Update 47 — natural voice, part 1 (Gen47)
+
+### Done
+1. **Natural voice** — a computer-made female voice (Kokoro-82M, free licence) that runs on the phone; not a copy of a real person.
+2. **Voice engine in the app** — sherpa-onnx 2.0.4 is fetched at build time and checked by its checksum.
+3. **Voice download** — 337 MB once from huggingface.co after you tap Download; checked by size and checksum; can be stopped and continued.
+4. **Ten voices** — tap a voice to hear it; the last one tapped is kept.
+5. **Own pronunciation** — 183,000-word list and rules (the/to/a, verb or noun, endings, USB, WhatsApp, unknown words) in `Phonemizer.java`.
+6. **Smooth speaking** — the next sentence is made while the current one plays; every sentence has the same loudness.
+7. **Memory care** — the voice needs 900 MB free to start, and gives its memory back after two minutes or when Android runs low.
+8. **Speed readout** — the menu shows how fast the phone made the last answer.
+
+### Checked on the computer, not on the phone
+- A speech recogniser understood every word of a test answer in four voices.
+- Not known yet: speed, memory use and sound on the Galaxy A54.
+
+### Planned
+- **Part 2 (48):** fixes from the phone test; her own unique voice mixed from two voices; she starts speaking while she is still writing.
+- **Part 3 (49):** more feeling in the voice (calm, happy, serious by the text); British voices; fine tuning.
 
 ## Update 46 — ready for release (Gen46)
 
