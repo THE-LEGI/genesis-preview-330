@@ -32,7 +32,7 @@ final class VoicePack {
 
     /** The voices offered: {number inside voices.bin, name, short description (English), (German)}. All female, American English. */
     static final String[][] VOICES = {
-        {"10", "Bella · relaxed", "her own voice: soft, calm", "ihre eigene Stimme: weich, ruhig"},
+        {"10", "Bella · relaxed", "her own voice: calm, ends sentences like a person", "ihre eigene Stimme: ruhig, beendet Sätze wie ein Mensch"},
         {"2", "Bella", "lively, bright", "lebhaft, hell"},
         {"3", "Heart", "warm, calm", "warm, ruhig"},
         {"6", "Nicole", "soft, close", "weich, nah"},
@@ -44,10 +44,13 @@ final class VoicePack {
         {"8", "River", "low, relaxed", "tief, entspannt"},
         {"0", "Alloy", "plain, steady", "schlicht, stetig"},
     };
-    /** Her own voice: three quarters Bella, one quarter Nicole (softer and a little lower), stored in place 10. */
-    static final int MIX_FIRST = 2, MIX_SECOND = 6, MIX_SLOT = 10;
-    static final float MIX_SHARE = 0.25f;
-    static final String MIXED = "voices-gen47.bin";
+    /** Her own voice, stored in place 10: Bella's sound with the falling sentence endings of Sarah and the calm of River.
+     *  Measured on 40 statements: Bella alone ends 50 % of them rising; this mix 10 %, and 2.2 semitones below
+     *  her middle pitch. Three real speakers measured the same way end 2.4 to 3.4 semitones lower. */
+    static final int[] MIX_VOICES = {2, 9, 8};
+    static final float[] MIX_SHARES = {0.45f, 0.45f, 0.10f};
+    static final int MIX_SLOT = 10;
+    static final String MIXED = "voices-gen47-b45s45r10.bin";
     static final int DEFAULT_VOICE = MIX_SLOT;
     /** A little slower than the model's own tempo; calm voices speak slower and with softer sound. */
     static final int DEFAULT_RATE = 94;
@@ -55,7 +58,7 @@ final class VoicePack {
     /** The voice file with her own voice in it; made once from the downloaded file. */
     static File voices(Context c) throws IOException {
         File d = dir(c), mixed = new File(d, MIXED), source = new File(d, FILES[1]);
-        if (mixed.length() != SIZES[1]) VoiceMix.write(source, mixed, MIX_FIRST, MIX_SECOND, MIX_SHARE, MIX_SLOT);
+        if (mixed.length() != SIZES[1]) VoiceMix.write(source, mixed, MIX_VOICES, MIX_SHARES, MIX_SLOT);
         return mixed;
     }
 

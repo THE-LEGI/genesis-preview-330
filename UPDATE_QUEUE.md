@@ -32,13 +32,22 @@ Gen46 is the base version for the new workflow. Updates 43 to 46 were built and 
 1. **Natural voice** — a computer-made female voice (Kokoro-82M, free licence) that runs on the phone; not a copy of a real person.
 2. **Voice engine in the app** — sherpa-onnx 2.0.4 is fetched at build time and checked by its checksum.
 3. **Voice download** — 337 MB once from huggingface.co after you tap Download; checked by size and checksum; can be stopped and continued.
-4. **Her own voice "Bella · relaxed"** — three quarters Bella, one quarter Nicole (softer, lower), a little slower; it is the default.
+4. **Her own voice "Bella · relaxed"** — 45 % Bella, 45 % Sarah, 10 % River, a little slower; it is the default.
 4b. **Ten more voices** — tap a voice to hear it; the last one tapped is kept.
 4c. **One breath** — sentences that belong together are spoken in one go, so the melody runs across them like a person's.
 5. **Own pronunciation** — 183,000-word list and rules (the/to/a, verb or noun, endings, USB, WhatsApp, unknown words) in `Phonemizer.java`.
 6. **Smooth speaking** — the next sentence is made while the current one plays; every sentence has the same loudness.
 7. **Memory care** — the voice needs 900 MB free to start, and gives its memory back after two minutes or when Android runs low.
 8. **Speed readout** — the menu shows how fast the phone made the last answer.
+
+### Sentence endings, measured (40 statements each; pitch at the end against the middle of the sentence)
+| Voice | End vs middle | Endings that rise |
+|---|---|---|
+| Real speakers (3 people, 198 statements) | −2.4 to −3.4 semitones | 21 to 34 % |
+| Bella alone | +0.2 | 50 % |
+| Bella · relaxed (the mix) | −2.2 | 10 % |
+
+The measuring tool counts some human endings as rising by mistake, so the human share is an upper bound.
 
 ### Checked on the computer, not on the phone
 - A speech recogniser understood every word of a test answer in four voices.
