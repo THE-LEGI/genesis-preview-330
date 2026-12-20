@@ -92,7 +92,7 @@ ok(R.study_text('a'*500,'b'*500,german=True).startswith('Selbststudium: ') and l
 ok(R.study_queries(core,'heat pump cost','subsidy amount for 2027','heat pump subsidy 2027\nmy password list')==['heat pump subsidy 2027'],'her searches are checked; private words are dropped')
 ok(R.study_queries(core,'heat pump cost','subsidy amount for 2027','')==['subsidy amount 2027'],'without a model: key words of the open point')
 m=re.search(r"if command=='study_next':(.*?)if command=='facts_used':",BRIDGE,re.S).group(1)
-for need,name in (("_core.setting('self_study','0')!='1'",'switch'),('_core.online_enabled()','web on'),('_action_password_required() and not _session_action','passphrase session'),("state['count']>=research.STUDY_PER_DAY",'daily limit'),('research.check(_core)','stop and web guard')):
+for need,name in (("_core.setting('self_study','0')!='1'",'switch'),('_core.online_enabled()','web on'),('_action_password_required() and not _session_action','passphrase session'),("state['count']>=research.study_limit(_core)",'daily limit'),('research.check(_core)','stop and web guard')):
     ok(need in m,'study_next checks: '+name)
 ok(m.index("state['done'].append")<m.index('research.study_queries'),'counted before the search runs')
 m=re.search(r"if command=='self_study':(.*?)if command=='study_next':",BRIDGE,re.S).group(1)

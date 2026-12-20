@@ -339,6 +339,8 @@ def _access_mode():
 def _app_password_required():return _access_mode()=='protected'
 
 def _action_password_required():return _access_mode()!='convenience'
+def _study_subject(pick):
+    return pick['fact']['fact'] if pick['kind']=='check' else pick['goal'] if pick['kind']=='goal' else pick['task']+' '+pick['open']
 def _owner_questions(limit=300):
     # Update 49: the owner's own chat messages, newest first, only to find topics for learning goals the owner then sees and approves.
     with _core.db() as c:
@@ -386,7 +388,7 @@ def _status():
     if _core is None:raise ValueError('Host not configured.')
     db,key=_core.DB,_core.VAULT_KEY
     if db.exists()!=key.exists():raise ValueError('Incomplete data. Preserve files; recovery required.')
-    return {'version':_core.VERSION,'has_data':db.exists(),'unlocked':_unlocked,'app_password_required':_app_password_required(),'action_password_required':_action_password_required(),'action_password_session':bool(_unlocked and _session_action),'self_study':bool(db.exists() and _unlocked and _core.setting('self_study','0')=='1'),'self_study_left':research.study_left(_core) if db.exists() and _unlocked else 0,'offline_preview':False,'research_online':_core.online_enabled() if db.exists() and _unlocked else False,'history':_native_history() if db.exists() and _unlocked else [],'nexus_auto':_saved_nexus_auto() if db.exists() and _unlocked else False,'free_auto':_free_auto() if db.exists() and _unlocked else False,'route_policy':free.route_policy(_core) if db.exists() and _unlocked else 'online','cloud_context':free.context_policy(_core) if db.exists() and _unlocked else 'online','auto_remember':remember.enabled(_core) if db.exists() and _unlocked else False,'unread':sum(not x.get('resolved',False) for x in _core.web_inbox120()) if db.exists() and _unlocked else 0}
+    return {'version':_core.VERSION,'has_data':db.exists(),'unlocked':_unlocked,'app_password_required':_app_password_required(),'action_password_required':_action_password_required(),'action_password_session':bool(_unlocked and _session_action),'self_study':bool(db.exists() and _unlocked and _core.setting('self_study','0')=='1'),'self_study_left':research.study_left(_core) if db.exists() and _unlocked else 0,'self_study_per_day':research.study_limit(_core) if db.exists() and _unlocked else 3,'offline_preview':False,'research_online':_core.online_enabled() if db.exists() and _unlocked else False,'history':_native_history() if db.exists() and _unlocked else [],'nexus_auto':_saved_nexus_auto() if db.exists() and _unlocked else False,'free_auto':_free_auto() if db.exists() and _unlocked else False,'route_policy':free.route_policy(_core) if db.exists() and _unlocked else 'online','cloud_context':free.context_policy(_core) if db.exists() and _unlocked else 'online','auto_remember':remember.enabled(_core) if db.exists() and _unlocked else False,'unread':sum(not x.get('resolved',False) for x in _core.web_inbox120()) if db.exists() and _unlocked else 0}
 
 _PRIVATE_ORIGINS=('Local tool · GENESIS cognitive workspace','Public research','Local tool · GENESIS previous research diagnostic','Local tool · GENESIS previous research results','Local tool · GENESIS local knowledge review','Local tool · Local memory search','Local tool · GENESIS bounded local coordinator','Local tool · GENESIS explicit memory save','Local tool · GENESIS saved workflow','Local tool · GENESIS read-only workflow','Local tool · GENESIS workflow planner','Local tool · GENESIS local document analysis','Local tool · GENESIS dossier cache','Local tool · GENESIS research planner','Local tool · Local answer review','Local tool · GENESIS bundled development charter','Local tool · GENESIS local improvement review','Local tool · GENESIS local intelligence review','Local tool · GENESIS local learning plan','Local tool · GENESIS owner correction','Local tool · GENESIS repository read-only','Local tool · GENESIS GitHub Actions worker','Local tool · GENESIS development worker','Local tool · GENESIS local maintenance','Local tool · GENESIS unified local memory','Local tool · GENESIS local investigation review','Local tool · GENESIS local diagnostics','Local tool · GENESIS integrated local readiness','Local tool · GENESIS local learning ledger','Local tool · GENESIS local evolution cycle','Local tool · GENESIS offline toolkit')
 _ONLINE_ORIGINS=('Online Groq','OpenAI API')
@@ -1046,7 +1048,10 @@ def dispatch(command,payload='{}'):
                 if command=='self_study':
                     # Update 48: the owner's standing approval for her own searches into what her reports left open. Off until the owner turns it on.
                     if data.get('confirmed') is not True or type(data.get('enabled')) is not bool:raise ValueError('Confirm the self-study setting.')
+                    per=data.get('per_day')
+                    if per is not None and (type(per) is not int or not 1<=per<=6):raise ValueError('Choose 1 to 6 searches a day.')
                     _action_owner_auth(data);_core.put_setting('self_study','1' if data['enabled'] else '0');_study.clear()
+                    if per is not None:_core.put_setting('self_study_per_day',str(per))
                     return json.dumps(_status())
                 if command=='study_next':
                     # She picks one open point of her own reports. Only public search words built from her own report text leave the phone.
@@ -1056,7 +1061,7 @@ def dispatch(command,payload='{}'):
                     if _action_password_required() and not _session_action:return json.dumps({'idle':'passphrase not entered in this session'})
                     research.check(_core)
                     state=research.study_state(_core)
-                    if state['count']>=research.STUDY_PER_DAY:return json.dumps({'idle':'daily limit reached'})
+                    if state['count']>=research.study_limit(_core):return json.dumps({'idle':'daily limit reached'})
                     pick=research.study_pick(_core,state)
                     if not pick:
                         # Nothing to do: she may suggest learning goals, which only count after the owner approved them.
@@ -1066,16 +1071,24 @@ def dispatch(command,payload='{}'):
                     kind=pick['kind'];raw=data.get('answer');lang=native_english.language()
                     if raw is None:
                         prompt=(research.followup_prompt(pick['task'],pick['open'],lang) if kind=='gap' else research.task_prompt(pick['goal'],lang) if kind=='goal' else research.check_query_prompt(pick['fact'],lang))
+                        if pick.get('again'):prompt=research.retry_prompt(_study_subject(pick),research.retry_queries(_core,_study_subject(pick),[])[:1],lang)
                         return json.dumps({'id':pick['id'],'kind':kind,'goal':pick.get('task') or pick.get('goal') or pick['fact']['fact'],'open':pick.get('open',''),'prompt':prompt})
                     if not isinstance(raw,str) or len(raw)>4000 or data.get('id')!=pick['id'] or data.get('kind')!=kind:raise ValueError('Invalid plan.')
                     # Counted and marked before the search runs, so a failure can never make her try the same point again and again.
                     state['count']+=1
-                    if kind=='gap':state['done'].append(pick['id'])
-                    if kind=='check':state['checked'].append(pick['id'])
-                    research.study_save(_core,state);left=research.STUDY_PER_DAY-state['count']
+                    again=bool(pick.get('again'));settle=kind=='check' and bool(pick['fact'].get('settle'))
+                    if kind=='gap' and not again:state['done'].append(pick['id'])
+                    if kind=='check':state['settled' if settle else 'checked'].append(pick['id'])
+                    research.study_save(_core,state);left=research.study_limit(_core)-state['count']
                     if kind=='goal':research.goal_done(_core,pick['id'])
+                    if again:research.again_mark(_core,pick['again'])
                     try:
-                        if kind=='check':
+                        if again and kind=='check':
+                            queries=research.again_queries(_core,pick['fact']['fact'],raw)[:1];line=goal=''
+                        elif again:
+                            line=('Selbststudium: ' if lang=='de' else 'Self-study: ')+pick['goal'] if kind=='goal' else research.study_text(pick['task'],pick['open'],lang=='de')
+                            goal=research.task_goal(_core,line);queries=research.again_queries(_core,_study_subject(pick),raw)
+                        elif kind=='check':
                             queries=research.check_queries(_core,pick['fact'],raw);line=goal=''
                         elif kind=='goal':
                             line=('Selbststudium: ' if lang=='de' else 'Self-study: ')+pick['goal'];goal=research.task_goal(_core,line);queries=research.task_queries(_core,goal,raw)[:2]
@@ -1084,11 +1097,12 @@ def dispatch(command,payload='{}'):
                             goal=research.task_goal(_core,line);queries=research.study_queries(_core,pick['task'],pick['open'],raw)
                     except ValueError:queries=[]
                     if not queries:return json.dumps({'idle':'not usable as a public search'})
-                    research.study_log(_core,kind,pick['id'])
+                    research.study_log(_core,kind,pick['id'],again)
                     _study.update(text=line,id=pick['id'],kind=kind,queries=queries,fact=pick.get('fact'))
                     out={'id':pick['id'],'kind':kind,'text':line,'goal':goal,'task':pick.get('task',''),'open':pick.get('open',''),'queries':queries,'left':left}
                     if kind=='goal':out['task']=pick['goal']
-                    if kind=='check':out['fact']=pick['fact']['fact']
+                    if kind=='check':out['fact']=pick['fact']['fact'];out['settle']=settle
+                    if again:out['again']=True
                     return json.dumps(out)
                 if command=='study_failed':
                     # Her own search found no readable page. The diary says so.
@@ -1116,7 +1130,9 @@ def dispatch(command,payload='{}'):
                         raw=''
                     if not isinstance(raw,str) or len(raw)>4000:raise ValueError('Invalid summary.')
                     verdict,row,why=research.check_verdict(fact,_study.get('rows') or [],raw)
-                    try:research.apply_check(_core,_study['id'],research.check_line(verdict,row))
+                    try:
+                        # A disputed fact keeps its mark when the third search settles nothing.
+                        if not (fact.get('settle') and verdict=='notfound'):research.apply_check(_core,_study['id'],research.check_line(verdict,row,bool(fact.get('settle'))))
                     except ValueError:pass
                     research.study_result(_core,verdict)
                     answer=research.check_text(fact,_study.get('queries') or [],verdict,row,why,german=de);_study.clear()
@@ -1243,7 +1259,11 @@ def dispatch(command,payload='{}'):
                     raw=data.get('answer')
                     if raw is not None and (not isinstance(raw,str) or len(raw)>4000):raise ValueError('Invalid plan.')
                     out={'goal':goal,'queries':research.task_queries(_core,goal,raw)}
-                    if raw is None:out['prompt']=research.task_prompt(goal,native_english.language())
+                    # Update 50: she plans with the key facts she already has on the goal.
+                    try:known=research.fact_context(_core,goal)
+                    except Exception:known=[]
+                    out['known']=len(known)
+                    if raw is None:out['prompt']=research.task_prompt(goal,native_english.language(),known)
                     return json.dumps(out)
                 if command=='task_retry':
                     # Update 47: the planned searches found nothing readable. Simpler search words, shown to the owner before they run.

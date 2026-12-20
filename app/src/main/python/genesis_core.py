@@ -1,7 +1,7 @@
 # GENESIS AI v2.60.0 — single-file Python 3 launcher
 """Bounded public HTTP(S) fetching; no sessions, credentials, or access-control bypass."""
 import http.client, ipaddress, re, socket, ssl, time
-VERSION='49.0.0'
+VERSION='50.0.0'
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, urljoin, urlunsplit
 

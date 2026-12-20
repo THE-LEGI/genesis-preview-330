@@ -248,10 +248,12 @@ def task_goal(core,text):
         raise ValueError('A task is searched on the public web. Leave out links and private information.')
     return goal
 
-def task_prompt(goal,language='en'):
+def task_prompt(goal,language='en',known=()):
+    # Update 50: what she already knows about the goal travels with the planning, so she searches for what is missing.
+    have=('\n\nYou already know this from your own earlier work (unverified). Do not search for it again; search for what is still missing:\n'+'\n'.join('- '+clean(f['fact'],300) for f in list(known)[:3])) if known else ''
     return ('Someone gave you the task below. You may run up to three web searches to work on it. Write the search queries, one per line, nothing else: '
             'no numbering, no quotes, no explanation. Each query has 2 to 8 words and covers a different part of the task. '
-            'Write the queries in '+('German' if language=='de' else 'English')+' unless the task is written in another language.\n\nTask: '+clean(goal,400))
+            'Write the queries in '+('German' if language=='de' else 'English')+' unless the task is written in another language.\n\nTask: '+clean(goal,400)+have)
 
 # Update 42: a second round for what a report left open; her own earlier reports; the list of reports.
 REPORT_HEAD='Task report (written by the local model from web pages; not independently verified)'
@@ -461,11 +463,18 @@ def study_state(core):
     if day!=time.strftime('%Y-%m-%d'):day=time.strftime('%Y-%m-%d');count=0
     checked=[x for x in state.get('checked',[]) if type(x) is int][-400:] if isinstance(state.get('checked'),list) else []
     log=[e for e in state.get('log',[]) if isinstance(e,dict) and type(e.get('t')) is int and e.get('k') in ('gap','goal','check') and type(e.get('id')) is int and isinstance(e.get('r'),str)][-60:] if isinstance(state.get('log'),list) else []
-    return {'done':done,'own':own,'day':day,'count':max(0,count),'checked':checked,'log':log}
+    settled=[x for x in state.get('settled',[]) if type(x) is int][-400:] if isinstance(state.get('settled'),list) else []
+    return {'done':done,'own':own,'day':day,'count':max(0,count),'checked':checked,'settled':settled,'log':log}
 
 def study_save(core,state):core.put_setting('self_study_state',json.dumps(state))
 
-def study_left(core):return max(0,STUDY_PER_DAY-study_state(core)['count'])
+def study_limit(core):
+    """How many searches of her own the owner allows per day (1 to 6, 3 unless changed)."""
+    try:n=int(core.setting('self_study_per_day','') or STUDY_PER_DAY)
+    except ValueError:n=STUDY_PER_DAY
+    return n if 1<=n<=6 else STUDY_PER_DAY
+
+def study_left(core):return max(0,study_limit(core)-study_state(core)['count'])
 
 def study_text(task,still,german=False):
     return ('Selbststudium: ' if german else 'Self-study: ')+clean(task,200)+(' — offener Punkt: ' if german else ' — open point: ')+clean(still,160)
@@ -490,8 +499,10 @@ def host(url):
     except ValueError:h=''
     return h[4:] if h.startswith('www.') else h
 
-def study_log(core,kind,ident):
-    state=study_state(core);state['log'].append({'t':int(time.time()),'k':kind,'id':ident,'r':'started'});study_save(core,state)
+def study_log(core,kind,ident,again=False):
+    state=study_state(core);entry={'t':int(time.time()),'k':kind,'id':ident,'r':'started'}
+    if again:entry['a']=2
+    state['log'].append(entry);study_save(core,state)
 
 def study_result(core,result,note=None):
     """What became of the search she started last: 'report', 'nothing', 'confirmed', 'disagree' or 'notfound'."""
@@ -504,8 +515,13 @@ def study_result(core,result,note=None):
 def check_next(core,state=None):
     """The newest key fact that has no second source yet and that she has not tried to check."""
     state=state or study_state(core);skip=set(state['checked'])
-    for f in fact_list(core,200):
+    facts=fact_list(core,200)
+    for f in facts:
         if f['id'] not in skip and not f['check'] and f['sources']:return f
+    # Update 50: a disputed key fact gets one search for a third page that settles it.
+    for f in facts:
+        if f['check'].startswith('sources disagree') and f['id'] not in state['settled'] and f['sources']:
+            f=dict(f);f['settle']=True;return f
     return None
 
 def check_query_prompt(fact,language='en'):
@@ -518,6 +534,7 @@ def check_queries(core,fact,raw):
 def check_rows(fact,rows):
     """Only pages from another site than the first source count as a second source."""
     first={host(x.rsplit(' — ',1)[-1]) for x in fact['sources']}
+    if fact.get('check'):first.add(host(re.sub(r'\s*\(\d{4}-\d\d-\d\d\)\s*$','',fact['check']).rsplit(' — ',1)[-1]))# the page that already spoke
     return [r for r in rows if host(r['url']) and host(r['url']) not in first][:4]
 
 def _support(fact,row):
@@ -551,8 +568,10 @@ def check_verdict(fact,rows,raw):
         if has and figure and share>=0.7:return 'confirmed',row,''
     return 'notfound',None,''
 
-def check_line(state,row):
+def check_line(state,row,settle=False):
     day=time.strftime('%Y-%m-%d')
+    if settle and state=='confirmed':return 'confirmed by a third source after a dispute — '+clean(row['title'],120)+' — '+row['url'][:300]+' ('+day+')'
+    if settle and state=='disagree':return 'sources disagree — two pages contradict it — '+clean(row['title'],120)+' — '+row['url'][:300]+' ('+day+')'
     if state=='confirmed':return 'confirmed by a second source — '+clean(row['title'],120)+' — '+row['url'][:300]+' ('+day+')'
     if state=='disagree':return 'sources disagree — '+clean(row['title'],120)+' — '+row['url'][:300]+' ('+day+')'
     return 'no second source found ('+day+')'
@@ -564,6 +583,19 @@ def apply_check(core,ident,line):
 
 def check_text(fact,queries,state,row,why,german=False):
     """What she tells the owner about a fact check she ran on her own."""
+    if fact.get('settle'):
+        # Update 50: the third page for a disputed key fact.
+        if german:
+            res={'confirmed':'Ergebnis: Eine dritte, unabhängige Seite bestätigt den Merksatz. Ich führe ihn wieder als bestätigt.','disagree':'Ergebnis: Auch eine weitere Seite widerspricht. Der Merksatz bleibt umstritten; ich verlasse mich nicht auf ihn.','notfound':'Ergebnis: Ich habe keine dritte Seite gefunden, die es klärt. Der Merksatz bleibt umstritten.'}[state]
+            out=['Einer meiner Merksätze war umstritten. Ich habe selbst nach einer dritten Seite gesucht (Selbststudium ist an).','Merksatz: '+fact['fact'],'Erste Quelle: '+('; '.join(fact['sources']) or 'nicht notiert'),'Bisher: '+fact.get('check',''),'Gesucht nach: '+' | '.join(queries),res]
+            if row:out.append('Dritte Seite: '+clean(row['title'],120)+'\n'+row['url'])
+            if why:out.append('Begründung: '+why)
+        else:
+            res={'confirmed':'Result: a third, independent page confirms the key fact. I list it as confirmed again.','disagree':'Result: another page disagrees as well. The key fact stays disputed; I do not rely on it.','notfound':'Result: I found no third page that settles it. The key fact stays disputed.'}[state]
+            out=['One of my key facts was disputed. I looked for a third page by myself (self-study is on).','Key fact: '+fact['fact'],'First source: '+('; '.join(fact['sources']) or 'not noted'),'So far: '+fact.get('check',''),'Searched for: '+' | '.join(queries),res]
+            if row:out.append('Third page: '+clean(row['title'],120)+'\n'+row['url'])
+            if why:out.append('Reason: '+why)
+        return '\n'.join(out)
     if german:
         res={'confirmed':'Ergebnis: von einer zweiten, unabhängigen Seite bestätigt.','disagree':'Ergebnis: Eine andere Seite widerspricht. Ich markiere den Merksatz als umstritten.','notfound':'Ergebnis: Ich habe keine zweite Seite gefunden, die das klar bestätigt oder widerlegt. Der Merksatz bleibt ungeprüft.'}[state]
         out=['Ich habe einen meiner Merksätze selbst nachgeprüft (Selbststudium ist an).','Merksatz: '+fact['fact'],'Erste Quelle: '+('; '.join(fact['sources']) or 'nicht notiert'),'Gesucht nach: '+' | '.join(queries),res]
@@ -632,6 +664,34 @@ def goal_done(core,ident):
     try:core.edit_note(ident,'\n'.join(l if not l.startswith('State: ') else 'State: done' for l in core.note_detail(ident)['text'].split('\n')))
     except ValueError:pass
 
+AGAIN_AFTER=3*86400
+def study_again(core,state):
+    """Update 50: a search of hers that found no readable page gets one second chance, days later and with other words."""
+    for e in state['log']:
+        if e['r']!='nothing' or e.get('a') or time.time()-e['t']<AGAIN_AFTER:continue
+        try:text=core.note_detail(e['id'])['text']
+        except ValueError:continue
+        lines=text.split('\n')
+        if e['k']=='gap' and text.startswith(REPORT_HEAD) and open_points(text) and len(lines)>1:
+            return {'kind':'gap','id':e['id'],'task':lines[1][6:].strip()[:400],'open':open_points(text),'again':e['t']}
+        if e['k']=='goal' and text.startswith(GOAL_HEAD) and len(lines)>1 and lines[1].startswith('Goal: '):
+            return {'kind':'goal','id':e['id'],'goal':lines[1][6:].strip()[:200],'again':e['t']}
+        if e['k']=='check' and fact_parts(text) and not fact_parts(text)['check']:
+            f=fact_parts(text);f['id']=e['id'];return {'kind':'check','id':e['id'],'fact':f,'again':e['t']}
+    return None
+
+def again_mark(core,stamp):
+    state=study_state(core)
+    for e in state['log']:
+        if e['t']==stamp and e['r']=='nothing':e['a']=1
+    study_save(core,state)
+
+def again_queries(core,subject,raw):
+    """Other words than the plain key-word search that most likely failed the first time."""
+    tried=retry_queries(core,subject,[])[:1]
+    out=[q for q in task_queries(core,subject,raw,fallback=False) if q.casefold() not in [t.casefold() for t in tried]][:2]
+    return out or retry_queries(core,subject,tried)[:1]
+
 def study_pick(core,state=None):
     """What she would look into next on her own: a gap of a report, then an approved learning goal, then a key fact without a second source."""
     state=state or study_state(core)
@@ -639,6 +699,8 @@ def study_pick(core,state=None):
     if r:return {'kind':'gap','id':r['id'],'task':r['task'],'open':r['open']}
     g=goal_next(core)
     if g:return {'kind':'goal','id':g['id'],'goal':g['goal']}
+    again=study_again(core,state)
+    if again:return again
     f=check_next(core,state)
     if f:return {'kind':'check','id':f['id'],'fact':f}
     return None
@@ -662,6 +724,7 @@ def diary(core,german=False):
                 t=text.split('\n')[1][6:] if text.startswith(REPORT_HEAD) and len(text.split('\n'))>1 else ''
                 what=('Lücke aus dem Bericht: ' if german else 'Gap of the report: ')+(t[:120] or ('(gelöscht)' if german else '(deleted)'))+((' — '+open_points(text)[:120]) if open_points(text) else '')
             res={'report':'Bericht geschrieben (unter „Meine Berichte“)' if german else 'report written (under "My reports")','nothing':'keine lesbare Seite gefunden' if german else 'found no readable page'}.get(r,'nicht beendet' if german else 'not finished')
+        if e.get('a')==2:what=('Zweiter Versuch · ' if german else 'Second try · ')+what
         lines.append(when+' · '+what+' → '+res)
     pick=study_pick(core,state)
     if not pick:nxt='Nichts offen. Ich warte auf neue Berichte, Lernziele oder Merksätze.' if german else 'Nothing open. I wait for new reports, learning goals or key facts.'
@@ -669,7 +732,7 @@ def diary(core,german=False):
     elif pick['kind']=='goal':nxt=('Als Nächstes: das Lernziel „' if german else 'Next: the learning goal "')+pick['goal'][:160]+('“' if german else '"')
     else:nxt=('Als Nächstes: eine zweite Quelle suchen für: ' if german else 'Next: look for a second source for: ')+pick['fact']['fact'][:160]
     facts=fact_list(core,400)
-    return {'lines':lines,'next':nxt,'left':max(0,STUDY_PER_DAY-state['count']),'facts':len(facts),'confirmed':sum(1 for f in facts if f['check'].startswith('confirmed')),'disputed':sum(1 for f in facts if f['check'].startswith('sources disagree')),'goals':sum(1 for g in goal_list(core) if g['state']=='open')}
+    return {'lines':lines,'next':nxt,'left':max(0,study_limit(core)-state['count']),'per_day':study_limit(core),'facts':len(facts),'confirmed':sum(1 for f in facts if f['check'].startswith('confirmed')),'disputed':sum(1 for f in facts if f['check'].startswith('sources disagree')),'goals':sum(1 for g in goal_list(core) if g['state']=='open')}
 
 def report_context(core,question):
     """Her own earlier report when it clearly covers an ordinary chat question, else None."""

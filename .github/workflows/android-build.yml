@@ -70,7 +70,7 @@ jobs:
           javac -encoding UTF-8 -d /tmp/genesis-u34-tests app/src/main/java/org/genesis/preview/{ImageEngine,StorageMove,ScreenPolicy,Lang,UiGerman}.java host-tests/Update34Test.java
           java -cp /tmp/genesis-u34-tests org.genesis.preview.Update34Test
           mkdir -p /tmp/genesis-u35-tests
-          [ -f /tmp/json.jar ] || curl -fsSL --retry 4 --retry-all-errors -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20250517/json-20250517.jar
+          [ -f /tmp/json.jar ] || curl -fsSL --retry 8 --retry-delay 20 --retry-all-errors -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20250517/json-20250517.jar
           echo '3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  /tmp/json.jar' | sha256sum -c -
           javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-u35-tests app/src/main/java/org/genesis/preview/{VisionPolicy,ImageCatalog,ModelDownload,ModelStore,ScreenPolicy,Lang,UiGerman}.java host-tests/Update35Test.java
           java -cp /tmp/genesis-u35-tests:/tmp/json.jar org.genesis.preview.Update35Test
@@ -86,7 +86,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/genesis-studio-tests
-          [ -f /tmp/json.jar ] || curl -fsSL --retry 4 --retry-all-errors -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20250517/json-20250517.jar
+          [ -f /tmp/json.jar ] || curl -fsSL --retry 8 --retry-delay 20 --retry-all-errors -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20250517/json-20250517.jar
           echo '3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  /tmp/json.jar' | sha256sum -c -
           javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-studio-tests app/src/main/java/org/genesis/preview/{ModelStore,ModelDownload,ImageCatalog,Veil,ImagePolicy,ImageStyles,ImageModels,StudioJobs,MediaVault,CreationIntent,Lang,UiGerman}.java host-tests/StudioTest.java
           java -cp /tmp/genesis-studio-tests:/tmp/json.jar org.genesis.preview.StudioTest
@@ -121,6 +121,7 @@ jobs:
           python3.11 host-tests/update47_test.py
           python3.11 host-tests/update48_test.py
           python3.11 host-tests/update49_test.py
+          python3.11 host-tests/update50_test.py
       - name: Test JNI finish and recovery handling (mock engine)
         run: bash scripts/test-native-mock.sh
       - name: Compile and verify APK

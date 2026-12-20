@@ -1,28 +1,26 @@
-# Gen49 (GENESIS 49.0.0) — Sie prüft ihr Wissen und setzt sich Lernziele
+# Gen50 (GENESIS 50.0.0) — Sie plant mit ihrem Wissen und gibt nicht nach dem ersten Fehlschlag auf
 
-Installiert sich direkt über v38 bis v48 (gleiche Signatur). Deine Daten bleiben erhalten. An der Stimme ändert sich nichts.
+Installiert sich direkt über v38 bis v49 (gleiche Signatur). Deine Daten bleiben erhalten. An der Stimme ändert sich nichts.
 
-**Sie prüft ihre Merksätze**
-- Im Selbststudium sucht sie zu einem Merksatz eine zweite, unabhängige Seite (nicht dieselbe Website wie die erste Quelle).
-- Der Merksatz bekommt dann „✓ von einer zweiten Quelle bestätigt“ oder „⚠ umstritten“. Findet sie nichts Klares, bleibt er ungeprüft.
-- Ihr Urteil zählt nur, wenn die Seite wirklich dasselbe Thema und dieselben Zahlen nennt.
-- Sie berichtet jede Prüfung im Chat. In Antworten sagt sie dazu, wenn ein Merksatz bestätigt oder umstritten ist.
+**Sie plant mit dem, was sie schon weiß**
+- Gibst du ihr eine Aufgabe, bekommt ihr Modell beim Planen die passenden Merksätze mit. Sie sucht dann nach dem, was fehlt, statt alles neu zu suchen.
+- Die Freigabe zeigt, wie viele Merksätze sie dazu schon hat.
 
-**Eigene Lernziele**
-- Gedächtnis → „Lernziele“ → „Ziele vorschlagen“: Sie schlägt bis zu drei Themen vor, nach denen du mindestens dreimal gefragt hast und zu denen sie noch nichts weiß.
-- Du siehst den genauen Wortlaut (deine eigenen Fragen) und gibst frei. Ohne deine Freigabe zählt nichts.
-- Ist das Selbststudium an, arbeitet sie freigegebene Ziele selbst ab und schreibt je einen Bericht.
-- Hat sie nichts mehr zu tun, weist sie dich im Chat einmal auf ihre Ideen hin.
+**Umstrittene Merksätze klären**
+- Widersprach eine zweite Seite einem Merksatz, sucht sie im Selbststudium einmal nach einer dritten, unabhängigen Seite.
+- Bestätigt die dritte Seite den Merksatz, gilt er wieder als bestätigt. Widerspricht auch sie, bleibt er umstritten. Findet sie nichts Klares, ändert sich nichts.
+- Sie berichtet das Ergebnis im Chat.
 
-**Lerntagebuch**
-- Gedächtnis → „Lerntagebuch“: was sie selbst gesucht hat, was dabei herauskam, was nicht klappte und was sie als Nächstes vorhat.
+**Zweite Chance für eigene Suchen**
+- Fand eine ihrer eigenen Suchen keine lesbare Seite, versucht sie es frühestens drei Tage später genau einmal noch, mit anderen Suchwörtern.
+- Das Lerntagebuch kennzeichnet solche Einträge als „Zweiter Versuch“. Ein zweiter Fehlschlag ist endgültig.
 
-**Selbststudium läuft zu Ende, wenn du Gen verlässt**
-- Eine Suche, die sie schon geplant hat, startet und endet auch im Hintergrund, mit dem üblichen Hinweis. Sie beginnt weiterhin nur, wenn Gen offen und entsperrt ist.
-- Reihenfolge im Selbststudium: Lücken ihrer Berichte, dann Lernziele, dann Merksätze prüfen. Weiter höchstens 3 eigene Suchen am Tag.
+**Du bestimmst, wie viel sie selbst sucht**
+- Gedächtnis → „Selbststudium“ → „Pro Tag“: 1 bis 6 eigene Suchen am Tag (bisher fest 3).
+- Das Lerntagebuch zeigt, wie viele heute noch übrig sind.
 
-**Erst ihr eigener Bericht**
-- Deckt ein früherer Bericht deine Frage ab, antwortet ihr lokales Modell daraus. Darunter steht „Aus meinem eigenen Bericht …“ und eine Zeile für eine frische Websuche.
+**Unter der Haube**
+- Der Bau wartet jetzt länger und versucht es öfter, wenn ein Download-Server „zu viele Anfragen“ meldet. Daran war die erste Veröffentlichung von Gen49 gescheitert.
 
 **Stand**
 - Geprüft am Rechner und im automatischen Testtelefon, nicht auf deinem Telefon.
@@ -32,9 +30,9 @@ Installiert sich direkt über v38 bis v48 (gleiche Signatur). Deine Daten bleibe
 
 ## English
 
-- **Fact check:** in self-study she looks for a second, independent page for a key fact. It is then marked "✓ confirmed by a second source" or "⚠ disputed"; without a clear result it stays unchecked. Her verdict only counts when the page really names the same subject and figures. She reports each check in the chat.
-- **Learning goals:** Memory → "Learning goals" → "Suggest goals". Up to three topics you asked about at least three times and that she knows nothing about yet. You see the exact wording and approve; nothing counts without that. With self-study on she works on approved goals by herself.
-- **Learning diary:** Memory → "Learning diary" shows what she searched by herself, the result, what failed and what comes next.
-- **Self-study finishes after you leave Gen:** a search she already planned runs in the background with the usual notice. She still only begins while Gen is open and unlocked. Order: report gaps, learning goals, fact checks; still at most 3 a day.
-- **Her own report first:** if an earlier report covers your question, the local model answers from it; "From my own report …" and a line for a fresh web search stand under the answer.
+- **She plans with what she knows:** when you give her a task, fitting key facts go to her model while it plans, so she searches for what is missing. The approval dialog shows how many key facts she already has.
+- **Settling disputed key facts:** when a second page contradicted a key fact, she looks once for a third, independent page in self-study. Confirmed: the fact counts as confirmed again. Contradicted again: it stays disputed. Nothing clear: nothing changes. She reports the result in the chat.
+- **Second chance:** a search of her own that found no readable page is tried exactly once more, at least three days later, with other words. The diary marks it "Second try"; a second failure is final.
+- **You set the amount:** Memory → "Self-study" → "Per day": 1 to 6 searches of her own per day (was fixed at 3).
+- **Build:** the build now waits longer and retries more often when a download server says "too many requests" (the reason the first Gen49 release run failed).
 - **State:** checked on the computer and in the automatic test phone only, not on your phone.

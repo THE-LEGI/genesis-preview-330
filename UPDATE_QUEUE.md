@@ -2,8 +2,8 @@
 
 One sentence per feature. This file is the single place for what is done, what is open and what is untested.
 
-## Where we stand after Gen49
-Gen46 is the base version for the new workflow. Updates 43 to 49 were built and checked on the computer and in the automatic test phone only. **None of them is tested on the owner's phone yet.** Testing starts from here, one area at a time.
+## Where we stand after Gen50
+Gen46 is the base version for the new workflow. Updates 43 to 50 were built and checked on the computer and in the automatic test phone only. **None of them is tested on the owner's phone yet.** Testing starts from here, one area at a time.
 
 ### Not yet tested on the phone (test in this order)
 1. Leaving the app and coming back: nothing closes, work continues, finished notice (43, 44).
@@ -23,8 +23,11 @@ Gen46 is the base version for the new workflow. Updates 43 to 49 were built and 
 15. Fact check in self-study: the key fact gets ✓ or ⚠ on "What I learned", and she reports it in the chat (49).
 16. Memory → "Learning diary" shows her own searches and what comes next; leave Gen during a self-study search and it still finishes (49).
 17. Ask something an earlier report covers: the answer names the report and offers a fresh web search (49).
+18. Give a task on a topic she has key facts about: the approval says so and the searches go for what is missing (50).
+19. Memory → "Self-study" → "Per day": change the number; the diary shows it (50).
+20. Disputed key fact gets a third page; a failed search of her own is tried once more after three days (50; needs several days).
 
-### Open after Gen49 (not built)
+### Open after Gen50 (not built)
 - **Memory:** no change to how much memory the model uses; needs measurements on the phone first.
 - **Self-study in the background:** a planned search finishes after leaving Gen, but she only begins while Gen is open and unlocked; nothing starts while it is locked or closed.
 - **One screen each** for online help, updates and backups: not merged, because the automatic phone test taps the current update screen.
@@ -33,7 +36,19 @@ Gen46 is the base version for the new workflow. Updates 43 to 49 were built and 
 - **"My files" on Android 7 to 9.**
 - **Voice:** closed by the owner's decision; the phone's own voice stays.
 
-## Update 49 — ready for release (Gen49)
+## Update 50 — ready for release (Gen50)
+
+### Done
+1. **Plans with her knowledge** — fitting key facts go into the planning prompt of a task, and the approval dialog says how many she already has.
+2. **Third page** — a disputed key fact gets one search for a third independent page; it is confirmed again, stays disputed, or stays as it is when nothing is clear.
+3. **Second chance** — a self-study search that found no readable page is tried once more after three days with other words; the diary marks it.
+4. **Searches per day** — the owner sets 1 to 6 searches of her own per day in the self-study dialog.
+5. **Build** — the two test downloads in the build wait and retry longer on "too many requests".
+
+### Not tested on the phone
+- Everything above; steps 18 to 20 of the test order.
+
+## Update 49 — released (Gen49)
 
 ### Done
 1. **Fact check** — in self-study she looks for a second page from another site for a key fact and marks it confirmed or disputed; her verdict is checked against the page.
