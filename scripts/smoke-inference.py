@@ -125,9 +125,10 @@ print('Built-in identity routing passed.',flush=True)
 # but a model-generated refusal or an absent tool invocation is not.
 tap(wait_node('New chat'));wait_node('How can I help?')  # Update 31: a new chat opens directly (no confirmation)
 edit('Search the internet for information about quantum computing and provide your sources.');hide_keyboard();tap(wait_node('Send message'))
-wait_node('Confirm public research');assert any(n.get('class')=='android.widget.EditText' for n in tree().iter('node'));tap(wait_node('Cancel',dialog_button=True))
+# Update 47: the passphrase was typed at unlock, so the action dialog does not ask for it again in this session.
+wait_node('Confirm public research');assert not any(n.get('class')=='android.widget.EditText' for n in tree().iter('node'));tap(wait_node('Cancel',dialog_button=True))
 if 'completed evidence=' in adb('logcat','-d','-s','GENESIS_RESEARCH'):raise RuntimeError('Cancelled research unexpectedly completed')
-tap(wait_node('Send message'));wait_node('Confirm public research');edit('CI-Preview-Only-4821',secret=True);hide_keyboard();tap(wait_node('Research',dialog_button=True))
+tap(wait_node('Send message'));wait_node('Confirm public research');tap(wait_node('Research',dialog_button=True))
 # Update 30: with readable evidence and an installed model, the local model writes a cited answer
 # from the sources (slow on the emulator CPU), so allow more time.
 deadline=time.monotonic()+420
