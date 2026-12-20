@@ -36,6 +36,8 @@ public class MainActivity extends Activity {
     private Button fresh, bell;
     private EditText question;
     private boolean unlocked, online, appPasswordRequired=true, actionPasswordRequired=true;
+    /** Update 47: the passphrase was typed correctly once since unlocking, so action dialogs stop asking until she is locked. */
+    private volatile boolean actionSessionOk;
     private TextView status;
     private LinearLayout rememberBar;private TextView rememberText;private org.json.JSONArray rememberIds=new org.json.JSONArray();
     // Shared semantic palette: native widgets retain their accessibility semantics.
@@ -690,7 +692,7 @@ public class MainActivity extends Activity {
     private TextView label(String t,int size) { TextView v=new TextView(this); v.setText(t); v.setTextSize(size); v.setTextColor(textColor()); v.setPadding(0,dp(6),0,dp(6)); return v; }
     private Button button(String t, View.OnClickListener action) { Button b=new Button(this); b.setText(Lang.ui(t)); styleButton(b,false); b.setOnClickListener(v->{if(!busy) action.onClick(v);}); return b; }
     private EditText input(String hint,boolean secret) { EditText e=new EditText(this); e.setHint(Lang.ui(hint)); e.setTextColor(textColor());e.setHintTextColor(secondary());e.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent()));e.setMinHeight(dp(48)); e.setSingleLine(secret); e.setInputType(secret?InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE); e.setMaxLines(secret?1:5); return e; }
-    private EditText actionPassword(){EditText field=input("Owner passphrase",true);if(android.os.Build.VERSION.SDK_INT>=26)field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);if(!actionPasswordRequired)field.setVisibility(View.GONE);return field;}
+    private EditText actionPassword(){EditText field=input("Owner passphrase",true);if(android.os.Build.VERSION.SDK_INT>=26)field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);if(!actionPasswordRequired||actionSessionOk)field.setVisibility(View.GONE);return field;}
     private JSONObject args(String k,String v) throws Exception {return new JSONObject().put(k,v);}
     private JSONObject call(String cmd,JSONObject payload) throws Exception {
         switch(cmd){case "free_auto_chat":case "free_auto_setting":case "development_job":case "workspace_auto_chat":case "workspace_auto_setting":case "workspace_chat":case "nexus_connect":case "nexus_tools":case "nexus_invoke":case "nexus_openai":
@@ -699,16 +701,21 @@ public class MainActivity extends Activity {
             if(deviceLocked())return new JSONObject().put("error","Unlock your phone and confirm again.");break;
         }
         String code=Lang.code();if(!code.equals(bridgeLanguage)){bridge.callAttr("set_language",code);bridgeLanguage=code;}
-        return new JSONObject(bridge.callAttr("dispatch",cmd,payload.toString()).toString());
+        JSONObject answer=new JSONObject(bridge.callAttr("dispatch",cmd,payload.toString()).toString());
+        // Update 47: once per session. A correct passphrase opens the session; a refused empty one closes it again, so the next dialog asks.
+        if(answer.has("action_password_session"))actionSessionOk=answer.optBoolean("action_password_session");
+        else if(!answer.has("error")&&!payload.optString("password").isEmpty())actionSessionOk=true;
+        else if(answer.has("error")&&payload.has("password")&&payload.optString("password").isEmpty()&&answer.optString("error").startsWith("Passphrase"))actionSessionOk=false;
+        return answer;
     }
     private static volatile String bridgeLanguage="";
-    private void error(String msg) {DiagLog.add("error",msg);if(voiceTurns.active())stopSpeech();status.setVisibility(View.VISIBLE);status.setTextColor(problemColor()); status.setText(msg);if(!hostReady){retryStartup.setVisibility(View.VISIBLE);android.util.Log.e("GENESIS_STARTUP",msg);}}
+    private void error(String msg) {DiagLog.add("error",msg);if(voiceTurns.active())stopSpeech();status.setVisibility(View.VISIBLE);status.setTextColor(problemColor()); status.setText(ErrorsGerman.of(msg));if(!hostReady){retryStartup.setVisibility(View.VISIBLE);android.util.Log.e("GENESIS_STARTUP",msg);}}
     private void submit(Job job, Result cb) {
         if(busy||closed)return; if(voiceTurns.thinking())stopVoiceTransport();else stopSpeech();busy=true; final int gen=generation; status.setVisibility(View.VISIBLE);status.setTextColor(secondary()); status.setText("Working…");
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);// the screen stays on while she works, so a long answer is not cut off by the screen timeout
         WORK.execute(()->{JSONObject response; try{response=job.run();}catch(Throwable e){if(e instanceof Error&&!(e instanceof LinkageError))DiagLog.crash("job",e);response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
             final JSONObject r=response;
-            runOnUiThread(()->{boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if((backgroundJob||WorkService.wanted())&&taskList==null){backgroundJob=false;WorkService.end(getApplicationContext());if(!resumed&&!closed)WorkService.done(getApplicationContext());}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
+            runOnUiThread(()->{boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if((backgroundJob||WorkService.wanted())&&(taskList==null||taskPaused)){backgroundJob=false;WorkService.end(getApplicationContext());if(!resumed&&!closed)WorkService.done(getApplicationContext());}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
         });
     }
     private void refresh(){if(hostReady)submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),this::render);else if(startupError!=null)error(startupError+" · Tap to retry.");}
@@ -1429,6 +1436,7 @@ public class MainActivity extends Activity {
         if(!voiceAutomatic){if((developerMode()&&(freeWorkerChat(text)||developmentChat(text)))||repositoryChat(text)){if(voiceTurns.thinking())stopSpeech();return;}}
         if(!voiceAutomatic&&(clipsLatest?mediaChat(text)||galleryChat(text):galleryChat(text)||mediaChat(text)))return;
         if(!voiceAutomatic&&followChat(text))return;
+        if(!voiceAutomatic&&pausedListChat(text))return;
         if(!voiceAutomatic&&taskListChat(text))return;
         if(!voiceAutomatic&&taskChat(text))return;
         if(!voiceAutomatic&&phoneChat(text))return;
@@ -1751,7 +1759,7 @@ public class MainActivity extends Activity {
     private void render(JSONObject s){renderInner(s);refreshStatusCard();showWaiting();root.post(this::nextWaiting);}
     private void renderInner(JSONObject s){
         retryStartup.setVisibility(View.GONE);
-        body.removeAllViews();chatLink=null;unlocked=s.optBoolean("unlocked");appPasswordRequired=s.optBoolean("app_password_required",true);actionPasswordRequired=s.optBoolean("action_password_required",true);online=s.optBoolean("research_online");fresh.setEnabled(unlocked);chats.setEnabled(unlocked);tabBar.setVisibility(unlocked?View.VISIBLE:View.GONE);if(!unlocked)showTab(0);bell.setEnabled(unlocked);updateBell(s.optInt("unread"));internet.setText(Lang.ui(online?"Web allowed":"Web off"));version.setText("v"+s.optString("version",installedVersion()));composer.setVisibility(unlocked?View.VISIBLE:View.GONE);updateVoicePanelVisibility();
+        body.removeAllViews();chatLink=null;unlocked=s.optBoolean("unlocked");if(!unlocked&&taskPaused){taskList=null;taskAt=-1;taskPaused=false;taskPass="";}pausedLines.clear();appPasswordRequired=s.optBoolean("app_password_required",true);actionPasswordRequired=s.optBoolean("action_password_required",true);online=s.optBoolean("research_online");fresh.setEnabled(unlocked);chats.setEnabled(unlocked);tabBar.setVisibility(unlocked?View.VISIBLE:View.GONE);if(!unlocked)showTab(0);bell.setEnabled(unlocked);updateBell(s.optInt("unread"));internet.setText(Lang.ui(online?"Web allowed":"Web off"));version.setText("v"+s.optString("version",installedVersion()));composer.setVisibility(unlocked?View.VISIBLE:View.GONE);updateVoicePanelVisibility();
         if(!unlocked){waiting.clear();cloudOff();discardCloudRecording();question.setText("");voiceAuto=false;micApproved=false;stopSpeech();semIndex=null;sessionHandler.removeCallbacks(semanticStep);}
         if(unlocked)biometricAsked=false;
         if(unlocked&&!busy)bringDraft();
@@ -3056,10 +3064,11 @@ public class MainActivity extends Activity {
             if(stopped){status.setVisibility(View.VISIBLE);status.setText(Lang.t("Stopped. Nothing was read.","Gestoppt. Es wurde nichts gelesen."));return;}
             DiagLog.add("search","no page read for a "+(task?"task":"search"));
             if(fallback!=null){fallback.run();return;}
+            if(task&&!more&&taskList==null&&!text.equals(retriedTask)){retriedTask=text;secondTry(text,topic,pass);return;}
             error(Lang.t("I could not read a single page for this. The search page may be unreachable right now. Please try again later.","Ich konnte dazu keine einzige Seite lesen. Vielleicht ist die Suchseite gerade nicht erreichbar. Bitte versuche es später noch einmal."));return;
         }
         if(busy){sessionHandler.postDelayed(()->webAnswer(text,topic,pages,stopped,pass,task,fallback,more),1500);return;}
-        final int requestGeneration=generation;final String[] stillOpen={""},synth={"none"};
+        final int requestGeneration=generation;final String[] stillOpen={""},synth={"none"};final String note=task?retryNote:null;retryNote=null;
         IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
         submit(()->{
             JSONObject result=call("web_answer",args("text",text).put("topic",topic).put("pages",pages).put("password",pass).put("confirmed",true).put("task",task).put("more",more));
@@ -3082,11 +3091,13 @@ public class MainActivity extends Activity {
                         result.put("answer",merged.getString("answer")).put("origin",result.optString("origin")+" · written by the local model, citations checked");
                         if(merged.has("problem"))result.put("problem",merged.getString("problem"));
                         if(merged.optBoolean("saved"))result.put("saved",true);
+                        if(merged.optInt("facts")>0)result.put("origin",result.optString("origin")+" · "+merged.optInt("facts")+" key facts kept as notes");
                         stillOpen[0]=merged.optString("open");synth[0]="local";
                     }
                 }else synth[0]="failed";
             }
             result.remove("synthesis_prompt");
+            if(note!=null)result.put("answer",Lang.t("My first searches found nothing I could read, so I tried again with simpler search words: ","Meine ersten Suchen fanden nichts Lesbares, deshalb habe ich es mit einfacheren Suchwörtern noch einmal versucht: ")+note+"\n\n"+result.optString("answer")).put("origin",result.optString("origin")+" · second try with other search words");
             JSONObject saved=saveChatResult(text,result);
             // Counts only, never content: lets the build check and the error log see that the web path finished.
             if(!saved.has("error"))android.util.Log.i("GENESIS_RESEARCH","completed evidence="+result.optInt("evidence")+" failures=0 synthesis="+synth[0]+" web=1");
@@ -3109,6 +3120,29 @@ public class MainActivity extends Activity {
             }
         });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Sorting what I read…","Sortiere, was ich gelesen habe…"));
+    }
+    /** Update 47: the planned searches of a task found nothing readable. She proposes simpler search words once; the owner sees them before they run. */
+    private String retriedTask,retryNote;
+    private java.util.List<String> lastTaskQueries=new java.util.ArrayList<>();
+    private void secondTry(final String text,final String goal,final String pass){
+        final int requestGeneration=generation;final String nothing=Lang.t("I could not read a single page for this, and I found no other search words to try. Please give me the task again in your own, simpler words.","Ich konnte dazu keine einzige Seite lesen und habe keine anderen Suchwörter gefunden. Bitte gib mir die Aufgabe noch einmal mit eigenen, einfacheren Worten.");
+        if(busy){sessionHandler.postDelayed(()->secondTry(text,goal,pass),1500);return;}
+        submit(()->call("task_retry",args("text",text).put("tried",new org.json.JSONArray(lastTaskQueries))),r->{
+            final org.json.JSONArray qs=r.optJSONArray("queries");
+            if(r.has("error")||qs==null||qs.length()==0){error(nothing);return;}
+            if(!active||!unlocked||generation!=requestGeneration)return;
+            final java.util.List<String> queries=new java.util.ArrayList<>();StringBuilder shown=new StringBuilder();
+            for(int i=0;i<qs.length()&&i<2;i++){queries.add(qs.optString(i));shown.append(i+1).append(". ").append(qs.optString(i)).append('\n');}
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Try once more?","Noch einmal versuchen?")).setMessage(Lang.t("My searches found no page I could read. I would try once more with simpler search words:","Meine Suchen haben keine lesbare Seite gefunden. Ich würde es noch einmal mit einfacheren Suchwörtern versuchen:")+"\n\n"+shown+"\n"+Lang.t("Only these search words are sent. You can watch and stop at any time.","Gesendet werden nur diese Suchwörter. Du kannst zusehen und jederzeit stoppen."))
+                .setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
+                .setPositiveButton(Lang.t("Start","Starten"),(d,w)->{
+                    if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
+                    hideKeyboard();stopSpeech();DiagLog.add("search","second try with simpler words");
+                    retryNote=String.join(" | ",queries);
+                    freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Second try","Zweiter Versuch"),queries,4,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,false));
+                }).show();
+        });
+        status.setText(Lang.t("Nothing found. Looking for other search words…","Nichts gefunden. Suche andere Suchwörter…"));
     }
     /** Second round of a task: up to two searches for what the report left open, shown before they run. */
     private void taskFollowup(final String text){
@@ -3231,8 +3265,10 @@ public class MainActivity extends Activity {
         }catch(RuntimeException ignored){}
     }
     // ---- Update 45: a list of tasks she works off on her own after one approval ----
-    private static final class ListTask{String text,goal;final java.util.List<String> queries=new java.util.ArrayList<>();boolean done,skipped;String open="";int pages=-1;}
+    private static final class ListTask{String text,goal;final java.util.List<String> queries=new java.util.ArrayList<>();boolean done,skipped,retried;String open="";int pages=-1;final java.util.List<String> retry=new java.util.ArrayList<>();}
     private java.util.List<ListTask> taskList;private int taskAt=-1;private volatile boolean taskStopped;private String taskPass="";
+    /** Update 47: a paused list stays in memory until she is locked; nothing runs while it is paused. */
+    private boolean taskPaused;private final java.util.List<View> pausedLines=new java.util.ArrayList<>();
     static final int TASK_LIST_MAX=5;
     private String taskLine(){return Lang.t("Task ","Aufgabe ")+(taskAt+1)+Lang.t(" of "," von ")+(taskList==null?0:taskList.size());}
     private boolean taskListChat(final String text){
@@ -3241,7 +3277,7 @@ public class MainActivity extends Activity {
         if(goals.size()<2){error(Lang.t("Write at least two tasks after \"Tasks:\", one per line. For a single task write \"Task: …\".","Schreib mindestens zwei Aufgaben nach „Aufgaben:“, eine pro Zeile. Für eine einzelne schreib „Aufgabe: …“."));return true;}
         if(goals.size()>TASK_LIST_MAX){error(Lang.t("A list holds up to 5 tasks. Please shorten it.","Eine Liste fasst bis zu 5 Aufgaben. Bitte kürze sie."));return true;}
         if(!online){error(Lang.t("Tasks need the web. Web access is off; turn it on first.","Aufgaben brauchen das Web. Der Webzugriff ist aus; schalte ihn zuerst ein."));return true;}
-        if(taskList!=null){error(Lang.t("A task list is already running. Stop it first or wait until it is done.","Es läuft schon eine Aufgabenliste. Stoppe sie zuerst oder warte, bis sie fertig ist."));return true;}
+        if(taskList!=null){error(taskPaused?Lang.t("A task list is paused. Write \"continue list\" or \"stop list\" first.","Eine Aufgabenliste ist pausiert. Schreib zuerst „Liste fortsetzen“ oder „Liste stoppen“."):Lang.t("A task list is already running. Stop it first or wait until it is done.","Es läuft schon eine Aufgabenliste. Stoppe sie zuerst oder warte, bis sie fertig ist."));return true;}
         final int requestGeneration=generation;question.setText("");keepDraft();
         final java.util.List<ListTask> planned=new java.util.ArrayList<>();final StringBuilder skipped=new StringBuilder();
         IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
@@ -3257,7 +3293,9 @@ public class MainActivity extends Activity {
                     catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;}
                 }
                 org.json.JSONArray qs=plan.optJSONArray("queries");if(qs==null||qs.length()==0){skipped.append("• ").append(goals.get(i)).append('\n');continue;}
-                ListTask t=new ListTask();t.text=one;t.goal=plan.optString("goal",goals.get(i));for(int k=0;k<qs.length()&&k<3;k++)t.queries.add(qs.optString(k));planned.add(t);
+                ListTask t=new ListTask();t.text=one;t.goal=plan.optString("goal",goals.get(i));for(int k=0;k<qs.length()&&k<3;k++)t.queries.add(qs.optString(k));
+                try{org.json.JSONArray alt=call("task_retry",args("text",one).put("tried",new org.json.JSONArray(t.queries))).optJSONArray("queries");if(alt!=null&&alt.length()>0)t.retry.add(alt.optString(0));}catch(Exception ignored){}
+                planned.add(t);
             }
             if(IMPORT_CANCELLED.get())return new JSONObject().put("error",Lang.t("Stopped. Nothing was searched.","Gestoppt. Es wurde nichts gesucht."));
             return new JSONObject().put("planned",planned.size());
@@ -3265,7 +3303,8 @@ public class MainActivity extends Activity {
             if(planned.isEmpty()){giveBack(text);error(Lang.t("I could not plan any of these tasks:","Ich konnte keine dieser Aufgaben planen:")+"\n"+skipped);return;}
             if(!active||!unlocked||generation!=requestGeneration){giveBack(text);return;}
             StringBuilder shown=new StringBuilder();int n=0;
-            for(ListTask t:planned){shown.append(++n).append(". ").append(t.goal).append('\n');for(String q:t.queries)shown.append("      🔎 ").append(q).append('\n');shown.append('\n');}
+            for(ListTask t:planned){shown.append(++n).append(". ").append(t.goal).append('\n');for(String q:t.queries)shown.append("      🔎 ").append(q).append('\n');for(String q:t.retry)shown.append("      🔁 ").append(q).append('\n');shown.append('\n');}
+            shown.append(Lang.t("🔁 = only if the searches above find no page I can read.","🔁 = nur, wenn die Suchen darüber keine lesbare Seite finden.")).append("\n\n");
             if(skipped.length()>0)shown.append(Lang.t("Left out:","Ausgelassen:")).append('\n').append(skipped).append('\n');
             final EditText password=actionPassword();
             TextView message=label(Lang.t("I work through these tasks one after another. For each one I run the searches shown (DuckDuckGo, or Mojeek if that does not answer), read the best pages in my browser view and write a report.","Ich arbeite diese Aufgaben nacheinander ab. Für jede starte ich die gezeigten Suchen (DuckDuckGo, sonst Mojeek), lese die besten Seiten in meiner Browser-Ansicht und schreibe einen Bericht.")+"\n\n"+shown+Lang.t("Only these search words are sent, no notes and no chat history. This is your one approval for the whole list. You can stop at any time, here or in the notification. Each report is kept as an encrypted note.","Gesendet werden nur diese Suchwörter, keine Notizen und kein Chatverlauf. Das ist deine eine Freigabe für die ganze Liste. Du kannst jederzeit stoppen, hier oder in der Benachrichtigung. Jeder Bericht wird als verschlüsselte Notiz behalten."),14);
@@ -3282,26 +3321,68 @@ public class MainActivity extends Activity {
     }
     /** Starts the next task of the list as soon as she is free; ends the list when it is through, stopped or she got locked. */
     private void nextListTask(){
-        if(taskList==null)return;
+        if(taskList==null||taskPaused)return;
         if(!unlocked||closed){taskList=null;taskPass="";return;}
         if(busy||Viewer.showing()){sessionHandler.postDelayed(this::nextListTask,1500);return;}
         if(IMPORT_CANCELLED.get()&&taskAt>=0)taskStopped=true;
         if(taskStopped||taskAt+1>=taskList.size()||!online){finishTaskList();return;}
         taskAt++;final ListTask t=taskList.get(taskAt);final String line=taskLine();
         status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(line+"…");WorkService.note(getApplicationContext(),line);
-        IMPORT_CANCELLED.set(false);hideKeyboard();stopSpeech();freeForBrowser();
-        Viewer.research(this,viewerHost(),line,t.queries,t.queries.size()==1?4:2,(pages,stopped)->{
+        IMPORT_CANCELLED.set(false);hideKeyboard();stopSpeech();
+        runListTask(t,line,false);
+    }
+    /** One search round of a list task. Update 47: when the planned searches find no readable page, the approved second try runs once. */
+    private void runListTask(final ListTask t,final String line,final boolean second){
+        final java.util.List<String> queries=second?t.retry:t.queries;
+        freeForBrowser();Viewer.research(this,viewerHost(),second?line+Lang.t(" · second try"," · zweiter Versuch"):line,queries,queries.size()==1?4:2,(pages,stopped)->{
             if(taskList==null)return;
+            if(pages.length()==0&&!stopped&&!second&&!t.retry.isEmpty()&&!taskStopped&&unlocked&&!closed){t.retried=true;DiagLog.add("tasks","second try with simpler words");runListTask(t,line,true);return;}
             t.pages=pages.length();
-            final Runnable write=()->{if(taskList==null)return;webAnswer(t.text,t.goal,pages,stopped,taskPass,true,null,false);
+            final Runnable write=()->{if(taskList==null)return;if(second&&pages.length()>0)retryNote=String.join(" | ",t.retry);webAnswer(t.text,t.goal,pages,stopped,taskPass,true,null,false);
                 // Whether the report was written, failed or was stopped: when she is free again, the list goes on.
                 sessionHandler.postDelayed(this::nextListTask,2000);};
             if(!stopped||taskStopped||!resumed||isFinishing()){if(stopped)taskStopped=true;write.run();return;}
-            // Update 46: Stop in her browser window during a list asks what is meant: only this task, or the whole list.
-            new PrivateDialogBuilder(this).setTitle(line).setMessage(Lang.t("You stopped this task. Skip only this one and go on with the next, or stop the whole list?","Du hast diese Aufgabe gestoppt. Nur diese überspringen und mit der nächsten weitermachen, oder die ganze Liste stoppen?")).setCancelable(false)
+            // Update 46: Stop in her browser window during a list asks what is meant. Update 47: the list can also be paused here.
+            new PrivateDialogBuilder(this).setTitle(line).setMessage(Lang.t("You stopped this task. Skip only this one, pause the list and continue later, or stop the whole list?","Du hast diese Aufgabe gestoppt. Nur diese überspringen, die Liste pausieren und später weitermachen, oder die ganze Liste stoppen?")).setCancelable(false)
                 .setNegativeButton(Lang.t("Stop the list","Liste stoppen"),(d,w)->{taskStopped=true;write.run();})
+                .setNeutralButton(Lang.t("Pause","Pausieren"),(d,w)->{t.pages=-1;t.retried=false;pauseTaskList();})
                 .setPositiveButton(Lang.t("Skip this task","Diese überspringen"),(d,w)->{t.skipped=true;nextListTask();}).show();
         });
+    }
+    /** Update 47: the list waits at the task that was just stopped. Nothing runs and no notification stays while it is paused. */
+    private void pauseTaskList(){
+        if(taskList==null||taskPaused)return;
+        taskPaused=true;taskAt--;DiagLog.add("tasks","list paused before task "+(taskAt+2));
+        backgroundJob=false;WorkService.end(getApplicationContext());
+        status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Task list paused.","Aufgabenliste pausiert."));
+        showPausedLines();
+    }
+    private void showPausedLines(){
+        for(View v:pausedLines)body.removeView(v);pausedLines.clear();
+        if(taskList==null||!taskPaused)return;
+        TextView go=label(Lang.t("▶  Continue the task list (next: task ","▶  Aufgabenliste fortsetzen (als Nächstes: Aufgabe ")+(taskAt+2)+Lang.t(" of "," von ")+taskList.size()+")",15);go.setTextColor(accent());go.setPadding(0,dp(8),0,dp(8));go.setMinHeight(dp(44));go.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        go.setOnClickListener(v->resumeTaskList());
+        TextView end=label(Lang.t("✖  End the list here","✖  Liste hier beenden"),15);end.setTextColor(secondary());end.setPadding(0,dp(8),0,dp(8));end.setMinHeight(dp(44));end.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        end.setOnClickListener(v->endPausedList());
+        pausedLines.add(go);pausedLines.add(end);body.addView(go);body.addView(end);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+    }
+    private void resumeTaskList(){
+        if(taskList==null||!taskPaused||busy||!unlocked)return;
+        if(!online){error(Lang.t("Tasks need the web. Web access is off; turn it on first.","Aufgaben brauchen das Web. Der Webzugriff ist aus; schalte ihn zuerst ein."));return;}
+        for(View v:pausedLines)body.removeView(v);pausedLines.clear();
+        taskPaused=false;taskStopped=false;IMPORT_CANCELLED.set(false);DiagLog.add("tasks","list continued");nextListTask();
+    }
+    private void endPausedList(){
+        if(taskList==null||!taskPaused||busy)return;
+        for(View v:pausedLines)body.removeView(v);pausedLines.clear();
+        taskPaused=false;taskStopped=true;finishTaskList();
+    }
+    /** "continue list" / "stop list" typed while a list is paused. */
+    private boolean pausedListChat(final String text){
+        if(taskList==null||!taskPaused)return false;
+        if(text.matches("(?is)^\\s*(continue|resume)( the)?( task)? ?list\\W*$|^\\s*(aufgaben)?liste (fortsetzen|weiter|weitermachen)\\W*$")){question.setText("");keepDraft();resumeTaskList();return true;}
+        if(text.matches("(?is)^\\s*(stop|end)( the)?( task)? ?list\\W*$|^\\s*(aufgaben)?liste (stoppen|beenden)\\W*$")){question.setText("");keepDraft();endPausedList();return true;}
+        return false;
     }
     /** One closing message: what is done, what stayed open, what was not reached. */
     private void finishTaskList(){
@@ -3310,7 +3391,7 @@ public class MainActivity extends Activity {
         taskList=null;taskAt=-1;taskPass="";
         int count=0;StringBuilder lines=new StringBuilder();int n=0;
         for(ListTask t:list){n++;if(t.done)count++;
-            lines.append(n).append(". ").append(t.goal).append(" — ").append(t.skipped?Lang.t("skipped.","übersprungen."):t.done?(t.open.isEmpty()?Lang.t("report written.","Bericht geschrieben."):Lang.t("report written; still open: ","Bericht geschrieben; noch offen: ")+t.open):t.pages==0?Lang.t("no page could be read.","keine Seite ließ sich lesen."):t.pages<0?Lang.t("not started.","nicht begonnen."):Lang.t("no report was written.","kein Bericht geschrieben.")).append('\n');}
+            lines.append(n).append(". ").append(t.goal).append(" — ").append(t.skipped?Lang.t("skipped.","übersprungen."):t.done?(t.retried?Lang.t("found on the second try with simpler search words; ","erst im zweiten Versuch mit einfacheren Suchwörtern gefunden; "):"")+(t.open.isEmpty()?Lang.t("report written.","Bericht geschrieben."):Lang.t("report written; still open: ","Bericht geschrieben; noch offen: ")+t.open):t.pages==0?Lang.t("no page could be read.","keine Seite ließ sich lesen."):t.pages<0?Lang.t("not started.","nicht begonnen."):Lang.t("no report was written.","kein Bericht geschrieben.")).append('\n');}
         final int done=count;final String answer=(taskStopped?Lang.t("The task list was stopped. ","Die Aufgabenliste wurde gestoppt. "):"")+Lang.t("I finished ","Ich habe ")+done+Lang.t(" of "," von ")+list.size()+Lang.t(" tasks:"," Aufgaben erledigt:")+"\n\n"+lines+"\n"+Lang.t("The reports are above in this chat and under \"My reports\".","Die Berichte stehen oben in diesem Chat und unter „Meine Berichte“.");
         final String title=Lang.t("Task list","Aufgabenliste")+" ("+list.size()+")";DiagLog.add("tasks","list ended: "+done+" of "+list.size()+(taskStopped?" (stopped)":""));
         IMPORT_CANCELLED.set(false);
@@ -3355,7 +3436,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton(Lang.t("Start","Starten"),(d,w)->{
                     final String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
                     hideKeyboard();stopSpeech();
-                    freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Working on the task","Bearbeite die Aufgabe"),queries,queries.size()==1?4:2,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,false));
+                    lastTaskQueries=new java.util.ArrayList<>(queries);retriedTask=null;retryNote=null;freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Working on the task","Bearbeite die Aufgabe"),queries,queries.size()==1?4:2,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,false));
                 }).show();
         });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Planning the task…","Plane die Aufgabe…"));

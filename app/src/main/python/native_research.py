@@ -312,6 +312,43 @@ def task_queries(core,goal,raw=None,fallback=True):
     words=goal.split();short=' '.join(words[:14])[:120]
     return [query_text(core,short)]
 
+# Update 47: she reviews a search that found nothing, and keeps the key statements of a report.
+_FILLER=set("""a an and are as at be but by can could did do does for from had has have how i if in into is it its me my of on or our please should so some than that the their them then there these they this those to was we were what when where which who why will with would you your
+under over between per versus vs most more less very also only find out tell show give list compare look check research search explain describe summarize summarise about best good latest current new
+der die das den dem des ein eine einen einem einer eines und oder aber auch als am an auf aus bei bin bis bist bitte da dass denn doch du er es für hat habe haben ich ihr im in ist kann können man mein mir mit nach nicht noch nur ob sich sie sind so über um und uns von vor war was welche welcher welches wenn wer wie wir wird wo zu zum zur
+unter zwischen pro mehr weniger sehr gegen finde heraus herausfinden zeige zeig nenne liste vergleiche vergleich suche erkläre beschreibe fasse zusammen gib beste besten aktuelle aktuellen neue neuen""".split())
+def retry_queries(core,goal,tried):
+    """Up to two simpler searches from the key words of the goal, different from what was already tried."""
+    words=[w for w in re.findall(r"[^\W_]+(?:[-'][^\W_]+)*",str(goal)) if w.casefold() not in _FILLER and (len(w)>2 or w.isdigit())]
+    seen=set();keys=[]
+    for w in words:
+        if w.casefold() not in seen:seen.add(w.casefold());keys.append(w)
+    done={' '.join(str(t).casefold().split()) for t in tried};out=[]
+    longest=set(sorted(keys,key=len,reverse=True)[:3])
+    for cand in (' '.join(keys[:5]),' '.join(k for k in keys if k in longest),' '.join(keys[:3])):
+        if len(cand)<4 or cand.casefold() in done:continue
+        try:q=query_text(core,cand)
+        except ValueError:continue
+        if q.casefold() not in done:done.add(q.casefold());out.append(q)
+        if len(out)==2:break
+    return out
+
+KEY_FACT_HEAD='Key fact from a task report (written by the local model from web pages; not independently verified)'
+def key_facts(summary,task,sources,limit=5):
+    """The statements of a report that name a page, as single notes: at most five, the ones with figures first."""
+    by={n:(t,u) for n,t,u in sources};found=[]
+    text=re.sub(r'(?m)^\s*(?:[-*•]|\d{1,2}[.)])\s+','',str(summary or ''))
+    for i,sent in enumerate(re.split(r'(?<=[.!?])\s+(?=[^\W\d_]|\d)|\n+',text)):
+        m=_CITATION.search(sent)
+        if not m or _OPEN.match(sent):continue
+        plain=re.sub(r'\s+([.,;:!?])',r'\1',' '.join(_CITATION.sub('',sent).replace('**','').split())).strip(' -–:')
+        if not 40<=len(plain)<=320:continue
+        nums=[int(x) for x in re.findall(r'\d+',m.group(1)) if int(x) in by][:2]
+        if not nums or plain.casefold() in [f[2].casefold() for f in found]:continue
+        found.append((0 if re.search(r'\d',plain) else 1,i,plain,nums))
+    best=sorted(sorted(found)[:limit],key=lambda f:f[1])
+    return [KEY_FACT_HEAD+'\nTask: '+clean(task,300)+'\n'+plain+'\n'+'\n'.join('Source: '+clean(by[n][0],120)+' — '+by[n][1] for n in nums) for _,_,plain,nums in best]
+
 def compose(summary,used,sources,report_text,limit=15500):
     cited=[f'[{n}] {title} — {url}' for n,title,url in sources if n in used]
     head=('Answer from the sources (written by the local model; check the cited evidence):\n'+summary.strip()+

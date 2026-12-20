@@ -36,6 +36,7 @@ _lock=threading.RLock()
 _root=None
 _core=None
 _unlocked=False
+_session_action=False  # Update 47: the passphrase was typed correctly once since unlocking
 _recall_authorized=False
 _model_metadata=None
 _snapshot_problem=''
@@ -61,13 +62,13 @@ def _core_bytecode(source):
         return False
 
 def configure(root, source=None):
-    global _root,_core,_unlocked,_recall_authorized,research,tools
+    global _root,_core,_unlocked,_session_action,_recall_authorized,research,tools
     with _lock:
         path=pathlib.Path(root).resolve()
         if _root is not None and _root!=path:raise ValueError('Host directory already bound.')
         path.mkdir(mode=0o700,parents=True,exist_ok=True)
         _root=path
-        _unlocked=False;_recall_authorized=False;lab.clear();cloud_revoke()
+        _unlocked=_session_action=False;_recall_authorized=False;lab.clear();cloud_revoke()
         if research is None: research=importlib.import_module("native_research")
         if tools is None: tools=importlib.import_module("native_tools")
         if _core is None:
@@ -355,15 +356,20 @@ def _set_app_password_required(required, convenience=False):
         pathlib.Path(tmp).unlink(missing_ok=True)
 
 def _action_owner_auth(data):
+    global _session_action
     _auth()
-    if not _action_password_required() and data.get('password','')=='':
+    # Update 47: with password protection on, the passphrase is asked once per session, not for every action.
+    # Locking ends the session. Password settings, backups and quick unlock always ask (they call owner_auth directly).
+    if (not _action_password_required() or _session_action) and data.get('password','')=='':
         if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')
         if not _core.setting('owner_password_hash'):raise ValueError('Owner not configured.')
         return True
-    return _core.owner_auth(data)
+    ok=_core.owner_auth(data)
+    _session_action=True
+    return ok
 
 def _resume_app():
-    global _unlocked
+    global _unlocked,_session_action
     if not _unlocked and not _app_password_required() and _status()['has_data']:
         # Never create or replace credentials during automatic access.
         _core.init_vault()
@@ -375,7 +381,7 @@ def _status():
     if _core is None:raise ValueError('Host not configured.')
     db,key=_core.DB,_core.VAULT_KEY
     if db.exists()!=key.exists():raise ValueError('Incomplete data. Preserve files; recovery required.')
-    return {'version':_core.VERSION,'has_data':db.exists(),'unlocked':_unlocked,'app_password_required':_app_password_required(),'action_password_required':_action_password_required(),'offline_preview':False,'research_online':_core.online_enabled() if db.exists() and _unlocked else False,'history':_native_history() if db.exists() and _unlocked else [],'nexus_auto':_saved_nexus_auto() if db.exists() and _unlocked else False,'free_auto':_free_auto() if db.exists() and _unlocked else False,'route_policy':free.route_policy(_core) if db.exists() and _unlocked else 'online','cloud_context':free.context_policy(_core) if db.exists() and _unlocked else 'online','auto_remember':remember.enabled(_core) if db.exists() and _unlocked else False,'unread':sum(not x.get('resolved',False) for x in _core.web_inbox120()) if db.exists() and _unlocked else 0}
+    return {'version':_core.VERSION,'has_data':db.exists(),'unlocked':_unlocked,'app_password_required':_app_password_required(),'action_password_required':_action_password_required(),'action_password_session':bool(_unlocked and _session_action),'offline_preview':False,'research_online':_core.online_enabled() if db.exists() and _unlocked else False,'history':_native_history() if db.exists() and _unlocked else [],'nexus_auto':_saved_nexus_auto() if db.exists() and _unlocked else False,'free_auto':_free_auto() if db.exists() and _unlocked else False,'route_policy':free.route_policy(_core) if db.exists() and _unlocked else 'online','cloud_context':free.context_policy(_core) if db.exists() and _unlocked else 'online','auto_remember':remember.enabled(_core) if db.exists() and _unlocked else False,'unread':sum(not x.get('resolved',False) for x in _core.web_inbox120()) if db.exists() and _unlocked else 0}
 
 _PRIVATE_ORIGINS=('Local tool · GENESIS cognitive workspace','Public research','Local tool · GENESIS previous research diagnostic','Local tool · GENESIS previous research results','Local tool · GENESIS local knowledge review','Local tool · Local memory search','Local tool · GENESIS bounded local coordinator','Local tool · GENESIS explicit memory save','Local tool · GENESIS saved workflow','Local tool · GENESIS read-only workflow','Local tool · GENESIS workflow planner','Local tool · GENESIS local document analysis','Local tool · GENESIS dossier cache','Local tool · GENESIS research planner','Local tool · Local answer review','Local tool · GENESIS bundled development charter','Local tool · GENESIS local improvement review','Local tool · GENESIS local intelligence review','Local tool · GENESIS local learning plan','Local tool · GENESIS owner correction','Local tool · GENESIS repository read-only','Local tool · GENESIS GitHub Actions worker','Local tool · GENESIS development worker','Local tool · GENESIS local maintenance','Local tool · GENESIS unified local memory','Local tool · GENESIS local investigation review','Local tool · GENESIS local diagnostics','Local tool · GENESIS integrated local readiness','Local tool · GENESIS local learning ledger','Local tool · GENESIS local evolution cycle','Local tool · GENESIS offline toolkit')
 _ONLINE_ORIGINS=('Online Groq','OpenAI API')
@@ -482,7 +488,7 @@ def set_language(code):
     return native_english.set_language(code)
 
 def dispatch(command,payload='{}'):
-    global _unlocked,_model_metadata,_recall_authorized,_cloud_mode,_CONTEXT_START,_conversations_ready
+    global _unlocked,_model_metadata,_session_action,_recall_authorized,_cloud_mode,_CONTEXT_START,_conversations_ready
     with _lock:
         try:
             if _core is None:raise ValueError('Host not configured.')
@@ -490,10 +496,10 @@ def dispatch(command,payload='{}'):
             if not isinstance(data,dict):raise ValueError('Invalid request.')
             if command=='status':return json.dumps(_status())
             if command=='resume':return json.dumps(_resume_app())
-            if command=='suspend':_unlocked=False;_recall_authorized=False;lab.clear();cloud_revoke();return json.dumps(_status())
+            if command=='suspend':_unlocked=_session_action=False;_recall_authorized=False;lab.clear();cloud_revoke();return json.dumps(_status())
             if command=='lock':
                 # Explicit Lock always reinstates passphrase protection, even after restart.
-                _set_app_password_required(True);_unlocked=False;_recall_authorized=False;lab.clear();cloud_revoke();return json.dumps(_status())
+                _set_app_password_required(True);_unlocked=_session_action=False;_recall_authorized=False;lab.clear();cloud_revoke();return json.dumps(_status())
             if command=='verify_owner':
                 _action_owner_auth(data);return json.dumps({'verified':True})
             if command=='authorize_local_action':
@@ -503,7 +509,7 @@ def dispatch(command,payload='{}'):
                 if not _action_password_required() and data.get('password','')=='':
                     _resume_app();_action_owner_auth(data)
                 else:
-                    _core.init_vault();_core.owner_auth(data);_unlocked=True
+                    _core.init_vault();_core.owner_auth(data);_unlocked=True;_session_action=True
                 return json.dumps(_status())
             if command=='convenience_mode':
                 _auth()
@@ -533,7 +539,7 @@ def dispatch(command,payload='{}'):
                 else:_snapshot_owner(name,data.get('password'))
                 result=snapshot.restore(_core,_root,name,_core.VERSION)
                 # Fresh start on the restored data: lock and drop every session grant.
-                _unlocked=False;_recall_authorized=False;_model_metadata=None;lab.clear();cloud_revoke()
+                _unlocked=_session_action=False;_recall_authorized=False;_model_metadata=None;lab.clear();cloud_revoke()
                 return json.dumps({**_status(),**result})
             if command=='create':
                 if _status()['has_data']:raise ValueError('Existing data cannot be replaced.')
@@ -553,10 +559,10 @@ def dispatch(command,payload='{}'):
                     if any(target.iterdir()):raise ValueError('Data folder is no longer empty.')
                     os.replace(dest,target)
                 finally:shutil.rmtree(stage,ignore_errors=True)
-                _unlocked=False
+                _unlocked=_session_action=False
             elif command=='unlock':
                 if not _status()['has_data']:raise ValueError('Create or import data first.')
-                _unlocked=False;_recall_authorized=False;_conversations_ready=False;lab.clear();cloud_revoke();_core.init_vault();_core.owner_auth(data);_unlocked=True
+                _unlocked=_session_action=False;_recall_authorized=False;_conversations_ready=False;lab.clear();cloud_revoke();_core.init_vault();_core.owner_auth(data);_unlocked=True;_session_action=True
             else:
                 _auth()
                 if not _conversations_ready:
@@ -1095,6 +1101,13 @@ def dispatch(command,payload='{}'):
                     out={'goal':goal,'queries':research.task_queries(_core,goal,raw)}
                     if raw is None:out['prompt']=research.task_prompt(goal,native_english.language())
                     return json.dumps(out)
+                if command=='task_retry':
+                    # Update 47: the planned searches found nothing readable. Simpler search words, shown to the owner before they run.
+                    _auth();research.check(_core);goal=research.task_goal(_core,text)
+                    if not goal:raise ValueError('Start a task with "Task:" and describe the goal.')
+                    tried=data.get('tried')
+                    if not isinstance(tried,list) or len(tried)>6 or not all(isinstance(x,str) and len(x)<=200 for x in tried):raise ValueError('Invalid plan.')
+                    return json.dumps({'goal':goal,'queries':research.retry_queries(_core,goal,tried)})
                 if command=='task_followup':
                     # Update 42: what the report left open becomes up to two more searches. The owner sees them before they run.
                     _auth();research.check(_core)
@@ -1190,7 +1203,15 @@ def dispatch(command,payload='{}'):
                                 except ValueError:old=None
                             if not old:out['note_id']=_core.save_memory_text(body,origin='native_research')
                             out['saved']=True;still=research.open_points(summary)
-                            if _task:_task.update(report=summary,note_id=out['note_id'])
+                            # Update 47: the supported key statements of the report are kept as single notes she finds again later.
+                            try:
+                                for old_fact in (_task.get('facts') or []):
+                                    try:_core.edit_note(old_fact,'',delete=True)
+                                    except ValueError:pass
+                                kept=[_core.save_memory_text(f,origin='native_research') for f in research.key_facts(summary,_last_research['task'],_last_research['sources'])]
+                                out['facts']=len(kept)
+                            except Exception:kept=[]
+                            if _task:_task.update(report=summary,note_id=out['note_id'],facts=kept)
                             if still and _task.get('round')==1:out['open']=still
                             _last_research.pop('task')
                     elif _last_research.get('page'):

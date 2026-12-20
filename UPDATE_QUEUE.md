@@ -2,8 +2,8 @@
 
 One sentence per feature. This file is the single place for what is done, what is open and what is untested.
 
-## Where we stand after Gen46
-Gen46 is the base version for the new workflow. Updates 43 to 46 were built and checked on the computer and in the automatic test phone only. **None of them is tested on the owner's phone yet.** Testing starts from here, one area at a time.
+## Where we stand after Gen47
+Gen46 is the base version for the new workflow. Updates 43 to 47 were built and checked on the computer and in the automatic test phone only. **None of them is tested on the owner's phone yet.** Testing starts from here, one area at a time.
 
 ### Not yet tested on the phone (test in this order)
 1. Leaving the app and coming back: nothing closes, work continues, finished notice (43, 44).
@@ -14,19 +14,35 @@ Gen46 is the base version for the new workflow. Updates 43 to 46 were built and 
 6. Task list: plan, one approval, works alone, skip, stop, summary (45, 46).
 7. Calendar entry and message draft (46).
 8. Short menus and Developer mode (44, 46).
+9. Tasks: second try with simpler words, pause and continue, key facts kept (47).
+10. Password protection on: one passphrase per session (47).
 
-### Open after Gen46 (not built)
+### Open after Gen47 (not built)
 - **Memory:** no change to how much memory the model uses; needs measurements on the phone first.
-- **Pause** in a task list (Stop and Skip exist).
-- **Self-review** of searches that found nothing; **key facts** of reports as separate notes (reports are already reused as her own source).
+- **Self-review, part two:** judging pages that were read but did not answer the task (the report's "Open:" line and the second round cover part of it).
 - **One screen each** for online help, updates and backups: not merged, because the automatic phone test taps the current update screen.
 - **Core, part two:** self-description modules and old typed commands are still in the core; they only react to exact phrases and are hidden from menus.
-- **Passphrase once per session** when password protection is on.
-- **German** for about 280 rare error messages.
+- **German** for error messages with changing parts and for developer messages.
 - **"My files" on Android 7 to 9.**
-- **Voice:** waiting for a licensed natural voice or the performer's own consent recording.
+- **Voice:** closed by the owner's decision; the phone's own voice stays.
 
-## Update 46 — ready for release (Gen46)
+## Update 47 — ready for release (Gen47)
+
+### Done
+1. **Second try** — a task whose searches find no readable page proposes simpler search words once; the owner sees them first.
+2. **Second try in a list** — the alternative search (🔁) is part of the one approval and only runs when the first searches find nothing.
+3. **Key facts** — up to five statements of a report that name a page are kept as single notes with their source.
+4. **Pause** — Stop in her browser window offers Pause; "continue list" or one tap goes on; locking drops a paused list.
+5. **Passphrase once per session** — with password protection on, one correct passphrase covers the actions until she is locked; password settings and backups always ask.
+6. **German errors** — 340 fixed error messages have a German version (`ErrorsGerman.java`).
+
+### Decided
+- **Voice:** stays the phone's own voice. The natural-voice work (branch `update-47`) is parked and not part of the app.
+
+### Not tested on the phone
+- Everything above; add it to the test order as step 9 (tasks: second try, pause, key facts) and step 10 (password protection on: one passphrase per session).
+
+## Update 46 — released (Gen46)
 
 ### Done
 1. **Skip a task** — Stop in her browser window during a list asks: skip only this task, or stop the whole list.
