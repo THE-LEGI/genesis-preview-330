@@ -1,42 +1,38 @@
-# Gen47 (GENESIS 47.0.0) — Sie prüft ihre eigene Arbeit und behält, was sie lernt
+# Gen48 (GENESIS 48.0.0) — Sie füllt ihre Lücken selbst und beurteilt, was sie liest
 
-Installiert sich direkt über v38 bis v46 (gleiche Signatur). Deine Daten bleiben erhalten. An der Stimme ändert sich nichts.
+Installiert sich direkt über v38 bis v47 (gleiche Signatur). Deine Daten bleiben erhalten. An der Stimme ändert sich nichts.
 
-**Sie prüft ihre eigenen Suchen**
-- Findet eine Aufgabe keine lesbare Seite, schlägt sie einmal einfachere Suchwörter vor. Du siehst die Wörter, bevor etwas gesendet wird.
-- In einer Aufgabenliste steht der zweite Versuch (🔁) schon in der einen Freigabe. Sie nutzt ihn nur, wenn die ersten Suchen nichts finden.
-- Der Bericht sagt, wenn er erst im zweiten Versuch entstanden ist, und mit welchen Wörtern.
+**Selbststudium (neu, zuerst aus)**
+- Schalter unter Gedächtnis → „Selbststudium“. Wenn er an ist, geht sie dem nach, was ihre eigenen Aufgabenberichte offen gelassen haben – selbst, ohne dass du tippst.
+- Sie startet nur, wenn Gen offen und entsperrt ist und du es etwa anderthalb Minuten nicht berührt hast. Höchstens 3 eigene Suchen am Tag, jeder offene Punkt nur einmal.
+- Gesendet werden nur Suchwörter aus ihrem eigenen Bericht, nie Notizen, Chats oder private Daten.
+- Sie sagt jedes Mal im Chat, was sie gesucht hat und warum. Das Ergebnis steht als Bericht unter „Meine Berichte“ (Zusatz „Selbststudium“). „Stopp“ beendet es sofort.
+- Ist der Passwortschutz an, läuft es erst, nachdem du das Passwort in der Sitzung einmal eingegeben hast. Der Webzugriff muss an sein.
 
-**Sie behält, was sie gelernt hat**
-- Nach einem Bericht merkt sie sich bis zu fünf Kernaussagen als einzelne Notizen, jede mit ihrer Quelle.
-- Es werden nur Aussagen behalten, zu denen der Bericht eine Seite nennt. Sie sind als „nicht unabhängig geprüft“ markiert.
-- Bei späteren Fragen findet sie diese Notizen wieder, ohne neu zu suchen.
+**Sie beurteilt, was sie gelesen hat**
+- Jeder Aufgabenbericht bekommt ihr eigenes Urteil: beantwortet, zum Teil oder nicht. Das Urteil wird gegen die gelesenen Seiten geprüft.
+- Beantworten die Seiten die Aufgabe nicht, sagt sie das oben im Bericht klar und bietet die nächste Suche an.
 
-**Aufgabenliste pausieren**
-- „Stopp“ in ihrem Browserfenster bietet jetzt auch „Pausieren“.
-- Weiter geht es mit einem Tipp auf „Aufgabenliste fortsetzen“ oder mit „Liste fortsetzen“ im Chat. „Liste stoppen“ beendet sie.
-- Eine pausierte Liste gilt, bis GENESIS gesperrt wird.
+**Klügerer zweiter Versuch**
+- Finden die Suchen einer Aufgabe nichts, schreibt sie die einfacheren Suchwörter jetzt selbst. Du siehst sie weiterhin, bevor etwas gesendet wird. Fällt ihr nichts ein, gelten die Schlüsselwörter wie bisher.
 
-**Passwort einmal pro Sitzung**
-- Mit eingeschaltetem Passwortschutz fragt sie nach dem Entsperren nicht mehr bei jeder Aktion. Einmal richtig eingegeben reicht, bis sie gesperrt wird.
-- Passwort-Einstellungen und Sicherungen fragen weiterhin jedes Mal. Die Bestätigung jeder Aktion bleibt.
+**„Was ich gelernt habe“**
+- Neue Seite unter Gedächtnis: alle Merksätze aus ihren Berichten, mit Aufgabe und Quelle. Einzelne Merksätze lassen sich löschen.
 
-**Deutsch**
-- 340 feste Fehlermeldungen haben jetzt eine deutsche Fassung. Meldungen mit wechselnden Teilen und Entwickler-Meldungen bleiben englisch.
+**Merksätze im normalen Chat**
+- Passt ein Merksatz zu deiner Frage, bekommt ihr lokales Modell ihn mit. Nutzt die Antwort ihn, steht darunter „Aus meinen Notizen“ mit dem Merksatz und der Quelle.
 
 **Stand**
-- Geprüft auf dem Computer und im automatischen Testhandy, nicht auf deinem Handy.
-- Offene Punkte und die Test-Reihenfolge stehen in UPDATE_QUEUE.md.
+- Geprüft am Rechner und im automatischen Testtelefon, nicht auf deinem Telefon.
+- Nicht in diesem Update: der Speicherbedarf des Modells (braucht Messungen am Telefon).
 
 ---
 
-# English
+## English
 
-Installs directly over v38 to v46 (same signature). Your data stays. Nothing changes about the voice.
-
-- **She checks her own searches:** when a task finds no readable page, she proposes simpler search words once; you see them before anything is sent. In a task list the second try (🔁) is part of the one approval and is only used when the first searches find nothing. The report says when it took a second try and with which words.
-- **She keeps what she learned:** after a report she keeps up to five key statements as single notes, each with its source. Only statements for which the report names a page are kept, marked as not independently verified. Later questions find them again without a new search.
-- **Pause a task list:** Stop in her browser window now also offers Pause. Continue with one tap or by writing "continue list"; "stop list" ends it. A paused list lasts until GENESIS is locked.
-- **Passphrase once per session:** with password protection on, she no longer asks for every action after unlocking. Password settings and backups still ask every time, and every action still needs its confirmation.
-- **German:** 340 fixed error messages now have a German version.
+- **Self-study (new, off by default):** switch under Memory → "Self-study". When on, she looks into what her own task reports left open, by herself. Only while Gen is open, unlocked and untouched for about a minute and a half; at most 3 searches a day, each open point once. Only search words from her own report are sent. She says in the chat what she searched and why; the result is a report under "My reports". Stop ends it at once. With password protection on it runs only after the passphrase was entered once in the session.
+- **She judges what she read:** every task report gets her own verdict (answered, partly, not answered), checked against the pages. If the pages do not answer the task, she says so plainly and offers the next search.
+- **Smarter second try:** she now writes the simpler search words herself; you still see them first. The key-word searches remain as fallback.
+- **"What I learned":** new page under Memory with all key facts, their task and source; single facts can be deleted.
+- **Key facts in normal chat:** a fitting key fact goes to her local model; if the answer uses it, "From my notes" with the fact and its source stands under the answer.
 - **State:** checked on the computer and in the automatic test phone only, not on your phone.

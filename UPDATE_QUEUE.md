@@ -2,8 +2,8 @@
 
 One sentence per feature. This file is the single place for what is done, what is open and what is untested.
 
-## Where we stand after Gen47
-Gen46 is the base version for the new workflow. Updates 43 to 47 were built and checked on the computer and in the automatic test phone only. **None of them is tested on the owner's phone yet.** Testing starts from here, one area at a time.
+## Where we stand after Gen48
+Gen46 is the base version for the new workflow. Updates 43 to 48 were built and checked on the computer and in the automatic test phone only. **None of them is tested on the owner's phone yet.** Testing starts from here, one area at a time.
 
 ### Not yet tested on the phone (test in this order)
 1. Leaving the app and coming back: nothing closes, work continues, finished notice (43, 44).
@@ -14,19 +14,34 @@ Gen46 is the base version for the new workflow. Updates 43 to 47 were built and 
 6. Task list: plan, one approval, works alone, skip, stop, summary (45, 46).
 7. Calendar entry and message draft (46).
 8. Short menus and Developer mode (44, 46).
-9. Tasks: second try with simpler words, pause and continue, key facts kept (47).
+9. Tasks: second try with her own simpler words, pause and continue, key facts kept (47, 48).
 10. Password protection on: one passphrase per session (47).
+11. Task report: her own verdict line and the plain sentence when the pages do not answer (48).
+12. Memory → "What I learned": list, open, delete; a chat answer that uses a key fact names it under the answer (48).
+13. Memory → "Self-study" on, leave Gen open and untouched: she starts by herself, says what she searched, Stop works, at most 3 a day (48).
 
-### Open after Gen47 (not built)
+### Open after Gen48 (not built)
 - **Memory:** no change to how much memory the model uses; needs measurements on the phone first.
-- **Self-review, part two:** judging pages that were read but did not answer the task (the report's "Open:" line and the second round cover part of it).
+- **Self-study in the background:** she only starts while Gen is open and unlocked; nothing runs while it is locked or closed.
 - **One screen each** for online help, updates and backups: not merged, because the automatic phone test taps the current update screen.
 - **Core, part two:** self-description modules and old typed commands are still in the core; they only react to exact phrases and are hidden from menus.
 - **German** for error messages with changing parts and for developer messages.
 - **"My files" on Android 7 to 9.**
 - **Voice:** closed by the owner's decision; the phone's own voice stays.
 
-## Update 47 — ready for release (Gen47)
+## Update 48 — ready for release (Gen48)
+
+### Done
+1. **Self-study** — with the owner's switch on (off by default) she searches by herself for what her own reports left open: only while Gen is open, unlocked and untouched, at most 3 a day, each point once, and she says in the chat what she did.
+2. **Own verdict** — every task report says whether the pages answered the task (yes, partly, no), checked against the pages; "no" is said plainly on top and offers the next search.
+3. **Second try from her model** — the simpler search words are written by her model; the key-word searches stay as fallback and for lists.
+4. **"What I learned"** — a page on the Memory tab lists the key facts with task and source; single facts can be deleted.
+5. **Key facts in chat** — a fitting key fact goes to the local model with an ordinary message; a fact the answer really uses is named under it with its source.
+
+### Not tested on the phone
+- Everything above; steps 11 to 13 of the test order.
+
+## Update 47 — released (Gen47)
 
 ### Done
 1. **Second try** — a task whose searches find no readable page proposes simpler search words once; the owner sees them first.

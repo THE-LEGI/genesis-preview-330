@@ -183,6 +183,7 @@ def _prompt_hint(query=""):
 _last_research={}     # evidence of the last chat research, for a cited local summary
 _last_read={}
 _task={}              # the task of this session that a second round may continue
+_study={}             # Update 48: the open point she is looking into by herself right now
 _gallery={}
 _media={}
 _conversations_ready=False   # Update 31: conversations migrated in this process
@@ -381,7 +382,7 @@ def _status():
     if _core is None:raise ValueError('Host not configured.')
     db,key=_core.DB,_core.VAULT_KEY
     if db.exists()!=key.exists():raise ValueError('Incomplete data. Preserve files; recovery required.')
-    return {'version':_core.VERSION,'has_data':db.exists(),'unlocked':_unlocked,'app_password_required':_app_password_required(),'action_password_required':_action_password_required(),'action_password_session':bool(_unlocked and _session_action),'offline_preview':False,'research_online':_core.online_enabled() if db.exists() and _unlocked else False,'history':_native_history() if db.exists() and _unlocked else [],'nexus_auto':_saved_nexus_auto() if db.exists() and _unlocked else False,'free_auto':_free_auto() if db.exists() and _unlocked else False,'route_policy':free.route_policy(_core) if db.exists() and _unlocked else 'online','cloud_context':free.context_policy(_core) if db.exists() and _unlocked else 'online','auto_remember':remember.enabled(_core) if db.exists() and _unlocked else False,'unread':sum(not x.get('resolved',False) for x in _core.web_inbox120()) if db.exists() and _unlocked else 0}
+    return {'version':_core.VERSION,'has_data':db.exists(),'unlocked':_unlocked,'app_password_required':_app_password_required(),'action_password_required':_action_password_required(),'action_password_session':bool(_unlocked and _session_action),'self_study':bool(db.exists() and _unlocked and _core.setting('self_study','0')=='1'),'self_study_left':research.study_left(_core) if db.exists() and _unlocked else 0,'offline_preview':False,'research_online':_core.online_enabled() if db.exists() and _unlocked else False,'history':_native_history() if db.exists() and _unlocked else [],'nexus_auto':_saved_nexus_auto() if db.exists() and _unlocked else False,'free_auto':_free_auto() if db.exists() and _unlocked else False,'route_policy':free.route_policy(_core) if db.exists() and _unlocked else 'online','cloud_context':free.context_policy(_core) if db.exists() and _unlocked else 'online','auto_remember':remember.enabled(_core) if db.exists() and _unlocked else False,'unread':sum(not x.get('resolved',False) for x in _core.web_inbox120()) if db.exists() and _unlocked else 0}
 
 _PRIVATE_ORIGINS=('Local tool · GENESIS cognitive workspace','Public research','Local tool · GENESIS previous research diagnostic','Local tool · GENESIS previous research results','Local tool · GENESIS local knowledge review','Local tool · Local memory search','Local tool · GENESIS bounded local coordinator','Local tool · GENESIS explicit memory save','Local tool · GENESIS saved workflow','Local tool · GENESIS read-only workflow','Local tool · GENESIS workflow planner','Local tool · GENESIS local document analysis','Local tool · GENESIS dossier cache','Local tool · GENESIS research planner','Local tool · Local answer review','Local tool · GENESIS bundled development charter','Local tool · GENESIS local improvement review','Local tool · GENESIS local intelligence review','Local tool · GENESIS local learning plan','Local tool · GENESIS owner correction','Local tool · GENESIS repository read-only','Local tool · GENESIS GitHub Actions worker','Local tool · GENESIS development worker','Local tool · GENESIS local maintenance','Local tool · GENESIS unified local memory','Local tool · GENESIS local investigation review','Local tool · GENESIS local diagnostics','Local tool · GENESIS integrated local readiness','Local tool · GENESIS local learning ledger','Local tool · GENESIS local evolution cycle','Local tool · GENESIS offline toolkit')
 _ONLINE_ORIGINS=('Online Groq','OpenAI API')
@@ -912,6 +913,12 @@ def dispatch(command,payload='{}'):
                                 past=feedback.related(_core,query)
                                 if past:result['related']=past
                         except Exception:pass  # optional context; the chat must keep working
+                        # Update 48: key facts she kept from her own task reports, with their sources (local model only).
+                        try:
+                            if query.strip():
+                                kept=research.fact_context(_core,query)
+                                if kept:result['key_fact_context']=research.fact_block(kept);result['key_fact_ids']=[f['id'] for f in kept]
+                        except Exception:pass
                     if _recall_authorized and data.get('recall_owner_notes') is True and query.strip():
                         latest=turns[-1:] if turns and recent_history and turns[-1]['id']==recent_history[-1]['id'] else []
                         result['owner_note_context']=memory.owner_context(_core,memory.followup_query(_core,query,latest),semantic.hits(data.get('semantic_hits')))
@@ -948,6 +955,7 @@ def dispatch(command,payload='{}'):
                                 cached,prompt=runtime.get('cached_tokens'),runtime.get('prompt_tokens')
                                 if kind=='model' and type(cached) is int and type(prompt) is int and 0<cached<=prompt<=8192:meta['native_label']+=f' · {cached}/{prompt} prompt tokens cached'
                                 if kind=='model' and runtime.get('reasoned') is True:meta['native_label']+=' · reasoned privately'
+                                if kind=='model' and type(runtime.get('key_facts')) is int and 1<=runtime['key_facts']<=3:meta['native_label']+=f" · {runtime['key_facts']} own key fact{'s' if runtime['key_facts']>1 else ''} used (source named under the answer)"
                                 if kind=='model':
                                     meta['native_performance1800']=evolution.performance_sample(runtime)
                             if kind=='cloud' and type(ms) is int and 0<=ms<=900000:
@@ -1027,6 +1035,55 @@ def dispatch(command,payload='{}'):
                     _core.edit_note(found['id'],'',delete=True)
                     if _task.get('note_id')==found['id']:_task.clear()
                     return json.dumps({'deleted':True})
+                if command=='self_study':
+                    # Update 48: the owner's standing approval for her own searches into what her reports left open. Off until the owner turns it on.
+                    if data.get('confirmed') is not True or type(data.get('enabled')) is not bool:raise ValueError('Confirm the self-study setting.')
+                    _action_owner_auth(data);_core.put_setting('self_study','1' if data['enabled'] else '0');_study.clear()
+                    return json.dumps(_status())
+                if command=='study_next':
+                    # She picks one open point of her own reports. Only public search words built from her own report text leave the phone.
+                    _auth();_study.clear()
+                    if _core.setting('self_study','0')!='1':return json.dumps({'idle':'off'})
+                    if not _core.online_enabled():return json.dumps({'idle':'web off'})
+                    if _action_password_required() and not _session_action:return json.dumps({'idle':'passphrase not entered in this session'})
+                    research.check(_core)
+                    state=research.study_state(_core)
+                    if state['count']>=research.STUDY_PER_DAY:return json.dumps({'idle':'daily limit reached'})
+                    pick=research.study_next(_core)
+                    if not pick:return json.dumps({'idle':'nothing open'})
+                    raw=data.get('answer')
+                    if raw is None:return json.dumps({'id':pick['id'],'goal':pick['task'],'open':pick['open'],'prompt':research.followup_prompt(pick['task'],pick['open'],native_english.language())})
+                    if not isinstance(raw,str) or len(raw)>4000 or data.get('id')!=pick['id']:raise ValueError('Invalid plan.')
+                    # Counted and marked before the search runs, so a failure can never make her try the same point again and again.
+                    state['done'].append(pick['id']);state['count']+=1;research.study_save(_core,state)
+                    try:
+                        line=research.study_text(pick['task'],pick['open'],native_english.language()=='de')
+                        goal=research.task_goal(_core,line);queries=research.study_queries(_core,pick['task'],pick['open'],raw)
+                    except ValueError:return json.dumps({'idle':'open point not usable as a public search'})
+                    if not queries:return json.dumps({'idle':'open point not usable as a public search'})
+                    _study.update(text=line,id=pick['id'])
+                    return json.dumps({'id':pick['id'],'text':line,'goal':goal,'task':pick['task'],'open':pick['open'],'queries':queries,'left':research.STUDY_PER_DAY-state['count']})
+                if command=='facts_used':
+                    # Which of the offered key facts the finished answer really draws on; those are named under it with their source.
+                    _auth();ids=data.get('ids');said=data.get('answer')
+                    if not isinstance(said,str) or len(said)>16000 or not isinstance(ids,list) or len(ids)>3 or not all(type(x) is int for x in ids):raise ValueError('Invalid facts.')
+                    offered=[]
+                    for ident in ids:
+                        try:parts=research.fact_parts(_core.note_detail(ident)['text'])
+                        except ValueError:parts=None
+                        if parts:offered.append(parts)
+                    used=research.facts_used(said,offered)
+                    return json.dumps({'used':len(used),'footer':research.facts_footer(used,native_english.language()=='de')})
+                if command=='facts':
+                    _auth();return json.dumps({'facts':research.fact_list(_core)})
+                if command=='fact_delete':
+                    _action_owner_auth(data);ident=data.get('id')
+                    if type(ident) is not int:raise ValueError('Unknown fact.')
+                    try:found=research.fact_parts(_core.note_detail(ident)['text'])
+                    except ValueError:found=None
+                    if not found:raise ValueError('Unknown fact.')
+                    _core.edit_note(ident,'',delete=True)
+                    return json.dumps({'deleted':True,'facts':research.fact_list(_core)})
                 text=data.get('text','')
                 if not isinstance(text,str) or not 1<=len(text.strip())<=2000:raise ValueError('Enter 1–2000 characters.')
                 if command=='remember':
@@ -1107,7 +1164,15 @@ def dispatch(command,payload='{}'):
                     if not goal:raise ValueError('Start a task with "Task:" and describe the goal.')
                     tried=data.get('tried')
                     if not isinstance(tried,list) or len(tried)>6 or not all(isinstance(x,str) and len(x)<=200 for x in tried):raise ValueError('Invalid plan.')
-                    return json.dumps({'goal':goal,'queries':research.retry_queries(_core,goal,tried)})
+                    raw=data.get('answer')
+                    if raw is not None:
+                        # Update 48: her own simpler search words, checked like every search; the key-word searches fill gaps.
+                        if not isinstance(raw,str) or len(raw)>4000:raise ValueError('Invalid plan.')
+                        queries,own=research.retry_from_model(_core,goal,tried,raw)
+                        return json.dumps({'goal':goal,'queries':queries,'own':own})
+                    out={'goal':goal,'queries':research.retry_queries(_core,goal,tried)}
+                    if data.get('model') is True:out['prompt']=research.retry_prompt(goal,tried,native_english.language())
+                    return json.dumps(out)
                 if command=='task_followup':
                     # Update 42: what the report left open becomes up to two more searches. The owner sees them before they run.
                     _auth();research.check(_core)
@@ -1213,6 +1278,18 @@ def dispatch(command,payload='{}'):
                             except Exception:kept=[]
                             if _task:_task.update(report=summary,note_id=out['note_id'],facts=kept)
                             if still and _task.get('round')==1:out['open']=still
+                            # Update 48: her own judgement of the report, checked against the pages.
+                            try:
+                                verdict=research.answered(summary,_last_research['task'],_task.get('rows') or [])
+                                if verdict:out['answered']=verdict
+                                if verdict=='no' and not still and _task.get('round')==1:out['open']=research.clean(_last_research['task'],300)
+                            except Exception:pass
+                            if _study and text==_study.get('text'):
+                                # A report she started herself is never a reason for another search of her own.
+                                try:
+                                    state=research.study_state(_core);state['own'].append(out['note_id']);research.study_save(_core,state)
+                                except Exception:pass
+                                out['study']=True;_study.clear()
                             _last_research.pop('task')
                     elif _last_research.get('page'):
                         # A single page needs no numbered citations: everything comes from that page.

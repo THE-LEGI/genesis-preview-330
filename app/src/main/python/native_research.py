@@ -213,6 +213,7 @@ def web_prompt(question,rows,language='en',task=False,limit=6):
     if task:
         head=('You worked on the task below by reading the numbered web pages. Write the report for the person who gave the task. '
               'Start with one or two sentences that give the result. Then three to six short bullet points (start each with "- ") with the most important findings. '
+              'Then one line that starts with "Answered: " followed by yes, partly or no: do the pages really answer the task? Be strict. '
               'End with one line that starts with "Open: " and names what the pages did not answer, or "Open: nothing". '
               'Cite every finding with its page number in square brackets, for example [2]. Use only the pages. Do not invent facts, numbers, prices or links. '
               'Write in '+lang+' unless the task is written in another language, at most 280 words.\n\nTask: ')
@@ -237,7 +238,7 @@ def web_text(summary,used,sources,excerpts,german=False,task=False,limit=15500):
           ('I read '+str(len(sources))+(' page' if len(sources)==1 else ' pages')+'. I could not write a summary this time, so here are the best matching passages:'))
     return (head+'\n\n'+'\n\n'.join(f'[{n}] {t}\n{u}\n{excerpts.get(str(n),"")}…' for n,t,u in sources))[:limit]
 
-_TASK_PREFIX=re.compile(r'^\s*(?:task|aufgabe|auftrag)\s*[:：]\s*',re.I)
+_TASK_PREFIX=re.compile(r'^\s*(?:task|aufgabe|auftrag|self-study|selbststudium)\s*[:：]\s*',re.I)
 def task_goal(core,text):
     """The goal behind "Task: …" / "Aufgabe: …", or None when the message is not a task."""
     if not isinstance(text,str) or not _TASK_PREFIX.match(text):return None
@@ -317,12 +318,17 @@ _FILLER=set("""a an and are as at be but by can could did do does for from had h
 under over between per versus vs most more less very also only find out tell show give list compare look check research search explain describe summarize summarise about best good latest current new
 der die das den dem des ein eine einen einem einer eines und oder aber auch als am an auf aus bei bin bis bist bitte da dass denn doch du er es für hat habe haben ich ihr im in ist kann können man mein mir mit nach nicht noch nur ob sich sie sind so über um und uns von vor war was welche welcher welches wenn wer wie wir wird wo zu zum zur
 unter zwischen pro mehr weniger sehr gegen finde heraus herausfinden zeige zeig nenne liste vergleiche vergleich suche erkläre beschreibe fasse zusammen gib beste besten aktuelle aktuellen neue neuen""".split())
+def key_words(text):
+    """The words of a goal that carry meaning, in order, each once."""
+    seen=set();keys=[]
+    for w in re.findall(r"[^\W_]+(?:[-'][^\W_]+)*",str(text)):
+        if w.casefold() in _FILLER or not (len(w)>2 or w.isdigit()) or w.casefold() in seen:continue
+        seen.add(w.casefold());keys.append(w)
+    return keys
+
 def retry_queries(core,goal,tried):
     """Up to two simpler searches from the key words of the goal, different from what was already tried."""
-    words=[w for w in re.findall(r"[^\W_]+(?:[-'][^\W_]+)*",str(goal)) if w.casefold() not in _FILLER and (len(w)>2 or w.isdigit())]
-    seen=set();keys=[]
-    for w in words:
-        if w.casefold() not in seen:seen.add(w.casefold());keys.append(w)
+    keys=key_words(goal)
     done={' '.join(str(t).casefold().split()) for t in tried};out=[]
     longest=set(sorted(keys,key=len,reverse=True)[:3])
     for cand in (' '.join(keys[:5]),' '.join(k for k in keys if k in longest),' '.join(keys[:3])):
@@ -348,6 +354,124 @@ def key_facts(summary,task,sources,limit=5):
         found.append((0 if re.search(r'\d',plain) else 1,i,plain,nums))
     best=sorted(sorted(found)[:limit],key=lambda f:f[1])
     return [KEY_FACT_HEAD+'\nTask: '+clean(task,300)+'\n'+plain+'\n'+'\n'.join('Source: '+clean(by[n][0],120)+' — '+by[n][1] for n in nums) for _,_,plain,nums in best]
+
+# Update 48: she judges her own report, writes her own second try, shows what she learned and fills gaps by herself.
+_ANSWERED=re.compile(r'(?im)^\s*(?:[-*•]\s*)?\**(?:answered|beantwortet)\**\s*[:：]\**\s*\**\s*([^\W\d_]+)')
+_VERDICT={'yes':'yes','ja':'yes','fully':'yes','completely':'yes','vollständig':'yes','partly':'partly','partially':'partly','teilweise':'partly','teils':'partly','no':'no','nein':'no','not':'no','nicht':'no','kaum':'no','hardly':'no'}
+def coverage(goal,rows):
+    """Share of the goal's key words that appear in the pages she read (0..1), or None when there is nothing to compare."""
+    keys=[k.casefold() for k in key_words(goal)];text=' '.join(str(r.get('text',''))+' '+str(r.get('title','')) for r in rows).casefold()
+    if not keys or not text.strip():return None
+    return sum(1 for k in keys if k in text)/len(keys)
+
+def answered(report,goal='',rows=()):
+    """'yes', 'partly', 'no' or '' (unknown): her own verdict line, checked against the pages and her own "Open:" line."""
+    m=_ANSWERED.search(str(report or ''));said=_VERDICT.get(m.group(1).casefold(),'') if m else ''
+    cover=coverage(goal,rows)
+    if not said:
+        if cover is None:return ''
+        return 'no' if cover<0.34 else 'partly' if cover<0.67 or open_points(report) else ''
+    if said=='yes' and (open_points(report) or (cover is not None and cover<0.34)):return 'partly'
+    return said
+
+def retry_prompt(goal,tried,language='en'):
+    return ('The web searches below found no readable page for the task. Write two simpler web searches, one per line, nothing else: no numbering, no quotes, no explanation. '
+            'Each has 2 to 5 plain words, keeps the main subject of the task and uses other or more general words than the searches already tried. '
+            'Write them in '+('German' if language=='de' else 'English')+' unless the task is written in another language.\n\nTask: '+clean(goal,400)+
+            '\nAlready tried:\n'+'\n'.join('- '+clean(t,90) for t in list(tried)[:6]))
+
+def retry_from_model(core,goal,tried,raw):
+    """Her own simpler searches when they are usable and new; the key-word searches fill what is missing."""
+    done={' '.join(str(t).casefold().split()) for t in tried}
+    out=[q for q in task_queries(core,goal,raw,fallback=False) if q.casefold() not in done][:2]
+    own=len(out)
+    for q in retry_queries(core,goal,list(tried)+out):
+        if len(out)<2:out.append(q)
+    return out,own
+
+def fact_parts(text):
+    """A key-fact note as task, statement and sources, or None for any other note."""
+    if not isinstance(text,str) or not text.startswith(KEY_FACT_HEAD):return None
+    lines=text.split('\n')[1:];task=lines[0][6:].strip() if lines and lines[0].startswith('Task: ') else ''
+    rest=lines[1:] if task or (lines and lines[0].startswith('Task: ')) else lines
+    fact=' '.join(l for l in rest if not l.startswith('Source: ')).strip()
+    sources=[l[8:].strip() for l in rest if l.startswith('Source: ')]
+    return {'task':task[:300],'fact':fact[:400],'sources':sources[:2]} if fact else None
+
+def fact_list(core,limit=200):
+    out=[]
+    with core.db() as c:
+        for ident,body,created in c.execute('SELECT id,body,created FROM notes ORDER BY id DESC LIMIT 4000'):
+            parts=fact_parts(body)
+            if not parts:continue
+            parts.update(id=ident,created=str(created or '')[:16]);out.append(parts)
+            if len(out)>=limit:break
+    return out
+
+def fact_context(core,question,limit=3):
+    """Her saved key facts that share real words with the question, for an ordinary chat answer."""
+    keys={k.casefold() for k in key_words(question)}
+    if not keys:return []
+    need=1 if len(keys)<3 else 2;out=[]
+    for n in core.relevant_notes(question,10):
+        parts=fact_parts(n.get('text'))
+        if not parts:continue
+        words={k.casefold() for k in key_words(parts['task']+' '+parts['fact'])}
+        if len(keys&words)<need:continue
+        parts['id']=n['id'];out.append(parts)
+        if len(out)>=limit:break
+    return out
+
+def fact_block(facts):
+    """The kept key facts as reference lines for the local model."""
+    return '\n'.join('- '+f['fact']+(' (Source: '+'; '.join(f['sources'])+')' if f['sources'] else '') for f in facts)[:1500]
+
+def facts_used(answer,facts):
+    """The offered key facts an answer really draws on: it repeats a figure of the fact, or at least half of its longer words."""
+    text=str(answer or '').casefold();used=[]
+    for f in facts:
+        nums=re.findall(r'\d[\d.,]*\d|\d{2,}',f['fact'])
+        keys=[k.casefold() for k in key_words(f['fact']) if len(k)>=5];hit=sum(1 for k in keys if k in text)
+        if (hit>=1 and any(n in text for n in nums)) or (len(keys)>=3 and hit/len(keys)>=0.5):used.append(f)
+    return used
+
+def facts_footer(used,german=False):
+    if not used:return ''
+    head='Aus meinen Notizen (Merksätze aus meinen eigenen Aufgabenberichten, nicht unabhängig geprüft):' if german else 'From my notes (key facts from my own task reports, not independently verified):'
+    none='Quelle nicht notiert' if german else 'source not noted'
+    return head+'\n'+'\n'.join('• '+f['fact']+' — '+('; '.join(f['sources']) or none) for f in used)
+
+STUDY_PER_DAY=3
+def study_state(core):
+    try:state=json.loads(core.setting('self_study_state','') or '{}')
+    except ValueError:state={}
+    if not isinstance(state,dict):state={}
+    done=[x for x in state.get('done',[]) if type(x) is int][-300:] if isinstance(state.get('done'),list) else []
+    own=[x for x in state.get('own',[]) if type(x) is int][-100:] if isinstance(state.get('own'),list) else []
+    day=state.get('day') if isinstance(state.get('day'),str) else '';count=state.get('count') if type(state.get('count')) is int else 0
+    if day!=time.strftime('%Y-%m-%d'):day=time.strftime('%Y-%m-%d');count=0
+    return {'done':done,'own':own,'day':day,'count':max(0,count)}
+
+def study_save(core,state):core.put_setting('self_study_state',json.dumps(state))
+
+def study_left(core):return max(0,STUDY_PER_DAY-study_state(core)['count'])
+
+def study_text(task,still,german=False):
+    return ('Selbststudium: ' if german else 'Self-study: ')+clean(task,200)+(' — offener Punkt: ' if german else ' — open point: ')+clean(still,160)
+
+def study_next(core):
+    """The newest report of hers that left something open and that she has not looked into yet, or None."""
+    state=study_state(core);skip=set(state['done'])|set(state['own'])
+    for r in report_list(core,60):
+        if r['id'] in skip or not r['open'] or len(r['task'])<8:continue
+        return r
+    return None
+
+def study_queries(core,task,still,raw):
+    """Up to two public searches for an open point: her own proposal, else the key words of the open point."""
+    out=task_queries(core,task,raw,fallback=False)[:2]
+    if not out:out=retry_queries(core,still,[])[:1] or retry_queries(core,task+' '+still,[])[:1]
+    return out
 
 def compose(summary,used,sources,report_text,limit=15500):
     cited=[f'[{n}] {title} — {url}' for n,title,url in sources if n in used]

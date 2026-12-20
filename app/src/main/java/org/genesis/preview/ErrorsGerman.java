@@ -335,6 +335,9 @@ final class ErrorsGerman {
         m.put("Describe the task in one or two sentences (8 to 400 characters).", "Beschreibe die Aufgabe in ein oder zwei Sätzen (8 bis 400 Zeichen).");
         m.put("A task is searched on the public web. Leave out links and private information.", "Eine Aufgabe wird im öffentlichen Web gesucht. Lass Links und private Angaben weg.");
         m.put("Unknown report.", "Unbekannter Bericht.");
+        m.put("Unknown fact.", "Unbekannter Merksatz.");
+        m.put("Invalid facts.", "Ungültige Merksätze.");
+        m.put("Confirm the self-study setting.", "Bestätige die Einstellung für das Selbststudium.");
         m.put("Investigation topics must fit 145 characters.", "Untersuchungsthemen dürfen höchstens 145 Zeichen haben.");
         m.put("Investigation limit (10). Delete an unused investigation first.", "Höchstzahl an Untersuchungen (10) erreicht. Lösche zuerst eine ungenutzte.");
         m.put("Enable Web before approving public research.", "Schalte Web ein, bevor du eine öffentliche Recherche freigibst.");
