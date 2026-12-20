@@ -43,7 +43,7 @@ Gen46 is the base version for the new workflow. Updates 43 to 50 were built and 
 2. **Third page** — a disputed key fact gets one search for a third independent page; it is confirmed again, stays disputed, or stays as it is when nothing is clear.
 3. **Second chance** — a self-study search that found no readable page is tried once more after three days with other words; the diary marks it.
 4. **Searches per day** — the owner sets 1 to 6 searches of her own per day in the self-study dialog.
-5. **Build** — the two test downloads in the build wait and retry longer on "too many requests".
+5. **Build** — the test library (org.json) is stored in the repository and checksum-verified, so the build no longer depends on a download server that answered "too many requests".
 
 ### Not tested on the phone
 - Everything above; steps 18 to 20 of the test order.

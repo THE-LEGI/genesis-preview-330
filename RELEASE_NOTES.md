@@ -20,7 +20,7 @@ Installiert sich direkt über v38 bis v49 (gleiche Signatur). Deine Daten bleibe
 - Das Lerntagebuch zeigt, wie viele heute noch übrig sind.
 
 **Unter der Haube**
-- Der Bau wartet jetzt länger und versucht es öfter, wenn ein Download-Server „zu viele Anfragen“ meldet. Daran war die erste Veröffentlichung von Gen49 gescheitert.
+- Der Bau lädt eine kleine Testbibliothek nicht mehr aus dem Netz, sondern nimmt sie geprüft aus dem Projekt. Der Download-Server meldete zuletzt mehrfach „zu viele Anfragen“ und ließ Läufe scheitern.
 
 **Stand**
 - Geprüft am Rechner und im automatischen Testtelefon, nicht auf deinem Telefon.
@@ -34,5 +34,5 @@ Installiert sich direkt über v38 bis v49 (gleiche Signatur). Deine Daten bleibe
 - **Settling disputed key facts:** when a second page contradicted a key fact, she looks once for a third, independent page in self-study. Confirmed: the fact counts as confirmed again. Contradicted again: it stays disputed. Nothing clear: nothing changes. She reports the result in the chat.
 - **Second chance:** a search of her own that found no readable page is tried exactly once more, at least three days later, with other words. The diary marks it "Second try"; a second failure is final.
 - **You set the amount:** Memory → "Self-study" → "Per day": 1 to 6 searches of her own per day (was fixed at 3).
-- **Build:** the build now waits longer and retries more often when a download server says "too many requests" (the reason the first Gen49 release run failed).
+- **Build:** a small test library is no longer downloaded but taken, checksum-verified, from the project. The download server had answered "too many requests" several times and made runs fail.
 - **State:** checked on the computer and in the automatic test phone only, not on your phone.

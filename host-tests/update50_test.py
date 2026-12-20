@@ -94,5 +94,8 @@ ok("if again:research.again_mark(_core,pick['again'])" in m and "research.study_
 ok('r.optBoolean("again")' in JAVA and 'r.optBoolean("settle")' in JAVA,'she says in the chat that it is a second try or a third page')
 
 # build robustness
-ok(CI.count('--retry 8 --retry-delay 20 --retry-all-errors')==2,'the build waits and retries when a download server says "too many requests"')
+import hashlib
+jar=os.path.join(ROOT,'host-tests','lib','json-20250517.jar')
+ok(hashlib.sha256(open(jar,'rb').read()).hexdigest()=='3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796','the test library in the repository is the pinned one')
+ok(CI.count('cp host-tests/lib/json-20250517.jar /tmp/json.jar')==2 and 'repo1.maven.org' not in CI and CI.count("3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  /tmp/json.jar")==2,'the build no longer downloads it and still checks its checksum')
 print('update50_test: '+str(n)+' checks passed')
