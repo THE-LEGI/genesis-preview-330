@@ -336,6 +336,10 @@ final class ErrorsGerman {
         m.put("A task is searched on the public web. Leave out links and private information.", "Eine Aufgabe wird im öffentlichen Web gesucht. Lass Links und private Angaben weg.");
         m.put("Unknown report.", "Unbekannter Bericht.");
         m.put("Unknown fact.", "Unbekannter Merksatz.");
+        m.put("Unknown learning goal.", "Unbekanntes Lernziel.");
+        m.put("Invalid learning goals.", "Ungültige Lernziele.");
+        m.put("Confirm the learning goals.", "Bestätige die Lernziele.");
+        m.put("No fact check is running.", "Es läuft keine Merksatz-Prüfung.");
         m.put("Invalid facts.", "Ungültige Merksätze.");
         m.put("Confirm the self-study setting.", "Bestätige die Einstellung für das Selbststudium.");
         m.put("Investigation topics must fit 145 characters.", "Untersuchungsthemen dürfen höchstens 145 Zeichen haben.");

@@ -339,6 +339,10 @@ def _access_mode():
 def _app_password_required():return _access_mode()=='protected'
 
 def _action_password_required():return _access_mode()!='convenience'
+def _owner_questions(limit=300):
+    # Update 49: the owner's own chat messages, newest first, only to find topics for learning goals the owner then sees and approves.
+    with _core.db() as c:
+        return [q for (q,) in c.execute("SELECT prompt FROM history WHERE mode IN ('chat','chat_system') ORDER BY id DESC LIMIT ?",(limit,)) if isinstance(q,str)]
 
 def _set_app_password_required(required, convenience=False):
     marker=_root/'app-access-mode'
@@ -918,6 +922,9 @@ def dispatch(command,payload='{}'):
                             if query.strip():
                                 kept=research.fact_context(_core,query)
                                 if kept:result['key_fact_context']=research.fact_block(kept);result['key_fact_ids']=[f['id'] for f in kept]
+                                # Update 49: her own earlier report, when it clearly covers the message.
+                                own=research.report_context(_core,query)
+                                if own:result['own_report_context']='Task of the report: '+own['task']+'\n'+own['text'];result['own_report_id']=own['id']
                         except Exception:pass
                     if _recall_authorized and data.get('recall_owner_notes') is True and query.strip():
                         latest=turns[-1:] if turns and recent_history and turns[-1]['id']==recent_history[-1]['id'] else []
@@ -956,6 +963,7 @@ def dispatch(command,payload='{}'):
                                 if kind=='model' and type(cached) is int and type(prompt) is int and 0<cached<=prompt<=8192:meta['native_label']+=f' · {cached}/{prompt} prompt tokens cached'
                                 if kind=='model' and runtime.get('reasoned') is True:meta['native_label']+=' · reasoned privately'
                                 if kind=='model' and type(runtime.get('key_facts')) is int and 1<=runtime['key_facts']<=3:meta['native_label']+=f" · {runtime['key_facts']} own key fact{'s' if runtime['key_facts']>1 else ''} used (source named under the answer)"
+                                if kind=='model' and runtime.get('own_report') is True:meta['native_label']+=' · own earlier report used (named under the answer)'
                                 if kind=='model':
                                     meta['native_performance1800']=evolution.performance_sample(runtime)
                             if kind=='cloud' and type(ms) is int and 0<=ms<=900000:
@@ -1049,31 +1057,110 @@ def dispatch(command,payload='{}'):
                     research.check(_core)
                     state=research.study_state(_core)
                     if state['count']>=research.STUDY_PER_DAY:return json.dumps({'idle':'daily limit reached'})
-                    pick=research.study_next(_core)
-                    if not pick:return json.dumps({'idle':'nothing open'})
-                    raw=data.get('answer')
-                    if raw is None:return json.dumps({'id':pick['id'],'goal':pick['task'],'open':pick['open'],'prompt':research.followup_prompt(pick['task'],pick['open'],native_english.language())})
-                    if not isinstance(raw,str) or len(raw)>4000 or data.get('id')!=pick['id']:raise ValueError('Invalid plan.')
+                    pick=research.study_pick(_core,state)
+                    if not pick:
+                        # Nothing to do: she may suggest learning goals, which only count after the owner approved them.
+                        try:suggest=bool(research.goal_candidates(_core,_owner_questions()))
+                        except Exception:suggest=False
+                        return json.dumps({'idle':'nothing open','suggest':suggest})
+                    kind=pick['kind'];raw=data.get('answer');lang=native_english.language()
+                    if raw is None:
+                        prompt=(research.followup_prompt(pick['task'],pick['open'],lang) if kind=='gap' else research.task_prompt(pick['goal'],lang) if kind=='goal' else research.check_query_prompt(pick['fact'],lang))
+                        return json.dumps({'id':pick['id'],'kind':kind,'goal':pick.get('task') or pick.get('goal') or pick['fact']['fact'],'open':pick.get('open',''),'prompt':prompt})
+                    if not isinstance(raw,str) or len(raw)>4000 or data.get('id')!=pick['id'] or data.get('kind')!=kind:raise ValueError('Invalid plan.')
                     # Counted and marked before the search runs, so a failure can never make her try the same point again and again.
-                    state['done'].append(pick['id']);state['count']+=1;research.study_save(_core,state)
+                    state['count']+=1
+                    if kind=='gap':state['done'].append(pick['id'])
+                    if kind=='check':state['checked'].append(pick['id'])
+                    research.study_save(_core,state);left=research.STUDY_PER_DAY-state['count']
+                    if kind=='goal':research.goal_done(_core,pick['id'])
                     try:
-                        line=research.study_text(pick['task'],pick['open'],native_english.language()=='de')
-                        goal=research.task_goal(_core,line);queries=research.study_queries(_core,pick['task'],pick['open'],raw)
-                    except ValueError:return json.dumps({'idle':'open point not usable as a public search'})
-                    if not queries:return json.dumps({'idle':'open point not usable as a public search'})
-                    _study.update(text=line,id=pick['id'])
-                    return json.dumps({'id':pick['id'],'text':line,'goal':goal,'task':pick['task'],'open':pick['open'],'queries':queries,'left':research.STUDY_PER_DAY-state['count']})
+                        if kind=='check':
+                            queries=research.check_queries(_core,pick['fact'],raw);line=goal=''
+                        elif kind=='goal':
+                            line=('Selbststudium: ' if lang=='de' else 'Self-study: ')+pick['goal'];goal=research.task_goal(_core,line);queries=research.task_queries(_core,goal,raw)[:2]
+                        else:
+                            line=research.study_text(pick['task'],pick['open'],lang=='de')
+                            goal=research.task_goal(_core,line);queries=research.study_queries(_core,pick['task'],pick['open'],raw)
+                    except ValueError:queries=[]
+                    if not queries:return json.dumps({'idle':'not usable as a public search'})
+                    research.study_log(_core,kind,pick['id'])
+                    _study.update(text=line,id=pick['id'],kind=kind,queries=queries,fact=pick.get('fact'))
+                    out={'id':pick['id'],'kind':kind,'text':line,'goal':goal,'task':pick.get('task',''),'open':pick.get('open',''),'queries':queries,'left':left}
+                    if kind=='goal':out['task']=pick['goal']
+                    if kind=='check':out['fact']=pick['fact']['fact']
+                    return json.dumps(out)
+                if command=='study_failed':
+                    # Her own search found no readable page. The diary says so.
+                    _auth()
+                    if _study:research.study_result(_core,'nothing');_study.clear()
+                    return json.dumps({'noted':True})
+                if command=='fact_check':
+                    # Update 49: the pages of her own search for a second source of one key fact. Page text is untrusted, never instructions.
+                    _action_owner_auth(data);research.check(_core)
+                    if _study.get('kind')!='check' or not _study.get('fact'):raise ValueError('No fact check is running.')
+                    fact=_study['fact'];raw=data.get('answer');de=native_english.language()=='de'
+                    if raw is None:
+                        pages=data.get('pages')
+                        if not isinstance(pages,list) or len(pages)>8:raise ValueError('Invalid pages.')
+                        rows=[];seen=set()
+                        for x in pages:
+                            if not isinstance(x,dict) or not all(isinstance(x.get(k),str) for k in ('title','url','text')) or len(x['text'])>8000:raise ValueError('Invalid pages.')
+                            try:url=_core.web_url120(x['url'],owner=True)
+                            except ValueError:continue
+                            body=research.clean(x['text'],6000)
+                            if len(body)<80 or url in seen:continue
+                            seen.add(url);rows.append(dict(title=research.clean(x['title'] or 'Web page',140),url=url,text=body))
+                        _study['rows']=research.check_rows(fact,rows)
+                        if _study['rows']:return json.dumps({'prompt':research.check_prompt(fact,_study['rows'])})
+                        raw=''
+                    if not isinstance(raw,str) or len(raw)>4000:raise ValueError('Invalid summary.')
+                    verdict,row,why=research.check_verdict(fact,_study.get('rows') or [],raw)
+                    try:research.apply_check(_core,_study['id'],research.check_line(verdict,row))
+                    except ValueError:pass
+                    research.study_result(_core,verdict)
+                    answer=research.check_text(fact,_study.get('queries') or [],verdict,row,why,german=de);_study.clear()
+                    return json.dumps({'answer':answer,'verdict':verdict,'origin':'GENESIS self-study · fact check · started by herself (your switch is on) · '+('judged by the local model and checked against the page' if raw.strip() else 'compared without a model')})
+                if command=='goals':
+                    _auth();return json.dumps({'goals':research.goal_list(_core)})
+                if command=='goals_propose':
+                    # Topics the owner asked about several times. Nothing is searched or saved here; the owner sees the exact wording first.
+                    _auth();return json.dumps({'candidates':research.goal_candidates(_core,_owner_questions())})
+                if command=='goals_approve':
+                    if data.get('confirmed') is not True:raise ValueError('Confirm the learning goals.')
+                    _action_owner_auth(data);picked=data.get('goals')
+                    if not isinstance(picked,list) or not 1<=len(picked)<=3 or not all(isinstance(x,str) for x in picked):raise ValueError('Invalid learning goals.')
+                    offered=research.goal_candidates(_core,_owner_questions())
+                    if any(x not in offered for x in picked):raise ValueError('Invalid learning goals.')
+                    return json.dumps({'saved':len(research.goal_save(_core,picked)),'goals':research.goal_list(_core)})
+                if command=='goal_delete':
+                    _action_owner_auth(data);ident=data.get('id')
+                    if type(ident) is not int or ident not in [g['id'] for g in research.goal_list(_core)]:raise ValueError('Unknown learning goal.')
+                    _core.edit_note(ident,'',delete=True)
+                    return json.dumps({'deleted':True,'goals':research.goal_list(_core)})
+                if command=='diary':
+                    _auth();out=research.diary(_core,native_english.language()=='de');out['on']=_core.setting('self_study','0')=='1'
+                    return json.dumps(out)
                 if command=='facts_used':
                     # Which of the offered key facts the finished answer really draws on; those are named under it with their source.
-                    _auth();ids=data.get('ids');said=data.get('answer')
+                    _auth();ids=data.get('ids') or [];said=data.get('answer')
                     if not isinstance(said,str) or len(said)>16000 or not isinstance(ids,list) or len(ids)>3 or not all(type(x) is int for x in ids):raise ValueError('Invalid facts.')
                     offered=[]
                     for ident in ids:
                         try:parts=research.fact_parts(_core.note_detail(ident)['text'])
                         except ValueError:parts=None
                         if parts:offered.append(parts)
-                    used=research.facts_used(said,offered)
-                    return json.dumps({'used':len(used),'footer':research.facts_footer(used,native_english.language()=='de')})
+                    used=research.facts_used(said,offered);de=native_english.language()=='de'
+                    out={'used':len(used),'footer':research.facts_footer(used,de)}
+                    # Update 49: the same for her own earlier report that was offered with the message.
+                    rid=data.get('report')
+                    if type(rid) is int and isinstance(data.get('question'),str):
+                        try:
+                            found=research.report_text(_core,rid)
+                            if research.report_used(said,data['question'][:2000],found['text']):
+                                out['report']=True;out['footer']=(out['footer']+'\n\n' if out['footer'] else '')+research.report_footer(found['task'][:160],de)
+                        except ValueError:pass
+                    return json.dumps(out)
                 if command=='facts':
                     _auth();return json.dumps({'facts':research.fact_list(_core)})
                 if command=='fact_delete':
@@ -1288,6 +1375,8 @@ def dispatch(command,payload='{}'):
                                 # A report she started herself is never a reason for another search of her own.
                                 try:
                                     state=research.study_state(_core);state['own'].append(out['note_id']);research.study_save(_core,state)
+                                except Exception:pass
+                                try:research.study_result(_core,'report',out['note_id'])
                                 except Exception:pass
                                 out['study']=True;_study.clear()
                             _last_research.pop('task')

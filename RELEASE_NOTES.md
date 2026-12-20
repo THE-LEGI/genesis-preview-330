@@ -1,26 +1,28 @@
-# Gen48 (GENESIS 48.0.0) — Sie füllt ihre Lücken selbst und beurteilt, was sie liest
+# Gen49 (GENESIS 49.0.0) — Sie prüft ihr Wissen und setzt sich Lernziele
 
-Installiert sich direkt über v38 bis v47 (gleiche Signatur). Deine Daten bleiben erhalten. An der Stimme ändert sich nichts.
+Installiert sich direkt über v38 bis v48 (gleiche Signatur). Deine Daten bleiben erhalten. An der Stimme ändert sich nichts.
 
-**Selbststudium (neu, zuerst aus)**
-- Schalter unter Gedächtnis → „Selbststudium“. Wenn er an ist, geht sie dem nach, was ihre eigenen Aufgabenberichte offen gelassen haben – selbst, ohne dass du tippst.
-- Sie startet nur, wenn Gen offen und entsperrt ist und du es etwa anderthalb Minuten nicht berührt hast. Höchstens 3 eigene Suchen am Tag, jeder offene Punkt nur einmal.
-- Gesendet werden nur Suchwörter aus ihrem eigenen Bericht, nie Notizen, Chats oder private Daten.
-- Sie sagt jedes Mal im Chat, was sie gesucht hat und warum. Das Ergebnis steht als Bericht unter „Meine Berichte“ (Zusatz „Selbststudium“). „Stopp“ beendet es sofort.
-- Ist der Passwortschutz an, läuft es erst, nachdem du das Passwort in der Sitzung einmal eingegeben hast. Der Webzugriff muss an sein.
+**Sie prüft ihre Merksätze**
+- Im Selbststudium sucht sie zu einem Merksatz eine zweite, unabhängige Seite (nicht dieselbe Website wie die erste Quelle).
+- Der Merksatz bekommt dann „✓ von einer zweiten Quelle bestätigt“ oder „⚠ umstritten“. Findet sie nichts Klares, bleibt er ungeprüft.
+- Ihr Urteil zählt nur, wenn die Seite wirklich dasselbe Thema und dieselben Zahlen nennt.
+- Sie berichtet jede Prüfung im Chat. In Antworten sagt sie dazu, wenn ein Merksatz bestätigt oder umstritten ist.
 
-**Sie beurteilt, was sie gelesen hat**
-- Jeder Aufgabenbericht bekommt ihr eigenes Urteil: beantwortet, zum Teil oder nicht. Das Urteil wird gegen die gelesenen Seiten geprüft.
-- Beantworten die Seiten die Aufgabe nicht, sagt sie das oben im Bericht klar und bietet die nächste Suche an.
+**Eigene Lernziele**
+- Gedächtnis → „Lernziele“ → „Ziele vorschlagen“: Sie schlägt bis zu drei Themen vor, nach denen du mindestens dreimal gefragt hast und zu denen sie noch nichts weiß.
+- Du siehst den genauen Wortlaut (deine eigenen Fragen) und gibst frei. Ohne deine Freigabe zählt nichts.
+- Ist das Selbststudium an, arbeitet sie freigegebene Ziele selbst ab und schreibt je einen Bericht.
+- Hat sie nichts mehr zu tun, weist sie dich im Chat einmal auf ihre Ideen hin.
 
-**Klügerer zweiter Versuch**
-- Finden die Suchen einer Aufgabe nichts, schreibt sie die einfacheren Suchwörter jetzt selbst. Du siehst sie weiterhin, bevor etwas gesendet wird. Fällt ihr nichts ein, gelten die Schlüsselwörter wie bisher.
+**Lerntagebuch**
+- Gedächtnis → „Lerntagebuch“: was sie selbst gesucht hat, was dabei herauskam, was nicht klappte und was sie als Nächstes vorhat.
 
-**„Was ich gelernt habe“**
-- Neue Seite unter Gedächtnis: alle Merksätze aus ihren Berichten, mit Aufgabe und Quelle. Einzelne Merksätze lassen sich löschen.
+**Selbststudium läuft zu Ende, wenn du Gen verlässt**
+- Eine Suche, die sie schon geplant hat, startet und endet auch im Hintergrund, mit dem üblichen Hinweis. Sie beginnt weiterhin nur, wenn Gen offen und entsperrt ist.
+- Reihenfolge im Selbststudium: Lücken ihrer Berichte, dann Lernziele, dann Merksätze prüfen. Weiter höchstens 3 eigene Suchen am Tag.
 
-**Merksätze im normalen Chat**
-- Passt ein Merksatz zu deiner Frage, bekommt ihr lokales Modell ihn mit. Nutzt die Antwort ihn, steht darunter „Aus meinen Notizen“ mit dem Merksatz und der Quelle.
+**Erst ihr eigener Bericht**
+- Deckt ein früherer Bericht deine Frage ab, antwortet ihr lokales Modell daraus. Darunter steht „Aus meinem eigenen Bericht …“ und eine Zeile für eine frische Websuche.
 
 **Stand**
 - Geprüft am Rechner und im automatischen Testtelefon, nicht auf deinem Telefon.
@@ -30,9 +32,9 @@ Installiert sich direkt über v38 bis v47 (gleiche Signatur). Deine Daten bleibe
 
 ## English
 
-- **Self-study (new, off by default):** switch under Memory → "Self-study". When on, she looks into what her own task reports left open, by herself. Only while Gen is open, unlocked and untouched for about a minute and a half; at most 3 searches a day, each open point once. Only search words from her own report are sent. She says in the chat what she searched and why; the result is a report under "My reports". Stop ends it at once. With password protection on it runs only after the passphrase was entered once in the session.
-- **She judges what she read:** every task report gets her own verdict (answered, partly, not answered), checked against the pages. If the pages do not answer the task, she says so plainly and offers the next search.
-- **Smarter second try:** she now writes the simpler search words herself; you still see them first. The key-word searches remain as fallback.
-- **"What I learned":** new page under Memory with all key facts, their task and source; single facts can be deleted.
-- **Key facts in normal chat:** a fitting key fact goes to her local model; if the answer uses it, "From my notes" with the fact and its source stands under the answer.
+- **Fact check:** in self-study she looks for a second, independent page for a key fact. It is then marked "✓ confirmed by a second source" or "⚠ disputed"; without a clear result it stays unchecked. Her verdict only counts when the page really names the same subject and figures. She reports each check in the chat.
+- **Learning goals:** Memory → "Learning goals" → "Suggest goals". Up to three topics you asked about at least three times and that she knows nothing about yet. You see the exact wording and approve; nothing counts without that. With self-study on she works on approved goals by herself.
+- **Learning diary:** Memory → "Learning diary" shows what she searched by herself, the result, what failed and what comes next.
+- **Self-study finishes after you leave Gen:** a search she already planned runs in the background with the usual notice. She still only begins while Gen is open and unlocked. Order: report gaps, learning goals, fact checks; still at most 3 a day.
+- **Her own report first:** if an earlier report covers your question, the local model answers from it; "From my own report …" and a line for a fresh web search stand under the answer.
 - **State:** checked on the computer and in the automatic test phone only, not on your phone.
