@@ -206,7 +206,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 15. Video rows show a frame of the video and its length; sound rows show only the length of their video.
 16. Picture screen: the ⋮ menu offers "Download" and "Open website" (the page the picture comes from).
 
-## Update 52 — collecting (not released)
+## Update 52 — body check, window design, card by default (version 52.0.0)
 1. Window design: every small window is a dark rounded card with a violet edge; buttons are real buttons (main one filled, others outlined); list choices are separate rows. Texts and behaviour unchanged.
 2. Memory card by default: with a card in the phone, picture models, the vision model and creations move there by themselves; a later choice for the phone stands.
 3. Body check: she measures battery, heat, working memory, storage, running time and her own endings, about once an hour, compares with what is usual and warns on serious findings.
