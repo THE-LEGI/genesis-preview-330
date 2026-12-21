@@ -35,4 +35,7 @@ ok('my own estimate from what was on the screen' in BODY and 'ACTION_POWER_USAGE
 for word in ('BATTERY_STATS','android.permission.DUMP','dumpsys','getDeclaredMethod','Runtime.getRuntime'):
     ok(word not in BODY and word not in MAN and word not in JOB,'no way around Android\'s protection: '+word)
 ok('private static void keepButtonsVisible(AlertDialog dialog)' in STYLE and 'panel.setMinimumHeight(asked[0])' in STYLE and 'keepButtonsVisible(dialog);' in STYLE,'buttons never hide behind scrolling; the text scrolls instead')
+# Update 54: she answers from her measurements; weekly report
+ok('if(!tool.has("model_prompt")&&BodyRules.asksAboutBody(text)){' in JAVA and 'Do not state a number that is not listed here' in JAVA and 'Body.forAnswer(getApplicationContext())' in JAVA,'asked about the phone she answers from her own measurements and may not invent numbers')
+ok('static String weekDue(Context c)' in BODY and '7 * BodyRules.DAY' in BODY and 'if (week != null) weekly(c, week);' in JOB,'the weekly report comes once in seven days')
 print('update52_test: '+str(n)+' checks passed')

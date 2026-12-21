@@ -147,6 +147,42 @@ final class BodyRules {
         return out;
     }
 
+    /**
+     * Update 54: the week in a few lines. Only when she has watched for at least three days and has 24 measurements;
+     * otherwise null, because a "week" from a handful of numbers would be a guess.
+     */
+    static List<String> week(JSONArray samples, JSONArray exits, long now) {
+        long first = Long.MAX_VALUE, last = 0; int count = 0, low = 0, hottest = 0; long leastRam = Long.MAX_VALUE, storageFirst = -1, storageLast = -1;
+        for (int i = 0; i < samples.length(); i++) {
+            JSONObject s = samples.optJSONObject(i); if (s == null) continue; long t = s.optLong("t"); if (t < now - KEEP || t > now + HOUR) continue;
+            count++; first = Math.min(first, t); last = Math.max(last, t);
+            hottest = Math.max(hottest, s.optInt("temp", 0));
+            long total = s.optLong("ram_total"), free = s.optLong("ram_avail", -1);
+            if (total > 0 && free >= 0) { leastRam = Math.min(leastRam, free); if (s.optBoolean("low") || free * 10 < total) low++; }
+            long pf = s.optLong("phone_free", -1); if (pf >= 0) { if (storageFirst < 0) storageFirst = pf; storageLast = pf; }
+        }
+        if (count < 24 || last - first < 3 * DAY) return null;
+        List<String> out = new ArrayList<>();
+        out.add(Lang.t("My week with this phone (", "Meine Woche mit diesem Handy (") + count + Lang.t(" measurements):", " Messwerte):"));
+        double use = drain(samples, now - KEEP, now + 1);
+        if (use >= 0) out.add("• " + Lang.t("Battery without cable: on average ", "Akku ohne Kabel: im Schnitt ") + one(use) + Lang.t(" % per hour", " % pro Stunde") + (use >= 10 ? Lang.t(" (high)", " (viel)") : "") + ".");
+        if (hottest > 0) out.add("• " + Lang.t("Warmest battery: ", "Wärmster Akku: ") + one(hottest / 10.0) + " °C" + (hottest >= 450 ? Lang.t(" (too hot)", " (zu heiß)") : hottest >= 400 ? Lang.t(" (warm)", " (warm)") : "") + ".");
+        if (leastRam != Long.MAX_VALUE) out.add("• " + Lang.t("Least free working memory: ", "Wenigster freier Arbeitsspeicher: ") + size(leastRam) + Lang.t("; nearly full in ", "; fast voll in ") + low + Lang.t(" of ", " von ") + count + Lang.t(" measurements.", " Messwerten."));
+        if (storageFirst >= 0 && storageLast >= 0) {
+            long change = storageLast - storageFirst;
+            out.add("• " + Lang.t("Phone storage: ", "Handyspeicher: ") + size(storageLast) + Lang.t(" free, ", " frei, ") + (Math.abs(change) < 200L * 1048576 ? Lang.t("about the same as at the start", "etwa wie am Anfang") : (change < 0 ? Lang.t("less by ", "weniger um ") : Lang.t("more by ", "mehr um ")) + size(Math.abs(change))) + ".");
+        }
+        int lowMemory = 0, crashes = 0, frozen = 0;
+        if (exits != null) for (int i = 0; i < exits.length(); i++) { JSONObject e = exits.optJSONObject(i); if (e == null || e.optLong("t") < now - KEEP) continue; String k = e.optString("kind"); if ("low_memory".equals(k)) lowMemory++; else if ("crash".equals(k)) crashes++; else if ("frozen".equals(k)) frozen++; }
+        out.add("• " + (lowMemory + crashes + frozen == 0 ? Lang.t("I ran without being closed by Android and without a crash.", "Ich lief, ohne von Android beendet zu werden und ohne Absturz.") : Lang.t("I was closed for low memory ", "Ich wurde wegen Speichermangel ") + lowMemory + Lang.t(" time(s), crashed ", "-mal beendet, stürzte ") + crashes + Lang.t(" time(s), froze ", "-mal ab, fror ") + frozen + Lang.t(" time(s).", "-mal ein.")));
+        return out;
+    }
+
+    /** Question words that mean: tell me about the phone's state. Both a phone word and a state word must be there. */
+    static final java.util.regex.Pattern BODY_THING = java.util.regex.Pattern.compile("\\b(?:phone|battery|charge|storage|ram|working memory|device|handy|akku|speicher|arbeitsspeicher|ger[äa]t|smartphone)\\b", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+    static final java.util.regex.Pattern BODY_STATE = java.util.regex.Pattern.compile("\\b(?:slow|slower|hot|warm|heat|drain\\w*|empty|full|lag\\w*|health|healthy|usage|state|status|how is|how's|why|langsam\\w*|hei[sß]\\w*|leer\\w*|voll\\w*|ruckel\\w*|zustand|verbrauch\\w*|warum|wieso|wie geht)\\b", java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE);
+    static boolean asksAboutBody(String text) { return text != null && text.length() <= 300 && BODY_THING.matcher(text).find() && BODY_STATE.matcher(text).find(); }
+
     static int worst(List<Finding> findings) { int w = INFO; for (Finding f : findings) w = Math.max(w, f.level); return w; }
 
     /** Keeps the last seven days and at most MAX_SAMPLES entries. */

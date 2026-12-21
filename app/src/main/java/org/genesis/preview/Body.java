@@ -237,10 +237,28 @@ final class Body {
         s.append("\n");
         if (allowed) { if (appLines.isEmpty()) s.append("\n").append(Lang.t("Android gave me no app figures yet.", "Android hat mir noch keine App-Zahlen gegeben.")); for (String line : appLines) s.append("\n").append(line); }
         else s.append("\n").append(Lang.t("Apps: to see which apps are used most, load the most data and are largest, switch on \"Usage access\" for Gen. The button below opens that Android page.", "Apps: Damit ich sehe, welche Apps am meisten genutzt werden, die meisten Daten laden und am größten sind, schalte den „Nutzungszugriff“ für Gen ein. Der Knopf unten öffnet diese Android-Seite."));
+        List<String> week = BodyRules.week(samples, exits(c), now);
+        if (week != null) { s.append("\n"); for (String line : week) s.append("\n").append(line); }
         s.append("\n\n").append(Lang.t("Measurements so far: ", "Messwerte bisher: ")).append(samples.length()).append(Lang.t(". The longer I watch, the better I know what is usual.", ". Je länger ich beobachte, desto besser weiß ich, was üblich ist."));
         s.append("\n").append(Lang.t("Limit: Android does not show me the battery use or working memory of single other apps. The battery list above is my own estimate from what was on the screen while the battery dropped. Android's exact figures: the button \"Android's battery page\", and for memory Settings → Battery and device care → Memory.", "Grenze: Android zeigt mir nicht den Akkuverbrauch oder Arbeitsspeicher einzelner anderer Apps. Die Akku-Liste oben ist meine eigene Schätzung aus dem, was auf dem Bildschirm war, während der Akku sank. Androids genaue Zahlen: der Knopf „Androids Akku-Seite“, und für den Speicher Einstellungen → Akku und Gerätewartung → Arbeitsspeicher."));
         r.text = s.toString();
         return r;
+    }
+
+    /** The weekly report when one is due (seven days after the last one), else null. Marks it as given. */
+    static String weekDue(Context c) {
+        android.content.SharedPreferences p = c.getSharedPreferences(PREF, 0); long now = System.currentTimeMillis();
+        if (now - p.getLong("week_time", 0) < 7 * BodyRules.DAY) return null;
+        List<String> week = BodyRules.week(samples(c), exits(c), now); if (week == null) return null;
+        StringBuilder s = new StringBuilder(); for (String line : week) s.append(s.length() == 0 ? "" : "\n").append(line);
+        p.edit().putLong("week_time", now).putBoolean("week_new", true).apply();
+        return s.toString();
+    }
+
+    /** The numbers she gives her own brain when the owner asks about the phone: the report without the hints for the owner. */
+    static String forAnswer(Context c) {
+        String text = report(c).text; int cut = text.indexOf(Lang.t("Measurements so far: ", "Messwerte bisher: "));
+        return (cut > 0 ? text.substring(0, cut) : text).trim();
     }
 
     /** The serious findings of the stored measurements plus one new one; cheap, for the background watch. */

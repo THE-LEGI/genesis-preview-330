@@ -222,3 +222,5 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 1. Main screen: the G stands free, without the dark square behind it.
 2. Windows with a list (for example Updates) are as tall as their choices, so all are seen without scrolling.
 3. Windows with much text: the buttons always stay visible; the text scrolls instead.
+4. She explains her body check: asked about the phone ("why is my phone slow?") she answers in her own words from measurements taken at that moment, without inventing numbers.
+5. Weekly phone report: once a week a notification with the week in a few lines (battery use, warmest battery, least free memory, storage change, her own endings); also in the body check.

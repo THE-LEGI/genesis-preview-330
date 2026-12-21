@@ -42,6 +42,8 @@ public final class BodyJob extends JobService {
                     Lang.set(c.getSharedPreferences("MainActivity", MODE_PRIVATE).getString("ui_language", Lang.SYSTEM), java.util.Locale.getDefault().getLanguage());
                     List<BodyRules.Finding> serious = Body.serious(c);
                     if (!serious.isEmpty()) tell(c, serious.get(0));
+                    String week = Body.weekDue(c);
+                    if (week != null) weekly(c, week);
                 }
             } catch (RuntimeException ignored) {
             } finally { try { jobFinished(params, false); } catch (RuntimeException ignored) {} }
@@ -50,6 +52,18 @@ public final class BodyJob extends JobService {
     }
 
     @Override public boolean onStopJob(JobParameters params) { return false; }
+
+    /** Update 54: once a week, the week in a few lines. */
+    private static void weekly(Context c, String text) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); if (nm == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CHANNEL, Lang.t("GENESIS body check", "GENESIS Körper-Check"), NotificationManager.IMPORTANCE_DEFAULT));
+            PendingIntent show = PendingIntent.getActivity(c, NOTICE + 1, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);
+            b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("Gen: my week with this phone", "Gen: Meine Woche mit diesem Handy")).setContentText(Lang.t("Tap to open. The full report is in Settings → Body check.", "Tippen zum Öffnen. Der ganze Bericht steht in Einstellungen → Körper-Check.")).setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(show).setAutoCancel(true);
+            nm.notify(NOTICE + 1, b.build());
+        } catch (RuntimeException ignored) {}
+    }
 
     private static void tell(Context c, BodyRules.Finding f) {
         SharedPreferences p = c.getSharedPreferences(Body.PREF, 0); long now = System.currentTimeMillis();

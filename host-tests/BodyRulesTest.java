@@ -72,6 +72,16 @@ public final class BodyRulesTest {
         ok(Math.abs(blame.get("a") - 5) < 0.01 && Math.abs(blame.get("b") - 2.5) < 0.01 && Math.abs(blame.get("") - 2.5) < 0.01, "the battery estimate shares a drop by time on screen");
         two = new JSONArray(); two.put(s(NOW - H, 80, true)).put(s(NOW, 90, true));
         ok(BodyRules.blame(two, on, NOW - 2 * H, NOW + 1).isEmpty(), "no estimate from charging time");
+        // weekly report
+        ok(BodyRules.week(two, null, NOW) == null, "no weekly report from a handful of numbers");
+        JSONArray weekData = new JSONArray(); level = 100;
+        for (long t = NOW - 5 * 24 * H; t <= NOW; t += 2 * H) { weekData.put(s(t, 20 + (level % 80), false).put("temp", t == NOW - 48 * H ? 412 : 300).put("phone_free", (60 - (NOW - t > 60 * H ? 0 : 3)) * GB)); level -= 4; }
+        List<String> week = BodyRules.week(weekData, exits, NOW);
+        String all = String.join("\n", week);
+        ok(week.size() >= 5 && all.contains("41.2 °C (warm)") && all.contains("less by 3.0 GB") && all.contains("closed for low memory 1 time(s)"), "the weekly report names heat, storage change and her own endings");
+        // questions about the phone
+        ok(BodyRules.asksAboutBody("Why is my phone so slow?") && BodyRules.asksAboutBody("Warum ist mein Akku so schnell leer?") && BodyRules.asksAboutBody("How is the battery health?"), "questions about the phone's state are recognised");
+        ok(!BodyRules.asksAboutBody("Which phone should I buy?") && !BodyRules.asksAboutBody("Why is the sky blue?") && !BodyRules.asksAboutBody("Tell me about lithium battery chemistry"), "other questions are left alone");
         Lang.set(Lang.GERMAN, "de");
         ok(find(BodyRules.judge(hot, null, NOW), "temp").text.startsWith("Akkutemperatur"), "German too");
         System.out.println("BodyRulesTest: " + n + " checks passed");
