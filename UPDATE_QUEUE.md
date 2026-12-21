@@ -224,3 +224,9 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 3. Windows with much text: the buttons always stay visible; the text scrolls instead.
 4. She explains her body check: asked about the phone ("why is my phone slow?") she answers in her own words from measurements taken at that moment, without inventing numbers.
 5. Weekly phone report: once a week a notification with the week in a few lines (battery use, warmest battery, least free memory, storage change, her own endings); also in the body check.
+
+## Update 55 — collecting (not released)
+1. Big job: write "Job: …" (or + → "Give her a big job") with one big goal; she splits it into up to 8 steps herself and shows every step and search once for your approval.
+2. She works through the steps alone, also with the app in the background, and writes one report per step.
+3. One result at the end: written by her from her own step reports, kept as a note and listed under "My reports".
+4. Nothing is lost: where a job or task list stands is kept encrypted; after a closed app it comes back paused and waits for your tap.

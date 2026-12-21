@@ -1270,6 +1270,35 @@ def dispatch(command,payload='{}'):
                     out['known']=len(known)
                     if raw is None:out['prompt']=research.task_prompt(goal,native_english.language(),known)
                     return json.dumps(out)
+                if command=='job_plan':
+                    # Update 55: one big goal. She proposes the steps; the owner sees every step and every search before anything runs.
+                    _auth();research.check(_core);goal=research.job_goal(_core,text)
+                    if not goal:raise ValueError('Start a job with "Job:" and describe the goal.')
+                    raw=data.get('answer')
+                    if raw is not None and (not isinstance(raw,str) or len(raw)>6000):raise ValueError('Invalid plan.')
+                    steps,planned=research.job_steps(_core,goal,raw,native_english.language())
+                    out={'goal':goal,'steps':steps,'planned':planned}
+                    if raw is None:out['prompt']=research.job_prompt(goal,native_english.language())
+                    return json.dumps(out)
+                if command=='job_result':
+                    _auth();goal=data.get('goal');reports=data.get('reports')
+                    if not isinstance(goal,str) or not 12<=len(goal)<=600 or not isinstance(reports,list) or len(reports)>research.JOB_MAX:raise ValueError('Invalid job.')
+                    raw=data.get('answer')
+                    if raw is None:return json.dumps({'prompt':research.job_result_prompt(goal,reports,native_english.language())})
+                    if not isinstance(raw,str) or not raw.strip() or len(raw)>20000:raise ValueError('Empty result.')
+                    # The finished result is kept as an encrypted note, like every report.
+                    ident=_core.save_memory_text(research.JOB_HEAD+'\nJob: '+goal+'\n\n'+raw.strip()[:9000],origin='native_research')
+                    return json.dumps({'saved':True,'note_id':ident,'open':research.open_points(raw)})
+                if command=='job_save':
+                    # A running or paused list survives a closed app. Stored encrypted like chats; empty removes it. It never holds a passphrase.
+                    _auth();state=data.get('state','')
+                    if not isinstance(state,str) or len(state)>90000:raise ValueError('Invalid job state.')
+                    _core.put_setting('job550',base64.b64encode(_core.seal_text(state)).decode('ascii') if state else '');return json.dumps({'saved':True})
+                if command=='job_state':
+                    _auth();raw=_core.setting('job550','')
+                    try:state=_core.unpack_text(base64.b64decode(raw,validate=True)) if raw else ''
+                    except Exception:state=''
+                    return json.dumps({'state':state if isinstance(state,str) else ''})
                 if command=='task_retry':
                     # Update 47: the planned searches found nothing readable. Simpler search words, shown to the owner before they run.
                     _auth();research.check(_core);goal=research.task_goal(_core,text)
