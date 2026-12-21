@@ -11,7 +11,7 @@ import java.util.List;
  */
 final class ChatFormat {
     private ChatFormat() {}
-    static final int BOLD = 1, CODE = 2, HEADING = 3, BULLET = 4, NUMBER = 5;
+    static final int BOLD = 1, CODE = 2, HEADING = 3, BULLET = 4, NUMBER = 5, ITALIC = 6, SUBHEADING = 7, RULE = 8;
     static final int MAX_BLOCKS = 64;
 
     static final class Block {
@@ -114,7 +114,14 @@ final class ChatFormat {
             while (heading < trimmed.length() && heading < 4 && trimmed.charAt(heading) == '#') heading++;
             if (heading > 0 && heading < trimmed.length() && trimmed.charAt(heading) == ' ') {
                 appendInline(out, spans, trimmed.substring(heading + 1).trim());
-                spans.add(new int[]{lineStart, out.length(), HEADING});
+                // Update 51: "#" and "##" are large headings, "###" and "####" smaller ones.
+                spans.add(new int[]{lineStart, out.length(), heading <= 2 ? HEADING : SUBHEADING});
+                continue;
+            }
+            // A line of only ---, *** or ___ is a dividing line, not text.
+            if (trimmed.matches("(-{3,}|\\*{3,}|_{3,})\\s*")) {
+                out.append("────────────");
+                spans.add(new int[]{lineStart, out.length(), RULE});
                 continue;
             }
             if ((trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ")) && trimmed.length() > 2) {
@@ -136,7 +143,7 @@ final class ChatFormat {
         return new Styled(out.toString(), spans);
     }
 
-    /** **bold** and `code`; unmatched markers stay visible as typed. */
+    /** **bold**, *italic* and `code`; unmatched markers stay visible as typed. */
     private static void appendInline(StringBuilder out, List<int[]> spans, String s) {
         int i = 0;
         while (i < s.length()) {
@@ -149,6 +156,14 @@ final class ChatFormat {
                 if (end > i + 2) {
                     int start = out.length(); appendInline(out, spans, s.substring(i + 2, end));
                     spans.add(new int[]{start, out.length(), BOLD}); i = end + 2; continue;
+                }
+            } else if (c == '*' && i + 1 < s.length() && !Character.isWhitespace(s.charAt(i + 1)) && s.charAt(i + 1) != '*'
+                       && (i == 0 || !Character.isLetterOrDigit(s.charAt(i - 1)))) {
+                // *italic*: opens before a word, closes right after one, on the same line. "2 * 3" and "a*b" stay as typed.
+                int end = s.indexOf('*', i + 1);
+                if (end > i + 1 && !Character.isWhitespace(s.charAt(end - 1)) && (end + 1 >= s.length() || s.charAt(end + 1) != '*')) {
+                    int start = out.length(); appendInline(out, spans, s.substring(i + 1, end));
+                    spans.add(new int[]{start, out.length(), ITALIC}); i = end + 1; continue;
                 }
             }
             out.append(c); i++;

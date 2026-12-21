@@ -36,7 +36,17 @@ Gen46 is the base version for the new workflow. Updates 43 to 50 were built and 
 - **"My files" on Android 7 to 9.**
 - **Voice:** closed by the owner's decision; the phone's own voice stays.
 
-## Update 50 — ready for release (Gen50)
+## Update 51 — collecting fixes from the phone test (not released)
+
+### Phone test, block 1 (leaving, coming back, stopping)
+- Step 1 (leave during an answer): **ok** on the owner's phone.
+- Steps 2 to 6: not reported yet.
+
+### Fixed so far
+1. **Formatting while she writes** — bold, headings and lists now show during writing, not only in the finished answer; before, the raw signs (`**`, `###`) were visible until she was done.
+2. **More formatting** — `*italic*`, larger `#`/`##` headings, smaller `###` headings and dividing lines (`---`) are shown properly.
+
+## Update 50 — released (Gen50)
 
 ### Done
 1. **Plans with her knowledge** — fitting key facts go into the planning prompt of a task, and the approval dialog says how many she already has.

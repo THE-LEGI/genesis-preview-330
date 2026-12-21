@@ -24,6 +24,14 @@ public final class ChatFormatTest {
   ChatFormat.Styled odd=ChatFormat.inline("2 * 3 = 6, a**b and `open and #hashtag and -5");
   ok(odd.text.equals("2 * 3 = 6, a**b and `open and #hashtag and -5")&&odd.spans.isEmpty(),"maths and unmatched markers shown as typed");
   ok(ChatFormat.inline("<b>x</b> [link](http://evil)").text.equals("<b>x</b> [link](http://evil)"),"no HTML or links created");
+  // Update 51: what the owner saw as raw signs in a real answer.
+  ChatFormat.Styled real=ChatFormat.inline("### Installation Costs in Germany\n1. **Air-source heat pumps**: These are *very* common.\n---\n## Big\n- **Government incentives**: yes");
+  ok(real.text.equals("Installation Costs in Germany\n1. Air-source heat pumps: These are very common.\n────────────\nBig\n• Government incentives: yes"),"no raw #, * or --- left: "+real.text.replace("\n","|"));
+  ok(marked(real,ChatFormat.SUBHEADING).equals("Installation Costs in Germany")&&marked(real,ChatFormat.HEADING).equals("Big")&&marked(real,ChatFormat.BOLD).equals("Air-source heat pumps|Government incentives")&&marked(real,ChatFormat.ITALIC).equals("very")&&marked(real,ChatFormat.RULE).equals("────────────"),"small and large headings, bold, italic, dividing line");
+  for(String keep:new String[]{"5*3 and 4*2","*args and *kwargs","a * b * c","rate: 3* stars","**open bold","*open italic"})ok(ChatFormat.inline(keep).text.equals(keep)&&ChatFormat.inline(keep).spans.isEmpty(),"stays as typed: "+keep);
+  ChatFormat.Styled mix=ChatFormat.inline("**bold with *inner* word** and *one* more");
+  ok(mix.text.equals("bold with inner word and one more")&&marked(mix,ChatFormat.ITALIC).equals("inner|one"),"italic inside bold");
+  ok(ChatFormat.inline("**Air-so").text.equals("**Air-so")&&ChatFormat.inline("### Install").text.equals("Install"),"a half-written answer is safe to format while she writes");
   // Simple LaTeX from small models (outputs seen from Qwen3-0.6B)
   ok(ChatFormat.plainMath("Converting: $ \\frac{45}{60} = 0.75 $ hours.").equals("Converting: 45/60 = 0.75 hours."),"fraction as text");
   ok(ChatFormat.plainMath("$ \\text{Fläche} = \\text{Länge} \\times \\text{Breite} $").equals("Fläche = Länge × Breite"),"text and times");

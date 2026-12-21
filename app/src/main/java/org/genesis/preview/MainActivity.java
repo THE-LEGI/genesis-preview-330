@@ -1720,6 +1720,8 @@ public class MainActivity extends Activity {
             TextView answer=label("",16);answer.setText(styled(ChatFormat.plainMath(b.text)));answer.setTextIsSelectable(true);answer.setLineSpacing(dp(3),1f);body.addView(answer);
         }
     }
+    /** Update 51: bold, headings and lists already show while she is writing. A failure here must never stop the text. */
+    private CharSequence liveStyled(String text){try{return styled(ChatFormat.plainMath(text));}catch(RuntimeException e){return text;}}
     private CharSequence styled(String text){
         ChatFormat.Styled f=ChatFormat.inline(text);android.text.SpannableStringBuilder out=new android.text.SpannableStringBuilder(f.text);int flags=android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
         for(int[] span:f.spans){
@@ -1727,7 +1729,10 @@ public class MainActivity extends Activity {
             switch(span[2]){
                 case ChatFormat.BOLD:out.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),a,e,flags);break;
                 case ChatFormat.CODE:out.setSpan(new android.text.style.TypefaceSpan("monospace"),a,e,flags);out.setSpan(new android.text.style.BackgroundColorSpan(codeBackground()),a,e,flags);break;
-                case ChatFormat.HEADING:out.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),a,e,flags);out.setSpan(new android.text.style.RelativeSizeSpan(1.12f),a,e,flags);break;
+                case ChatFormat.HEADING:out.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),a,e,flags);out.setSpan(new android.text.style.RelativeSizeSpan(1.3f),a,e,flags);break;
+                case ChatFormat.SUBHEADING:out.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),a,e,flags);out.setSpan(new android.text.style.RelativeSizeSpan(1.15f),a,e,flags);break;
+                case ChatFormat.ITALIC:out.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.ITALIC),a,e,flags);break;
+                case ChatFormat.RULE:out.setSpan(new android.text.style.ForegroundColorSpan(secondary()),a,e,flags);break;
                 default:
                     // Paragraph spans must end at a line boundary.
                     int end=e<out.length()&&out.charAt(e)=='\n'?e+1:e;
@@ -1820,7 +1825,7 @@ public class MainActivity extends Activity {
             if(IMPORT_CANCELLED.get())return new JSONObject().put("error","Cancelled.");
             if(NativeChat.AVAILABLE)NativeChat.release();
             final String[] written={""};
-            CloudProgress progress=preview->{if(preview!=null)written[0]=preview;runOnUiThread(()->{if(closed||!active||!resumed||requestGeneration!=generation||IMPORT_CANCELLED.get()||liveAnswer==null)return;status.setText("Advanced AI · generating…");liveAnswer.setText(preview);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));});};
+            CloudProgress progress=preview->{if(preview!=null)written[0]=preview;runOnUiThread(()->{if(closed||!active||!resumed||requestGeneration!=generation||IMPORT_CANCELLED.get()||liveAnswer==null)return;status.setText("Advanced AI · generating…");liveAnswer.setText(liveStyled(preview));scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));});};
             JSONObject online=new JSONObject(bridge.callAttr("cloud_chat_json",args("text",text).toString(),progress).toString());
             if(online.has("error")&&IMPORT_CANCELLED.get()&&!written[0].trim().isEmpty())return new JSONObject().put("answer",written[0].trim()).put("stopped",true).put("cloud_model",true).put("runtime",new JSONObject().put("finish","stopped"));
             return online;
@@ -1910,7 +1915,7 @@ public class MainActivity extends Activity {
             final boolean thinking=split!=null&&split.open;
             runOnUiThread(()->{if(closed||!active||!resumed||requestGeneration!=generation||IMPORT_CANCELLED.get()||liveAnswer==null)return;
                 status.setText(stage==0?(cache?"Using loaded model…":"Loading model…"):stage==1?(cached>0?"Reading new message… ("+cached+" tokens remembered)":"Reading conversation…"):(thinking?"Thinking… · ":"Generating… · ")+tokens+" tokens · "+(millis/1000)+"s");
-                if(stage>=2){liveAnswer.setText(thinking&&preview.isEmpty()?"…":preview);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
+                if(stage>=2){liveAnswer.setText(thinking&&preview.isEmpty()?"…":liveStyled(preview));scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
             });
         }); } catch(IllegalStateException ex) {
             android.util.Log.w("GENESIS_INFERENCE","inference-failed");
