@@ -1,38 +1,59 @@
-# Gen50 (GENESIS 50.0.0) — Sie plant mit ihrem Wissen und gibt nicht nach dem ersten Fehlschlag auf
+# Gen51 (GENESIS 51.0.0) — Ergebnisse aus deinem Handy-Test: sauberer Chat, echter Browser, leichteres Herunterladen
 
-Installiert sich direkt über v38 bis v49 (gleiche Signatur). Deine Daten bleiben erhalten. An der Stimme ändert sich nichts.
+Installiert sich direkt über v38 bis v50 (gleiche Signatur). Deine Daten bleiben erhalten. An der Stimme ändert sich nichts.
+Auf einem echten Handy ist diese Version noch nicht getestet.
 
-**Sie plant mit dem, was sie schon weiß**
-- Gibst du ihr eine Aufgabe, bekommt ihr Modell beim Planen die passenden Merksätze mit. Sie sucht dann nach dem, was fehlt, statt alles neu zu suchen.
-- Die Freigabe zeigt, wie viele Merksätze sie dazu schon hat.
+**Chat**
+- Während sie schreibt, siehst du keine rohen Zeichen wie `**` oder `###` mehr. Überschriften, kursiver Text und Trennlinien werden richtig dargestellt.
+- Bricht eine Antwort an der Längengrenze ab, schreibt sie einmal von selbst weiter.
+- Öffnest du Gen neu, während sie noch eine alte Antwort beendet, sagt sie das.
+- Fragen nach aktuellen Dingen (Wetter, Preise, Nachrichten) gehen bei erlaubtem Web direkt in die Websuche. Ohne Web sagt sie ehrlich, dass sie es nicht weiß, statt zu raten.
 
-**Umstrittene Merksätze klären**
-- Widersprach eine zweite Seite einem Merksatz, sucht sie im Selbststudium einmal nach einer dritten, unabhängigen Seite.
-- Bestätigt die dritte Seite den Merksatz, gilt er wieder als bestätigt. Widerspricht auch sie, bleibt er umstritten. Findet sie nichts Klares, ändert sich nichts.
-- Sie berichtet das Ergebnis im Chat.
+**Vollbild**
+- Gen und ihr Browserfenster blenden die obere Leiste des Handys aus. Wischen von oben zeigt sie kurz. Abschalten: Einstellungen → Allgemein → Vollbild.
+- „Dateien“ und „Seite lesen“ sind größer.
 
-**Zweite Chance für eigene Suchen**
-- Fand eine ihrer eigenen Suchen keine lesbare Seite, versucht sie es frühestens drei Tage später genau einmal noch, mit anderen Suchwörtern.
-- Das Lerntagebuch kennzeichnet solche Einträge als „Zweiter Versuch“. Ein zweiter Fehlschlag ist endgültig.
+**Dateien einer Website**
+- Bilder zeigen ein kleines quadratisches Vorschaubild. Videos zeigen ein Bild aus dem Video und ihre Länge.
+- Ein Tipp auf ein Bild holt das volle Bild von seiner eigenen Seite und zeigt es. Die Zwischenfrage entfällt.
+- Der Pfeil ⬇ lädt sofort und immer das volle Bild. Lädt eine Seite von selbst etwas herunter, fragt sie weiterhin.
+- Im Bild: ⋮ → „Herunterladen“ oder „Website öffnen“ (die Seite, von der das Bild stammt).
 
-**Du bestimmst, wie viel sie selbst sucht**
-- Gedächtnis → „Selbststudium“ → „Pro Tag“: 1 bis 6 eigene Suchen am Tag (bisher fest 3).
-- Das Lerntagebuch zeigt, wie viele heute noch übrig sind.
+**Ton**
+- Steht die Medienlautstärke auf null, zeigt sie einen Hinweis; ein Tipp stellt sie lauter. Die Lautstärketasten regeln die Medienlautstärke.
+- Den Ton eines Videos kannst du allein anhören oder als eigene Datei speichern (⋮ am Video oder Reiter „Audio“). Dort steht die Länge des Videos.
 
-**Unter der Haube**
-- Der Bau lädt eine kleine Testbibliothek nicht mehr aus dem Netz, sondern nimmt sie geprüft aus dem Projekt. Der Download-Server meldete zuletzt mehrfach „zu viele Anfragen“ und ließ Läufe scheitern.
-
-**Stand**
-- Geprüft am Rechner und im automatischen Testtelefon, nicht auf deinem Telefon.
-- Nicht in diesem Update: der Speicherbedarf des Modells (braucht Messungen am Telefon).
+**Anmeldung**
+- Du meldest dich einmal selbst in ihrem Browserfenster an. Sie behält die Anmeldung auf dem Handy und nutzt sie für Downloads, wie ein normaler Browser.
+- Sie tippt und liest nie ein Passwort. Gibt die Website eine Datei nicht heraus, lädt sie sie nicht. Was Geld kostet, bleibt gesperrt.
 
 ---
 
-## English
+# Gen51 (GENESIS 51.0.0) — Results of your phone test: clean chat, real browser, easier downloads
 
-- **She plans with what she knows:** when you give her a task, fitting key facts go to her model while it plans, so she searches for what is missing. The approval dialog shows how many key facts she already has.
-- **Settling disputed key facts:** when a second page contradicted a key fact, she looks once for a third, independent page in self-study. Confirmed: the fact counts as confirmed again. Contradicted again: it stays disputed. Nothing clear: nothing changes. She reports the result in the chat.
-- **Second chance:** a search of her own that found no readable page is tried exactly once more, at least three days later, with other words. The diary marks it "Second try"; a second failure is final.
-- **You set the amount:** Memory → "Self-study" → "Per day": 1 to 6 searches of her own per day (was fixed at 3).
-- **Build:** a small test library is no longer downloaded but taken, checksum-verified, from the project. The download server had answered "too many requests" several times and made runs fail.
-- **State:** checked on the computer and in the automatic test phone only, not on your phone.
+Installs directly over v38 to v50 (same signature). Your data stays. The voice is unchanged.
+This version has not been tested on a real phone yet.
+
+**Chat**
+- No raw signs like `**` or `###` while she writes; headings, italic text and divider lines are shown properly.
+- An answer cut off at the length limit continues once by itself.
+- If you reopen Gen while she finishes an old answer, she says so.
+- Questions about current things (weather, prices, news) go straight to web search when the web is allowed. Without it she says she does not know instead of guessing.
+
+**Full screen**
+- Gen and her browser window hide the phone's top bar. Swipe from the top to see it. Switch: Settings → General → Full screen.
+- "Files" and "Read page" are larger.
+
+**Files of a website**
+- Pictures show a small square preview. Videos show a frame and their length.
+- One tap on a picture gets the full picture from its own page. No question in between.
+- The ⬇ arrow downloads at once, always the full picture. A download a page starts by itself is still asked.
+- In the picture: ⋮ → "Download" or "Open website".
+
+**Sound**
+- Media volume at zero is shown with a one-tap fix; the volume keys change media volume.
+- The sound of a video can be heard alone or saved as its own file.
+
+**Sign-in**
+- You sign in yourself, once, in her browser window. She keeps the sign-in on the phone and uses it for downloads.
+- She never types or reads a password. What a website refuses is not downloaded. Paid content stays blocked.

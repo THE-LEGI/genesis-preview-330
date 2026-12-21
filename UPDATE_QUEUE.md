@@ -36,7 +36,7 @@ Gen46 is the base version for the new workflow. Updates 43 to 50 were built and 
 - **"My files" on Android 7 to 9.**
 - **Voice:** closed by the owner's decision; the phone's own voice stays.
 
-## Update 51 — collecting fixes from the phone test (not released)
+## Update 51 — fixes from the phone test (version 51.0.0)
 
 ### Phone test, block 1 (leaving, coming back, stopping)
 - Step 1 (leave during an answer): **ok** on the owner's phone. Note: at the answer limit the owner had to tap "Continue".
