@@ -39,11 +39,14 @@ Gen46 is the base version for the new workflow. Updates 43 to 50 were built and 
 ## Update 51 — collecting fixes from the phone test (not released)
 
 ### Phone test, block 1 (leaving, coming back, stopping)
-- Step 1 (leave during an answer): **ok** on the owner's phone.
-- Steps 2 to 6: not reported yet.
+- Step 1 (leave during an answer): **ok** on the owner's phone. Note: at the answer limit the owner had to tap "Continue".
+- Step 2 (finished notice): **ok**. Step 4 (Stop keeps the text): **ok**. Step 5 (unsent message stays): **ok**.
+- Step 3 (sub-menu stays open): not done yet, the instruction was unclear.
+- Step 6 (swipe Gen away mid-answer): she finishes the answer and the app loads after that; the answer is kept. The wait had no explanation (fixed below).
 
 ### Fixed so far
 1. **Formatting while she writes** — bold, headings and lists now show during writing, not only in the finished answer; before, the raw signs (`**`, `###`) were visible until she was done.
+3. **Reopening after closing mid-answer** — while the answer started before closing is still being finished, Gen now says so instead of a bare "Working…".
 2. **More formatting** — `*italic*`, larger `#`/`##` headings, smaller `###` headings and dividing lines (`---`) are shown properly.
 
 ## Update 50 — released (Gen50)

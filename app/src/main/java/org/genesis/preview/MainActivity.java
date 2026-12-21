@@ -665,8 +665,10 @@ public class MainActivity extends Activity {
             return target;
         } finally {temp.delete();}
     }
+    /** Update 51: true while a job runs, also one that a closed window of Gen started and that is still finishing. */
+    private static volatile boolean jobRunning;
     private void initialize(){
-        if(busy||closed)return; retryStartup.setVisibility(View.GONE);
+        if(busy||closed)return; retryStartup.setVisibility(View.GONE);final boolean carry=jobRunning;
         submit(()-> {
             String stage="Python startup";
             hostReady=false;startupError=null;
@@ -691,6 +693,8 @@ public class MainActivity extends Activity {
                 return new JSONObject().put("error",startupError+" · Tap to retry.");
             }
         },this::render);
+        // Gen was closed while she was still writing. That answer finishes first; say so instead of a bare "Working…".
+        if(carry){status.setVisibility(View.VISIBLE);status.setText(Lang.t("I am still finishing the answer I started before Gen was closed. It appears here as soon as it is done…","Ich schreibe noch die Antwort zu Ende, die ich begonnen hatte, bevor Gen geschlossen wurde. Sie erscheint hier, sobald sie fertig ist…"));}
     }
     private TextView label(String t,int size) { TextView v=new TextView(this); v.setText(t); v.setTextSize(size); v.setTextColor(textColor()); v.setPadding(0,dp(6),0,dp(6)); return v; }
     private Button button(String t, View.OnClickListener action) { Button b=new Button(this); b.setText(Lang.ui(t)); styleButton(b,false); b.setOnClickListener(v->{if(!busy) action.onClick(v);}); return b; }
@@ -716,7 +720,8 @@ public class MainActivity extends Activity {
     private void submit(Job job, Result cb) {
         if(busy||closed)return; if(voiceTurns.thinking())stopVoiceTransport();else stopSpeech();busy=true; final int gen=generation; status.setVisibility(View.VISIBLE);status.setTextColor(secondary()); status.setText("Working…");
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);// the screen stays on while she works, so a long answer is not cut off by the screen timeout
-        WORK.execute(()->{JSONObject response; try{response=job.run();}catch(Throwable e){if(e instanceof Error&&!(e instanceof LinkageError))DiagLog.crash("job",e);response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
+        WORK.execute(()->{JSONObject response; jobRunning=true; try{response=job.run();}catch(Throwable e){if(e instanceof Error&&!(e instanceof LinkageError))DiagLog.crash("job",e);response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
+            jobRunning=false;
             final JSONObject r=response;
             runOnUiThread(()->{boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if((backgroundJob||WorkService.wanted())&&(taskList==null||taskPaused)){backgroundJob=false;WorkService.end(getApplicationContext());if(!resumed&&!closed)WorkService.done(getApplicationContext());}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
         });
