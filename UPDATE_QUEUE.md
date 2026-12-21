@@ -213,7 +213,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 4. Body check, apps: with Android's "Usage access" switched on by the owner she lists most used apps, longest in the background, most data (with unusual jumps), largest apps and new or updated ones.
 5. Body check, battery per app: her own estimate (battery drop shared by time on screen), marked as an estimate; a button opens Android's own battery page. No way around Android's protection is built.
 
-## Update 53 — collecting (not released)
+## Update 53 — new look, one notification, loading bar (version 53.0.0)
 1. One notification: answering in the background, the open session and creating share one notification; the most important active one is shown.
 2. New look of Gen everywhere: a G with a sprout. App icon, her picture in the app, widget and notifications, and one-colour in the phone's top bar. Replaces the face picture on the owner's wish.
 3. Loading bar in the notification while she downloads a model or a file, or moves data to the card.
