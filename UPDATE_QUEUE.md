@@ -218,14 +218,14 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 2. New look of Gen everywhere: a G with a sprout. App icon, her picture in the app, widget and notifications, and one-colour in the phone's top bar. Replaces the face picture on the owner's wish.
 3. Loading bar in the notification while she downloads a model or a file, or moves data to the card.
 
-## Update 54 — collecting (not released)
+## Update 54 — released inside Gen55
 1. Main screen: the G stands free, without the dark square behind it.
 2. Windows with a list (for example Updates) are as tall as their choices, so all are seen without scrolling.
 3. Windows with much text: the buttons always stay visible; the text scrolls instead.
 4. She explains her body check: asked about the phone ("why is my phone slow?") she answers in her own words from measurements taken at that moment, without inventing numbers.
 5. Weekly phone report: once a week a notification with the week in a few lines (battery use, warmest battery, least free memory, storage change, her own endings); also in the body check.
 
-## Update 55 — collecting (not released)
+## Update 55 — released as Gen55 (55.0.0)
 1. Big job: write "Job: …" (or + → "Give her a big job") with one big goal; she splits it into up to 8 steps herself and shows every step and search once for your approval.
 2. She works through the steps alone, also with the app in the background, and writes one report per step.
 3. One result at the end: written by her from her own step reports, kept as a note and listed under "My reports".
