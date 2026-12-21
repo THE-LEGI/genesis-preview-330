@@ -17,4 +17,17 @@ ok('button(dialog.getButton(AlertDialog.BUTTON_POSITIVE), true, d);' in STYLE an
 ok('-android.R.attr.state_enabled' in STYLE,'a button that cannot be pressed looks switched off')
 ok('setOnHierarchyChangeListener' in STYLE and 'child.setMinimumHeight(Math.round(56 * d))' in STYLE,'list choices are drawn as separate rows')
 ok('setOnClickListener' not in STYLE and 'setText(' not in STYLE,'only the look changes, no text and no behaviour')
+# body check
+BODY=src('Body.java');JOB=src('BodyJob.java');MAN=open(os.path.join(ROOT,'app','src','main','AndroidManifest.xml'),encoding='utf-8').read()
+ok('this::bodyCheck' in JAVA and 'BODY_ASK.matcher(text).matches()' in JAVA,'the body check is in Settings and answers to "check my phone"')
+ok('static boolean usageAllowed(' in BODY and 'boolean allowed = usageAllowed(c); List<String> appLines = allowed ? apps(c, now, findings)' in BODY and 'ACTION_USAGE_ACCESS_SETTINGS' in JAVA,'app figures are only read after the owner switched on usage access himself')
+ok('android.permission.PACKAGE_USAGE_STATS' in MAN and '.BodyJob' in MAN,'the manifest declares the usage access request and the hourly watch')
+for word in ('INTERNET','HttpURLConnection','URL(','Socket'):
+    ok(word not in BODY and word not in JOB and word not in src('BodyRules.java'),'the body check sends nothing: '+word)
+ok('Android does not show me the battery use or working memory of single other apps' in BODY,'she says what Android does not let her see')
+ok('if (!Body.watching(c)) { js.cancel(ID); return; }' in JOB and 'setPeriodic(60 * 60000L)' in JOB and '12 * BodyRules.HOUR' in JOB,'the hourly watch can be switched off and does not nag')
+ok('Body.watch(app,!watch);BodyJob.ensure(app);' in JAVA,'the switch is in the body check window')
+# memory card by default
+ok('private void autoCard(){' in JAVA and 'if(!StorageHome.wanted(this)&&!first)return;' in JAVA and 'moveStorage(true);' in JAVA,'with a card in the phone the big files go there by themselves; a later choice for the phone stands')
+ok('card.getUsableSpace()<left+(512L<<20)' in JAVA,'she does not start moving when the card is too full')
 print('update52_test: '+str(n)+' checks passed')

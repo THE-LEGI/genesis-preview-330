@@ -670,6 +670,48 @@ public class MainActivity extends Activity {
     /** Update 51: true while a job runs, also one that a closed window of Gen started and that is still finishing. */
     private static volatile boolean jobRunning;
     @Override public void onWindowFocusChanged(boolean hasFocus){super.onWindowFocusChanged(hasFocus);if(hasFocus)Viewer.immerse(getWindow());}
+    // Update 52: the phone is her body. She measures it, compares with what is usual and says what stands out.
+    private void bodyCheck(){
+        if(busy)return;
+        status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Checking the phone…","Prüfe das Handy …"));
+        final android.content.Context app=getApplicationContext();
+        new Thread(()->{
+            Body.Report made;try{made=Body.report(app);}catch(RuntimeException e){made=new Body.Report();made.text=Lang.t("I could not measure the phone: ","Ich konnte das Handy nicht messen: ")+e.getClass().getSimpleName();made.headline=made.text;made.level=BodyRules.WARN;}
+            final Body.Report r=made;
+            runOnUiThread(()->{
+                if(closed||isFinishing())return;
+                status.setTextColor(r.level==BodyRules.SERIOUS?problemColor():secondary());status.setText(Lang.t("Body check: ","Körper-Check: ")+r.headline);
+                final boolean allowed=Body.usageAllowed(app),watch=Body.watching(app);
+                AlertDialog.Builder b=new PrivateDialogBuilder(this).setTitle(Lang.t("Body check","Körper-Check")).setMessage(r.text).setPositiveButton(Lang.t("Close","Schließen"),null)
+                    .setNeutralButton(watch?Lang.t("Stop watching","Beobachten beenden"):Lang.t("Watch hourly","Stündlich beobachten"),(d,w)->{Body.watch(app,!watch);BodyJob.ensure(app);status.setText(!watch?Lang.t("I watch the phone about once an hour, also while Gen is closed.","Ich beobachte das Handy etwa stündlich, auch wenn Gen geschlossen ist."):Lang.t("I only check the phone when you ask.","Ich prüfe das Handy nur noch, wenn du fragst."));showTab(currentTab);});
+                if(!allowed)b.setNegativeButton(Lang.t("Allow app details","App-Details erlauben"),(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));status.setText(Lang.t("Find Gen in the list and switch it on. Then open the body check again.","Suche Gen in der Liste und schalte es ein. Öffne danach den Körper-Check erneut."));}catch(RuntimeException e){error(Lang.t("This phone does not offer the usage access page.","Dieses Handy bietet die Seite für den Nutzungszugriff nicht an."));}});
+                b.show();
+            });
+        },"genesis-body-check").start();
+    }
+    /** Chat: "check my phone", "body check", "Handy prüfen" open the body check. */
+    static final java.util.regex.Pattern BODY_ASK=java.util.regex.Pattern.compile("^\\s*(?:please\\s+|bitte\\s+)?(?:(?:check|scan)\\s+(?:my\\s+|the\\s+|your\\s+)?(?:phone|body|device)|body[ -]?check|(?:how\\s+is|how's)\\s+(?:my|the|your)\\s+(?:phone|body)(?:\\s+doing)?|k[öo]rper[ -]?check|(?:pr[üu]fe?|scanne?|checke?)\\s+(?:mein\\s+|das\\s+|dein(?:en)?\\s+)?(?:handy|k[öo]rper|ger[äa]t)|(?:handy|k[öo]rper)\\s+(?:pr[üu]fen|scannen|checken))\\s*[.!?]*\\s*$",java.util.regex.Pattern.CASE_INSENSITIVE);
+    /** Once after unlocking: a serious finding of the stored measurements is said in the status line; and the hourly watch is kept alive. */
+    private void bodyGlance(){
+        final android.content.Context app=getApplicationContext();BodyJob.ensure(app);
+        if(!Body.watching(app))return;
+        new Thread(()->{try{final java.util.List<BodyRules.Finding> serious=Body.serious(app);if(serious.isEmpty())return;
+            runOnUiThread(()->{if(closed||isFinishing()||busy)return;status.setVisibility(View.VISIBLE);status.setTextColor(problemColor());status.setText(Lang.t("Body check: ","Körper-Check: ")+serious.get(0).text);});}catch(RuntimeException ignored){}},"genesis-body-glance").start();
+    }
+    // Update 52: what the phone does not need goes to the memory card by itself, whenever a card is in the phone.
+    private boolean cardChecked,bodyGlanced;
+    private void autoCard(){
+        if(cardChecked||busy||!unlocked)return;cardChecked=true;
+        final android.content.SharedPreferences p=getSharedPreferences(StorageHome.PREF,0);final File card=StorageHome.card(this);if(card==null)return;
+        final boolean first=!p.getBoolean("auto52",false);
+        if(!StorageHome.wanted(this)&&!first)return;// the owner switched back to the phone afterwards: that choice stands
+        if(first)p.edit().putBoolean("auto52",true).apply();
+        long left=StorageHome.leftOnPhone(this);
+        if(left==0){if(!StorageHome.wanted(this))StorageHome.want(this,true);return;}
+        if(runningCreation()!=null){cardChecked=false;return;}
+        if(card.getUsableSpace()<left+(512L<<20)){status.setVisibility(View.VISIBLE);status.setTextColor(problemColor());status.setText(Lang.t("The memory card has too little free space for my big files ("+ImageModels.gb(left)+"). They stay on the phone for now.","Die Speicherkarte hat zu wenig freien Platz für meine großen Dateien ("+ImageModels.gb(left)+"). Sie bleiben vorerst auf dem Handy."));return;}
+        moveStorage(true);
+    }
     private void fullScreenMenu(){
         final boolean next=!Viewer.fullScreenOn;
         new PrivateDialogBuilder(this).setTitle(Lang.t("Full screen","Vollbild"))
@@ -1457,6 +1499,7 @@ public class MainActivity extends Activity {
         if(!voiceAutomatic&&pausedListChat(text))return;
         if(!voiceAutomatic&&taskListChat(text))return;
         if(!voiceAutomatic&&taskChat(text))return;
+        if(!voiceAutomatic&&BODY_ASK.matcher(text).matches()){question.setText("");hideKeyboard();bodyCheck();return;}
         if(!voiceAutomatic&&phoneChat(text))return;
         if(!voiceAutomatic&&freshChat(text))return;
         if(!voiceAutomatic&&creationChat(text))return;
@@ -1791,7 +1834,7 @@ public class MainActivity extends Activity {
         if(unlocked&&!busy&&hostReady&&!selfTestAsked&&!emulator()&&!installedVersion().equals(getPreferences(MODE_PRIVATE).getString("selftest_version",""))){selfTestAsked=true;root.postDelayed(()->{if(unlocked&&!busy&&resumed&&waiting.isEmpty())runSelfTest(true);else selfTestAsked=false;},2500);}
         if(unlocked&&hostReady&&!partialAsked){partialAsked=true;root.postDelayed(this::restorePartial,700);}
         if(unlocked){semanticIndexSoon();routePolicy=s.optString("route_policy","online");cloudContext=s.optString("cloud_context","online");autoRemember=s.optBoolean("auto_remember",true);}
-        if(s.has("self_study")){selfStudy=s.optBoolean("self_study");selfStudyLeft=s.optInt("self_study_left");selfStudyPerDay=s.optInt("self_study_per_day",3);}if(!unlocked)selfStudy=false;studySoon();
+        if(s.has("self_study")){selfStudy=s.optBoolean("self_study");selfStudyLeft=s.optInt("self_study_left");selfStudyPerDay=s.optInt("self_study_per_day",3);}if(!unlocked)selfStudy=false;studySoon();if(unlocked){if(!bodyGlanced){bodyGlanced=true;bodyGlance();}autoCard();}
         if(unlocked&&s.has("nexus_auto")){
             if(s.optBoolean("free_auto")&&online&&!actionPasswordRequired){nexusChatMode="free";cloudMode="quality";}
             else if(s.optBoolean("nexus_auto")&&online&&!actionPasswordRequired)nexusChatMode="auto";
@@ -2546,6 +2589,7 @@ public class MainActivity extends Activity {
         p.addView(row("🌍",Lang.t("Language","Sprache"),Lang.german()?"Deutsch":"English",this::languageMenu));
         p.addView(row("🎨",Lang.t("Appearance","Darstellung"),Lang.t("Black, dark, light or system","Schwarz, dunkel, hell oder System"),this::appearanceMenu));
         p.addView(row("⛶",Lang.t("Full screen","Vollbild"),Viewer.fullScreenOn?Lang.t("On · the phone's top bar is hidden","An · die obere Leiste des Handys ist ausgeblendet"):Lang.t("Off","Aus"),this::fullScreenMenu));
+        p.addView(row("🩺",Lang.t("Body check","Körper-Check"),Body.watching(this)?Lang.t("Phone health · I watch about once an hour","Zustand des Handys · ich beobachte etwa stündlich"):Lang.t("Phone health · watch is off","Zustand des Handys · Beobachtung aus"),this::bodyCheck));
         p.addView(row("🔊",Lang.t("Voice & communication","Stimme & Kommunikation"),Lang.t("Read aloud, dictation, voices","Vorlesen, Diktat, Stimmen"),this::voiceMenu));
         p.addView(groupTitle(Lang.t("Intelligence","Intelligenz")));
         p.addView(row("🧩",Lang.t("Local language model","Lokales Sprachmodell"),Lang.t("Download, import or switch the chat model","Chat-Modell laden, importieren oder wechseln"),()->submit(()->call("model_info",new JSONObject()),this::modelMenu)));
