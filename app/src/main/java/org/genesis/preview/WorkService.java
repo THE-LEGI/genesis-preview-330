@@ -46,7 +46,7 @@ public final class WorkService extends Service {
     /** Update 45: a short progress line such as "Task 2 of 5". Never content. Also renews the time the processor may stay awake. */
     static void note(Context c,String line){
         note=line==null?"":line;WorkService s=live;if(s==null||!s.foreground)return;
-        try{NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null)nm.notify(NOTICE,s.notification());if(s.wake!=null)s.wake.acquire(WAKE_LIMIT_MS);}catch(RuntimeException ignored){}
+        try{NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null)OneNotice.post(c,OneNotice.WORK,s.notification());if(s.wake!=null)s.wake.acquire(WAKE_LIMIT_MS);}catch(RuntimeException ignored){}
     }
     private static final String DONE_CHANNEL="genesis_done";private static final int DONE_NOTICE=27103;
     /** Update 44: work that finished while GENESIS was not on screen is announced once. The notification never shows the question or the answer. */
@@ -57,7 +57,7 @@ public final class WorkService extends Service {
             if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(DONE_CHANNEL,Lang.t("GENESIS is finished","GENESIS ist fertig"),NotificationManager.IMPORTANCE_DEFAULT));
             PendingIntent show=PendingIntent.getActivity(c,DONE_NOTICE,new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,DONE_CHANNEL):new Notification.Builder(c);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(c,R.drawable.genesis_face));
-            nm.notify(DONE_NOTICE,b.setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle(Lang.t("GENESIS is finished","GENESIS ist fertig")).setContentText(Lang.t("Your request is done. Tap to open.","Deine Anfrage ist fertig. Tippen zum Öffnen.")).setContentIntent(show).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());
+            nm.notify(DONE_NOTICE,b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("GENESIS is finished","GENESIS ist fertig")).setContentText(Lang.t("Your request is done. Tap to open.","Deine Anfrage ist fertig. Tippen zum Öffnen.")).setContentIntent(show).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());
         }catch(RuntimeException ignored){}
     }
     static void clearDone(Context c){try{NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null)nm.cancel(DONE_NOTICE);}catch(RuntimeException ignored){}}
@@ -71,14 +71,14 @@ public final class WorkService extends Service {
         PendingIntent stop=PendingIntent.getService(this,NOTICE+1,new Intent(this,WorkService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
         // The notification never shows the question or the answer.
-        return b.setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle(Lang.t("GENESIS is working","GENESIS arbeitet"))
+        return b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("GENESIS is working","GENESIS arbeitet"))
             .setContentText(note.isEmpty()?Lang.t("Finishing your request in the background. Tap to open.","Deine Anfrage wird im Hintergrund fertiggestellt. Tippen zum Öffnen."):note)
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel,Lang.t("Stop","Stopp"),stop).build();
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         // Android requires startForeground after startForegroundService, also when the job is already over.
-        try{if(Build.VERSION.SDK_INT>=34)startForeground(NOTICE,notification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(NOTICE,notification());}
+        try{if(Build.VERSION.SDK_INT>=34)startForeground(OneNotice.ID,OneNotice.top(OneNotice.WORK,notification()),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(OneNotice.ID,OneNotice.top(OneNotice.WORK,notification()));}
         catch(RuntimeException e){finish();return START_NOT_STICKY;}
         foreground=true;
         if(intent==null||STOP.equals(intent.getAction())){Runnable c=cancel;if(c!=null)c.run();finish();return START_NOT_STICKY;}
@@ -92,9 +92,10 @@ public final class WorkService extends Service {
     private void finish(){
         releaseWake();foreground=false;
         try{if(Build.VERSION.SDK_INT>=24)stopForeground(STOP_FOREGROUND_REMOVE);else stopForeground(true);}catch(RuntimeException ignored){}
+        OneNotice.clear(this,OneNotice.WORK);
         stopSelf();
     }
     private void releaseWake(){if(wake!=null){try{if(wake.isHeld())wake.release();}catch(RuntimeException ignored){}wake=null;}}
-    @Override public void onDestroy(){releaseWake();if(live==this)live=null;super.onDestroy();}
+    @Override public void onDestroy(){OneNotice.clear(this,OneNotice.WORK);releaseWake();if(live==this)live=null;super.onDestroy();}
     @Override public IBinder onBind(Intent intent){return null;}
 }

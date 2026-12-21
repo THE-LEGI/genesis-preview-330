@@ -77,8 +77,8 @@ public final class StudioService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         try {
-            if (Build.VERSION.SDK_INT >= 34) startForeground(NOTICE, notification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-            else startForeground(NOTICE, notification());
+            if (Build.VERSION.SDK_INT >= 34) startForeground(OneNotice.ID, OneNotice.top(OneNotice.STUDIO, notification()), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            else startForeground(OneNotice.ID, OneNotice.top(OneNotice.STUDIO, notification()));
         } catch (RuntimeException e) { JOBS.cancelAll(System.currentTimeMillis()); stopSelf(); return START_NOT_STICKY; }
         if (intent != null && CANCEL.equals(intent.getAction())) {
             StudioJobs.Job r = JOBS.running();
@@ -112,7 +112,7 @@ public final class StudioService extends Service {
     private void finishIfIdle() {
         if (working || JOBS.busy()) return;
         ImageEngine.release();
-        stopForeground(true);
+        stopForeground(true); OneNotice.clear(this, OneNotice.STUDIO);
         stopSelf();
     }
 
@@ -345,7 +345,7 @@ public final class StudioService extends Service {
         if (eta >= 0) detail += Lang.t(" · about ", " · noch etwa ") + StudioJobs.duration(eta);
         int waiting = JOBS.waiting();
         if (waiting > 0) detail += Lang.t(" · " + waiting + " waiting", " · " + waiting + " wartend");
-        b.setSmallIcon(android.R.drawable.ic_menu_gallery).setContentTitle("GENESIS · " + what).setContentText(detail)
+        b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("GENESIS · " + what).setContentText(detail)
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, Lang.t("Cancel", "Abbrechen"), stop);
         if (r != null) { if (r.progress >= 0) b.setProgress(1000, Math.round(r.progress * 1000), false); else b.setProgress(0, 0, true); }
@@ -366,7 +366,7 @@ public final class StudioService extends Service {
         long now = SystemClock.elapsedRealtime();
         if (now - lastNotice < 700 && JOBS.running() != null) return; // the system throttles frequent updates
         lastNotice = now;
-        try { getSystemService(NotificationManager.class).notify(NOTICE, notification()); } catch (RuntimeException ignored) {}
+        try { OneNotice.post(this, OneNotice.STUDIO, notification()); } catch (RuntimeException ignored) {}
     }
 
     private void announce(StudioJobs.Job j) {
@@ -376,7 +376,7 @@ public final class StudioService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, DONE_CHANNEL) : new Notification.Builder(this);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
         String text = StudioJobs.DOWNLOAD.equals(j.kind) ? Lang.t("Picture model installed and verified.", "Bildmodell installiert und geprüft.")
             : Lang.t("Your creation is ready in the gallery.", "Dein Werk ist in der Galerie bereit.");
-        b.setSmallIcon(android.R.drawable.ic_menu_gallery).setContentTitle("GENESIS").setContentText(text).setContentIntent(show).setAutoCancel(true)
+        b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("GENESIS").setContentText(text).setContentIntent(show).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE);
         try { getSystemService(NotificationManager.class).notify(DONE_NOTICE, b.build()); } catch (RuntimeException ignored) {}
     }
@@ -397,6 +397,7 @@ public final class StudioService extends Service {
     @Override public void onTaskRemoved(Intent rootIntent) { super.onTaskRemoved(rootIntent); } // jobs the owner started keep running, visibly
 
     @Override public void onDestroy() {
+        OneNotice.clear(this, OneNotice.STUDIO);
         JOBS.unlisten(listener);
         StudioJobs.Job r = JOBS.running();
         if (r != null) cancel(r.id);

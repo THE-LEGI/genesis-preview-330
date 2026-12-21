@@ -61,16 +61,16 @@ public final class CreatorService extends Service {
         PendingIntent show=PendingIntent.getActivity(this,27001,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,27002,new Intent(this,CreatorService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
-        return b.setSmallIcon(android.R.drawable.ic_menu_manage).setContentTitle("GENESIS · Background session")
+        return b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("GENESIS · Background session")
             .setContentText(running?"Processing approved local media":localCancellation!=null?"Working on local question":result!=null?"Creator result available":"Session open · idle")
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_SECRET)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop session",stop).build();
     }
-    private void notice(){if(!closing)try{getSystemService(NotificationManager.class).notify(NOTICE,notification());}catch(RuntimeException ignored){}}
+    private void notice(){if(!closing)try{OneNotice.post(this,OneNotice.SESSION,notification());}catch(RuntimeException ignored){}}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent==null||STOP.equals(intent.getAction())){end();return START_NOT_STICKY;}
         if(closing){stopSelf();return START_NOT_STICKY;}
-        try{if(Build.VERSION.SDK_INT>=34)startForeground(NOTICE,notification(),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(NOTICE,notification());}
+        try{if(Build.VERSION.SDK_INT>=34)startForeground(OneNotice.ID,OneNotice.top(OneNotice.SESSION,notification()),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(OneNotice.ID,OneNotice.top(OneNotice.SESSION,notification()));}
         catch(RuntimeException e){end();return START_NOT_STICKY;}
         if(APP.equals(intent.getAction())){
             if(appRequested)session.openApp();int id=intent.getIntExtra(WIDGET,-1);
@@ -107,8 +107,8 @@ public final class CreatorService extends Service {
     private void releaseWake(){if(wake!=null){try{if(wake.isHeld())wake.release();}catch(RuntimeException ignored){}wake=null;}}
     private void reconcile(){if(!session.active())end();else{notice();GenesisWidget.updateAll(this);}}
     private void cancelLocal(){if(localCancellation!=null){localCancellation.run();localCancellation=null;}}
-    private void end(){if(closing)return;closing=true;appRequested=false;jobRequested=false;widgetRequests.clear();session.stop();cancelLocal();if(cancellation!=null)cancellation.set(true);releaseWake();if(result!=null&&result.output!=null)result.output.delete();result=null;GenesisWidget.updateAll(this);stopForeground(true);stopSelf();}
+    private void end(){if(closing)return;closing=true;appRequested=false;jobRequested=false;widgetRequests.clear();session.stop();cancelLocal();if(cancellation!=null)cancellation.set(true);releaseWake();if(result!=null&&result.output!=null)result.output.delete();result=null;GenesisWidget.updateAll(this);stopForeground(true);OneNotice.clear(this,OneNotice.SESSION);stopSelf();}
     @Override public void onTaskRemoved(Intent rootIntent){appRequested=false;cancelLocal();session.closeApp();reconcile();super.onTaskRemoved(rootIntent);}
-    @Override public void onDestroy(){closing=true;appRequested=false;jobRequested=false;widgetRequests.clear();session.stop();cancelLocal();if(cancellation!=null)cancellation.set(true);releaseWake();if(result!=null&&result.output!=null)result.output.delete();worker.shutdownNow();if(live==this)live=null;GenesisWidget.updateAll(this);super.onDestroy();}
+    @Override public void onDestroy(){OneNotice.clear(this,OneNotice.SESSION);closing=true;appRequested=false;jobRequested=false;widgetRequests.clear();session.stop();cancelLocal();if(cancellation!=null)cancellation.set(true);releaseWake();if(result!=null&&result.output!=null)result.output.delete();worker.shutdownNow();if(live==this)live=null;GenesisWidget.updateAll(this);super.onDestroy();}
     @Override public IBinder onBind(Intent intent){return null;}
 }

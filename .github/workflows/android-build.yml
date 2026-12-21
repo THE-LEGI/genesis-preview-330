@@ -127,6 +127,7 @@ jobs:
           python3.11 host-tests/update50_test.py
           python3.11 host-tests/update51_test.py
           python3.11 host-tests/update52_test.py
+          python3.11 host-tests/update53_test.py
       - name: Test JNI finish and recovery handling (mock engine)
         run: bash scripts/test-native-mock.sh
       - name: Compile and verify APK

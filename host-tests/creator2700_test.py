@@ -12,7 +12,7 @@ manifest=ET.parse(root/'app/src/main/AndroidManifest.xml').getroot()
 sv=next(e for e in manifest.findall('application/service') if e.get(ns+'name')=='.CreatorService')
 checks={
  'service is private and not sticky':sv.get(ns+'exported')=='false' and sv.get(ns+'stopWithTask')=='false' and 'START_NOT_STICKY' in service and 'START_STICKY' not in service,
- 'foreground declaration and promotion':sv.get(ns+'foregroundServiceType')=='specialUse' and 'FOREGROUND_SERVICE_TYPE_SPECIAL_USE' in service and 'startForeground(NOTICE' in service,
+ 'foreground declaration and promotion':sv.get(ns+'foregroundServiceType')=='specialUse' and 'FOREGROUND_SERVICE_TYPE_SPECIAL_USE' in service and 'startForeground(OneNotice.ID' in service,
  'owner task closure': 'onTaskRemoved(Intent rootIntent){appRequested=false;cancelLocal();session.closeApp();reconcile();' in service,
  'widget explicit opening and closing': 'CreatorService.WIDGET,id' in widget and 'CreatorService.closeWidget(id)' in widget and 'void onDeleted' in widget and 'CreatorService.start(this,widget)' in main,
  'owner approved media before service submission': 'submit(()->call("authorize_local_action",args("password",pass).put("confirmed",true)),r->' in main and 'CreatorService.submit(this,op,uri,seed)' in main,

@@ -212,3 +212,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 3. Body check: she measures battery, heat, working memory, storage, running time and her own endings, about once an hour, compares with what is usual and warns on serious findings.
 4. Body check, apps: with Android's "Usage access" switched on by the owner she lists most used apps, longest in the background, most data (with unusual jumps), largest apps and new or updated ones.
 5. Body check, battery per app: her own estimate (battery drop shared by time on screen), marked as an estimate; a button opens Android's own battery page. No way around Android's protection is built.
+
+## Update 53 — collecting (not released)
+1. One notification: answering in the background, the open session and creating share one notification; the most important active one is shown.
+2. Her own mark in the phone's top bar (a G with a spark) instead of Android's stock icons.
