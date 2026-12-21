@@ -146,6 +146,37 @@ final class Body {
         return out;
     }
 
+    /** When each app was on the screen between from and to, from Android's usage events. Only with usage access. */
+    private static Map<String, List<long[]>> onScreen(Context c, long from, long to) {
+        Map<String, List<long[]>> out = new HashMap<>();
+        try {
+            UsageStatsManager um = (UsageStatsManager) c.getSystemService(Context.USAGE_STATS_SERVICE); if (um == null) return out;
+            android.app.usage.UsageEvents events = um.queryEvents(from, to); android.app.usage.UsageEvents.Event e = new android.app.usage.UsageEvents.Event();
+            Map<String, Long> open = new HashMap<>(); int seen = 0;
+            while (events != null && events.hasNextEvent() && seen++ < 60000) {
+                events.getNextEvent(e); String pkg = e.getPackageName(); if (pkg == null) continue;
+                if (e.getEventType() == 1) { if (!open.containsKey(pkg)) open.put(pkg, e.getTimeStamp()); }// came to the screen
+                else if (e.getEventType() == 2 || e.getEventType() == 23) { Long start = open.remove(pkg); if (start != null && e.getTimeStamp() > start) { List<long[]> l = out.get(pkg); if (l == null) { l = new ArrayList<>(); out.put(pkg, l); } l.add(new long[]{start, e.getTimeStamp()}); } }// left the screen
+            }
+            for (Map.Entry<String, Long> still : open.entrySet()) { List<long[]> l = out.get(still.getKey()); if (l == null) { l = new ArrayList<>(); out.put(still.getKey(), l); } l.add(new long[]{still.getValue(), to}); }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    /** Her estimate of which apps the battery went to in the last day. */
+    private static List<String> batteryLines(Context c, JSONArray samples, long now) {
+        List<String> lines = new ArrayList<>(); PackageManager pm = c.getPackageManager();
+        try {
+            Map<String, Double> blame = BodyRules.blame(samples, onScreen(c, now - BodyRules.DAY, now), now - BodyRules.DAY, now + 1);
+            double total = 0; for (Double v : blame.values()) total += v; if (total < 3) return lines;
+            List<Map.Entry<String, Double>> l = new ArrayList<>(blame.entrySet()); Collections.sort(l, (a, b) -> Double.compare(b.getValue(), a.getValue()));
+            lines.add(Lang.t("Where the battery went, last 24 hours (my estimate, ", "Wohin der Akku ging, letzte 24 Stunden (meine Schätzung, ") + Math.round(total) + Lang.t(" % measured unplugged):", " % ohne Ladekabel gemessen):"));
+            int shown = 0;
+            for (Map.Entry<String, Double> e : l) { if (e.getValue() < 0.5 || shown++ >= 6) continue; lines.add("  • " + (e.getKey().isEmpty() ? Lang.t("Screen off and background", "Bildschirm aus und Hintergrund") : label(pm, e.getKey())) + " · " + Lang.t("about ", "etwa ") + BodyRules.one(e.getValue()) + " %"); }
+        } catch (Exception ignored) {}
+        return lines;
+    }
+
     /** What the apps did. Lines for the report; warnings go into the list given. Only with usage access. */
     static List<String> apps(Context c, long now, List<BodyRules.Finding> warnings) {
         List<String> lines = new ArrayList<>(); PackageManager pm = c.getPackageManager();
@@ -197,6 +228,7 @@ final class Body {
         long now = System.currentTimeMillis(); JSONArray samples = record(c);
         List<BodyRules.Finding> findings = BodyRules.judge(samples, exits(c), now);
         boolean allowed = usageAllowed(c); List<String> appLines = allowed ? apps(c, now, findings) : new ArrayList<String>();
+        if (allowed) appLines.addAll(0, batteryLines(c, samples, now));
         Report r = new Report(); r.level = BodyRules.worst(findings);
         StringBuilder s = new StringBuilder();
         r.headline = r.level == BodyRules.SERIOUS ? Lang.t("Something needs your attention.", "Etwas braucht deine Aufmerksamkeit.") : r.level == BodyRules.WARN ? Lang.t("Mostly fine, with points to look at.", "Im Großen in Ordnung, mit Punkten zum Ansehen.") : Lang.t("Everything looks fine.", "Alles sieht gut aus.");
@@ -206,7 +238,7 @@ final class Body {
         if (allowed) { if (appLines.isEmpty()) s.append("\n").append(Lang.t("Android gave me no app figures yet.", "Android hat mir noch keine App-Zahlen gegeben.")); for (String line : appLines) s.append("\n").append(line); }
         else s.append("\n").append(Lang.t("Apps: to see which apps are used most, load the most data and are largest, switch on \"Usage access\" for Gen. The button below opens that Android page.", "Apps: Damit ich sehe, welche Apps am meisten genutzt werden, die meisten Daten laden und am größten sind, schalte den „Nutzungszugriff“ für Gen ein. Der Knopf unten öffnet diese Android-Seite."));
         s.append("\n\n").append(Lang.t("Measurements so far: ", "Messwerte bisher: ")).append(samples.length()).append(Lang.t(". The longer I watch, the better I know what is usual.", ". Je länger ich beobachte, desto besser weiß ich, was üblich ist."));
-        s.append("\n").append(Lang.t("Limit: Android does not show me the battery use or working memory of single other apps. I see time in use, data and size.", "Grenze: Android zeigt mir nicht den Akkuverbrauch oder Arbeitsspeicher einzelner anderer Apps. Ich sehe Nutzungszeit, Daten und Größe."));
+        s.append("\n").append(Lang.t("Limit: Android does not show me the battery use or working memory of single other apps. The battery list above is my own estimate from what was on the screen while the battery dropped. Android's exact figures: the button \"Android's battery page\", and for memory Settings → Battery and device care → Memory.", "Grenze: Android zeigt mir nicht den Akkuverbrauch oder Arbeitsspeicher einzelner anderer Apps. Die Akku-Liste oben ist meine eigene Schätzung aus dem, was auf dem Bildschirm war, während der Akku sank. Androids genaue Zahlen: der Knopf „Androids Akku-Seite“, und für den Speicher Einstellungen → Akku und Gerätewartung → Arbeitsspeicher."));
         r.text = s.toString();
         return r;
     }

@@ -122,6 +122,31 @@ final class BodyRules {
         return out;
     }
 
+    /**
+     * An estimate of where the battery went: every drop between two unplugged measurements is shared out by how long
+     * each app was on the screen in that time. What is left (screen off, background) is filed under "". Percent points.
+     * This is her own reckoning from her measurements, not Android's per-app figure, and the report says so.
+     */
+    static java.util.Map<String, Double> blame(JSONArray samples, java.util.Map<String, List<long[]>> onScreen, long from, long to) {
+        java.util.Map<String, Double> out = new java.util.HashMap<>();
+        for (int i = 1; i < samples.length(); i++) {
+            JSONObject a = samples.optJSONObject(i - 1), b = samples.optJSONObject(i); if (a == null || b == null) continue;
+            long ta = a.optLong("t"), tb = b.optLong("t");
+            if (ta < from || tb > to || tb <= ta || tb - ta > 3 * HOUR || a.optBoolean("charging") || b.optBoolean("charging")) continue;
+            int drop = a.optInt("level", -1) - b.optInt("level", -1); if (a.optInt("level", -1) < 0 || b.optInt("level", -1) < 0 || drop <= 0) continue;
+            double length = tb - ta, used = 0;
+            java.util.Map<String, Double> part = new java.util.HashMap<>();
+            for (java.util.Map.Entry<String, List<long[]>> e : onScreen.entrySet()) {
+                long overlap = 0; for (long[] seg : e.getValue()) overlap += Math.max(0, Math.min(seg[1], tb) - Math.max(seg[0], ta));
+                if (overlap > 0) { part.put(e.getKey(), (double) overlap); used += overlap; }
+            }
+            double scale = used > length ? length / used : 1;
+            for (java.util.Map.Entry<String, Double> e : part.entrySet()) { Double had = out.get(e.getKey()); out.put(e.getKey(), (had == null ? 0 : had) + drop * e.getValue() * scale / length); }
+            double rest = drop * Math.max(0, length - used * scale) / length; Double had = out.get(""); out.put("", (had == null ? 0 : had) + rest);
+        }
+        return out;
+    }
+
     static int worst(List<Finding> findings) { int w = INFO; for (Finding f : findings) w = Math.max(w, f.level); return w; }
 
     /** Keeps the last seven days and at most MAX_SAMPLES entries. */

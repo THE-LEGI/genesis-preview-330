@@ -30,4 +30,7 @@ ok('Body.watch(app,!watch);BodyJob.ensure(app);' in JAVA,'the switch is in the b
 # memory card by default
 ok('private void autoCard(){' in JAVA and 'if(!StorageHome.wanted(this)&&!first)return;' in JAVA and 'moveStorage(true);' in JAVA,'with a card in the phone the big files go there by themselves; a later choice for the phone stands')
 ok('card.getUsableSpace()<left+(512L<<20)' in JAVA,'she does not start moving when the card is too full')
+ok('my own estimate from what was on the screen' in BODY and 'ACTION_POWER_USAGE_SUMMARY' in JAVA,'the battery list per app is marked as her estimate; Android\'s own page is one tap away')
+for word in ('BATTERY_STATS','android.permission.DUMP','dumpsys','getDeclaredMethod','Runtime.getRuntime'):
+    ok(word not in BODY and word not in MAN and word not in JOB,'no way around Android\'s protection: '+word)
 print('update52_test: '+str(n)+' checks passed')

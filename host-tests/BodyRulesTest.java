@@ -64,6 +64,14 @@ public final class BodyRulesTest {
         // data outliers
         ok(BodyRules.unusualData(900L << 20, 600L << 20) && !BodyRules.unusualData(200L << 20, 0) && !BodyRules.unusualData(900L << 20, 6000L << 20), "unusual data needs both: much, and much more than usual");
         ok(BodyRules.size(3 * GB / 2).equals("1.5 GB") && BodyRules.span(125 * 60000L).equals("2 h 5 min"), "sizes and times read plainly");
+        // battery estimate: 10 % dropped in one hour, app A on screen 30 min, app B 15 min, rest screen off
+        JSONArray two = new JSONArray(); two.put(s(NOW - H, 80, false)).put(s(NOW, 70, false));
+        java.util.Map<String, List<long[]>> on = new java.util.HashMap<>();
+        on.put("a", java.util.Arrays.asList(new long[]{NOW - H, NOW - H / 2})); on.put("b", java.util.Arrays.asList(new long[]{NOW - H / 4, NOW + H}));
+        java.util.Map<String, Double> blame = BodyRules.blame(two, on, NOW - 2 * H, NOW + 1);
+        ok(Math.abs(blame.get("a") - 5) < 0.01 && Math.abs(blame.get("b") - 2.5) < 0.01 && Math.abs(blame.get("") - 2.5) < 0.01, "the battery estimate shares a drop by time on screen");
+        two = new JSONArray(); two.put(s(NOW - H, 80, true)).put(s(NOW, 90, true));
+        ok(BodyRules.blame(two, on, NOW - 2 * H, NOW + 1).isEmpty(), "no estimate from charging time");
         Lang.set(Lang.GERMAN, "de");
         ok(find(BodyRules.judge(hot, null, NOW), "temp").text.startsWith("Akkutemperatur"), "German too");
         System.out.println("BodyRulesTest: " + n + " checks passed");
