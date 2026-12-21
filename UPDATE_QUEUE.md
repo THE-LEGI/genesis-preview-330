@@ -201,3 +201,5 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 10. Videos: media volume at zero is shown with a one-tap fix; volume keys change the media volume.
 11. The sound of a video can be heard alone and saved as its own file (⋮ menu, Audio tab).
 12. Sign-in: the owner signs in by hand in her browser window; the sign-in is kept on the phone and used for downloads. She never types or reads a password. Payment (402) stays blocked.
+13. Files list: a small square picture in front of every picture row instead of the purple circle.
+14. Preview rows: one tap gets the full picture from its own page and shows it; the arrow saves the full picture. The question "Open its page / Show this preview" is gone.

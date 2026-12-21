@@ -527,6 +527,51 @@ final class Viewer {
         next[0].run();
     }
 
+    /** A small square copy of a picture for the files list. Loaded a few at a time, scaled down, never saved; the same address rules as for every page. */
+    private static void thumb(final Activity a, final android.widget.ImageView into, final String url, final String agent, final String page, java.util.concurrent.ExecutorService pool, final java.util.concurrent.atomic.AtomicBoolean closed, final Map<String, android.graphics.Bitmap> cache, final int px) {
+        android.graphics.Bitmap have = cache.get(url); if (have != null) { into.setImageBitmap(have); return; }
+        if (!allowed(url) || pool.isShutdown()) return;
+        try { pool.execute(() -> {
+            java.net.HttpURLConnection c = null;
+            try {
+                String at = url; int hops = 0;
+                while (true) {
+                    if (closed.get() || !allowed(at)) return;
+                    c = (java.net.HttpURLConnection) new java.net.URL(at).openConnection(); c.setInstanceFollowRedirects(false); c.setConnectTimeout(8000); c.setReadTimeout(12000);
+                    for (Map.Entry<String, String> e : headersFor(at, agent, page).entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
+                    int code = c.getResponseCode(); String location = c.getHeaderField("Location");
+                    if (code >= 300 && code < 400 && location != null && hops++ < 4) { at = new java.net.URL(new java.net.URL(at), location).toString(); c.disconnect(); c = null; continue; }
+                    if (code != 200) return;
+                    break;
+                }
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(); byte[] buffer = new byte[16384]; int n;
+                try (java.io.InputStream in = c.getInputStream()) { while ((n = in.read(buffer)) > 0) { if (closed.get() || out.size() + n > 6 * 1024 * 1024) return; out.write(buffer, 0, n); } }
+                byte[] data = out.toByteArray();
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); o.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o);
+                int sample = 1; while (o.outWidth / (sample * 2) >= px && o.outHeight / (sample * 2) >= px) sample *= 2;
+                o = new android.graphics.BitmapFactory.Options(); o.inSampleSize = sample; o.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
+                final android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o);
+                if (bitmap == null || closed.get()) return;
+                cache.put(url, bitmap);
+                new Handler(Looper.getMainLooper()).post(() -> { if (!closed.get() && !gone(a)) into.setImageBitmap(bitmap); });
+            } catch (Exception | OutOfMemoryError ignored) {
+            } finally { if (c != null) c.disconnect(); }
+        }); } catch (RuntimeException ignored) {}
+    }
+
+    /** The full picture behind a preview: she opens the preview's own page once, takes its main picture, and remembers it for this list. Falls back to the preview. */
+    private static void fullPicture(final Activity a, final Host h, final JSONObject item, final String target, final String preview, final android.webkit.ValueCallback<String> then) {
+        String known = item.optString("f"); if (allowed(known)) { then.onReceiveValue(known); return; }
+        final String js; try { js = script(a, "main", ""); } catch (Exception e) { then.onReceiveValue(preview); return; }
+        final Visitor v = new Visitor(a, h, Lang.t("Getting the full picture", "Hole das volle Bild"));
+        v.visit(target, js, 1100, value -> {
+            String u = ""; try { if (value != null) u = object(value).optString("u"); } catch (Exception ignored) {}
+            v.finish(); if (gone(a)) return;
+            if (allowed(u)) { try { item.put("f", u); } catch (Exception ignored) {} then.onReceiveValue(u); }
+            else { try { android.widget.Toast.makeText(a, Lang.t("I found no larger picture on its page. This is the preview.", "Auf seiner Seite habe ich kein größeres Bild gefunden. Das ist die Vorschau."), android.widget.Toast.LENGTH_LONG).show(); } catch (RuntimeException ignored) {} then.onReceiveValue(preview); }
+        });
+    }
+
     /** The three-dot menu of a viewer screen. */
     private static TextView more(final Activity a, Host h, int color, final Runnable download) { return more(a, h, color, download, null, null); }
     /** The three-dot menu: download, and for a video also its sound alone (listen or save). */
@@ -673,6 +718,9 @@ final class Viewer {
 
     /** What the page holds, shown like a file app: Videos, Pictures and Audio as three buttons, each a list. */
     private static void showFiles(final Activity a, final Host h, JSONArray found, final String agent, final String page) {
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
+        final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final Map<String, android.graphics.Bitmap> thumbs = new java.util.concurrent.ConcurrentHashMap<>();
         if (gone(a)) return;
         final String[] kinds = {"video", "image", "audio"};
         final List<List<JSONObject>> lists = new ArrayList<>();
@@ -722,27 +770,32 @@ final class Viewer {
                 String label = o.optString("l"); String file = Uri.parse(u).getLastPathSegment(); if (file == null || file.isEmpty()) file = PictureSaver.site(u);
                 final String shown = label.isEmpty() ? file : label;
                 LinearLayout row = new LinearLayout(a); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(h.dp(4), h.dp(8), h.dp(4), h.dp(8)); row.setMinimumHeight(h.dp(60)); row.setFocusable(true);
-                TextView icon = new TextView(a); icon.setText("video".equals(kind) ? "▶" : "audio".equals(kind) ? "♪" : "▣"); icon.setTextSize(18); icon.setTextColor(h.background()); icon.setGravity(Gravity.CENTER);
-                android.graphics.drawable.GradientDrawable round = new android.graphics.drawable.GradientDrawable(); round.setShape(android.graphics.drawable.GradientDrawable.OVAL); round.setColor(h.accent()); icon.setBackground(round);
-                row.addView(icon, new LinearLayout.LayoutParams(h.dp(40), h.dp(40)));
+                // Update 51: a square in front of each row; for pictures it shows the picture itself, small.
+                android.graphics.drawable.GradientDrawable square = new android.graphics.drawable.GradientDrawable(); square.setCornerRadius(h.dp(6)); square.setColor("image".equals(kind) ? 0xFF1C1C22 : h.accent());
+                if ("image".equals(kind)) {
+                    android.widget.ImageView small = new android.widget.ImageView(a); small.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP); small.setBackground(square); small.setClipToOutline(true);
+                    row.addView(small, new LinearLayout.LayoutParams(h.dp(64), h.dp(64)));
+                    thumb(a, small, u, agent, page, pool, closed, thumbs, h.dp(64));
+                } else {
+                    TextView icon = new TextView(a); icon.setText("video".equals(kind) ? "▶" : "♪"); icon.setTextSize(20); icon.setTextColor(h.background()); icon.setGravity(Gravity.CENTER); icon.setBackground(square);
+                    row.addView(icon, new LinearLayout.LayoutParams(h.dp(64), h.dp(64)));
+                }
                 LinearLayout texts = new LinearLayout(a); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(h.dp(14), 0, h.dp(6), 0);
                 TextView name = new TextView(a); name.setText(shown); name.setTextSize(15); name.setTextColor(h.text()); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
                 final String pageOfPicture = o.optString("p"); final boolean thumbnail = "image".equals(kind) && allowed(pageOfPicture);
                 String size = o.optInt("w") > 0 ? o.optInt("w") + "×" + o.optInt("h") + " · " : "image".equals(kind) ? Lang.t("largest version · ", "größte Fassung · ") : "";
-                TextView sub = new TextView(a); sub.setText((i + 1) + " · " + (thumbnail ? Lang.t("preview · the full picture is on its own page", "Vorschau · das volle Bild liegt auf seiner eigenen Seite") : size + (label.isEmpty() ? PictureSaver.site(u) : file))); sub.setTextSize(12); sub.setTextColor(h.secondary()); sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                TextView sub = new TextView(a); sub.setText((i + 1) + " · " + (thumbnail ? Lang.t("tap for the full picture", "tippen für das volle Bild") : size + (label.isEmpty() ? PictureSaver.site(u) : file))); sub.setTextSize(12); sub.setTextColor(h.secondary()); sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
                 texts.addView(name); texts.addView(sub); row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
                 // Update 51: tapping a download button is the request; there is no second question.
                 final Runnable download = () -> download(a, h, u, agent, page);
                 final Runnable listen = "video".equals(kind) ? () -> listen(a, h, u, shown, agent, page) : null, sound = "video".equals(kind) ? () -> saveSound(a, h, u, shown, agent, page) : null;
                 if ("video".equals(kind)) row.addView(more(a, h, h.text(), download, listen, sound));
-                if (!thumbnail) row.addView(arrow(a, h, h.accent(), download));
+                // Update 51: a preview row fetches the full picture from its own page by itself; one tap shows it, the arrow saves it.
+                if (thumbnail) row.addView(arrow(a, h, h.accent(), () -> fullPicture(a, h, o, pageOfPicture, u, best -> download(a, h, best, agent, best.equals(u) ? page : pageOfPicture))));
+                else row.addView(arrow(a, h, h.accent(), download));
                 row.setOnClickListener(v -> {
-                    if (thumbnail) {
-                        // The page only shows a small preview here; the full picture is one page further.
-                        new AlertDialog.Builder(a).setTitle(shown).setItems(new String[]{Lang.t("Open its page for the full picture", "Seine Seite für das volle Bild öffnen"), Lang.t("Show this preview", "Diese Vorschau zeigen")}, (dd, which) -> {
-                            if (which == 0) { dialog.dismiss(); browse(a, pageOfPicture, h); } else picture(a, h, u, shown, download);
-                        }).show();
-                    } else if ("image".equals(kind)) picture(a, h, u, shown, download);
+                    if (thumbnail) fullPicture(a, h, o, pageOfPicture, u, best -> picture(a, h, best, shown, () -> download(a, h, best, agent, best.equals(u) ? page : pageOfPicture)));
+                    else if ("image".equals(kind)) picture(a, h, u, shown, download);
                     else watch(a, h, u, kind, shown, page, download, listen, sound);
                 });
                 list.addView(row);
@@ -776,7 +829,7 @@ final class Viewer {
         root.addView(tabs);
         android.widget.ScrollView scroll = new android.widget.ScrollView(a); scroll.addView(list); root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         close.setOnClickListener(v -> dialog.dismiss());
-        dialog.setOnDismissListener(d -> OPEN.remove(dialog));
+        dialog.setOnDismissListener(d -> { OPEN.remove(dialog); closed.set(true); pool.shutdownNow(); });
         fill[0].run(); dialog.show();
     }
 
