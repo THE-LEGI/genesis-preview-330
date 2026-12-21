@@ -680,7 +680,7 @@ final class Viewer {
         final TextView line = new TextView(a); line.setTextSize(13); line.setTextColor(h.secondary()); line.setText(Lang.t("Reading the video…", "Lese das Video…")); line.setPadding(0, h.dp(6), 0, 0);
         box.addView(bar, new LinearLayout.LayoutParams(-1, -2)); box.addView(line);
         final java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean(false), finished = new java.util.concurrent.atomic.AtomicBoolean(false);
-        final AlertDialog dialog = new AlertDialog.Builder(a).setTitle(Lang.t("Saving the sound", "Speichere den Ton")).setView(box).setCancelable(false).setNegativeButton(Lang.t("Stop", "Stoppen"), null).create();
+        final AlertDialog dialog = DialogStyle.builder(a).setTitle(Lang.t("Saving the sound", "Speichere den Ton")).setView(box).setCancelable(false).setNegativeButton(Lang.t("Stop", "Stoppen"), null).create();
         OPEN.add(dialog);
         dialog.setOnDismissListener(d -> { OPEN.remove(dialog); stop.set(true); });
         dialog.show();
@@ -905,7 +905,7 @@ final class Viewer {
     private static void askSave(final Activity a, final Host h, final String fileUrl, final String mime, long length, final String agent, final String page) {
         if (gone(a)) return;
         String name = Uri.parse(fileUrl).getLastPathSegment();
-        new AlertDialog.Builder(a).setTitle(Lang.t("Save this file?", "Diese Datei speichern?"))
+        DialogStyle.builder(a).setTitle(Lang.t("Save this file?", "Diese Datei speichern?"))
             .setMessage((name == null ? fileUrl : name) + (length > 0 ? " · " + PagePictures.size(length) : "") + "\n\n" + Lang.t("It is saved unchanged, sorted by website, on your memory card when one is in the phone.", "Sie wird unverändert gespeichert, nach Website sortiert, auf deiner Speicherkarte, wenn eine im Handy steckt."))
             .setNegativeButton(Lang.t("Cancel", "Abbrechen"), null)
             .setPositiveButton(Lang.t("Save", "Speichern"), (d, w) -> download(a, h, fileUrl, agent, page)).show();
@@ -923,7 +923,7 @@ final class Viewer {
         final TextView line = new TextView(a); line.setTextSize(13); line.setTextColor(h.secondary()); line.setText(Lang.t("Connecting…", "Verbinde…")); line.setPadding(0, h.dp(6), 0, 0);
         box.addView(name); box.addView(bar, new LinearLayout.LayoutParams(-1, -2)); box.addView(line);
         final java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean(false), finished = new java.util.concurrent.atomic.AtomicBoolean(false);
-        final AlertDialog dialog = new AlertDialog.Builder(a).setTitle(Lang.t("Downloading", "Lade herunter")).setView(box).setCancelable(false)
+        final AlertDialog dialog = DialogStyle.builder(a).setTitle(Lang.t("Downloading", "Lade herunter")).setView(box).setCancelable(false)
             .setNegativeButton(Lang.t("Stop", "Stoppen"), null).setPositiveButton(Lang.t("Play", "Abspielen"), null).create();
         OPEN.add(dialog);
         final java.util.concurrent.atomic.AtomicReference<java.net.HttpURLConnection> live = new java.util.concurrent.atomic.AtomicReference<>();

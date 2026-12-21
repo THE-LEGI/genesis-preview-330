@@ -548,7 +548,7 @@ public class MainActivity extends Activity {
         @Override public AlertDialog.Builder setPositiveButton(CharSequence t,android.content.DialogInterface.OnClickListener l){return super.setPositiveButton(t instanceof String?Lang.ui((String)t):t,l);}
         @Override public AlertDialog.Builder setNegativeButton(CharSequence t,android.content.DialogInterface.OnClickListener l){return super.setNegativeButton(t instanceof String?Lang.ui((String)t):t,l);}
         @Override public AlertDialog.Builder setNeutralButton(CharSequence t,android.content.DialogInterface.OnClickListener l){return super.setNeutralButton(t instanceof String?Lang.ui((String)t):t,l);}
-        @Override public AlertDialog create(){if(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()))stopSpeech();AlertDialog dialog=super.create();dialogs.add(dialog);dialog.setOnDismissListener(d->dialogs.remove(dialog));return dialog;}
+        @Override public AlertDialog create(){if(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()))stopSpeech();AlertDialog dialog=DialogStyle.watch(super.create());dialogs.add(dialog);dialog.setOnDismissListener(d->dialogs.remove(dialog));return dialog;}
     }
     private void closeDialogs(){Viewer.closeAll();for(AlertDialog d:new java.util.ArrayList<>(dialogs))d.dismiss();dialogs.clear();}
     private boolean busy, closed;

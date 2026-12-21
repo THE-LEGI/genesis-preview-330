@@ -205,3 +205,6 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 14. Preview rows: one tap gets the full picture from its own page and shows it; the arrow saves the full picture. The question "Open its page / Show this preview" is gone.
 15. Video rows show a frame of the video and its length; sound rows show only the length of their video.
 16. Picture screen: the ⋮ menu offers "Download" and "Open website" (the page the picture comes from).
+
+## Update 52 — collecting (not released)
+1. Window design: every small window is a dark rounded card with a violet edge; buttons are real buttons (main one filled, others outlined); list choices are separate rows. Texts and behaviour unchanged.
