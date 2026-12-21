@@ -55,6 +55,7 @@ final class DialogStyle {
         button(dialog.getButton(AlertDialog.BUTTON_POSITIVE), true, d);
         button(dialog.getButton(AlertDialog.BUTTON_NEGATIVE), false, d);
         button(dialog.getButton(AlertDialog.BUTTON_NEUTRAL), false, d);
+        keepButtonsVisible(dialog);
         final ListView list = dialog.getListView();
         if (list != null) {
             list.setDivider(new ColorDrawable(Color.TRANSPARENT)); list.setDividerHeight(0); list.setSelector(new ColorDrawable(Color.TRANSPARENT));
@@ -71,6 +72,28 @@ final class DialogStyle {
                 if (many != null) for (int i = 0; i < many.size(); i++) if (many.valueAt(i)) list.setItemChecked(many.keyAt(i), true);
             }
         }
+    }
+
+    /**
+     * Update 54: buttons are never hidden behind scrolling. When a window has much text and its buttons stand below
+     * each other, Android only keeps the first button in view and makes the rest scroll. Here the button area asks
+     * for its full height, so the text scrolls instead and every button stays visible.
+     */
+    private static void keepButtonsVisible(AlertDialog dialog) {
+        Button any = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (any == null || any.getVisibility() != View.VISIBLE) any = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        if (any == null || any.getVisibility() != View.VISIBLE) any = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if (any == null || !(any.getParent() instanceof ViewGroup)) return;
+        final ViewGroup bar = (ViewGroup) any.getParent();
+        if (!(bar.getParent() instanceof android.widget.ScrollView)) return;
+        final android.widget.ScrollView panel = (android.widget.ScrollView) bar.getParent();
+        final int[] asked = {0};
+        bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int want = (b - t) + panel.getPaddingTop() + panel.getPaddingBottom();
+            if (want <= 0 || want == asked[0]) return;
+            asked[0] = want;
+            panel.post(() -> { try { panel.setMinimumHeight(asked[0]); panel.requestLayout(); } catch (RuntimeException ignored) {} });
+        });
     }
 
     /** Hands every row of a list through unchanged, only dressed as a tappable row. */

@@ -221,3 +221,4 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 ## Update 54 — collecting (not released)
 1. Main screen: the G stands free, without the dark square behind it.
 2. Windows with a list (for example Updates) are as tall as their choices, so all are seen without scrolling.
+3. Windows with much text: the buttons always stay visible; the text scrolls instead.

@@ -34,4 +34,5 @@ ok('card.getUsableSpace()<left+(512L<<20)' in JAVA,'she does not start moving wh
 ok('my own estimate from what was on the screen' in BODY and 'ACTION_POWER_USAGE_SUMMARY' in JAVA,'the battery list per app is marked as her estimate; Android\'s own page is one tap away')
 for word in ('BATTERY_STATS','android.permission.DUMP','dumpsys','getDeclaredMethod','Runtime.getRuntime'):
     ok(word not in BODY and word not in MAN and word not in JOB,'no way around Android\'s protection: '+word)
+ok('private static void keepButtonsVisible(AlertDialog dialog)' in STYLE and 'panel.setMinimumHeight(asked[0])' in STYLE and 'keepButtonsVisible(dialog);' in STYLE,'buttons never hide behind scrolling; the text scrolls instead')
 print('update52_test: '+str(n)+' checks passed')
