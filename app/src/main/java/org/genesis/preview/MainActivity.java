@@ -2050,7 +2050,7 @@ public class MainActivity extends Activity {
         File dir=modelDir();if(!dir.isDirectory()&&!dir.mkdirs())return new JSONObject().put("error","Cannot create model folder.");
         File part=ModelStore.downloadPart(dir,e.slot);final long[] shown={-1};
         String sha;
-        try{sha=ModelDownload.fetch(ModelDownload.https(IMPORT_CANCELLED::get),e.url(),part,e.size,e.sha256,IMPORT_CANCELLED::get,(done,total)->{long pct=done*100/total;if(pct==shown[0])return;shown[0]=pct;runOnUiThread(()->status.setText(Lang.t("Downloading ","Lade ")+e.label+" · "+(done/1048576)+" / "+(total/1048576)+" MB ("+pct+" %)"));});}
+        try{sha=ModelDownload.fetch(ModelDownload.https(IMPORT_CANCELLED::get),e.url(),part,e.size,e.sha256,IMPORT_CANCELLED::get,(done,total)->{long pct=done*100/total;if(pct==shown[0])return;shown[0]=pct;WorkService.progress(getApplicationContext(),Lang.t("Downloading ","Lade ")+e.label,(int)(done*1000/total));runOnUiThread(()->status.setText(Lang.t("Downloading ","Lade ")+e.label+" · "+(done/1048576)+" / "+(total/1048576)+" MB ("+pct+" %)"));});}
         catch(IOException x){return new JSONObject().put("error",x.getMessage());}
         boolean chat=ModelStore.CHAT.equals(e.slot);
         try{ModelStore.publish(dir,e.slot,part,IMPORT_CANCELLED::get,f->{JSONObject info=call("staged_model_info",new JSONObject().put("path",f.getAbsolutePath()).put("slot",e.slot));if(info.has("error")||!info.optBoolean("compatible_candidate"))throw new IOException("Unsupported model.");if(NativeChat.AVAILABLE){if(chat)NativeChat.release();else NativeChat.releaseEmbedding();}},true);}
@@ -2460,7 +2460,7 @@ public class MainActivity extends Activity {
         IMPORT_CANCELLED.set(false);vault=null;
         submit(()->{
             try{
-                long moved=StorageHome.move(this,toCard,IMPORT_CANCELLED::get,(done,total)->{if(total>0&&done%(64L<<20)<(1L<<20)){long pct=done*100/total;runOnUiThread(()->{if(!closed&&busy)status.setText(Lang.t("Moving data… ","Verschiebe Daten … ")+pct+" %");});}});
+                long moved=StorageHome.move(this,toCard,IMPORT_CANCELLED::get,(done,total)->{if(total>0&&done%(64L<<20)<(1L<<20)){long pct=done*100/total;WorkService.progress(getApplicationContext(),Lang.t("Moving data to the memory card","Verschiebe Daten auf die Speicherkarte"),(int)(done*1000/total));runOnUiThread(()->{if(!closed&&busy)status.setText(Lang.t("Moving data… ","Verschiebe Daten … ")+pct+" %");});}});
                 if(toCard)try{JSONObject r=call("card_snapshot",new JSONObject().put("folder",new File(StorageHome.card(this),StorageHome.COPIES).getAbsolutePath()));if(!r.has("error"))getPreferences(MODE_PRIVATE).edit().putLong("card-copy-time",System.currentTimeMillis()).apply();}catch(Exception ignored){}
                 return new JSONObject().put("moved",moved);
             }catch(IOException e){return new JSONObject().put("error",String.valueOf(e.getMessage()));}

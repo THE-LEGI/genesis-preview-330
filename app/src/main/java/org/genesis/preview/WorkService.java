@@ -35,7 +35,7 @@ public final class WorkService extends Service {
         catch(RuntimeException e){wanted=false;cancel=null;return false;}
     }
     static void end(Context c){
-        wanted=false;cancel=null;note="";
+        wanted=false;cancel=null;note="";permille=-1;
         // Never stopService() here: Android ends the app if a service requested with startForegroundService()
         // is stopped before it went to the foreground (a quick answer finishes within milliseconds).
         // A service that has not started yet sees wanted=false in onStartCommand and ends itself.
@@ -43,9 +43,19 @@ public final class WorkService extends Service {
     }
     static boolean wanted(){return wanted;}
     private static volatile String note="";
+    private static volatile int permille=-1;private static volatile long progressShown;
+    /** Update 53: a loading bar in the notification while she downloads or moves something. permille 0..1000, below 0 takes the bar away. Never content. */
+    static void progress(Context c,String line,int value){
+        int v=value<0?-1:Math.min(1000,value);long now=android.os.SystemClock.elapsedRealtime();
+        boolean same=v==permille&&(line==null?"":line).equals(note);note=line==null?"":line;permille=v;
+        WorkService s=live;if(s==null||!s.foreground||same)return;
+        if(v>=0&&v<1000&&now-progressShown<700)return;// Android drops updates that come too fast
+        progressShown=now;
+        try{OneNotice.post(c,OneNotice.WORK,s.notification());if(s.wake!=null)s.wake.acquire(WAKE_LIMIT_MS);}catch(RuntimeException ignored){}
+    }
     /** Update 45: a short progress line such as "Task 2 of 5". Never content. Also renews the time the processor may stay awake. */
     static void note(Context c,String line){
-        note=line==null?"":line;WorkService s=live;if(s==null||!s.foreground)return;
+        note=line==null?"":line;permille=-1;WorkService s=live;if(s==null||!s.foreground)return;
         try{NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null)OneNotice.post(c,OneNotice.WORK,s.notification());if(s.wake!=null)s.wake.acquire(WAKE_LIMIT_MS);}catch(RuntimeException ignored){}
     }
     private static final String DONE_CHANNEL="genesis_done";private static final int DONE_NOTICE=27103;
@@ -74,7 +84,7 @@ public final class WorkService extends Service {
         return b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("GENESIS is working","GENESIS arbeitet"))
             .setContentText(note.isEmpty()?Lang.t("Finishing your request in the background. Tap to open.","Deine Anfrage wird im Hintergrund fertiggestellt. Tippen zum Öffnen."):note)
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel,Lang.t("Stop","Stopp"),stop).build();
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel,Lang.t("Stop","Stopp"),stop).setProgress(permille>=0?1000:0,Math.max(0,permille),false).build();
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         // Android requires startForeground after startForegroundService, also when the job is already over.

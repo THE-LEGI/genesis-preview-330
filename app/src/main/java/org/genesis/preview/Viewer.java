@@ -944,7 +944,7 @@ final class Viewer {
             if (got > 0) {
                 long seconds = Math.max(1, (android.os.SystemClock.elapsedRealtime() - started) / 1000);
                 String speed = PagePictures.size(got / seconds) + "/s";
-                if (total > 0) { bar.setIndeterminate(false); bar.setProgress((int) (got * 1000 / total)); line.setText((got * 100 / total) + " % · " + PagePictures.size(got) + Lang.t(" of ", " von ") + PagePictures.size(total) + " · " + speed); }
+                if (total > 0) { WorkService.progress(a.getApplicationContext(), Lang.t("Downloading a file", "Lade eine Datei"), (int) (got * 1000 / total)); bar.setIndeterminate(false); bar.setProgress((int) (got * 1000 / total)); line.setText((got * 100 / total) + " % · " + PagePictures.size(got) + Lang.t(" of ", " von ") + PagePictures.size(total) + " · " + speed); }
                 else line.setText(PagePictures.size(got) + " · " + speed);
             }
             ui.postDelayed(tick[0], 400);
@@ -1017,7 +1017,7 @@ final class Viewer {
             }
             final String said = problem, done = answer, type = mime; final Uri uri = saved;
             ui.post(() -> {
-                finished.set(true); bar.setIndeterminate(false);
+                finished.set(true); bar.setIndeterminate(false); WorkService.progress(a.getApplicationContext(), "", -1);
                 if (!dialog.isShowing()) { if (done != null) h.saved(done, uri, type, page == null ? fileUrl : page); return; }
                 stopButton.setText(Lang.t("Close", "Schließen"));
                 if (done == null) { DiagLog.add("download", said + " · " + fileUrl); bar.setProgress(0); dialog.setTitle(Lang.t("Not saved", "Nicht gespeichert")); line.setTextColor(Face.COLOR[Face.SAD]); line.setText(said); return; }
