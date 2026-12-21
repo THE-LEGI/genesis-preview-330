@@ -215,4 +215,4 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 
 ## Update 53 — collecting (not released)
 1. One notification: answering in the background, the open session and creating share one notification; the most important active one is shown.
-2. Her own mark in the phone's top bar (a G with a spark) instead of Android's stock icons.
+2. Her own mark in the phone's top bar (a G whose bar is a gene strand) instead of Android's stock icons.

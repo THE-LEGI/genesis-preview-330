@@ -15,7 +15,7 @@ for name,text,slot in (('work',WORK,'WORK'),('session',SESSION,'SESSION'),('stud
     ok(not re.search(r'\.notify\(NOTICE, ?(s\.)?notification\(\)\)',text),name+' posts no ongoing notification of its own')
 ok('if (next != null) nm.notify(ID, next);' in ONE,'when one part ends the next one takes the place again')
 icon=open(os.path.join(ROOT,'app','src','main','res','drawable','ic_stat_gen.xml'),encoding='utf-8').read()
-ok('<vector' in icon and icon.count('#FFFFFFFF')==2 and '#00000000' in icon,'her top-bar mark is one colour, as Android requires')
+ok('<vector' in icon and icon.count('android:strokeColor="#FFFFFFFF"')==2 and '#00000000' in icon,'her top-bar mark is one colour, as Android requires')
 left=[os.path.basename(f) for f in glob.glob(os.path.join(DIR,'*.java')) if re.search(r'setSmallIcon\(android\.R\.drawable\.',open(f,encoding='utf-8').read())]
 ok(not left,'every notification with a fixed icon carries her mark: '+str(left))
 print('update53_test: '+str(n)+' checks passed')
