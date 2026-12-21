@@ -1448,6 +1448,7 @@ public class MainActivity extends Activity {
         if(!voiceAutomatic&&taskListChat(text))return;
         if(!voiceAutomatic&&taskChat(text))return;
         if(!voiceAutomatic&&phoneChat(text))return;
+        if(!voiceAutomatic&&freshChat(text))return;
         if(!voiceAutomatic&&creationChat(text))return;
         if(!voiceAutomatic&&!"off".equals(nexusChatMode)&&!"auto".equals(nexusChatMode)&&!"free".equals(nexusChatMode)){confirmWorkspaceChat(text,nexusChatMode);return;}
         final boolean freeAutomatic="free".equals(nexusChatMode);
@@ -2573,6 +2574,10 @@ public class MainActivity extends Activity {
             if(latest==null||!text.equals(latest.optString("question")))return;
             String origin=latest.optString("origin");boolean own=origin.contains("llama.cpp")||origin.startsWith("Online");
             final boolean cut=latest.optBoolean("incomplete")||"stopped".equals(latest.optString("finish"));
+            // Update 51: an answer that hit its length limit goes on by itself once, so a long answer comes in one piece. Stop still ends it.
+            if("length".equals(latest.optString("finish"))&&origin.contains("llama.cpp")&&!"Continue answer".equals(text)&&!voiceTurns.active()&&resumed&&waiting.isEmpty()&&question.getText().toString().trim().isEmpty()){
+                sessionHandler.postDelayed(()->{if(busy||closed||!unlocked||!resumed||!waiting.isEmpty()||!question.getText().toString().trim().isEmpty())return;DiagLog.add("chat","length limit reached: continuing once by herself");question.setText("Continue answer");sendChat();},700);
+            }
             if(!own||(!cut&&latest.optString("answer").length()<120))return;
             final android.widget.HorizontalScrollView strip=new android.widget.HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
             LinearLayout line=new LinearLayout(this);line.setOrientation(LinearLayout.HORIZONTAL);line.setPadding(0,dp(4),0,dp(8));strip.addView(line);
@@ -3471,7 +3476,7 @@ public class MainActivity extends Activity {
         }catch(RuntimeException e){DiagLog.add("exit","exit reasons could not be read");}
     }
     /** Update 43: her model said it cannot look something up, although she can. One tap starts the web search for the same question. */
-    private static final java.util.regex.Pattern NO_ACCESS=java.util.regex.Pattern.compile("(?is)\\b(?:(?:cannot|can't|can not|unable to|don't|do not)\\s+(?:have\\s+)?(?:access|browse|search|conduct|perform|take|do|retrieve)[^.\\n]{0,60}(?:internet|web|online|research|websites?|real[- ]time|external|current information)|(?:kann|habe)\\s+(?:nicht|keinen)[^.\\n]{0,40}(?:internet|web|online|recherch|zugriff auf)|knowledge (?:cutoff|cut-off)|my training data)");
+    private static final java.util.regex.Pattern NO_ACCESS=java.util.regex.Pattern.compile("(?is)\\b(?:(?:cannot|can't|can not|unable to|don't|do not)\\s+(?:have\\s+)?(?:access|browse|search|conduct|perform|take|do|retrieve|check|look up|see|get|provide)[^.\\n]{0,60}(?:internet|web|online|research|websites?|real[- ]time|live|external|current (?:information|data))|(?:kann|habe)\\s+(?:nicht|keinen)[^.\\n]{0,40}(?:internet|web|online|recherch|zugriff auf)|knowledge (?:cutoff|cut-off)|my training data)");
     private static final java.util.regex.Pattern NO_VIEW=java.util.regex.Pattern.compile("(?is)\\b(?:cannot|can't|can not|unable to|do not have the (?:capability|ability) to|don't have the (?:capability|ability) to)\\s+(?:\\w+\\s+){0,4}?(?:view|open|watch|play|download|access|provide|display)[^.\\n]{0,60}(?:videos?|websites?|links?|pages?|content|files?|urls?)|kann\\s+(?:\\w+\\s+){0,3}?(?:keine|nicht)[^.\\n]{0,40}(?:videos?|webseiten?|websites?|links?|seiten?|inhalte)[^.\\n]{0,30}(?:öffnen|ansehen|abspielen|herunterladen|anzeigen)");
     /** Update 44: her model said it cannot open or show something although she knows a page: one tap opens it in her browser view. */
     private void offerOpenInstead(final String text,JSONObject r){
@@ -3495,6 +3500,14 @@ public class MainActivity extends Activity {
             web.setOnClickListener(v->{if(busy||!question.getText().toString().trim().isEmpty())return;body.removeView(web);question.setText("Search the web for "+text.replaceAll("[?!.]+$",""));sendChat();});
             body.addView(web);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
         }catch(RuntimeException ignored){}
+    }
+    /** Update 51: weather, news, prices and scores change all the time. With web access on she looks them up (the search is shown first) instead of answering from memory. */
+    static final String FRESH="(?is).*\\b(?:weather|forecast|wetter|wettervorhersage|news|headlines|nachrichten|schlagzeilen|stock price|share price|aktienkurs|börsenkurs|exchange rate|wechselkurs|bitcoin price|bitcoin kurs|bitcoin-kurs|live score|spielstand|who won|wer hat gewonnen)\\b.*";
+    private boolean freshChat(final String text){
+        if(!online||text.length()<8||text.length()>170||text.contains("\n")||text.contains("://")||!text.matches(FRESH)||text.matches("(?is)^\\s*(local only|task|aufgabe|auftrag|search the web|suche im web|self-study|selbststudium)\\b.*"))return false;
+        DiagLog.add("search","live information asked: web search proposed instead of an answer from memory");
+        question.setText("Search the web for "+text.replaceAll("[?!.]+$",""));sendChat();
+        return true;
     }
     private void offerWebInstead(final String text,JSONObject r){
         try{

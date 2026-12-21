@@ -44,7 +44,16 @@ Gen46 is the base version for the new workflow. Updates 43 to 50 were built and 
 - Step 3 (sub-menu stays open): not done yet, the instruction was unclear.
 - Step 6 (swipe Gen away mid-answer): she finishes the answer and the app loads after that; the answer is kept. The wait had no explanation (fixed below).
 
+### Phone test, block 1: all steps ok (owner, Gen50)
+
+### Phone test, block 2 (web search)
+- Step 1 (search with summary and sources): **ok**. Step 2 (leave while she reads): **ok**.
+- Step 3 (weather question): **bad** — she invented the weather ("cloudy, 15 °C"), asked for a link, and no web-search line appeared (fixed below, points 4 and 5).
+
 ### Fixed so far
+4. **Live information** — weather, news, prices and results: with web on she proposes the web search right away (shown first); with web off she is told not to invent and not to ask for a link.
+5. **Web offer** — "I can't check real-time data" and similar sentences of hers now also bring the line that offers a web search.
+6. **Long answers** — an answer that reaches its length limit continues once by itself; the owner asked for this.
 1. **Formatting while she writes** — bold, headings and lists now show during writing, not only in the finished answer; before, the raw signs (`**`, `###`) were visible until she was done.
 3. **Reopening after closing mid-answer** — while the answer started before closing is still being finished, Gen now says so instead of a bare "Working…".
 2. **More formatting** — `*italic*`, larger `#`/`##` headings, smaller `###` headings and dividing lines (`---`) are shown properly.

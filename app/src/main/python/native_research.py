@@ -493,6 +493,12 @@ def study_queries(core,task,still,raw):
     if not out:out=retry_queries(core,still,[])[:1] or retry_queries(core,task+' '+still,[])[:1]
     return out
 
+# Update 51: questions about things that change all the time. The app proposes a web search for them; without web she must not invent.
+FRESH=re.compile(r'(?is).*\b(?:weather|forecast|wetter|wettervorhersage|news|headlines|nachrichten|schlagzeilen|stock price|share price|aktienkurs|börsenkurs|exchange rate|wechselkurs|bitcoin price|bitcoin kurs|bitcoin-kurs|live score|spielstand|who won|wer hat gewonnen)\b.*')
+def needs_fresh(text):return isinstance(text,str) and len(text)<=400 and bool(FRESH.match(text))
+FRESH_HINT=(' This message asks for live information (weather, news, prices or results). You have no live data here. Never state current weather, temperatures, prices, news or results from memory or as a guess. '
+            'Say in one or two sentences that you cannot know this right now without a web search, and that the owner can turn on web access or write "Search the web for ..." so you look it up yourself. Do not ask for a link.')
+
 # Update 49: she checks her key facts against a second page, sets learning goals, keeps a diary and answers from her own reports.
 def host(url):
     try:h=(urlsplit(str(url).strip()).hostname or '').lower()
