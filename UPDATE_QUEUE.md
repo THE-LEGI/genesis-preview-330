@@ -203,3 +203,5 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 12. Sign-in: the owner signs in by hand in her browser window; the sign-in is kept on the phone and used for downloads. She never types or reads a password. Payment (402) stays blocked.
 13. Files list: a small square picture in front of every picture row instead of the purple circle.
 14. Preview rows: one tap gets the full picture from its own page and shows it; the arrow saves the full picture. The question "Open its page / Show this preview" is gone.
+15. Video rows show a frame of the video and its length; sound rows show only the length of their video.
+16. Picture screen: the ⋮ menu offers "Download" and "Open website" (the page the picture comes from).

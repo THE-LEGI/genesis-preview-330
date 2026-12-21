@@ -572,17 +572,53 @@ final class Viewer {
         });
     }
 
+    /** Length of a video as 1:05 or 1:02:03. */
+    static String clock(long ms) { long t = Math.max(0, ms / 1000), hh = t / 3600, mm = (t % 3600) / 60, ss = t % 60; return hh > 0 ? hh + ":" + (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss : mm + ":" + (ss < 10 ? "0" : "") + ss; }
+
+    /** For the files list: one frame of a video as its small picture (into may be null) and its length behind the row text. Read from the video itself, nothing is saved. */
+    private static void videoInfo(final Activity a, final android.widget.ImageView into, final TextView sub, final String text, final String url, final String agent, final String page, java.util.concurrent.ExecutorService pool, final java.util.concurrent.atomic.AtomicBoolean closed, final Map<String, android.graphics.Bitmap> cache, final Map<String, String> lengths, final int px) {
+        final String key = "video:" + url; android.graphics.Bitmap have = cache.get(key); String known = lengths.get(url);
+        if (have != null && into != null) into.setImageBitmap(have);
+        if (known != null) sub.setText(text + " · " + known);
+        if ((have != null || into == null) && known != null) return;
+        if (!allowed(url) || pool.isShutdown()) return;
+        try { pool.execute(() -> {
+            android.media.MediaMetadataRetriever r = null;
+            try {
+                if (closed.get()) return;
+                String at = finalAddress(url, agent, page); if (at == null || closed.get()) return;
+                r = new android.media.MediaMetadataRetriever(); r.setDataSource(at, headersFor(at, agent, page));
+                String d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+                long ms = 0; try { ms = Long.parseLong(d); } catch (RuntimeException ignored) {}
+                final String length = ms > 0 ? clock(ms) : null; if (length != null) lengths.put(url, length);
+                android.graphics.Bitmap bitmap = null;
+                if (into != null && cache.get(key) == null && !closed.get()) {
+                    long us = Math.min(Math.max(ms, 0) * 1000 / 4, 3000000L);
+                    android.graphics.Bitmap full = Build.VERSION.SDK_INT >= 27 ? r.getScaledFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, px * 2, px * 2) : r.getFrameAtTime(us, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                    if (full != null && Build.VERSION.SDK_INT < 27) { float f = Math.min(1f, (px * 2f) / Math.max(1, Math.min(full.getWidth(), full.getHeight()))); bitmap = android.graphics.Bitmap.createScaledBitmap(full, Math.max(1, Math.round(full.getWidth() * f)), Math.max(1, Math.round(full.getHeight() * f)), true); }
+                    else bitmap = full;
+                    if (bitmap != null) cache.put(key, bitmap);
+                }
+                final android.graphics.Bitmap show = bitmap;
+                new Handler(Looper.getMainLooper()).post(() -> { if (closed.get() || gone(a)) return; if (show != null && into != null) into.setImageBitmap(show); if (length != null) sub.setText(text + " · " + length); });
+            } catch (Exception | OutOfMemoryError ignored) {
+            } finally { if (r != null) try { r.release(); } catch (Exception ignored) {} }
+        }); } catch (RuntimeException ignored) {}
+    }
+
     /** The three-dot menu of a viewer screen. */
     private static TextView more(final Activity a, Host h, int color, final Runnable download) { return more(a, h, color, download, null, null); }
     /** The three-dot menu: download, and for a video also its sound alone (listen or save). */
-    private static TextView more(final Activity a, Host h, int color, final Runnable download, final Runnable listen, final Runnable saveSound) {
+    private static TextView more(final Activity a, Host h, int color, final Runnable download, final Runnable listen, final Runnable saveSound) { return more(a, h, color, download, listen, saveSound, null); }
+    private static TextView more(final Activity a, Host h, int color, final Runnable download, final Runnable listen, final Runnable saveSound, final Runnable site) {
         TextView dots = chip(a, h, "⋮", color); dots.setTextSize(22); dots.setContentDescription(Lang.t("More", "Mehr"));
         dots.setOnClickListener(v -> {
             android.widget.PopupMenu menu = new android.widget.PopupMenu(a, v);
             menu.getMenu().add(0, 1, 0, Lang.t("Download", "Herunterladen"));
             if (listen != null) menu.getMenu().add(0, 2, 1, Lang.t("Listen to the sound only", "Nur den Ton anhören"));
             if (saveSound != null) menu.getMenu().add(0, 3, 2, Lang.t("Save the sound only", "Nur den Ton speichern"));
-            menu.setOnMenuItemClickListener(item -> { if (item.getItemId() == 2) listen.run(); else if (item.getItemId() == 3) saveSound.run(); else download.run(); return true; });
+            if (site != null) menu.getMenu().add(0, 4, 3, Lang.t("Open website", "Website öffnen"));
+            menu.setOnMenuItemClickListener(item -> { if (item.getItemId() == 2) listen.run(); else if (item.getItemId() == 3) saveSound.run(); else if (item.getItemId() == 4) site.run(); else download.run(); return true; });
             menu.show();
         });
         return dots;
@@ -721,6 +757,8 @@ final class Viewer {
         final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(3);
         final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean(false);
         final Map<String, android.graphics.Bitmap> thumbs = new java.util.concurrent.ConcurrentHashMap<>();
+        final java.util.concurrent.ExecutorService videoPool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        final Map<String, String> lengths = new java.util.concurrent.ConcurrentHashMap<>();
         if (gone(a)) return;
         final String[] kinds = {"video", "image", "audio"};
         final List<List<JSONObject>> lists = new ArrayList<>();
@@ -772,12 +810,20 @@ final class Viewer {
                 LinearLayout row = new LinearLayout(a); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(h.dp(4), h.dp(8), h.dp(4), h.dp(8)); row.setMinimumHeight(h.dp(60)); row.setFocusable(true);
                 // Update 51: a square in front of each row; for pictures it shows the picture itself, small.
                 android.graphics.drawable.GradientDrawable square = new android.graphics.drawable.GradientDrawable(); square.setCornerRadius(h.dp(6)); square.setColor("image".equals(kind) ? 0xFF1C1C22 : h.accent());
+                android.widget.ImageView frame = null;
                 if ("image".equals(kind)) {
                     android.widget.ImageView small = new android.widget.ImageView(a); small.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP); small.setBackground(square); small.setClipToOutline(true);
                     row.addView(small, new LinearLayout.LayoutParams(h.dp(64), h.dp(64)));
                     thumb(a, small, u, agent, page, pool, closed, thumbs, h.dp(64));
+                } else if ("video".equals(kind)) {
+                    // A frame of the video itself, with a small play mark on it.
+                    FrameLayout box = new FrameLayout(a); square.setColor(0xFF1C1C22);
+                    frame = new android.widget.ImageView(a); frame.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP); frame.setBackground(square); frame.setClipToOutline(true);
+                    TextView mark = new TextView(a); mark.setText("▶"); mark.setTextSize(16); mark.setTextColor(Color.WHITE); mark.setShadowLayer(4f, 0f, 0f, Color.BLACK); mark.setGravity(Gravity.CENTER);
+                    box.addView(frame, new FrameLayout.LayoutParams(-1, -1)); box.addView(mark, new FrameLayout.LayoutParams(-1, -1));
+                    row.addView(box, new LinearLayout.LayoutParams(h.dp(64), h.dp(64)));
                 } else {
-                    TextView icon = new TextView(a); icon.setText("video".equals(kind) ? "▶" : "♪"); icon.setTextSize(20); icon.setTextColor(h.background()); icon.setGravity(Gravity.CENTER); icon.setBackground(square);
+                    TextView icon = new TextView(a); icon.setText("♪"); icon.setTextSize(20); icon.setTextColor(h.background()); icon.setGravity(Gravity.CENTER); icon.setBackground(square);
                     row.addView(icon, new LinearLayout.LayoutParams(h.dp(64), h.dp(64)));
                 }
                 LinearLayout texts = new LinearLayout(a); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(h.dp(14), 0, h.dp(6), 0);
@@ -786,6 +832,7 @@ final class Viewer {
                 String size = o.optInt("w") > 0 ? o.optInt("w") + "×" + o.optInt("h") + " · " : "image".equals(kind) ? Lang.t("largest version · ", "größte Fassung · ") : "";
                 TextView sub = new TextView(a); sub.setText((i + 1) + " · " + (thumbnail ? Lang.t("tap for the full picture", "tippen für das volle Bild") : size + (label.isEmpty() ? PictureSaver.site(u) : file))); sub.setTextSize(12); sub.setTextColor(h.secondary()); sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
                 texts.addView(name); texts.addView(sub); row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+                if ("video".equals(kind)) videoInfo(a, frame, sub, String.valueOf(sub.getText()), u, agent, page, videoPool, closed, thumbs, lengths, h.dp(64));
                 // Update 51: tapping a download button is the request; there is no second question.
                 final Runnable download = () -> download(a, h, u, agent, page);
                 final Runnable listen = "video".equals(kind) ? () -> listen(a, h, u, shown, agent, page) : null, sound = "video".equals(kind) ? () -> saveSound(a, h, u, shown, agent, page) : null;
@@ -794,8 +841,8 @@ final class Viewer {
                 if (thumbnail) row.addView(arrow(a, h, h.accent(), () -> fullPicture(a, h, o, pageOfPicture, u, best -> download(a, h, best, agent, best.equals(u) ? page : pageOfPicture))));
                 else row.addView(arrow(a, h, h.accent(), download));
                 row.setOnClickListener(v -> {
-                    if (thumbnail) fullPicture(a, h, o, pageOfPicture, u, best -> picture(a, h, best, shown, () -> download(a, h, best, agent, best.equals(u) ? page : pageOfPicture)));
-                    else if ("image".equals(kind)) picture(a, h, u, shown, download);
+                    if (thumbnail) fullPicture(a, h, o, pageOfPicture, u, best -> picture(a, h, best, shown, () -> download(a, h, best, agent, best.equals(u) ? page : pageOfPicture), () -> browse(a, pageOfPicture, h)));
+                    else if ("image".equals(kind)) picture(a, h, u, shown, download, allowed(page) ? () -> browse(a, page, h) : null);
                     else watch(a, h, u, kind, shown, page, download, listen, sound);
                 });
                 list.addView(row);
@@ -807,13 +854,15 @@ final class Viewer {
                     final String u = o.optString("u"); String label = o.optString("l"); String file = Uri.parse(u).getLastPathSegment(); if (file == null || file.isEmpty()) file = PictureSaver.site(u);
                     final String shown = label.isEmpty() ? file : label;
                     LinearLayout row = new LinearLayout(a); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(h.dp(4), h.dp(8), h.dp(4), h.dp(8)); row.setMinimumHeight(h.dp(60)); row.setFocusable(true);
-                    TextView icon = new TextView(a); icon.setText("♪"); icon.setTextSize(18); icon.setTextColor(h.background()); icon.setGravity(Gravity.CENTER);
-                    android.graphics.drawable.GradientDrawable round = new android.graphics.drawable.GradientDrawable(); round.setShape(android.graphics.drawable.GradientDrawable.OVAL); round.setColor(h.accent()); icon.setBackground(round);
-                    row.addView(icon, new LinearLayout.LayoutParams(h.dp(40), h.dp(40)));
+                    TextView icon = new TextView(a); icon.setText("♪"); icon.setTextSize(20); icon.setTextColor(h.background()); icon.setGravity(Gravity.CENTER);
+                    android.graphics.drawable.GradientDrawable round = new android.graphics.drawable.GradientDrawable(); round.setCornerRadius(h.dp(6)); round.setColor(h.accent()); icon.setBackground(round);
+                    row.addView(icon, new LinearLayout.LayoutParams(h.dp(64), h.dp(64)));
                     LinearLayout texts = new LinearLayout(a); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(h.dp(14), 0, h.dp(6), 0);
                     TextView name = new TextView(a); name.setText(shown); name.setTextSize(15); name.setTextColor(h.text()); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
                     TextView sub = new TextView(a); sub.setText(Lang.t("sound of the video · tap to listen", "Ton des Videos · zum Anhören tippen")); sub.setTextSize(12); sub.setTextColor(h.secondary()); sub.setSingleLine(true);
                     texts.addView(name); texts.addView(sub); row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+                    // No picture for a sound, only the length of the video it comes from, to tell them apart.
+                    videoInfo(a, null, sub, String.valueOf(sub.getText()), u, agent, page, videoPool, closed, thumbs, lengths, h.dp(64));
                     row.addView(arrow(a, h, h.accent(), () -> saveSound(a, h, u, shown, agent, page)));
                     row.setOnClickListener(v -> listen(a, h, u, shown, agent, page));
                     list.addView(row);
@@ -829,18 +878,19 @@ final class Viewer {
         root.addView(tabs);
         android.widget.ScrollView scroll = new android.widget.ScrollView(a); scroll.addView(list); root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         close.setOnClickListener(v -> dialog.dismiss());
-        dialog.setOnDismissListener(d -> { OPEN.remove(dialog); closed.set(true); pool.shutdownNow(); });
+        dialog.setOnDismissListener(d -> { OPEN.remove(dialog); closed.set(true); pool.shutdownNow(); videoPool.shutdownNow(); });
         fill[0].run(); dialog.show();
     }
 
     /** One picture, full screen, zoomable; the three-dot menu downloads it. */
-    private static void picture(final Activity a, final Host h, final String url, String title, Runnable download) {
+    private static void picture(final Activity a, final Host h, final String url, String title, Runnable download) { picture(a, h, url, title, download, null); }
+    private static void picture(final Activity a, final Host h, final String url, String title, Runnable download, Runnable site) {
         if (!allowed(url)) return;
         LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.BLACK);
         LinearLayout top = new LinearLayout(a); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView close = chip(a, h, "✕", Color.WHITE);
         TextView name = new TextView(a); name.setText(title == null ? "" : title); name.setTextSize(14); name.setTextColor(Color.WHITE); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) { top.addView(arrow(a, h, Color.WHITE, download)); top.addView(more(a, h, Color.WHITE, download)); } root.addView(top);
+        top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) { top.addView(arrow(a, h, Color.WHITE, download)); top.addView(more(a, h, Color.WHITE, download, null, null, site)); } root.addView(top);
         final WebView web = new WebView(a); web.setBackgroundColor(Color.BLACK);
         WebSettings s = web.getSettings(); s.setJavaScriptEnabled(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setBuiltInZoomControls(true); s.setDisplayZoomControls(false); s.setLoadWithOverviewMode(true); s.setUseWideViewPort(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
