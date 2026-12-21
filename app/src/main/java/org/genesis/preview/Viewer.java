@@ -40,7 +40,7 @@ import org.json.JSONTokener;
  * Update 39: GENESIS's own browser view and her players for sound and video.
  *
  * The browser view is the phone's real browser engine with the owner in front of it. It opens HTTPS pages only,
- * downloads only when the owner taps a download button (a download a page starts by itself is asked first), never fills in or stores sign-in data, and refuses to read a page that asks for a
+ * downloads only when the owner taps a download button (a download a page starts by itself is asked first), never fills in a sign-in or reads a password (the owner signs in by hand; the website's own sign-in cookie stays on this phone, like in any browser), and refuses to read a page that asks for a
  * password. Everything stops when the view is closed; nothing keeps playing or loading in the background.
  */
 final class Viewer {
@@ -151,12 +151,12 @@ final class Viewer {
         final TextView read = chip(a, h, Lang.t("📖 Read page", "📖 Seite lesen"), h.accent());
         files.setTextSize(16); read.setTextSize(16); files.setMinHeight(h.dp(56)); read.setMinHeight(h.dp(56)); close.setMinHeight(h.dp(56)); close.setMinWidth(h.dp(56)); close.setTextSize(18);
         bar.addView(close); bar.addView(where, new LinearLayout.LayoutParams(0, -2, 1f)); bar.addView(files); bar.addView(read);
-        // Update 51: the buttons sit at the bottom, where the thumb reaches them; the page gets the top of the screen.
+        // Update 51: the phone's own top bar is hidden, so these buttons are the top of the screen and easy to reach.
+        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         final ProgressBar progress = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal); progress.setMax(100);
         root.addView(progress, new LinearLayout.LayoutParams(-1, h.dp(3)));
         final FrameLayout holder = new FrameLayout(a);
         root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1f));
-        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         final WebView web = new WebView(a);
         holder.addView(web, new FrameLayout.LayoutParams(-1, -1));
         WebSettings s = web.getSettings();
@@ -236,6 +236,7 @@ final class Viewer {
             return false;
         });
         dialog.setOnDismissListener(d -> {
+            try { CookieManager.getInstance().flush(); } catch (RuntimeException ignored) {}
             OPEN.remove(dialog);
             try { web.stopLoading(); web.loadUrl("about:blank"); holder.removeAllViews(); web.destroy(); } catch (RuntimeException ignored) {}
         });
@@ -866,7 +867,8 @@ final class Viewer {
                     int code = c.getResponseCode();
                     String location = c.getHeaderField("Location");
                     if (code >= 300 && code < 400 && location != null && hops++ < 6) { at = new java.net.URL(new java.net.URL(at), location).toString(); c.disconnect(); c = null; continue; }
-                    if (code == 401 || code == 402 || code == 403) problem = Lang.t("The website does not give this file out without a sign-in or payment (HTTP ", "Die Website gibt diese Datei nicht ohne Anmeldung oder Bezahlung heraus (HTTP ") + code + ").";
+                    if (code == 402) problem = Lang.t("The website wants payment for this file (HTTP 402). I do not download it.", "Die Website verlangt Geld für diese Datei (HTTP 402). Ich lade sie nicht.");
+                    else if (code == 401 || code == 403) problem = Lang.t("The website wants a sign-in for this file (HTTP ", "Die Website verlangt für diese Datei eine Anmeldung (HTTP ") + code + Lang.t("). Sign in on the website yourself, here in my browser window. I keep your sign-in on this phone, and then the download works.", "). Melde dich auf der Website selbst an, hier in meinem Browserfenster. Ich behalte deine Anmeldung auf diesem Handy, dann klappt der Download.");
                     else if (code != 200) problem = Lang.t("The website did not deliver the file (HTTP ", "Die Website hat die Datei nicht geliefert (HTTP ") + code + ").";
                     break;
                 }

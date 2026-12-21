@@ -196,8 +196,8 @@ Real web search, tasks, self-test and error log, My files, full pictures behind 
 
 Block 3 (browser window), result so far: opening a website works. Wishes of the owner, built but not tested on a phone:
 7. Full screen: Gen and her browser window hide the phone's top bar (swipe from the top shows it); switch in Settings → General.
-8. The browser buttons ("Files", "Read page") are at the bottom and larger.
+8. The browser buttons ("Files", "Read page") stay at the top and are larger (owner: top is fine once the phone bar is gone).
 9. Files list: one tap on ⬇ downloads directly, no second question; a download a page starts by itself still asks.
 10. Videos: media volume at zero is shown with a one-tap fix; volume keys change the media volume.
 11. The sound of a video can be heard alone and saved as its own file (⋮ menu, Audio tab).
-12. Unchanged: files a website only gives out after sign-in or payment are not downloaded.
+12. Sign-in: the owner signs in by hand in her browser window; the sign-in is kept on the phone and used for downloads. She never types or reads a password. Payment (402) stays blocked.
