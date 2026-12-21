@@ -1461,7 +1461,7 @@ public class MainActivity extends Activity {
         }
     }
     /** Her picture above the greeting. */
-    private void faceOn(TextView welcome){try{android.graphics.drawable.Drawable face=getDrawable(R.drawable.genesis_face);if(face!=null){face.setBounds(0,0,dp(112),dp(112));welcome.setCompoundDrawables(null,face,null,null);welcome.setCompoundDrawablePadding(dp(16));welcome.setGravity(android.view.Gravity.CENTER_HORIZONTAL);welcome.setPadding(welcome.getPaddingLeft(),dp(72),welcome.getPaddingRight(),welcome.getPaddingBottom());}}catch(RuntimeException ignored){}}
+    private void faceOn(TextView welcome){try{android.graphics.drawable.Drawable face=getDrawable(R.drawable.genesis_mark);if(face!=null){face.setBounds(0,0,dp(112),dp(112));welcome.setCompoundDrawables(null,face,null,null);welcome.setCompoundDrawablePadding(dp(16));welcome.setGravity(android.view.Gravity.CENTER_HORIZONTAL);welcome.setPadding(welcome.getPaddingLeft(),dp(72),welcome.getPaddingRight(),welcome.getPaddingBottom());}}catch(RuntimeException ignored){}}
     private void showWelcome(){TextView welcome=label(Lang.ui("How can I help?"),23);welcome.setGravity(android.view.Gravity.CENTER);faceOn(welcome);body.addView(welcome,new LinearLayout.LayoutParams(-1,-1));}
     private void sendChat(){sendChat(false);}
     /** Messages sent while she is still working. They wait here and are handled in order when she is ready. */

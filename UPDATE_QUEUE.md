@@ -217,3 +217,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 1. One notification: answering in the background, the open session and creating share one notification; the most important active one is shown.
 2. New look of Gen everywhere: a G with a sprout. App icon, her picture in the app, widget and notifications, and one-colour in the phone's top bar. Replaces the face picture on the owner's wish.
 3. Loading bar in the notification while she downloads a model or a file, or moves data to the card.
+
+## Update 54 — collecting (not released)
+1. Main screen: the G stands free, without the dark square behind it.
+2. Windows with a list (for example Updates) are as tall as their choices, so all are seen without scrolling.

@@ -59,11 +59,39 @@ final class DialogStyle {
         if (list != null) {
             list.setDivider(new ColorDrawable(Color.TRANSPARENT)); list.setDividerHeight(0); list.setSelector(new ColorDrawable(Color.TRANSPARENT));
             list.setPadding(list.getPaddingLeft(), Math.round(4 * d), list.getPaddingRight(), Math.round(8 * d)); list.setClipToPadding(false);
-            list.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
-                @Override public void onChildViewAdded(View parent, View child) { row(child, d); }
-                @Override public void onChildViewRemoved(View parent, View child) {}
-            });
-            for (int i = 0; i < list.getChildCount(); i++) row(list.getChildAt(i), d);
+            // Update 54: the rows are styled inside the adapter, so the window is measured with their real height
+            // and shows every choice without scrolling when the screen has room.
+            final android.widget.ListAdapter base = list.getAdapter();
+            if (base != null && !(base instanceof Rows)) {
+                int checked = list.getChoiceMode() == ListView.CHOICE_MODE_SINGLE ? list.getCheckedItemPosition() : -1;
+                android.util.SparseBooleanArray many = list.getChoiceMode() == ListView.CHOICE_MODE_MULTIPLE ? list.getCheckedItemPositions() : null;
+                if (many != null) many = many.clone();
+                list.setAdapter(new Rows(base, d));
+                if (checked >= 0) list.setItemChecked(checked, true);
+                if (many != null) for (int i = 0; i < many.size(); i++) if (many.valueAt(i)) list.setItemChecked(many.keyAt(i), true);
+            }
+        }
+    }
+
+    /** Hands every row of a list through unchanged, only dressed as a tappable row. */
+    private static final class Rows extends android.widget.BaseAdapter {
+        final android.widget.ListAdapter base; final float d;
+        Rows(android.widget.ListAdapter base, float d) { this.base = base; this.d = d; }
+        @Override public int getCount() { return base.getCount(); }
+        @Override public Object getItem(int position) { return base.getItem(position); }
+        @Override public long getItemId(int position) { return base.getItemId(position); }
+        @Override public boolean hasStableIds() { return base.hasStableIds(); }
+        @Override public int getViewTypeCount() { return base.getViewTypeCount(); }
+        @Override public int getItemViewType(int position) { return base.getItemViewType(position); }
+        @Override public boolean isEnabled(int position) { return base.isEnabled(position); }
+        @Override public boolean areAllItemsEnabled() { return base.areAllItemsEnabled(); }
+        @Override public boolean isEmpty() { return base.isEmpty(); }
+        @Override public void registerDataSetObserver(android.database.DataSetObserver o) { super.registerDataSetObserver(o); base.registerDataSetObserver(o); }
+        @Override public void unregisterDataSetObserver(android.database.DataSetObserver o) { super.unregisterDataSetObserver(o); base.unregisterDataSetObserver(o); }
+        @Override public View getView(int position, View convert, ViewGroup parent) {
+            View v = base.getView(position, convert, parent);
+            if (v != null && v != convert) try { row(v, d); } catch (RuntimeException ignored) {}
+            return v;
         }
     }
 
