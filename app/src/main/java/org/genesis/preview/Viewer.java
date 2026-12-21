@@ -40,7 +40,7 @@ import org.json.JSONTokener;
  * Update 39: GENESIS's own browser view and her players for sound and video.
  *
  * The browser view is the phone's real browser engine with the owner in front of it. It opens HTTPS pages only,
- * asks before every download, never fills in or stores sign-in data, and refuses to read a page that asks for a
+ * downloads only when the owner taps a download button (a download a page starts by itself is asked first), never fills in or stores sign-in data, and refuses to read a page that asks for a
  * password. Everything stops when the view is closed; nothing keeps playing or loading in the background.
  */
 final class Viewer {
@@ -104,8 +104,38 @@ final class Viewer {
         d.setContentView(content);
         Window w = d.getWindow();
         if (w != null) { w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(background)); }
+        immerse(w);
+        // The volume keys change the media volume here, not the ringtone.
+        d.setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         OPEN.add(d);
         return d;
+    }
+
+    /** Update 51: the owner's switch "Full screen". On: the phone's top bar (clock, battery, signal) is hidden inside Gen; a swipe from the top shows it for a moment. */
+    static volatile boolean fullScreenOn = true;
+    @SuppressWarnings("deprecation")
+    static void immerse(Window w) {
+        if (w == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 28) { WindowManager.LayoutParams lp = w.getAttributes(); lp.layoutInDisplayCutoutMode = fullScreenOn ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT; w.setAttributes(lp); }
+            if (fullScreenOn) w.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN); else w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController c = w.getInsetsController();
+                if (c != null) { if (fullScreenOn) { c.hide(android.view.WindowInsets.Type.statusBars()); c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); } else c.show(android.view.WindowInsets.Type.statusBars()); }
+            }
+        } catch (RuntimeException ignored) {}
+    }
+
+    /** Sound that cannot be heard is the most common "no sound": the phone's media volume is at zero. One tap raises it. */
+    private static void volumeHint(final Activity a, Host h, ViewGroup into) {
+        try {
+            final android.media.AudioManager am = (android.media.AudioManager) a.getSystemService(android.content.Context.AUDIO_SERVICE);
+            if (am == null || am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) > 0) return;
+            final TextView hint = new TextView(a); hint.setText(Lang.t("🔇  The phone's media volume is at zero, so you hear nothing. Tap here to turn it up.", "🔇  Die Medienlautstärke des Handys steht auf null, deshalb hörst du nichts. Tippe hier, um sie hochzudrehen."));
+            hint.setTextSize(14); hint.setTextColor(Color.BLACK); hint.setBackgroundColor(0xFFFFD166); hint.setPadding(h.dp(14), h.dp(10), h.dp(14), h.dp(10)); hint.setMinHeight(h.dp(48)); hint.setGravity(Gravity.CENTER_VERTICAL); hint.setFocusable(true);
+            hint.setOnClickListener(v -> { try { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.max(1, am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) * 2 / 5), android.media.AudioManager.FLAG_SHOW_UI); } catch (RuntimeException ignored) {} hint.setVisibility(View.GONE); });
+            into.addView(hint, 0, new LinearLayout.LayoutParams(-1, -2));
+        } catch (RuntimeException ignored) {}
     }
 
     /** Opens one HTTPS page in GENESIS's browser view. */
@@ -117,14 +147,16 @@ final class Viewer {
         LinearLayout bar = new LinearLayout(a); bar.setOrientation(LinearLayout.HORIZONTAL); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackgroundColor(h.surface());
         final TextView close = chip(a, h, "✕", h.text()); close.setContentDescription(Lang.t("Close the browser view", "Browseransicht schließen"));
         final TextView where = new TextView(a); where.setTextSize(13); where.setTextColor(h.secondary()); where.setSingleLine(true); where.setEllipsize(TextUtils.TruncateAt.END); where.setPadding(h.dp(4), 0, h.dp(4), 0);
-        final TextView files = chip(a, h, Lang.t("Files", "Dateien"), h.text());
-        final TextView read = chip(a, h, Lang.t("Read page", "Seite lesen"), h.accent());
+        final TextView files = chip(a, h, Lang.t("📁 Files", "📁 Dateien"), h.text());
+        final TextView read = chip(a, h, Lang.t("📖 Read page", "📖 Seite lesen"), h.accent());
+        files.setTextSize(16); read.setTextSize(16); files.setMinHeight(h.dp(56)); read.setMinHeight(h.dp(56)); close.setMinHeight(h.dp(56)); close.setMinWidth(h.dp(56)); close.setTextSize(18);
         bar.addView(close); bar.addView(where, new LinearLayout.LayoutParams(0, -2, 1f)); bar.addView(files); bar.addView(read);
-        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        // Update 51: the buttons sit at the bottom, where the thumb reaches them; the page gets the top of the screen.
         final ProgressBar progress = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal); progress.setMax(100);
         root.addView(progress, new LinearLayout.LayoutParams(-1, h.dp(3)));
         final FrameLayout holder = new FrameLayout(a);
         root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         final WebView web = new WebView(a);
         holder.addView(web, new FrameLayout.LayoutParams(-1, -1));
         WebSettings s = web.getSettings();
@@ -495,15 +527,147 @@ final class Viewer {
     }
 
     /** The three-dot menu of a viewer screen. */
-    private static TextView more(final Activity a, Host h, int color, final Runnable download) {
+    private static TextView more(final Activity a, Host h, int color, final Runnable download) { return more(a, h, color, download, null, null); }
+    /** The three-dot menu: download, and for a video also its sound alone (listen or save). */
+    private static TextView more(final Activity a, Host h, int color, final Runnable download, final Runnable listen, final Runnable saveSound) {
         TextView dots = chip(a, h, "⋮", color); dots.setTextSize(22); dots.setContentDescription(Lang.t("More", "Mehr"));
         dots.setOnClickListener(v -> {
             android.widget.PopupMenu menu = new android.widget.PopupMenu(a, v);
-            menu.getMenu().add(Lang.t("Download", "Herunterladen"));
-            menu.setOnMenuItemClickListener(item -> { download.run(); return true; });
+            menu.getMenu().add(0, 1, 0, Lang.t("Download", "Herunterladen"));
+            if (listen != null) menu.getMenu().add(0, 2, 1, Lang.t("Listen to the sound only", "Nur den Ton anhören"));
+            if (saveSound != null) menu.getMenu().add(0, 3, 2, Lang.t("Save the sound only", "Nur den Ton speichern"));
+            menu.setOnMenuItemClickListener(item -> { if (item.getItemId() == 2) listen.run(); else if (item.getItemId() == 3) saveSound.run(); else download.run(); return true; });
             menu.show();
         });
         return dots;
+    }
+
+    /** A direct download button: one tap, no second question. */
+    private static TextView arrow(Activity a, Host h, int color, final Runnable download) {
+        TextView v = chip(a, h, "⬇", color); v.setTextSize(20); v.setContentDescription(Lang.t("Download", "Herunterladen"));
+        v.setOnClickListener(x -> download.run());
+        return v;
+    }
+
+    private static Map<String, String> headersFor(String url, String agent, String page) {
+        Map<String, String> m = new HashMap<>();
+        if (agent != null) m.put("User-Agent", agent);
+        if (page != null) m.put("Referer", page);
+        try { String c = CookieManager.getInstance().getCookie(url); if (c != null) m.put("Cookie", c); } catch (RuntimeException ignored) {}
+        return m;
+    }
+
+    /** Follows redirects one by one, each checked like every address she opens (HTTPS only, no home-network addresses). Returns the last address, or null. */
+    private static String finalAddress(String url, String agent, String page) {
+        String at = url;
+        for (int hop = 0; hop < 6; hop++) {
+            if (!allowed(at)) return null;
+            javax.net.ssl.HttpsURLConnection c = null;
+            try {
+                c = (javax.net.ssl.HttpsURLConnection) new java.net.URL(at).openConnection();
+                c.setInstanceFollowRedirects(false); c.setConnectTimeout(15000); c.setReadTimeout(15000); c.setRequestProperty("Range", "bytes=0-0");
+                for (Map.Entry<String, String> e : headersFor(at, agent, page).entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
+                int code = c.getResponseCode(); String location = c.getHeaderField("Location");
+                if (code >= 300 && code < 400 && location != null) { at = new java.net.URL(new java.net.URL(at), location).toString(); continue; }
+                return code == 200 || code == 206 ? at : null;
+            } catch (java.io.IOException | RuntimeException e) { return null; }
+            finally { if (c != null) c.disconnect(); }
+        }
+        return null;
+    }
+
+    /** Update 51: the sound of a web video without its picture. */
+    static void listen(final Activity a, final Host h, final String url, final String title, final String agent, final String page) {
+        if (!allowed(url) || gone(a)) return;
+        say(a, Lang.t("Opening the sound…", "Öffne den Ton…"));
+        new Thread(() -> {
+            final String at = finalAddress(url, agent, page);
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (gone(a)) return;
+                if (at == null) { say(a, Lang.t("The website does not give this file out, so I cannot play its sound.", "Die Website gibt diese Datei nicht heraus, deshalb kann ich ihren Ton nicht abspielen.")); return; }
+                play(a, h, Uri.parse(at), "audio", title, headersFor(at, agent, page), null);
+            });
+        }, "genesis-listen").start();
+    }
+
+    /** Update 51: saves only the sound track of a web video as its own file (.m4a or .webm), unchanged in quality. */
+    static void saveSound(final Activity a, final Host h, final String url, final String title, final String agent, final String page) {
+        if (!allowed(url) || gone(a)) return;
+        LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(h.dp(20), h.dp(12), h.dp(20), h.dp(4));
+        final ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal); bar.setMax(1000); bar.setIndeterminate(true);
+        final TextView line = new TextView(a); line.setTextSize(13); line.setTextColor(h.secondary()); line.setText(Lang.t("Reading the video…", "Lese das Video…")); line.setPadding(0, h.dp(6), 0, 0);
+        box.addView(bar, new LinearLayout.LayoutParams(-1, -2)); box.addView(line);
+        final java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean(false), finished = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final AlertDialog dialog = new AlertDialog.Builder(a).setTitle(Lang.t("Saving the sound", "Speichere den Ton")).setView(box).setCancelable(false).setNegativeButton(Lang.t("Stop", "Stoppen"), null).create();
+        OPEN.add(dialog);
+        dialog.setOnDismissListener(d -> { OPEN.remove(dialog); stop.set(true); });
+        dialog.show();
+        final android.widget.Button stopButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        stopButton.setOnClickListener(v -> { if (finished.get()) dialog.dismiss(); else { stop.set(true); line.setText(Lang.t("Stopping…", "Stoppe…")); } });
+        final Handler ui = new Handler(Looper.getMainLooper());
+        final android.content.Context app = a.getApplicationContext();
+        new Thread(() -> {
+            String problem = null, answer = null; Uri saved = null; String outMime = "audio/mp4";
+            android.media.MediaExtractor ex = null; android.media.MediaMuxer mux = null; PictureSaver.Pending pending = null;
+            java.io.File temp = new java.io.File(app.getCacheDir(), "sound-" + System.nanoTime() + ".tmp");
+            try {
+                String at = finalAddress(url, agent, page);
+                if (at == null) problem = Lang.t("The website does not give this file out without a sign-in or payment, or it moved to an address I do not open.", "Die Website gibt diese Datei nicht ohne Anmeldung oder Bezahlung heraus, oder sie liegt an einer Adresse, die ich nicht öffne.");
+                else {
+                    ex = new android.media.MediaExtractor(); ex.setDataSource(at, headersFor(at, agent, page));
+                    int track = -1; android.media.MediaFormat format = null;
+                    for (int i = 0; i < ex.getTrackCount(); i++) { android.media.MediaFormat f = ex.getTrackFormat(i); String m = f.getString(android.media.MediaFormat.KEY_MIME); if (m != null && m.startsWith("audio/")) { track = i; format = f; break; } }
+                    String codec = format == null ? "" : String.valueOf(format.getString(android.media.MediaFormat.KEY_MIME));
+                    boolean webm = codec.equals("audio/opus") || codec.equals("audio/vorbis");
+                    if (track < 0) problem = Lang.t("This video has no sound track.", "Dieses Video hat keine Tonspur.");
+                    else if (!webm && !codec.equals("audio/mp4a-latm")) problem = Lang.t("The sound of this video is in a format I cannot save on its own (", "Der Ton dieses Videos hat ein Format, das ich nicht einzeln speichern kann (") + codec + Lang.t("). You can still listen to it.", "). Anhören kannst du ihn trotzdem.");
+                    else {
+                        outMime = webm ? "audio/webm" : "audio/mp4";
+                        ex.selectTrack(track);
+                        mux = new android.media.MediaMuxer(temp.getAbsolutePath(), webm ? android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_WEBM : android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                        int out = mux.addTrack(format); mux.start();
+                        final long total = format.containsKey(android.media.MediaFormat.KEY_DURATION) ? format.getLong(android.media.MediaFormat.KEY_DURATION) : -1;
+                        java.nio.ByteBuffer buffer = java.nio.ByteBuffer.allocate(1 << 20); android.media.MediaCodec.BufferInfo info = new android.media.MediaCodec.BufferInfo(); long last = 0; int samples = 0;
+                        while (true) {
+                            if (stop.get()) { problem = Lang.t("Stopped. Nothing was saved.", "Gestoppt. Es wurde nichts gespeichert."); break; }
+                            int n = ex.readSampleData(buffer, 0); if (n < 0) break;
+                            info.offset = 0; info.size = n; info.presentationTimeUs = ex.getSampleTime(); info.flags = (ex.getSampleFlags() & android.media.MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
+                            mux.writeSampleData(out, buffer, info); samples++; ex.advance();
+                            final long now = info.presentationTimeUs;
+                            if (total > 0 && now - last > 2000000) { last = now; ui.post(() -> { bar.setIndeterminate(false); bar.setProgress((int) Math.min(1000, now * 1000 / total)); line.setText(clock((int) (now / 1000)) + " / " + clock((int) (total / 1000))); }); }
+                        }
+                        mux.stop(); mux.release(); mux = null;
+                        if (problem == null && (samples == 0 || temp.length() == 0)) problem = Lang.t("The sound track was empty.", "Die Tonspur war leer.");
+                        if (problem == null) {
+                            String base = title == null || title.trim().isEmpty() ? "sound" : title.trim().replaceAll("\\.[A-Za-z0-9]{2,5}$", "").replaceAll("[^\\p{L}\\p{N} ._-]", "_");
+                            if (base.length() > 60) base = base.substring(0, 60);
+                            pending = PictureSaver.begin(app, base + (webm ? ".webm" : ".m4a"), outMime, page == null ? url : page, temp.length());
+                            try (java.io.InputStream in = new java.io.FileInputStream(temp)) { byte[] buf = new byte[131072]; int n; while ((n = in.read(buf)) > 0) pending.out.write(buf, 0, n); }
+                            pending.commit(); saved = pending.saved.uri;
+                            answer = Lang.t("Sound of the video (", "Ton des Videos (") + PagePictures.size(temp.length()) + ") " + Lang.t("is saved as its own file in ", "ist als eigene Datei gespeichert in ") + pending.saved.where + (pending.saved.card ? Lang.t(" on your card", " auf deiner Karte") : "") + ".";
+                            pending = null;
+                        }
+                    }
+                }
+            } catch (java.io.IOException | RuntimeException e) {
+                problem = stop.get() ? Lang.t("Stopped. Nothing was saved.", "Gestoppt. Es wurde nichts gespeichert.") : Lang.t("I could not take the sound out of this video. It may be a stream or a format this phone cannot read. You can still listen to it.", "Ich konnte den Ton nicht aus diesem Video lösen. Vielleicht ist es ein Stream oder ein Format, das dieses Handy nicht lesen kann. Anhören kannst du ihn trotzdem.");
+                DiagLog.add("download", "sound only failed: " + e.getClass().getSimpleName());
+            } finally {
+                try { if (mux != null) mux.release(); } catch (RuntimeException ignored) {}
+                try { if (ex != null) ex.release(); } catch (RuntimeException ignored) {}
+                if (pending != null) pending.abort();
+                temp.delete();
+            }
+            final String said = problem, done = answer, type = outMime; final Uri uri = saved;
+            ui.post(() -> {
+                finished.set(true); bar.setIndeterminate(false);
+                if (!dialog.isShowing()) { if (done != null) h.saved(done, uri, type, page == null ? url : page); return; }
+                stopButton.setText(Lang.t("Close", "Schließen"));
+                if (done == null) { bar.setProgress(0); dialog.setTitle(Lang.t("Not saved", "Nicht gespeichert")); line.setTextColor(Face.COLOR[Face.SAD]); line.setText(said); return; }
+                bar.setProgress(1000); dialog.setTitle(Lang.t("Saved", "Gespeichert")); line.setTextColor(Face.COLOR[Face.HAPPY]); line.setText(done);
+                h.saved(done, uri, type, page == null ? url : page);
+            });
+        }, "genesis-sound").start();
     }
 
     /** What the page holds, shown like a file app: Videos, Pictures and Audio as three buttons, each a list. */
@@ -547,9 +711,10 @@ final class Viewer {
             }
             if (items.isEmpty()) {
                 TextView none = new TextView(a); none.setTextColor(h.secondary()); none.setTextSize(14); none.setPadding(h.dp(8), h.dp(24), h.dp(8), 0);
+                if ("audio".equals(kind) && !lists.get(0).isEmpty()) none.setPadding(h.dp(8), h.dp(12), h.dp(8), 0);
                 none.setText("video".equals(kind) ? Lang.t("This page offers no video as a file. A video that only plays inside the page can be watched in the browser view, but not saved.", "Diese Seite bietet kein Video als Datei an. Ein Video, das nur in der Seite läuft, kannst du in der Browseransicht ansehen, aber nicht speichern.")
                     : "audio".equals(kind) ? Lang.t("No sound files found on this page.", "Keine Tondateien auf dieser Seite gefunden.") : Lang.t("No pictures found on this page.", "Keine Bilder auf dieser Seite gefunden."));
-                list.addView(none); return;
+                list.addView(none); if (!("audio".equals(kind) && !lists.get(0).isEmpty())) return;
             }
             for (int i = 0; i < items.size(); i++) {
                 final JSONObject o = items.get(i); final String u = o.optString("u");
@@ -565,7 +730,11 @@ final class Viewer {
                 String size = o.optInt("w") > 0 ? o.optInt("w") + "×" + o.optInt("h") + " · " : "image".equals(kind) ? Lang.t("largest version · ", "größte Fassung · ") : "";
                 TextView sub = new TextView(a); sub.setText((i + 1) + " · " + (thumbnail ? Lang.t("preview · the full picture is on its own page", "Vorschau · das volle Bild liegt auf seiner eigenen Seite") : size + (label.isEmpty() ? PictureSaver.site(u) : file))); sub.setTextSize(12); sub.setTextColor(h.secondary()); sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
                 texts.addView(name); texts.addView(sub); row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
-                final Runnable download = () -> askSave(a, h, u, kind + "/*", -1, agent, page);
+                // Update 51: tapping a download button is the request; there is no second question.
+                final Runnable download = () -> download(a, h, u, agent, page);
+                final Runnable listen = "video".equals(kind) ? () -> listen(a, h, u, shown, agent, page) : null, sound = "video".equals(kind) ? () -> saveSound(a, h, u, shown, agent, page) : null;
+                if ("video".equals(kind)) row.addView(more(a, h, h.text(), download, listen, sound));
+                if (!thumbnail) row.addView(arrow(a, h, h.accent(), download));
                 row.setOnClickListener(v -> {
                     if (thumbnail) {
                         // The page only shows a small preview here; the full picture is one page further.
@@ -573,9 +742,28 @@ final class Viewer {
                             if (which == 0) { dialog.dismiss(); browse(a, pageOfPicture, h); } else picture(a, h, u, shown, download);
                         }).show();
                     } else if ("image".equals(kind)) picture(a, h, u, shown, download);
-                    else watch(a, h, u, kind, shown, page, download);
+                    else watch(a, h, u, kind, shown, page, download, listen, sound);
                 });
                 list.addView(row);
+            }
+            if ("audio".equals(kind) && !lists.get(0).isEmpty()) {
+                // The sound of each video of the page, on its own: tap to listen, the arrow saves it as a sound file.
+                TextView head = new TextView(a); head.setText(Lang.t("Sound of the videos on this page", "Ton der Videos dieser Seite")); head.setTextSize(13); head.setTextColor(h.secondary()); head.setPadding(h.dp(8), h.dp(16), h.dp(8), h.dp(4)); list.addView(head);
+                for (final JSONObject o : lists.get(0)) {
+                    final String u = o.optString("u"); String label = o.optString("l"); String file = Uri.parse(u).getLastPathSegment(); if (file == null || file.isEmpty()) file = PictureSaver.site(u);
+                    final String shown = label.isEmpty() ? file : label;
+                    LinearLayout row = new LinearLayout(a); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(h.dp(4), h.dp(8), h.dp(4), h.dp(8)); row.setMinimumHeight(h.dp(60)); row.setFocusable(true);
+                    TextView icon = new TextView(a); icon.setText("♪"); icon.setTextSize(18); icon.setTextColor(h.background()); icon.setGravity(Gravity.CENTER);
+                    android.graphics.drawable.GradientDrawable round = new android.graphics.drawable.GradientDrawable(); round.setShape(android.graphics.drawable.GradientDrawable.OVAL); round.setColor(h.accent()); icon.setBackground(round);
+                    row.addView(icon, new LinearLayout.LayoutParams(h.dp(40), h.dp(40)));
+                    LinearLayout texts = new LinearLayout(a); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(h.dp(14), 0, h.dp(6), 0);
+                    TextView name = new TextView(a); name.setText(shown); name.setTextSize(15); name.setTextColor(h.text()); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                    TextView sub = new TextView(a); sub.setText(Lang.t("sound of the video · tap to listen", "Ton des Videos · zum Anhören tippen")); sub.setTextSize(12); sub.setTextColor(h.secondary()); sub.setSingleLine(true);
+                    texts.addView(name); texts.addView(sub); row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+                    row.addView(arrow(a, h, h.accent(), () -> saveSound(a, h, u, shown, agent, page)));
+                    row.setOnClickListener(v -> listen(a, h, u, shown, agent, page));
+                    list.addView(row);
+                }
             }
         };
         for (int k = 0; k < 3; k++) {
@@ -598,7 +786,7 @@ final class Viewer {
         LinearLayout top = new LinearLayout(a); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView close = chip(a, h, "✕", Color.WHITE);
         TextView name = new TextView(a); name.setText(title == null ? "" : title); name.setTextSize(14); name.setTextColor(Color.WHITE); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) top.addView(more(a, h, Color.WHITE, download)); root.addView(top);
+        top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) { top.addView(arrow(a, h, Color.WHITE, download)); top.addView(more(a, h, Color.WHITE, download)); } root.addView(top);
         final WebView web = new WebView(a); web.setBackgroundColor(Color.BLACK);
         WebSettings s = web.getSettings(); s.setJavaScriptEnabled(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setBuiltInZoomControls(true); s.setDisplayZoomControls(false); s.setLoadWithOverviewMode(true); s.setUseWideViewPort(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -736,13 +924,15 @@ final class Viewer {
     }
 
     /** Plays a video or sound of a website in the browser engine itself, so it plays exactly as it would in a browser. */
-    static void watch(final Activity a, final Host h, final String url, String kind, String title, String page, Runnable download) {
+    static void watch(final Activity a, final Host h, final String url, String kind, String title, String page, Runnable download) { watch(a, h, url, kind, title, page, download, null, null); }
+    static void watch(final Activity a, final Host h, final String url, String kind, String title, String page, Runnable download, Runnable listen, Runnable saveSound) {
         if (!allowed(url) || a.isFinishing()) return;
         LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.BLACK);
         final LinearLayout top = new LinearLayout(a); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView close = chip(a, h, "✕", Color.WHITE);
         TextView name = new TextView(a); name.setText(title == null ? "" : title); name.setTextSize(14); name.setTextColor(Color.WHITE); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) top.addView(more(a, h, Color.WHITE, download)); root.addView(top);
+        top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) { top.addView(arrow(a, h, Color.WHITE, download)); top.addView(more(a, h, Color.WHITE, download, listen, saveSound)); } root.addView(top);
+        volumeHint(a, h, root);
         final WebView web = new WebView(a); web.setBackgroundColor(Color.BLACK);
         WebSettings s = web.getSettings(); s.setJavaScriptEnabled(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); s.setSupportMultipleWindows(false);
@@ -826,6 +1016,7 @@ final class Viewer {
                 public int background() { return Color.BLACK; } public int surface() { return Color.BLACK; } public int text() { return Color.WHITE; } public int secondary() { return 0xFFB5B4C4; } public int accent() { return h.accent(); } public int dp(int n) { return h.dp(n); }
             };
             root.addView(controls(a, dark, c, ticks, tick, ready));
+            volumeHint(a, h, root);
             final Dialog d = fullScreen(a, root, Color.BLACK);
             if (d.getWindow() != null) d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             close.setOnClickListener(v -> d.dismiss());
@@ -848,7 +1039,10 @@ final class Viewer {
             public int duration() { return Math.max(0, player.getDuration()); } public int position() { return Math.max(0, player.getCurrentPosition()); } public void seek(int ms) { player.seekTo(ms); }
         };
         root.addView(controls(a, h, c, ticks, tick, ready));
+        volumeHint(a, h, root);
+        try { player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()); } catch (RuntimeException ignored) {}
         final Dialog d = new Dialog(a, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
+        d.setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         d.setContentView(root);
         if (d.getWindow() != null) { d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); d.getWindow().setGravity(Gravity.BOTTOM); d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(h.surface())); }
         OPEN.add(d);

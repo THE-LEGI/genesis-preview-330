@@ -63,7 +63,7 @@ ok('setAllowFileAccess(false)' in viewer and 'MIXED_CONTENT_NEVER_ALLOW' in view
 js=(ROOT/'app/src/main/assets/viewer_files.js').read_text(encoding='utf-8')
 ok(js.startswith('(function(mode,arg){') and js.rstrip().endswith('})') and 'data-original' in js and 'srcset' in js and "closest('a[href]')" in js and 'og:video' in js and "indexOf('https://')===0" in js,'the page-file finder prefers the largest picture address and only returns HTTPS addresses')
 ok('static void download(' in viewer and 'PictureSaver.begin(' in viewer and 'bar.setProgress((int) (got * 1000 / total))' in viewer and 'Lang.t("Stop", "Stoppen")' in viewer and 'Lang.t("Not saved", "Nicht gespeichert")' in viewer,'a download shows its progress, can be stopped and says why it failed')
-ok('static void watch(' in viewer and 'else watch(a, h, u, kind, shown, page, download);' in viewer,'videos and sounds of a page play in the browser engine itself')
+ok('static void watch(' in viewer and 'else watch(a, h, u, kind, shown, page, download, listen, sound);' in viewer,'videos and sounds of a page play in the browser engine itself')
 ok('static Pending begin(' in saver_src if (saver_src:=(ROOT/'app/src/main/java/org/genesis/preview/PictureSaver.java').read_text(encoding='utf-8')) else False,'a download is written straight to the card, without a second copy on the phone')
 saver=(ROOT/'app/src/main/java/org/genesis/preview/PictureSaver.java').read_text(encoding='utf-8')
 ok('"/GENESIS/" + ("image/gif".equals(mime) ? "GIFs" : "Web")' in saver and 'StorageHome.wanted' not in saver and ',lastReadPage);' in main,'downloads are sorted by kind and website, and go to the card whenever one is in the phone')

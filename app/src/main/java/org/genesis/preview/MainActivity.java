@@ -638,6 +638,8 @@ public class MainActivity extends Activity {
         fresh.setEnabled(false);chats.setEnabled(false);
         root.setFocusableInTouchMode(true);
         setContentView(root);
+        // Update 51: full screen. The phone's top bar (clock, battery, signal) is hidden inside Gen unless the owner turns that off.
+        Viewer.fullScreenOn=getSharedPreferences("genesis_ui",MODE_PRIVATE).getBoolean("full_screen",true);Viewer.immerse(getWindow());
         // Leave the conversation visible on compact windows and while the IME is open.
         root.getViewTreeObserver().addOnGlobalLayoutListener(this::updateVoicePanelVisibility);
         android.content.IntentFilter screenFilter=new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);
@@ -667,6 +669,14 @@ public class MainActivity extends Activity {
     }
     /** Update 51: true while a job runs, also one that a closed window of Gen started and that is still finishing. */
     private static volatile boolean jobRunning;
+    @Override public void onWindowFocusChanged(boolean hasFocus){super.onWindowFocusChanged(hasFocus);if(hasFocus)Viewer.immerse(getWindow());}
+    private void fullScreenMenu(){
+        final boolean next=!Viewer.fullScreenOn;
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Full screen","Vollbild"))
+            .setMessage(Lang.t("When on, the phone's top bar with clock, battery and signal is hidden inside Gen and in her browser window, so there is more room. A swipe down from the top edge shows it for a moment.","Wenn an, ist die obere Leiste des Handys mit Uhr, Akku und Empfang in Gen und in ihrem Browserfenster ausgeblendet. So ist mehr Platz. Ein Wisch vom oberen Rand nach unten zeigt sie kurz."))
+            .setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
+            .setPositiveButton(next?Lang.t("Turn on","Einschalten"):Lang.t("Turn off","Ausschalten"),(d,w)->{Viewer.fullScreenOn=next;getSharedPreferences("genesis_ui",MODE_PRIVATE).edit().putBoolean("full_screen",next).apply();Viewer.immerse(getWindow());root.requestApplyInsets();showTab(currentTab);}).show();
+    }
     private void initialize(){
         if(busy||closed)return; retryStartup.setVisibility(View.GONE);final boolean carry=jobRunning;
         submit(()-> {
@@ -2535,6 +2545,7 @@ public class MainActivity extends Activity {
         p.addView(groupTitle(Lang.t("General","Allgemein")));
         p.addView(row("🌍",Lang.t("Language","Sprache"),Lang.german()?"Deutsch":"English",this::languageMenu));
         p.addView(row("🎨",Lang.t("Appearance","Darstellung"),Lang.t("Black, dark, light or system","Schwarz, dunkel, hell oder System"),this::appearanceMenu));
+        p.addView(row("⛶",Lang.t("Full screen","Vollbild"),Viewer.fullScreenOn?Lang.t("On · the phone's top bar is hidden","An · die obere Leiste des Handys ist ausgeblendet"):Lang.t("Off","Aus"),this::fullScreenMenu));
         p.addView(row("🔊",Lang.t("Voice & communication","Stimme & Kommunikation"),Lang.t("Read aloud, dictation, voices","Vorlesen, Diktat, Stimmen"),this::voiceMenu));
         p.addView(groupTitle(Lang.t("Intelligence","Intelligenz")));
         p.addView(row("🧩",Lang.t("Local language model","Lokales Sprachmodell"),Lang.t("Download, import or switch the chat model","Chat-Modell laden, importieren oder wechseln"),()->submit(()->call("model_info",new JSONObject()),this::modelMenu)));

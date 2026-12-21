@@ -29,4 +29,17 @@ ok('"length".equals(latest.optString("finish"))' in JAVA and '!"Continue answer"
 # formatting while writing and reopen notice
 ok(JAVA.count('liveAnswer.setText(liveStyled(preview))')==1 and 'liveStyled(preview));' in JAVA and 'catch(RuntimeException e){return text;}' in JAVA,'the answer is formatted while she writes, and formatting can never stop the text')
 ok('private static volatile boolean jobRunning;' in JAVA and 'final boolean carry=jobRunning;' in JAVA and 'I am still finishing the answer I started before Gen was closed' in JAVA,'reopening mid-answer explains the wait')
+# browser window: full screen, bottom bar, direct download, sound of videos
+VIEW=src('app','src','main','java','org','genesis','preview','Viewer.java')
+ok('static void immerse(Window w)' in VIEW and 'statusBars()' in VIEW and 'BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE' in VIEW and VIEW.count('immerse(w);')==1,'her windows hide the phone\'s top bar; a swipe shows it')
+ok('Viewer.immerse(getWindow())' in JAVA and 'getBoolean("full_screen",true)' in JAVA and 'this::fullScreenMenu' in JAVA,'Gen itself too, with a switch in Settings')
+ok(VIEW.index('root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1f));\n        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));')>0 and 'files.setMinHeight(h.dp(56))' in VIEW,'the browser buttons sit at the bottom and are larger')
+ok('final Runnable download = () -> download(a, h, u, agent, page);' in VIEW and 'row.addView(arrow(a, h, h.accent(), download));' in VIEW,'one tap downloads from the files list')
+ok(VIEW.count('askSave(a, h,')==3 and re.search(r'web\.setDownloadListener\(\(fileUrl, userAgent, disposition, mime, length\) -> \{\s*[^\n]*\n\s*askSave\(a, h, fileUrl', VIEW),'a download a page starts by itself is still asked first')
+ok("if (code == 401 || code == 402 || code == 403) problem = Lang.t(\"The website does not give this file out without a sign-in or payment" in VIEW,'what a website only gives out after sign-in or payment is still not downloaded')
+m=re.search(r'private static String finalAddress\(.*?\n    \}',VIEW,re.S).group(0)
+ok('if (!allowed(at)) return null;' in m and 'setInstanceFollowRedirects(false)' in m,'every redirect of a sound address is checked like any address she opens')
+ok('static void saveSound(' in VIEW and 'MUXER_OUTPUT_MPEG_4' in VIEW and 'MUXER_OUTPUT_WEBM' in VIEW and 'String at = finalAddress(url, agent, page);' in VIEW,'the sound of a video can be saved as its own file')
+ok('static void listen(' in VIEW and 'Sound of the videos on this page' in VIEW and 'Listen to the sound only' in VIEW,'the sound of a video can be heard alone, also from the Audio list')
+ok('private static void volumeHint(' in VIEW and VIEW.count('volumeHint(a, h, root);')==3 and VIEW.count('setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC)')==2,'media volume at zero is said and fixed with one tap; volume keys change the media volume')
 print('update51_test: '+str(n)+' checks passed')
