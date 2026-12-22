@@ -370,10 +370,11 @@ final class ChessScreen {
 
         void showGame() {
             inGame = true; atMenu = false; review = -1; shown = null;
-            LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(12); root.setPadding(pad, pad, pad, pad);
-            status = label("", 15, TEXT, false); status.setPadding(0, 0, 0, pad); status.setMinLines(2); root.addView(status);
-            view = new BoardView(this); root.addView(view, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            moves = label("", 14, SECOND, false); moves.setPadding(0, pad, 0, pad); moves.setLineSpacing(0, 1.15f);
+            // The board is as wide as the screen allows; only a thin gap keeps it off the edges.
+            LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(12), edge = dp(4); root.setPadding(edge, pad, edge, pad);
+            status = label("", 15, TEXT, false); status.setPadding(pad - edge, 0, pad - edge, dp(8)); status.setMinLines(2); root.addView(status);
+            view = new BoardView(this); LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); bp.gravity = Gravity.CENTER_HORIZONTAL; root.addView(view, bp);
+            moves = label("", 14, SECOND, false); moves.setPadding(pad - edge, dp(8), pad - edge, dp(8)); moves.setLineSpacing(0, 1.15f);
             movesScroll = new ScrollView(a); movesScroll.addView(moves); root.addView(movesScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             LinearLayout buttons = new LinearLayout(a); buttons.setGravity(Gravity.CENTER);
             for (int i = 0; i < keys.length; i++) { keys[i] = chip("", null); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1); lp.setMargins(dp(3), 0, dp(3), 0); buttons.addView(keys[i], lp); }
@@ -387,7 +388,7 @@ final class ChessScreen {
         final Game g; final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG); final Paint shine = new Paint(); final int light, dark;
         BoardView(Game g) { super(g.a); this.g = g; light = ChessTint.LIGHT[g.look]; dark = ChessTint.DARK[g.look]; setContentDescription(Lang.t("Chess board", "Schachbrett")); }
 
-        @Override protected void onMeasure(int w, int h) { int side = Math.min(MeasureSpec.getSize(w), Math.max(1, MeasureSpec.getSize(h) > 0 ? MeasureSpec.getSize(h) : MeasureSpec.getSize(w))); setMeasuredDimension(side, side); }
+        @Override protected void onMeasure(int w, int h) { int width = MeasureSpec.getSize(w), room = g.frame.getHeight() - g.dp(190); int side = room > g.dp(160) ? Math.min(width, room) : width; setMeasuredDimension(side, side); }
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) { shine.setShader(new LinearGradient(0, 0, w, h, new int[]{0x38FFFFFF, 0x00FFFFFF, 0x2E000000}, new float[]{0, 0.45f, 1}, Shader.TileMode.CLAMP)); }
 
         int squareAt(float x, float y) {

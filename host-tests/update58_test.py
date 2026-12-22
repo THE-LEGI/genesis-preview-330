@@ -48,6 +48,7 @@ ok('Lang.t("Castling", "Rochade")' in SCREEN and 'En passant' in SCREEN and 'Lan
 ok('Lang.t("Colours fit the board", "Farben passen zum Brett"), Lang.t("Original colours", "Originalfarben")' in SCREEN,'matched or original colours')
 ok('g.sound.release(); ChessArt.forget();' in SCREEN,'sound and pictures are freed when the screen closes')
 ok('ChessTintTest' in CI,'colour rule test runs in CI')
+ok('edge = dp(4); root.setPadding(edge, pad, edge, pad)' in SCREEN and 'Math.min(width, room)' in SCREEN,'the board fills the screen width and still leaves room for the buttons')
 # Games in the + menu, and one step back
 MAIN58=src('MainActivity.java');VIEW58=src('Viewer.java')
 ok('Lang.t("🎮  Games","🎮  Spiele")' in MAIN58 and 'private void gamesMenu()' in MAIN58 and 'Lang.t("♟  Chess","♟  Schach")' in MAIN58,'Games entry with chess inside')

@@ -256,3 +256,4 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 8. The game is kept on the phone; open it from + → Games → Chess, Create → Chess, or by writing "play chess".
 9. + menu: new entry Games (chess first, more later); "Give her a task" removed because the task list does the same.
 10. Windows everywhere: Back, Close or Cancel goes one step back; the phone's back arrow closes all windows and returns to the chat.
+11. Chess: the board is as big as the screen allows, with only a thin gap to the edges.
