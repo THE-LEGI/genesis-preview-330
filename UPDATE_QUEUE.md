@@ -239,7 +239,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 5. She decides how long to think: not at all for small talk and simple facts, briefly for a question with a twist, fully for reasoning, step by step for problems with several parts; the status line and the answer details say which.
 6. Bigger brain: the large model (Qwen3 4B) now counts as fitting for 8 GB phones, and once she offers it when a smaller one is installed; nothing downloads without a tap.
 
-## Update 57 — collecting (not released)
+## Update 57 — released as Gen57 (57.0.0)
 1. She learns from your words: a correction in chat ("No, …") or a standing rule ("From now on …") is kept as a lesson and used in later answers that fit.
 2. Every lesson is shown the moment she keeps it, with Undo.
 3. Memory → "What I learned from you": all lessons with how often each was used; forget one, forget all, or switch learning off.
