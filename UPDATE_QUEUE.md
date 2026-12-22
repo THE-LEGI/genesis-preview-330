@@ -236,3 +236,5 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 2. Release notes appear only in the app's language.
 3. One Gen in the notification bar: all her notices fold into one panel that opens to show each of them.
 4. Self-test: the web check asks both search services a real test search and says the result in words, instead of "HTTP 400".
+5. She decides how long to think: not at all for small talk and simple facts, briefly for a question with a twist, fully for reasoning, step by step for problems with several parts; the status line and the answer details say which.
+6. Bigger brain: the large model (Qwen3 4B) now counts as fitting for 8 GB phones, and once she offers it when a smaller one is installed; nothing downloads without a tap.

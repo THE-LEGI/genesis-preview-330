@@ -39,7 +39,7 @@ final class ModelCatalog {
             "Qwen3-1.7B-Q8_0.gguf", 1834426016L, "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a", 5500, true, "Apache-2.0",
             "Balanced: better answers, noticeably slower.", "Ausgewogen: bessere Antworten, spürbar langsamer."),
         new Entry("qwen3-4b-q4km", ModelStore.CHAT, "Qwen3 4B · Q4_K_M", "Qwen/Qwen3-4B-GGUF", "bc640142c66e1fdd12af0bd68f40445458f3869b",
-            "Qwen3-4B-Q4_K_M.gguf", 2497280256L, "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5", 7500, true, "Apache-2.0",
+            "Qwen3-4B-Q4_K_M.gguf", 2497280256L, "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5", 7000, true, "Apache-2.0",
             "Best quality for strong phones with plenty of RAM; slowest.", "Beste Qualität für starke Telefone mit viel RAM; am langsamsten."),
         new Entry("qwen3-embedding-0.6b-q8", ModelStore.EMBED, "Qwen3 Embedding 0.6B · Q8_0", "Qwen/Qwen3-Embedding-0.6B-GGUF", "370f27d7550e0def9b39c1f16d3fbaa13aa67728",
             "Qwen3-Embedding-0.6B-Q8_0.gguf", 639150592L, "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439", 3000, false, "Apache-2.0",

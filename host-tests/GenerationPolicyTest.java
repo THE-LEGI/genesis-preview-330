@@ -122,6 +122,18 @@ public class GenerationPolicyTest {
         check(GenerationPolicy.forText("Briefly: what is 2+2?",false).thinkBudget==0,"explicit brevity disables reasoning");
         check(GenerationPolicy.forText("Explain gravity",false).thinkBudget==0,"everyday explanation answers directly");
         check(GenerationPolicy.forText("Continue",true).thinkBudget==0,"continuation answers directly");
+        // Update 56: she decides herself how long she thinks.
+        check(GenerationPolicy.effort("Hello")==0&&GenerationPolicy.effort("Thanks!")==0&&GenerationPolicy.effort("Wie geht's?")==0,"small talk needs no thinking");
+        check(GenerationPolicy.effort("What is the capital of France?")==0&&GenerationPolicy.forText("What is the capital of France?",false).thinkBudget==0,"a simple fact needs no thinking");
+        check(GenerationPolicy.effort("Write a poem about the sea")==0,"a creative wish needs no thinking");
+        check(GenerationPolicy.effort("Should I buy the cheaper phone or wait for the new one?")==1&&GenerationPolicy.forText("Should I buy the cheaper phone or wait for the new one?",false).thinkBudget==192,"a question with a twist gets a brief thought");
+        check(GenerationPolicy.effort("Soll ich zuerst das Bad oder die Küche renovieren? Und was kostet das ungefähr?")==2&&GenerationPolicy.forText("Soll ich zuerst das Bad oder die Küche renovieren? Und was kostet das ungefähr?",false).thinkBudget==384,"two questions with a decision get a normal thought");
+        check(GenerationPolicy.effort("Solve 3x + 5 = 20")==2,"plain reasoning is normal effort");
+        GenerationPolicy deep=GenerationPolicy.forText("Calculate what happens if I save 250 a month for 10 years at 4 percent. Which is better, that or paying off the loan first?",false);
+        check(GenerationPolicy.effort("Calculate what happens if I save 250 a month for 10 years at 4 percent. Which is better, that or paying off the loan first?")==3&&deep.thinkBudget==1024&&deep.seconds==900&&deep.tokens==768,"a problem with several parts is thought through step by step");
+        check(GenerationPolicy.effort("Briefly: should I buy it and why?")==0,"asked for a short answer: no thinking");
+        check(GenerationPolicy.forProfile("Should I buy the cheaper phone or wait for the new one?",false,"battery",false).thinkBudget==0&&GenerationPolicy.forProfile("Should I buy the cheaper phone or wait for the new one?",false,"adaptive",true).thinkBudget==0,"battery mode and a strained phone skip thinking");
+        check("none".equals(GenerationPolicy.effortName(0))&&"brief".equals(GenerationPolicy.effortName(192))&&"normal".equals(GenerationPolicy.effortName(512))&&"step by step".equals(GenerationPolicy.effortName(1024)),"effort names");
         check(GenerationPolicy.forProfile("Solve 3x + 5 = 20",false,"battery",false).thinkBudget==0,"battery profile disables reasoning");
         check(GenerationPolicy.forProfile("Solve 3x + 5 = 20",false,"adaptive",true).thinkBudget==0,"constrained device disables reasoning");
         check(GenerationPolicy.forProfile("Solve 3x + 5 = 20",false,"balanced",false).thinkBudget==512,"normal device keeps reasoning");

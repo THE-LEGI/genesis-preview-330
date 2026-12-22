@@ -9,6 +9,32 @@ final class GenerationPolicy {
     private static final Pattern CREATIVE=Pattern.compile("\\b(story|poem|poetry|song|lyrics|joke|brainstorm|ideas|imagine|creative|slogan|names for|geschichte|gedicht|lied|witz|ideen|stell dir vor|kreativ)\\b");
     private static final Pattern FACTUAL=Pattern.compile("^(what is|what are|who is|who was|who were|when did|when was|where is|define|definition of|translate|was ist|was sind|wer ist|wer war|wann war|wann wurde|wo ist|definiere|übersetze)\\b");
     enum Task { SHORT, FACTUAL, REASONING, CREATIVE, GENERAL, CONTINUATION }
+    // Update 56: signs that a message has several parts or asks for a judgement, beyond the plain reasoning words.
+    private static final Pattern PARTS=Pattern.compile("\\b(first|second|third|and then|after that|afterwards|step \\d|in which order|plan|schedule|budget|decide|decision|should i|which is better|which one|better option|recommend|what would happen|what happens if|explain why|difference between|versus|vs\\.?|if .{3,80} then|zuerst|zweitens|danach|anschließend|in welcher reihenfolge|zeitplan|entscheiden|entscheidung|soll ich|was ist besser|welche[rs]? ist besser|empfiehl|empfehlen|was wäre wenn|was passiert wenn|erkläre warum|unterschied zwischen|wenn .{3,80} dann)\\b");
+    private static final Pattern SMALL_TALK=Pattern.compile("^(hi|hello|hey|hallo|thanks|thank you|danke|ok|okay|good morning|good night|guten morgen|gute nacht|how are you|wie geht'?s( dir)?|wie geht es dir)[ .!?]*$");
+    private static final Pattern NUMBER=Pattern.compile("\\d+(?:[.,]\\d+)?");
+    static final int EFFORT_NONE=0,EFFORT_LIGHT=1,EFFORT_NORMAL=2,EFFORT_DEEP=3;
+    /** Update 56: how hard a message is, 0 to 3. From this she decides herself how long she thinks before she answers:
+     *  not at all for small talk and simple facts, briefly for a question with a twist, fully for reasoning,
+     *  and step by step for problems with several parts. Counted from plain signs in the text, never from who asks. */
+    static int effort(String text){
+        if(text==null)return EFFORT_NONE;
+        String key=text.toLowerCase(Locale.ROOT).trim();
+        if(key.isEmpty()||SHORT.matcher(key).find()||SMALL_TALK.matcher(key).matches())return EFFORT_NONE;
+        boolean reason=REASON.matcher(key).find();int points=reason?2:0;
+        if(PARTS.matcher(key).find())points++;
+        int questions=0;for(int i=0;i<key.length();i++)if(key.charAt(i)=='?')questions++;
+        if(questions>=2)points++;
+        java.util.regex.Matcher m=NUMBER.matcher(key);int numbers=0;while(m.find()&&numbers<4)numbers++;
+        if(numbers>=3&&key.length()>80)points++;
+        if(key.contains("```")||key.contains("\n    ")||key.contains("};"))points++;
+        // Length alone is no sign of difficulty; a long message with another sign is.
+        if(points>0&&key.length()>280)points++;
+        // A plain creative wish or a simple fact question gains nothing from thinking first.
+        if(!reason&&points<=1&&(CREATIVE.matcher(key).find()||FACTUAL.matcher(key).find()&&key.length()<160))return EFFORT_NONE;
+        return Math.min(EFFORT_DEEP,points);
+    }
+    static String effortName(int thinkBudget){return thinkBudget<=0?"none":thinkBudget<=256?"brief":thinkBudget<=512?"normal":"step by step";}
     final int tokens, seconds, thinkBudget;
     final float temperature;
     final Task task;
@@ -39,9 +65,16 @@ final class GenerationPolicy {
         if(task==Task.SHORT)return new GenerationPolicy(96,150,task,temp,0);
         boolean long_=LONG.matcher(key).find()||key.length()>700;
         // Reasoning tokens are private and come on top of the answer budget; the time limit grows with them.
-        if(task==Task.REASONING)return new GenerationPolicy(long_?1024:640,long_?900:600,task,temp,long_?1024:512);
-        if(long_)return new GenerationPolicy(1024,720,task,temp,0);
-        return new GenerationPolicy(512,480,task,temp,0);
+        int effort=effort(text);
+        if(task==Task.REASONING){
+            // Several parts on top of the reasoning words: she works through it step by step, with more room and time.
+            boolean deep=long_||effort>=EFFORT_DEEP;
+            return new GenerationPolicy(long_?1024:deep?768:640,deep?900:600,task,temp,deep?1024:512);
+        }
+        // Update 56: no reasoning word, but the message has a twist or several parts: a short thought before the answer.
+        int think=effort>=EFFORT_DEEP?512:effort>=EFFORT_NORMAL?384:effort==EFFORT_LIGHT&&task==Task.GENERAL?192:0;
+        if(long_)return new GenerationPolicy(1024,think>0?840:720,task,temp,think);
+        return new GenerationPolicy(512,think>0?600:480,task,temp,think);
     }
     static boolean validProfile(String mode){return "adaptive".equals(mode)||"balanced".equals(mode)||"compact".equals(mode)||"detailed".equals(mode)||"battery".equals(mode);}
     static GenerationPolicy forProfile(String text,boolean continuation,String mode,boolean constrained){

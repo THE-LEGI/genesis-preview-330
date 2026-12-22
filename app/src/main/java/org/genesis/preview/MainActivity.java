@@ -1840,7 +1840,7 @@ public class MainActivity extends Activity {
         if(unlocked&&!busy&&hostReady&&!selfTestAsked&&!emulator()&&!installedVersion().equals(getPreferences(MODE_PRIVATE).getString("selftest_version",""))){selfTestAsked=true;root.postDelayed(()->{if(unlocked&&!busy&&resumed&&waiting.isEmpty())runSelfTest(true);else selfTestAsked=false;},2500);}
         if(unlocked&&hostReady&&!partialAsked){partialAsked=true;root.postDelayed(this::restorePartial,700);}
         if(unlocked){semanticIndexSoon();routePolicy=s.optString("route_policy","online");cloudContext=s.optString("cloud_context","online");autoRemember=s.optBoolean("auto_remember",true);}
-        if(s.has("self_study")){selfStudy=s.optBoolean("self_study");selfStudyLeft=s.optInt("self_study_left");selfStudyPerDay=s.optInt("self_study_per_day",3);}if(!unlocked)selfStudy=false;studySoon();if(unlocked){if(!bodyGlanced){bodyGlanced=true;bodyGlance();}autoCard();}
+        if(s.has("self_study")){selfStudy=s.optBoolean("self_study");selfStudyLeft=s.optInt("self_study_left");selfStudyPerDay=s.optInt("self_study_per_day",3);}if(!unlocked)selfStudy=false;studySoon();if(unlocked){if(!bodyGlanced){bodyGlanced=true;bodyGlance();}autoCard();brainHint();}
         if(unlocked&&s.has("nexus_auto")){
             if(s.optBoolean("free_auto")&&online&&!actionPasswordRequired){nexusChatMode="free";cloudMode="quality";}
             else if(s.optBoolean("nexus_auto")&&online&&!actionPasswordRequired)nexusChatMode="auto";
@@ -1959,6 +1959,7 @@ public class MainActivity extends Activity {
         GenerationPolicy policy=GenerationPolicy.forProfile(text,tool.optBoolean("continuation"),preference,hot||constrained||savePower);
         // Voice replies must start quickly: no private reasoning phase.
         if(voiceAutomatic&&policy.thinkBudget>0)policy=GenerationPolicy.forProfile(text,tool.optBoolean("continuation"),"compact",true);
+        final int thinkShown=policy.thinkBudget;
         final int kvMb=GenerationPolicy.kvBudgetMb(memory.availMem,file.length(),warm,constrained||hot||savePower);
         if(IMPORT_CANCELLED.get())return new JSONObject().put("error","Cancelled.");
         String result;
@@ -1984,7 +1985,7 @@ public class MainActivity extends Activity {
             if(!resumed)return;
             final boolean thinking=split!=null&&split.open;
             runOnUiThread(()->{if(closed||!active||!resumed||requestGeneration!=generation||IMPORT_CANCELLED.get()||liveAnswer==null)return;
-                status.setText(stage==0?(cache?"Using loaded model…":"Loading model…"):stage==1?(cached>0?"Reading new message… ("+cached+" tokens remembered)":"Reading conversation…"):(thinking?"Thinking… · ":"Generating… · ")+tokens+" tokens · "+(millis/1000)+"s");
+                status.setText(stage==0?(cache?"Using loaded model…":"Loading model…"):stage==1?(cached>0?"Reading new message… ("+cached+" tokens remembered)":"Reading conversation…"):(thinking?(thinkShown<=256?Lang.t("Thinking briefly… · ","Denke kurz nach… · "):thinkShown<=512?Lang.t("Thinking… · ","Denke nach… · "):Lang.t("Thinking step by step… · ","Denke Schritt für Schritt… · ")):"Generating… · ")+tokens+" tokens · "+(millis/1000)+"s");
                 if(stage>=2){liveAnswer.setText(thinking&&preview.isEmpty()?"…":liveStyled(preview));scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
             });
         }); } catch(IllegalStateException ex) {
@@ -2012,7 +2013,7 @@ public class MainActivity extends Activity {
             JSONObject u=call("facts_used",ask);
             if(!u.has("error")&&!u.optString("footer").isEmpty()&&answer.length()+u.optString("footer").length()<15900){factsUsed=u.optInt("used");reportUsed=u.optBoolean("report");answer=answer+"\n\n"+u.optString("footer");}
         }
-        return new JSONObject().put("answer",answer).put("native_model",true).put("model_name",model.optString("name",model.optString("architecture"))).put("origin","Local llama.cpp").put("runtime",new JSONObject().put("millis",elapsed[0]).put("tokens",count[0]).put("reused",reused[0]).put("finish",finish[0]).put("first_ms",first[0]).put("prepare_ms",prepare[0]).put("history_turns",historyTurns).put("budget_tokens",policy.tokens).put("prompt_tokens",promptCount[0]).put("preflight_ms",preflightMs).put("cached_tokens",cachedCount[0]).put("think_budget",policy.thinkBudget).put("reasoned",!split.thinking.isEmpty()).put("key_facts",factsUsed).put("own_report",reportUsed).put("task",policy.task.name().toLowerCase(java.util.Locale.ROOT)));
+        return new JSONObject().put("answer",answer).put("native_model",true).put("model_name",model.optString("name",model.optString("architecture"))).put("origin","Local llama.cpp").put("runtime",new JSONObject().put("millis",elapsed[0]).put("tokens",count[0]).put("reused",reused[0]).put("finish",finish[0]).put("first_ms",first[0]).put("prepare_ms",prepare[0]).put("history_turns",historyTurns).put("budget_tokens",policy.tokens).put("prompt_tokens",promptCount[0]).put("preflight_ms",preflightMs).put("cached_tokens",cachedCount[0]).put("think_budget",policy.thinkBudget).put("thinking",GenerationPolicy.effortName(policy.thinkBudget)).put("reasoned",!split.thinking.isEmpty()).put("key_facts",factsUsed).put("own_report",reportUsed).put("task",policy.task.name().toLowerCase(java.util.Locale.ROOT)));
     }
 
     private android.content.SharedPreferences modelPrefs(){return getSharedPreferences("genesis_models",MODE_PRIVATE);}
@@ -2037,6 +2038,22 @@ public class MainActivity extends Activity {
         }else{
             new PrivateDialogBuilder(this).setTitle("Import local model").setMessage("Choose a trusted Qwen2 or Qwen3 instruction GGUF, up to 3 GiB. Model files are not included. The original is never moved.").setNegativeButton("Cancel",null).setPositiveButton("Choose file",(d,w)->chooseModel()).show();
         }
+    }
+    /** Update 56: once, when a larger language model than the installed one fits this phone, she says so. Nothing is downloaded without the owner's tap. */
+    private void brainHint(){
+        final android.content.SharedPreferences p=getSharedPreferences("genesis_brain",MODE_PRIVATE);
+        if(p.getBoolean("hint56",false)||busy||emulator())return;
+        try{
+            final ModelCatalog.Entry best=ModelCatalog.recommended(ModelCatalog.ENTRIES,ModelStore.CHAT,totalRamMb());
+            File have=ModelStore.slot(modelDir(),ModelStore.CHAT);
+            if(best==null||!have.isFile())return;
+            p.edit().putBoolean("hint56",true).apply();
+            if(have.length()>=best.size*9/10)return;
+            root.postDelayed(()->{if(!unlocked||closed||isFinishing()||busy)return;
+                new PrivateDialogBuilder(this).setTitle(Lang.t("A bigger brain fits this phone","Ein größeres Gehirn passt auf dieses Handy"))
+                    .setMessage(Lang.t("My language model is smaller than what this phone can run. The largest one that fits is ","Mein Sprachmodell ist kleiner, als dieses Handy schafft. Das größte passende ist ")+best.label+" ("+best.sizeText()+")"+Lang.t(". With it my answers get better and I think harder questions through step by step; I answer more slowly. It replaces the current model. You find it later in Settings, in the model menu.",". Damit werden meine Antworten besser und ich denke schwere Fragen Schritt für Schritt durch; ich antworte langsamer. Es ersetzt das jetzige Modell. Später findest du es in den Einstellungen im Modell-Menü."))
+                    .setNegativeButton(Lang.t("Not now","Jetzt nicht"),null).setPositiveButton(Lang.t("Show the download","Download zeigen"),(d,w)->confirmDownload(best)).show();},1800);
+        }catch(RuntimeException ignored){}
     }
     private void catalogMenu(String slot){
         java.util.List<ModelCatalog.Entry> list=ModelCatalog.forSlot(ModelCatalog.ENTRIES,slot);
