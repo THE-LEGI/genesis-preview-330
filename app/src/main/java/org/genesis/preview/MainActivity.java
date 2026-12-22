@@ -539,18 +539,59 @@ public class MainActivity extends Activity {
     private File modelDir(){return new File(new File(getFilesDir(),"genesis-preview"),"native-model");}
     private void cancelWork(){IMPORT_CANCELLED.set(true);if(NativeChat.AVAILABLE){NativeChat.cancel();NativeVision.cancel();}if(bridge!=null)try{bridge.callAttr("cancel_research");}catch(Exception ignored){}}
     private final java.util.ArrayList<AlertDialog> dialogs=new java.util.ArrayList<>();
+    // Update 58: windows remember the window they were opened from. A button inside a window (Back, Close, Cancel)
+    // or a tap beside it goes back one step; the phone's back arrow closes everything and returns to the chat.
+    private final java.util.Map<AlertDialog,AlertDialog> dialogParent=new java.util.HashMap<>();
+    private final java.util.Map<AlertDialog,String> dialogTitle=new java.util.HashMap<>();
+    private AlertDialog openingFrom,waitingParent; private boolean openingLinked,dialogAction; private long lastDialogMade;
     private final class PrivateDialogBuilder extends AlertDialog.Builder {
+        private android.content.DialogInterface.OnClickListener itemListener; private boolean cancelable=true,hasNegative; private String title;
         PrivateDialogBuilder(android.content.Context context){super(context);}
+        private android.content.DialogInterface.OnClickListener acts(android.content.DialogInterface.OnClickListener l){return l==null?null:(d,w)->{dialogAction=true;l.onClick(d,w);};}
         // Update 30: fixed interface labels follow the app language. Messages and data are not translated.
-        @Override public AlertDialog.Builder setTitle(CharSequence t){return super.setTitle(t instanceof String?Lang.ui((String)t):t);}
-        @Override public AlertDialog.Builder setItems(CharSequence[] items,android.content.DialogInterface.OnClickListener l){return super.setItems(Lang.ui(items),l);}
+        @Override public AlertDialog.Builder setTitle(CharSequence t){title=t==null?null:t.toString();return super.setTitle(t instanceof String?Lang.ui((String)t):t);}
+        @Override public AlertDialog.Builder setItems(CharSequence[] items,android.content.DialogInterface.OnClickListener l){itemListener=l;return super.setItems(Lang.ui(items),l);}
         @Override public AlertDialog.Builder setSingleChoiceItems(CharSequence[] items,int checked,android.content.DialogInterface.OnClickListener l){return super.setSingleChoiceItems(Lang.ui(items),checked,l);}
-        @Override public AlertDialog.Builder setPositiveButton(CharSequence t,android.content.DialogInterface.OnClickListener l){return super.setPositiveButton(t instanceof String?Lang.ui((String)t):t,l);}
-        @Override public AlertDialog.Builder setNegativeButton(CharSequence t,android.content.DialogInterface.OnClickListener l){return super.setNegativeButton(t instanceof String?Lang.ui((String)t):t,l);}
-        @Override public AlertDialog.Builder setNeutralButton(CharSequence t,android.content.DialogInterface.OnClickListener l){return super.setNeutralButton(t instanceof String?Lang.ui((String)t):t,l);}
-        @Override public AlertDialog create(){if(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()))stopSpeech();AlertDialog dialog=DialogStyle.watch(super.create());dialogs.add(dialog);dialog.setOnDismissListener(d->dialogs.remove(dialog));return dialog;}
+        @Override public AlertDialog.Builder setPositiveButton(CharSequence t,android.content.DialogInterface.OnClickListener l){return super.setPositiveButton(t instanceof String?Lang.ui((String)t):t,acts(l));}
+        @Override public AlertDialog.Builder setNegativeButton(CharSequence t,android.content.DialogInterface.OnClickListener l){hasNegative=true;return super.setNegativeButton(t instanceof String?Lang.ui((String)t):t,l);}
+        @Override public AlertDialog.Builder setNeutralButton(CharSequence t,android.content.DialogInterface.OnClickListener l){return super.setNeutralButton(t instanceof String?Lang.ui((String)t):t,acts(l));}
+        @Override public AlertDialog.Builder setCancelable(boolean c){cancelable=c;return super.setCancelable(c);}
+        @Override public AlertDialog create(){
+            if(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()))stopSpeech();
+            AlertDialog from=openingFrom!=null?openingFrom:waitingParent;
+            // A list without a button of its own gets one, so there is always one tap that leads a step back.
+            if(itemListener!=null&&!hasNegative&&cancelable)super.setNegativeButton(from!=null?Lang.t("Back","Zurück"):Lang.t("Close","Schließen"),null);
+            final AlertDialog dialog=DialogStyle.watch(super.create());dialogs.add(dialog);lastDialogMade=android.os.SystemClock.uptimeMillis();if(title!=null)dialogTitle.put(dialog,title);
+            if(from!=null&&dialogs.contains(from)){
+                if(title!=null&&title.equals(dialogTitle.get(from))){AlertDialog before=dialogParent.remove(from);if(before!=null)dialogParent.put(dialog,before);if(from==waitingParent)from.dismiss();}// the same window again, fresh: it takes the place of the old one
+                else{dialogParent.put(dialog,from);if(from==openingFrom)openingLinked=true;}
+                if(from==waitingParent)waitingParent=null;
+            }
+            dialog.setOnDismissListener(d->{
+                dialogs.remove(dialog);dialogTitle.remove(dialog);final AlertDialog parent=dialogParent.remove(dialog);final boolean acted=dialogAction;dialogAction=false;
+                if(parent==null||!dialogs.contains(parent))return;
+                if(acted||closed){parent.dismiss();return;}
+                // One step back, unless the same tap already opened a new window.
+                root.post(()->{if(!dialogs.contains(parent))return;if(closed||android.os.SystemClock.uptimeMillis()-lastDialogMade<250)parent.dismiss();else parent.show();});
+            });
+            if(cancelable)dialog.setOnKeyListener((d,code,e)->{
+                if(code!=android.view.KeyEvent.KEYCODE_BACK)return false;
+                if(e.getAction()==android.view.KeyEvent.ACTION_UP&&!e.isCanceled()){AlertDialog up=dialogParent.remove(dialog);while(up!=null){AlertDialog next=dialogParent.remove(up);up.dismiss();up=next;}dialog.cancel();}
+                return true;
+            });
+            final android.widget.ListView list=itemListener==null?null:dialog.getListView();final android.content.DialogInterface.OnClickListener chosen=itemListener;
+            if(list!=null)list.setOnItemClickListener((parentView,view,position,id)->{
+                final boolean viewerBefore=Viewer.showing(),busyBefore=busy;openingFrom=dialog;openingLinked=false;dialog.hide();
+                try{chosen.onClick(dialog,position);}finally{openingFrom=null;}
+                if(!dialogs.contains(dialog)||openingLinked)return;             // a window opened from here: this one waits behind it
+                if(!viewerBefore&&Viewer.showing()){Viewer.whenClosed(()->{if(!closed&&dialogs.contains(dialog))dialog.show();},()->closeDialogs());return;}
+                if(!busyBefore&&busy){waitingParent=dialog;return;}             // she loads something first; the window that follows comes back here
+                dialog.dismiss();
+            });
+            return dialog;
+        }
     }
-    private void closeDialogs(){Viewer.closeAll();for(AlertDialog d:new java.util.ArrayList<>(dialogs))d.dismiss();dialogs.clear();}
+    private void closeDialogs(){Viewer.closeAll();dialogParent.clear();for(AlertDialog d:new java.util.ArrayList<>(dialogs))d.dismiss();dialogs.clear();dialogTitle.clear();waitingParent=null;}
     private boolean busy, closed;
     private boolean active;
     private final SessionGrace sessionGrace=new SessionGrace();
@@ -779,7 +820,7 @@ public class MainActivity extends Activity {
         WORK.execute(()->{JSONObject response; jobRunning=true; try{response=job.run();}catch(Throwable e){if(e instanceof Error&&!(e instanceof LinkageError))DiagLog.crash("job",e);response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
             jobRunning=false;
             final JSONObject r=response;
-            runOnUiThread(()->{boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if((backgroundJob||WorkService.wanted())&&(taskList==null||taskPaused)){backgroundJob=false;WorkService.end(getApplicationContext());if(!resumed&&!closed)WorkService.done(getApplicationContext());}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
+            runOnUiThread(()->{final AlertDialog waited=waitingParent;if(waited!=null)root.post(()->{if(waitingParent==waited){waitingParent=null;if(dialogs.contains(waited))waited.dismiss();}});boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if((backgroundJob||WorkService.wanted())&&(taskList==null||taskPaused)){backgroundJob=false;WorkService.end(getApplicationContext());if(!resumed&&!closed)WorkService.done(getApplicationContext());}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
         });
     }
     private void refresh(){if(hostReady)submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),this::render);else if(startupError!=null)error(startupError+" · Tap to retry.");}
@@ -3998,10 +4039,14 @@ public class MainActivity extends Activity {
         if(!unlocked||busy)return;
         new PrivateDialogBuilder(this).setTitle(Lang.t("Add or ask","Hinzufügen oder fragen")).setItems(new String[]{
             Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge"),
-            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🧭  Give her a task","🧭  Ihr eine Aufgabe geben"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("♟  Play chess","♟  Schach spielen"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte")},(d,i)->{
+            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("🎮  Games","🎮  Spiele"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte")},(d,i)->{
             // Update 43: creating pictures, documents, games and videos lives on the Create tab only.
-            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTask();break;case 5:askTaskList();break;case 6:askJob();break;case 7:hideKeyboard();stopSpeech();ChessScreen.open(this);break;case 8:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 9:myReports();break;}
+            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTaskList();break;case 5:askJob();break;case 6:gamesMenu();break;case 7:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 8:myReports();break;}
         }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
+    }
+    // Update 58: all games in one place. Chess is the first; more follow.
+    private void gamesMenu(){
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Games","Spiele")).setItems(new String[]{Lang.t("♟  Chess","♟  Schach")},(d,i)->{hideKeyboard();stopSpeech();ChessScreen.open(this);}).show();
     }
     private CreateStudio.Host studioHost(){
         MainActivity self=this;

@@ -16,7 +16,7 @@ for name,text in (('rules',RULES),('brain',BRAIN),('screen',SCREEN)):
     ok(not re.search(r'java\.net|HttpsURLConnection|WebView|NativeChat|bridge|call\(',text),name+' uses no network, model or bridge')
 # Three ways to open it
 ok('ChessScreen.open(a)' in STUDIO and 'Lang.t("Chess", "Schach")' in STUDIO,'tile on the Create page')
-ok('Lang.t("♟  Play chess","♟  Schach spielen")' in MAIN and 'case 7:hideKeyboard();stopSpeech();ChessScreen.open(this);break;' in MAIN,'entry in the + menu')
+ok('case 6:gamesMenu();break;' in MAIN and 'ChessScreen.open(this);}).show();' in MAIN,'entry in the + menu')
 m=re.search(r'text\.matches\("(\(\?is\)\^\\\\s\*\(\?:\(\?:let.*?)"\)\)\{question\.setText\(""\);keepDraft\(\);hideKeyboard\(\);stopSpeech\(\);ChessScreen\.open\(this\)',MAIN)
 ok(m is not None,'chat phrase opens the board')
 pattern=re.compile(m.group(1).replace('\\\\','\\').replace("\\'","'"))
@@ -48,5 +48,14 @@ ok('Lang.t("Castling", "Rochade")' in SCREEN and 'En passant' in SCREEN and 'Lan
 ok('Lang.t("Colours fit the board", "Farben passen zum Brett"), Lang.t("Original colours", "Originalfarben")' in SCREEN,'matched or original colours')
 ok('g.sound.release(); ChessArt.forget();' in SCREEN,'sound and pictures are freed when the screen closes')
 ok('ChessTintTest' in CI,'colour rule test runs in CI')
+# Games in the + menu, and one step back
+MAIN58=src('MainActivity.java');VIEW58=src('Viewer.java')
+ok('Lang.t("🎮  Games","🎮  Spiele")' in MAIN58 and 'private void gamesMenu()' in MAIN58 and 'Lang.t("♟  Chess","♟  Schach")' in MAIN58,'Games entry with chess inside')
+ok('Give her a task"' not in MAIN58.split('private void plusMenu()')[1].split('private void gamesMenu()')[0],'the single task entry is gone from the + menu')
+ok('Give her a task list' in MAIN58 and 'Give her a big job' in MAIN58,'task list and big job stay')
+ok('dialogParent.put(dialog,from)' in MAIN58 and 'parent.show()' in MAIN58,'a closed window leads back to the one before')
+ok('while(up!=null){AlertDialog next=dialogParent.remove(up);up.dismiss();up=next;}dialog.cancel();' in MAIN58,'the back arrow closes every window')
+ok('static void whenClosed(Runnable back, Runnable home)' in VIEW58 and 'd.setOnCancelListener(x -> cancelled = true)' in VIEW58,'full-screen windows: close goes back, the back arrow goes home')
+ok('dialogParent.clear();for(AlertDialog d' in MAIN58,'locking closes everything without reopening a window')
 ok('ChessTest' in CI and 'update58_test.py' in CI,'runs in CI')
 print('update58 ok',n)

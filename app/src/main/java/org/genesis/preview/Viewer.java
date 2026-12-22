@@ -55,10 +55,21 @@ final class Viewer {
         int dp(int n);
     }
 
-    private static final List<Dialog> OPEN = new ArrayList<>();
+    // Update 58: when the last full-screen window closes by itself, the menu it was opened from can come back.
+    // The phone's back arrow on such a window leads home to the chat instead.
+    private static Runnable whenEmpty, whenHome; private static boolean cancelled;
+    private static final List<Dialog> OPEN = new ArrayList<Dialog>() {
+        @Override public boolean add(Dialog d) { d.setOnCancelListener(x -> cancelled = true); return super.add(d); }
+        @Override public boolean remove(Object o) {
+            boolean gone = super.remove(o);
+            if (gone && isEmpty()) { boolean home = cancelled; cancelled = false; Runnable r = home ? whenHome : whenEmpty; whenEmpty = null; whenHome = null; if (!closing && r != null) r.run(); }
+            return gone;
+        }
+    };
+    static void whenClosed(Runnable back, Runnable home) { cancelled = false; whenEmpty = back; whenHome = home; }
     /** Closes the browser view and every player (leaving the app, locking). */
     private static boolean closing;
-    static void closeAll() { closing = true; try { for (Dialog d : new ArrayList<>(OPEN)) try { d.dismiss(); } catch (RuntimeException ignored) {} OPEN.clear(); } finally { closing = false; } }
+    static void closeAll() { whenEmpty = null; whenHome = null; closing = true; try { for (Dialog d : new ArrayList<>(OPEN)) try { d.dismiss(); } catch (RuntimeException ignored) {} OPEN.clear(); } finally { closing = false; } }
     private static boolean gone(Activity a) { return closing || a == null || a.isFinishing() || a.isDestroyed(); }
     /** Update 42: when Android takes the browser engine's process (usually for memory), only the browser windows close. Without this the whole app would be closed. */
     private static class Guard extends WebViewClient {

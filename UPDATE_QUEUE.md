@@ -253,4 +253,6 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 5. Rules page with every piece and the special moves.
 6. Sounds for move, capture, check and the end of a game (can be turned off).
 7. Take back, hint, move list, score per level; after a game: Rematch and a look back through the moves.
-8. The game is kept on the phone; open it from Create → Chess, the + menu, or by writing "play chess".
+8. The game is kept on the phone; open it from + → Games → Chess, Create → Chess, or by writing "play chess".
+9. + menu: new entry Games (chess first, more later); "Give her a task" removed because the task list does the same.
+10. Windows everywhere: Back, Close or Cancel goes one step back; the phone's back arrow closes all windows and returns to the chat.

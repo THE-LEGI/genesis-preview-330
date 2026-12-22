@@ -87,7 +87,7 @@ ok('taskPass' not in save and 'password' not in save.lower().replace('passphrase
 restore=JAVA[JAVA.index('private void restoreJob('):JAVA.index('private void askJob()')]
 ok('taskPaused=true' in restore and 'nextListTask' not in restore and 'resumeTaskList' not in restore,'a restored job waits for the owner')
 ok('if(job==null||done==0||stoppedByOwner)' in JAVA and 'call("job_result",new JSONObject().put("goal",job).put("reports",reports).put("answer",result))' in JAVA,'result only for a job that was not stopped')
-ok('Give her a big job' in JAVA and 'case 6:askJob();break;' in JAVA,'menu entry')
+ok('Give her a big job' in JAVA and 'case 5:askJob();break;' in JAVA,'menu entry')
 ok('question.setText(Lang.t("Job: ","Projekt: ")+typed)' in JAVA,'German menu text is a job, not a task')
 ok('update55_test.py' in CI,'runs in CI')
 print('update55 ok',n)
