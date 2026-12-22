@@ -807,7 +807,7 @@ public class MainActivity extends Activity {
             panel.addView(button("Check for updates",v->{dialog.dismiss();checkRelease(false);}));
             if(!RemoteUpdates.ready(this).isFile())panel.addView(button("Check & download update",v->{dialog.dismiss();checkRelease(true);}));
             if(RemoteUpdates.ready(this).isFile())panel.addView(button("Install verified download",v->{dialog.dismiss();installReady();}));
-            panel.addView(button("Release notes",v->{dialog.dismiss();new PrivateDialogBuilder(this).setTitle("Release notes").setMessage(RemoteUpdates.notes(this)).setPositiveButton("Close",null).show();}));
+            panel.addView(button("Release notes",v->{dialog.dismiss();new PrivateDialogBuilder(this).setTitle("Release notes").setMessage(RichText.half(RemoteUpdates.notes(this),Lang.german())).setPositiveButton("Close",null).show();}));
             panel.addView(button("Automatic updates",v->{dialog.dismiss();releaseSettings();}));
             panel.addView(button("Disconnect GitHub",v->{dialog.dismiss();configureRelease(true);}));
         }
@@ -969,7 +969,7 @@ public class MainActivity extends Activity {
         submit(()->{try{RemoteUpdates.Info info=RemoteUpdates.check(this,download,IMPORT_CANCELLED::get,msg->runOnUiThread(()->{if(!closed&&active&&generation==gen&&busy)status.setText(msg);}));return new JSONObject().put("version",info.version).put("notes",info.notes).put("newer",info.newer).put("ready",info.ready).put("size",info.size);}
             catch(Exception e){return new JSONObject().put("error",e instanceof IOException?e.getMessage():"Update check failed. Verify GitHub access and try again.");}
         },r->{if(!unlocked)return;if(!r.optBoolean("newer")){status.setText(RemoteUpdates.status(this));return;}
-            String next=r.optString("version");AlertDialog.Builder dialog=new PrivateDialogBuilder(this).setTitle("GENESIS "+next).setMessage((r.optBoolean("ready")?"Verified download ready to install.":"Update available · "+((r.optLong("size")+1048575)/1048576)+" MiB")+"\n\n"+r.optString("notes")).setNegativeButton("Close",null);
+            String next=r.optString("version");AlertDialog.Builder dialog=new PrivateDialogBuilder(this).setTitle("GENESIS "+next).setMessage((r.optBoolean("ready")?"Verified download ready to install.":"Update available · "+((r.optLong("size")+1048575)/1048576)+" MiB")+"\n\n"+RichText.half(r.optString("notes"),Lang.german())).setNegativeButton("Close",null);
             if(r.optBoolean("ready"))dialog.setPositiveButton("Install",(d,w)->installReady());else dialog.setPositiveButton("Download",(d,w)->checkRelease(true));dialog.show();
         });stop.setVisibility(View.VISIBLE);
     }
@@ -2304,7 +2304,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);lifecycle("new-intent");if(resumed&&unlocked&&!busy){creatorSessionReady();if(!handleSharedUpdate())openUpdateNotice();}}
     /** True while GENESIS is on screen; the studio then shows results in the app instead of a notification. */
     static volatile boolean visible;
-    @Override protected void onResume(){super.onResume();resumed=true;visible=true;WorkService.clearDone(getApplicationContext());creatorSessionRequested=false;lifecycle("resume");sessionHandler.removeCallbacks(graceExpiry);boolean expired=sessionGrace.resume(android.os.SystemClock.elapsedRealtime());final boolean stay=stayOpen();boolean locked=deviceLocked();endBackgroundIfIdle();if((expired||locked)&&!stay){if(creatorLocalRunning)cancelWork();lifecycle(expired?"grace-expired":"device-locked");queueLock();}active=true;lockQueued=false;scheduleRelease();try{AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}if(stay&&!busy){status.post(this::refreshStatusCard);root.post(this::nextWaiting);}else if(!busy){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}else if(backgroundJob&&!stay){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Still working on your request… it appears here when it is finished.","Ich arbeite noch an deiner Anfrage … sie erscheint hier, sobald sie fertig ist."));stop.setVisibility(View.VISIBLE);}}
+    @Override protected void onResume(){super.onResume();resumed=true;visible=true;WorkService.clearDone(getApplicationContext());OneNotice.later(getApplicationContext());creatorSessionRequested=false;lifecycle("resume");sessionHandler.removeCallbacks(graceExpiry);boolean expired=sessionGrace.resume(android.os.SystemClock.elapsedRealtime());final boolean stay=stayOpen();boolean locked=deviceLocked();endBackgroundIfIdle();if((expired||locked)&&!stay){if(creatorLocalRunning)cancelWork();lifecycle(expired?"grace-expired":"device-locked");queueLock();}active=true;lockQueued=false;scheduleRelease();try{AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}if(stay&&!busy){status.post(this::refreshStatusCard);root.post(this::nextWaiting);}else if(!busy){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}else if(backgroundJob&&!stay){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Still working on your request… it appears here when it is finished.","Ich arbeite noch an deiner Anfrage … sie erscheint hier, sobald sie fertig ist."));stop.setVisibility(View.VISIBLE);}}
     @Override protected void onPause(){keepDraft();sessionHandler.removeCallbacks(studyTick);if(stayOpen()&&(busy||Viewer.showing()))workInBackground();resumed=false;visible=false;
         // Update 44: with password protection off the session stays as it is (online mode, reading aloud); only the microphone always stops.
         if(stayOpen()){discardCloudRecording();voiceAuto=false;micApproved=false;if(voiceTurns.thinking()||voiceTurns.pending(voiceTurns.epoch()))voiceTurns.cancelAutomatic();super.onPause();return;}
@@ -3917,10 +3917,15 @@ public class MainActivity extends Activity {
             catch(Exception e){checks.put(new org.json.JSONArray().put(Lang.t("Language model","Sprachmodell")).put(false).put(e.getClass().getSimpleName()));}
             if(web){
                 javax.net.ssl.HttpsURLConnection c=null;
-                try{c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://html.duckduckgo.com/html/").openConnection();c.setRequestMethod("HEAD");c.setConnectTimeout(8000);c.setReadTimeout(8000);int code=c.getResponseCode();
-                    checks.put(new org.json.JSONArray().put(Lang.t("Internet and web search","Internet und Websuche")).put(code<500).put("HTTP "+code));}
-                catch(Exception e){checks.put(new org.json.JSONArray().put(Lang.t("Internet and web search","Internet und Websuche")).put(false).put(e.getClass().getSimpleName()));}
-                finally{if(c!=null)c.disconnect();}
+                // Update 56: asks both search services a real test search. Before, the page was asked without a search word, which the service answers with "HTTP 400" although everything works.
+                StringBuilder seen=new StringBuilder();boolean any=false;String[] names={"DuckDuckGo","Mojeek"};
+                for(int i=0;i<Viewer.SEARCH_SITES.length&&i<names.length;i++){
+                    try{c=(javax.net.ssl.HttpsURLConnection)new java.net.URL(Viewer.SEARCH_SITES[i]+"weather").openConnection();c.setRequestMethod("GET");c.setInstanceFollowRedirects(true);c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setRequestProperty("User-Agent",android.webkit.WebSettings.getDefaultUserAgent(getApplicationContext()));c.setRequestProperty("Accept","text/html");
+                        int code=c.getResponseCode();boolean good=code==200;any|=code<500;seen.append(seen.length()>0?" · ":"").append(names[i]).append(good?Lang.t(" answers"," antwortet"):code==202||code==403||code==429?Lang.t(" is reachable, but slows automatic searches right now (HTTP "," ist erreichbar, bremst automatische Suchen aber gerade (HTTP ")+code+")":Lang.t(" answers with HTTP "," antwortet mit HTTP ")+code);}
+                    catch(Exception e){seen.append(seen.length()>0?" · ":"").append(names[i]).append(Lang.t(" not reachable"," nicht erreichbar"));}
+                    finally{if(c!=null){c.disconnect();c=null;}}
+                }
+                checks.put(new org.json.JSONArray().put(Lang.t("Internet and web search","Internet und Websuche")).put(any).put(seen.toString()));
             }else checks.put(new org.json.JSONArray().put(Lang.t("Internet and web search","Internet und Websuche")).put(true).put(Lang.t("web access is off; not checked","Webzugriff ist aus; nicht geprüft")));
             return new JSONObject().put("checks",checks);
         },r->{

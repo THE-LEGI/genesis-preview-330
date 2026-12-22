@@ -59,7 +59,7 @@ public final class BodyJob extends JobService {
         try {
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CHANNEL, Lang.t("GENESIS body check", "GENESIS Körper-Check"), NotificationManager.IMPORTANCE_DEFAULT));
             PendingIntent show = PendingIntent.getActivity(c, NOTICE + 1, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);OneNotice.join(c,b);
             b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("Gen: my week with this phone", "Gen: Meine Woche mit diesem Handy")).setContentText(Lang.t("Tap to open. The full report is in Settings → Body check.", "Tippen zum Öffnen. Der ganze Bericht steht in Einstellungen → Körper-Check.")).setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(show).setAutoCancel(true);
             nm.notify(NOTICE + 1, b.build());
         } catch (RuntimeException ignored) {}
@@ -72,7 +72,7 @@ public final class BodyJob extends JobService {
         try {
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CHANNEL, Lang.t("GENESIS body check", "GENESIS Körper-Check"), NotificationManager.IMPORTANCE_DEFAULT));
             PendingIntent show = PendingIntent.getActivity(c, NOTICE, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);OneNotice.join(c,b);
             b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("Gen: the phone needs attention", "Gen: Das Handy braucht Aufmerksamkeit")).setContentText(f.text).setStyle(new Notification.BigTextStyle().bigText(f.text)).setContentIntent(show).setAutoCancel(true);
             nm.notify(NOTICE, b.build());
             p.edit().putLong("told:" + f.key, now).apply();

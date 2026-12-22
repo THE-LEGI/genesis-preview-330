@@ -38,6 +38,46 @@ final class OneNotice {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); if (nm == null) return;
             if (next != null) nm.notify(ID, next);
         } catch (RuntimeException ignored) {}
+        later(c);
+    }
+
+    // Update 56: everything Gen shows belongs to one bundle. With two or more notices Android folds them into one
+    // panel with one icon in the top bar; opening the panel shows each of them.
+    static final String GROUP = "genesis";
+    static final int SUMMARY = 27000;
+    private static final String CHANNEL = "genesis_bundle";
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** Puts a notice into Gen's bundle. Called for every notification she builds. */
+    static Notification.Builder join(Context c, Notification.Builder b) {
+        b.setGroup(GROUP);
+        if (android.os.Build.VERSION.SDK_INT >= 26) b.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
+        later(c);
+        return b;
+    }
+
+    /** Checks the bundle a moment later, when Android has taken the new notice in. */
+    static void later(Context c) {
+        final Context app = c.getApplicationContext();
+        MAIN.removeCallbacksAndMessages(GROUP);
+        MAIN.postAtTime(() -> bundle(app), GROUP, android.os.SystemClock.uptimeMillis() + 700);
+        MAIN.postAtTime(() -> bundle(app), GROUP, android.os.SystemClock.uptimeMillis() + 4000);
+    }
+
+    /** Two or more notices: the bundle head is shown. Fewer: it goes, so a single notice stands alone. */
+    static void bundle(Context c) {
+        try {
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); if (nm == null) return;
+            int count = 0; boolean head = false;
+            for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) { if (n.getId() == SUMMARY) head = true; else count++; }
+            if (count < 2) { if (head) nm.cancel(SUMMARY); return; }
+            if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new android.app.NotificationChannel(CHANNEL, Lang.t("Gen: bundle of her notices", "Gen: Bündel ihrer Hinweise"), NotificationManager.IMPORTANCE_LOW));
+            Notification.Builder b = android.os.Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);
+            android.app.PendingIntent open = android.app.PendingIntent.getActivity(c, SUMMARY, new android.content.Intent(c, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+            b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("Gen").setContentText(count + Lang.t(" notices", " Hinweise")).setGroup(GROUP).setGroupSummary(true).setContentIntent(open).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE);
+            if (android.os.Build.VERSION.SDK_INT >= 26) b.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
+            nm.notify(SUMMARY, b.build());
+        } catch (RuntimeException ignored) {}
     }
 
     static synchronized int active() { int n = 0; for (Notification x : SLOTS) if (x != null) n++; return n; }

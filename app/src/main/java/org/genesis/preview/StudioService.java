@@ -338,7 +338,7 @@ public final class StudioService extends Service {
         Intent open = new Intent(this, MainActivity.class).setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent show = PendingIntent.getActivity(this, 31001, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 31002, new Intent(this, StudioService.class).setAction(CANCEL), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);OneNotice.join(this,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
         String what = r == null ? Lang.t("Preparing…", "Bereite vor…") : kindLabel(r.kind);
         String detail = r == null ? "" : r.stage;
         long eta = r == null ? -1 : r.etaSeconds(System.currentTimeMillis());
@@ -373,7 +373,7 @@ public final class StudioService extends Service {
         if (MainActivity.visible) return;
         Intent open = new Intent(this, MainActivity.class).setAction(OPEN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent show = PendingIntent.getActivity(this, 31003, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, DONE_CHANNEL) : new Notification.Builder(this);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, DONE_CHANNEL) : new Notification.Builder(this);OneNotice.join(this,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
         String text = StudioJobs.DOWNLOAD.equals(j.kind) ? Lang.t("Picture model installed and verified.", "Bildmodell installiert und geprüft.")
             : Lang.t("Your creation is ready in the gallery.", "Dein Werk ist in der Galerie bereit.");
         b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("GENESIS").setContentText(text).setContentIntent(show).setAutoCancel(true)

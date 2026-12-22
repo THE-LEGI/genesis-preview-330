@@ -35,7 +35,7 @@ public final class UpdateJob extends JobService {
         NotificationManager nm=getSystemService(NotificationManager.class);if(nm==null)return;
         String channel="genesis_updates";if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(channel,"GENESIS updates",NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent pi=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,channel):new Notification.Builder(this);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
+        Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,channel):new Notification.Builder(this);OneNotice.join(this,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
         android.content.SharedPreferences prefs=getSharedPreferences("release_center",MODE_PRIVATE);String marker=i.version+":"+i.ready;if(marker.equals(prefs.getString("notified","")))return;
         nm.notify(NOTICE,b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("GENESIS update available").setContentText(i.ready?"Open GENESIS to install the verified update.":"Open GENESIS to review and download the update.").setContentIntent(pi).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());prefs.edit().putString("notified",marker).apply();
     }

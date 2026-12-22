@@ -51,7 +51,12 @@ final class DialogStyle {
         View title = titleId == 0 ? null : dialog.findViewById(titleId);
         if (title instanceof TextView) { ((TextView) title).setTextColor(TEXT); ((TextView) title).setTypeface(android.graphics.Typeface.DEFAULT_BOLD); }
         View message = dialog.findViewById(android.R.id.message);
-        if (message instanceof TextView) { ((TextView) message).setTextColor(TEXT); ((TextView) message).setLineSpacing(0f, 1.12f); }
+        if (message instanceof TextView) {
+            TextView m = (TextView) message; m.setTextColor(TEXT); m.setLineSpacing(0f, 1.12f);
+            // Update 56: written marks (# heading, **bold**, - point, ---) are shown as real formatting in every window.
+            CharSequence shown = m.getText();
+            if (!(shown instanceof android.text.Spanned) && RichText.marked(shown)) m.setText(RichText.of(shown.toString(), d));
+        }
         button(dialog.getButton(AlertDialog.BUTTON_POSITIVE), true, d);
         button(dialog.getButton(AlertDialog.BUTTON_NEGATIVE), false, d);
         button(dialog.getButton(AlertDialog.BUTTON_NEUTRAL), false, d);

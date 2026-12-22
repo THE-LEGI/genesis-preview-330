@@ -67,7 +67,7 @@ public final class ScreenLearnService extends AccessibilityService {
             boolean paused = p.getBoolean(PAUSED, false);
             PendingIntent open = PendingIntent.getActivity(this, NOTICE, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             PendingIntent toggle = PendingIntent.getService(this, NOTICE + 1, new Intent(this, ScreenLearnService.class).setAction(TOGGLE), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);OneNotice.join(this,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
             nm.notify(NOTICE, b.setSmallIcon(R.drawable.ic_stat_gen)
                 .setContentTitle(paused ? Lang.t("GENESIS is not reading (paused)", "GENESIS liest nicht mit (pausiert)") : Lang.t("GENESIS is reading along", "GENESIS liest mit"))
                 .setContentText(paused ? Lang.t("Tap Continue to let her learn from the screen again.", "Tippe auf Weiter, damit sie wieder vom Bildschirm lernt.")

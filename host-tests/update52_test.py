@@ -17,7 +17,7 @@ ok('button(dialog.getButton(AlertDialog.BUTTON_POSITIVE), true, d);' in STYLE an
 ok('-android.R.attr.state_enabled' in STYLE,'a button that cannot be pressed looks switched off')
 ok('list.setAdapter(new Rows(base, d));' in STYLE and 'child.setMinimumHeight(Math.round(56 * d))' in STYLE,'list choices are drawn as separate rows, measured with their real height')
 ok('if (checked >= 0) list.setItemChecked(checked, true);' in STYLE,'a chosen entry stays chosen')
-ok('setOnClickListener' not in STYLE and 'setText(' not in STYLE,'only the look changes, no text and no behaviour')
+ok('setOnClickListener' not in STYLE and STYLE.count('setText(')==1 and 'm.setText(RichText.of(shown.toString(), d))' in STYLE,'only the look changes: the same words, marks shown as formatting, no behaviour')
 # body check
 BODY=src('Body.java');JOB=src('BodyJob.java');MAN=open(os.path.join(ROOT,'app','src','main','AndroidManifest.xml'),encoding='utf-8').read()
 ok('this::bodyCheck' in JAVA and 'BODY_ASK.matcher(text).matches()' in JAVA,'the body check is in Settings and answers to "check my phone"')
