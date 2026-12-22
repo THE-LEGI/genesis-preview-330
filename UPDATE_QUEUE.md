@@ -245,7 +245,23 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 3. Memory → "What I learned from you": all lessons with how often each was used; forget one, forget all, or switch learning off.
 4. No pleasing: ratings (👍/👎) no longer change how she writes; a 👎 "wrong" still removes that answer from her context.
 
-## Update 58 — collecting (not released)
+## Chess plan after Gen58 (owner decisions, 2026-12-22)
+- Pieces slide (speed setting); drag as well as tap; light vibration (can be off); small celebration and result card at mate.
+- Taken pieces of both players shown very small in a nice design — owner chooses from suggestions first.
+- NO "confirm move" tick (owner refused).
+- Weak levels make human mistakes; she adjusts her level to the owner; opponents with character; the owner's own Elo.
+- Analysis: accuracy %, labels per move, "retry your mistakes", a short but good explanation why a move was bad (may be longer than one sentence), "show threat", win bar (off by default), opening names.
+- 1,500 offline puzzles, no timer, no daily limit, no streak — all free to do at any time.
+- 250 achievements from very easy to very hard, each with a short name and one sentence.
+- Statistics; chess clocks; the last 20 games kept (save/share/load); high-contrast look and spoken moves.
+- Openings, self-training, measured Elo, Stockfish as teacher (as agreed before).
+## Golden rule (recursive self-improvement) — owner wants all three parts
+- Daily growth inside her: improve knowledge, tools and chess, measure it, keep only what is better, undo the rest.
+- Daily update ideas: a short report "this is weak in me, this is my fix"; the owner says yes, then it is built.
+- Growth log: one page with what she improved each day.
+- She never changes her own safety rules; installing an update always needs the owner's tap.
+
+## Update 58 — released (Gen58)
 1. Chess against Gen, fully offline: complete rules (castling, en passant, promotion, check, mate, stalemate, all draw rules).
 2. Start page: play White, Black or Random, and choose her strength (five levels for now).
 3. Twelve board colours, chosen with a swipe strip and a Spin button; the last colour is kept.
