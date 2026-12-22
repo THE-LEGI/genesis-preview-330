@@ -231,7 +231,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 3. One result at the end: written by her from her own step reports, kept as a note and listed under "My reports".
 4. Nothing is lost: where a job or task list stands is kept encrypted; after a closed app it comes back paused and waits for your tap.
 
-## Update 56 — collecting (not released)
+## Update 56 — released as Gen56 (56.0.0)
 1. Formatting everywhere: every window shows headings, bold, points and lines as real formatting instead of the marks (# and **).
 2. Release notes appear only in the app's language.
 3. One Gen in the notification bar: all her notices fold into one panel that opens to show each of them.
