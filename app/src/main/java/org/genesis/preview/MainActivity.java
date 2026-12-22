@@ -1504,6 +1504,8 @@ public class MainActivity extends Activity {
         if(!voiceAutomatic&&jobChat(text))return;
         if(!voiceAutomatic&&taskListChat(text))return;
         if(!voiceAutomatic&&taskChat(text))return;
+        // Update 58: "play chess" opens the board. The game runs offline and needs no model.
+        if(!voiceAutomatic&&text.matches("(?is)^\\s*(?:(?:let'?s |lets |can we |i want to |please )?play (?:a game of |some )?chess(?: with me| against you)?|chess|schach|schach spielen|(?:lass uns |ich will |ich möchte |bitte )?schach spielen|spiel(?:e|en wir)? schach(?: mit mir)?)\\s*[.!?]*\\s*$")){question.setText("");keepDraft();hideKeyboard();stopSpeech();ChessScreen.open(this);return;}
         if(!voiceAutomatic&&BODY_ASK.matcher(text).matches()){question.setText("");hideKeyboard();bodyCheck();return;}
         if(!voiceAutomatic&&phoneChat(text))return;
         if(!voiceAutomatic&&freshChat(text))return;
@@ -3996,9 +3998,9 @@ public class MainActivity extends Activity {
         if(!unlocked||busy)return;
         new PrivateDialogBuilder(this).setTitle(Lang.t("Add or ask","Hinzufügen oder fragen")).setItems(new String[]{
             Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge"),
-            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🧭  Give her a task","🧭  Ihr eine Aufgabe geben"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte")},(d,i)->{
+            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🧭  Give her a task","🧭  Ihr eine Aufgabe geben"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("♟  Play chess","♟  Schach spielen"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte")},(d,i)->{
             // Update 43: creating pictures, documents, games and videos lives on the Create tab only.
-            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTask();break;case 5:askTaskList();break;case 6:askJob();break;case 7:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 8:myReports();break;}
+            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTask();break;case 5:askTaskList();break;case 6:askJob();break;case 7:hideKeyboard();stopSpeech();ChessScreen.open(this);break;case 8:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 9:myReports();break;}
         }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
     private CreateStudio.Host studioHost(){

@@ -51,6 +51,7 @@ final class CreateStudio {
         tile(tiles, "🖼", Lang.t("Picture", "Bild"), Lang.t("Photo, art, anime", "Foto, Kunst, Anime"), v -> pictureDialog(null));
         tile(tiles, "📄", Lang.t("Document", "Dokument"), "Word · Excel · PowerPoint · PDF", v -> h.createDocument());
         tile(tiles, "🎮", Lang.t("Game", "Spiel"), Lang.t("Playable HTML5 game", "Spielbares HTML5-Spiel"), v -> h.createGame());
+        tile(tiles, "♟", Lang.t("Chess", "Schach"), Lang.t("Play against Gen, offline", "Gegen Gen spielen, offline"), v -> ChessScreen.open(a));
         tile(tiles, "🎬", Lang.t("Video", "Video"), Lang.t("Slides, text, narration", "Folien, Text, Sprecher"), v -> h.createVideo());
         tile(tiles, "🧰", Lang.t("Own tool", "Eigenes Werkzeug"), Lang.t("Small tested helper", "Kleiner geprüfter Helfer"), v -> h.createTool());
         tile(tiles, "⬇", Lang.t("Picture models", "Bildmodelle"), Lang.t("Download or import", Veil.text("0b242a203d693c491317490540435b35312720212c3d")), v -> modelsDialog());

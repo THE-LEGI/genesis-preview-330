@@ -69,6 +69,8 @@ final class Viewer {
         }
     }
     static boolean showing() { return !OPEN.isEmpty(); }
+    /** Update 58: another full-screen window of hers (the chess board) counts as open too, so nothing starts on top of it. */
+    static void track(Dialog d, boolean open) { if (open) OPEN.add(d); else OPEN.remove(d); }
 
     static boolean allowed(String url) { return ViewerRules.allowed(url); }
     static String kind(String url) { return ViewerRules.kind(url); }

@@ -244,3 +244,10 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 2. Every lesson is shown the moment she keeps it, with Undo.
 3. Memory → "What I learned from you": all lessons with how often each was used; forget one, forget all, or switch learning off.
 4. No pleasing: ratings (👍/👎) no longer change how she writes; a 👎 "wrong" still removes that answer from her context.
+
+## Update 58 — collecting (not released)
+1. Chess against Gen, fully offline: complete rules (castling, en passant, promotion, check, mate, stalemate, all draw rules).
+2. Five levels, from Beginner to Strongest; she thinks on the phone, with no model and no internet.
+3. Take back, a hint, choose White or Black, move list, and a score per level (games with take-back or hint are not counted).
+4. The game is kept on the phone; closing and reopening continues it.
+5. Open it three ways: Create → Chess, the + menu, or write "play chess".
