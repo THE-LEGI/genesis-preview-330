@@ -1,0 +1,37 @@
+package org.genesis.preview;
+
+/** Update 58: the colour rule that fits one piece set to every board. */
+public final class ChessTintTest {
+    static int n;
+    static void ok(boolean c, String name) { if (!c) throw new AssertionError(name); n++; }
+    static float value(int c) { return ChessTint.hsv(c)[2]; }
+    static float hueGap(float a, float b) { float d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); }
+
+    public static void main(String[] args) {
+        ok(ChessTint.BOARDS == 12 && ChessTint.EN.length == 12 && ChessTint.DE.length == 12 && ChessTint.LIGHT.length == 12 && ChessTint.DARK.length == 12, "twelve boards");
+        ok(ChessTint.SETS.length == 4 && ChessTint.SET_EN.length == 4 && ChessTint.SET_DE.length == 4, "four sets");
+        for (String name : ChessTint.EN) ok(name.indexOf(' ') < 0, "one word: " + name);
+        // colour maths: there and back again
+        for (int c : new int[]{0xFF8B3DFF, 0xFF00B37A, 0xFFFFA800, 0xFF3B3D4D, 0xFFFFFFFF, 0xFF000000, 0xFF123456}) { float[] x = ChessTint.hsv(c); int back = ChessTint.rgb(x[0], x[1], x[2]) | 0xFF000000;
+            for (int shift = 0; shift <= 16; shift += 8) ok(Math.abs(((c >> shift) & 255) - ((back >> shift) & 255)) <= 1, "round trip " + Integer.toHexString(c)); }
+        int outline = 0xFF111018, gold = 0xFFF6C94A, cloth = 0xFFC0202A, stone = 0xFF8A8478;
+        for (int b = 0; b < ChessTint.BOARDS; b++) {
+            float[] target = ChessTint.hsv(ChessTint.DARK[b]);
+            // outline and gold are never touched
+            ok(ChessTint.pixel(outline, ChessTint.KEEP, true, target) == outline && ChessTint.pixel(gold, ChessTint.KEEP, false, target) == gold, "kept pixels stay " + b);
+            // coloured parts take the hue of the board
+            int tinted = ChessTint.pixel(cloth, ChessTint.ACCENT, true, target);
+            ok(hueGap(ChessTint.hsv(tinted)[0], target[0]) < 4 || ChessTint.hsv(tinted)[1] < 0.05f, "accent follows board " + ChessTint.EN[b]);
+            // the two sides can never be confused: every bright body is much brighter than every dark body
+            float darkest = 1, brightest = 0;
+            for (int grey = 0x30; grey <= 0xFF; grey += 0x11) { int c = 0xFF000000 | grey << 16 | grey << 8 | grey; darkest = Math.min(darkest, value(ChessTint.pixel(c, ChessTint.BODY, true, target))); brightest = Math.max(brightest, value(ChessTint.pixel(c, ChessTint.BODY, false, target))); }
+            ok(darkest > brightest + 0.12f, "bright side is always brighter than dark side " + b);
+            ok(value(ChessTint.pixel(stone, ChessTint.BODY, true, target)) > 0.8f && value(ChessTint.pixel(stone, ChessTint.BODY, false, target)) < 0.35f, "stone becomes bright and dark");
+            ok((ChessTint.pixel(0x80C0202A, ChessTint.ACCENT, true, target) >>> 24) == 0x80, "transparency is kept");
+        }
+        int[] px = {0x00000000, cloth, stone, outline}, mk = {0xFFFFFFFF, 0xFFFFFFFF, 0xFF808080, 0xFF000000};
+        ChessTint.apply(px, mk, true, ChessTint.DARK[7]);
+        ok(px[0] == 0 && px[3] == outline && px[1] != cloth && px[2] != stone, "a whole picture: empty and outline untouched, the rest coloured");
+        System.out.println("PASS chess tint " + n + " checks");
+    }
+}

@@ -30,5 +30,23 @@ ok('g.stopThinking()' in SCREEN and 'if (closed || mine != token) return;' in SC
 ok('if (!board.legalList().contains(m)) break;' in SCREEN,'a saved game is replayed move by move and checked')
 ok('if (!helped) prefs.edit().putInt(key + level' in SCREEN,'games with take-back or hint are not counted')
 ok(SCREEN.count('Lang.t(')>=30,'both languages')
+# The four piece sets, the twelve boards and the start page
+TINT=src('ChessTint.java');ART=src('ChessArt.java');SOUND=src('ChessSound.java')
+ok('import android' not in TINT,'the colour rule is plain Java')
+ok(not re.search(r'java\.net|HttpsURLConnection|WebView|NativeChat|bridge',ART+SOUND+TINT),'pictures and sounds need no network')
+ASSETS=os.path.join(ROOT,'app','src','main','assets','chess')
+for name in ('heraldry','space','forest','royal'):
+    files=set(os.listdir(os.path.join(ASSETS,name)))
+    ok(files=={side+k+end for side in 'ld' for k in 'kqrbnp' for end in ('.png','_m.png')},'all 12 pieces and masks: '+name)
+ok(sum(os.path.getsize(os.path.join(d,f)) for d,_,fs in os.walk(ASSETS) for f in fs)<4*1024*1024,'the pictures stay small')
+for word in ('Amethyst','Moss','Wood','Ocean','Slate','Midnight','Blossom','Jade','Charcoal','Sand','Ice','Honey'):
+    ok('"'+word+'"' in TINT,'board colour '+word)
+ok('prefs.getInt("board", 0)' in SCREEN and '.putInt("board", look)' in SCREEN and '.putInt("set", set)' in SCREEN,'the chosen look is kept')
+ok('Lang.t("White", "Weiß"), Lang.t("Black", "Schwarz"), Lang.t("Random", "Zufall")' in SCREEN,'choose a side or leave it to chance')
+ok('Lang.t("Rematch", "Revanche")' in SCREEN and 'void lookBack(int to)' in SCREEN,'rematch and a look back after the game')
+ok('Lang.t("Castling", "Rochade")' in SCREEN and 'En passant' in SCREEN and 'Lang.t("Promotion", "Umwandlung")' in SCREEN,'rules page explains the special moves')
+ok('Lang.t("Colours fit the board", "Farben passen zum Brett"), Lang.t("Original colours", "Originalfarben")' in SCREEN,'matched or original colours')
+ok('g.sound.release(); ChessArt.forget();' in SCREEN,'sound and pictures are freed when the screen closes')
+ok('ChessTintTest' in CI,'colour rule test runs in CI')
 ok('ChessTest' in CI and 'update58_test.py' in CI,'runs in CI')
 print('update58 ok',n)

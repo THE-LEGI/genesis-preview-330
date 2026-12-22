@@ -247,7 +247,10 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 
 ## Update 58 — collecting (not released)
 1. Chess against Gen, fully offline: complete rules (castling, en passant, promotion, check, mate, stalemate, all draw rules).
-2. Five levels, from Beginner to Strongest; she thinks on the phone, with no model and no internet.
-3. Take back, a hint, choose White or Black, move list, and a score per level (games with take-back or hint are not counted).
-4. The game is kept on the phone; closing and reopening continues it.
-5. Open it three ways: Create → Chess, the + menu, or write "play chess".
+2. Start page: play White, Black or Random, and choose her strength (five levels for now).
+3. Twelve board colours, chosen with a swipe strip and a Spin button; the last colour is kept.
+4. Four piece sets from the owner's pictures (Heraldry, Space, Forest, Royal); their colours fit every board, or show in their original colours.
+5. Rules page with every piece and the special moves.
+6. Sounds for move, capture, check and the end of a game (can be turned off).
+7. Take back, hint, move list, score per level; after a game: Rematch and a look back through the moves.
+8. The game is kept on the phone; open it from Create → Chess, the + menu, or by writing "play chess".

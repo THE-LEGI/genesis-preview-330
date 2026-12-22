@@ -1,0 +1,56 @@
+package org.genesis.preview;
+
+/**
+ * Update 58: the twelve board colours, and the rule that lets one drawn piece set fit every board.
+ * Each piece picture comes with a mask: which pixels are its coloured parts (cloth, gems, glow, leaves),
+ * which are its body, and which stay untouched (outline and gold). Coloured parts take the board colour;
+ * the body is made clearly bright for one side and clearly dark for the other, so the two sides can never
+ * be confused. Plain Java, tested on the host.
+ */
+final class ChessTint {
+    private ChessTint() {}
+    static final int KEEP = 0, BODY = 128, ACCENT = 255;
+    static final String[] EN = {"Amethyst", "Moss", "Wood", "Ocean", "Slate", "Midnight", "Blossom", "Jade", "Charcoal", "Sand", "Ice", "Honey"};
+    static final String[] DE = {"Amethyst", "Moos", "Holz", "Ozean", "Schiefer", "Mitternacht", "Blüte", "Jade", "Kohle", "Sand", "Eis", "Honig"};
+    static final int[] LIGHT = {0xFFEBDCFF, 0xFFE6F2B8, 0xFFFFD9A0, 0xFFC4F1FF, 0xFFDCE6F5, 0xFF9FB0FF, 0xFFFFE0EC, 0xFFCFFBE6, 0xFFC9CBD6, 0xFFFFF0C9, 0xFFF0FCFF, 0xFFFFF0A8};
+    static final int[] DARK = {0xFF8B3DFF, 0xFF5E9A1F, 0xFFC7651A, 0xFF0A84D6, 0xFF4F6FA8, 0xFF2B2FA8, 0xFFFF4F93, 0xFF00B37A, 0xFF3B3D4D, 0xFFE3A857, 0xFF4FC3F7, 0xFFFFA800};
+    static final int BOARDS = 12;
+    static final String[] SETS = {"heraldry", "space", "forest", "royal"};
+    static final String[] SET_EN = {"Heraldry", "Space", "Forest", "Royal"};
+    static final String[] SET_DE = {"Wappen", "Weltraum", "Wald", "Königlich"};
+
+    static String boardName(int i) { return Lang.german() ? DE[i] : EN[i]; }
+    static String setName(int i) { return Lang.german() ? SET_DE[i] : SET_EN[i]; }
+
+    /** Hue 0..360, saturation 0..1, value 0..1. */
+    static float[] hsv(int c) {
+        float r = ((c >> 16) & 255) / 255f, g = ((c >> 8) & 255) / 255f, b = (c & 255) / 255f;
+        float mx = Math.max(r, Math.max(g, b)), mn = Math.min(r, Math.min(g, b)), d = mx - mn, h = 0;
+        if (d > 1e-6f) { if (mx == r) h = ((g - b) / d) % 6; else if (mx == g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+        return new float[]{h, mx > 0 ? d / mx : 0, mx};
+    }
+
+    static int rgb(float h, float s, float v) {
+        float x = ((h / 60f) % 6 + 6) % 6; int i = (int) Math.floor(x); float f = x - i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f)), r, g, b;
+        switch (i) { case 0: r = v; g = t; b = p; break; case 1: r = q; g = v; b = p; break; case 2: r = p; g = v; b = t; break; case 3: r = p; g = q; b = v; break; case 4: r = t; g = p; b = v; break; default: r = v; g = p; b = q; }
+        return (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
+    }
+
+    private static float unit(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+    /** One pixel of a piece for one board: mask says what kind of pixel it is, target is the board's dark colour. */
+    static int pixel(int c, int mask, boolean light, float[] target) {
+        if (mask < 64) return c;
+        float[] x = hsv(c); float h = x[0], s = x[1], v = x[2];
+        if (mask >= 192) { h = target[0]; s = unit(s * Math.max(target[1], 0.35f) / 0.8f); v = unit(v * (0.6f + 0.4f * target[2])); }
+        else if (light) { s *= 0.35f; v = 0.62f + 0.38f * v; }
+        else { s *= 0.5f; v = 0.12f + 0.36f * v; }
+        return (c & 0xFF000000) | rgb(h, s, v);
+    }
+
+    /** A whole picture in place. The mask picture is grey: its red channel is read. */
+    static void apply(int[] pixels, int[] mask, boolean light, int boardDark) {
+        float[] target = hsv(boardDark);
+        for (int i = 0; i < pixels.length; i++) if ((pixels[i] >>> 24) != 0) pixels[i] = pixel(pixels[i], (mask[i] >> 16) & 255, light, target);
+    }
+}

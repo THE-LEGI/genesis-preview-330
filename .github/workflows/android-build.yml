@@ -79,6 +79,8 @@ jobs:
           java -cp /tmp/genesis-u52-tests:/tmp/json.jar org.genesis.preview.BodyRulesTest
           javac -encoding UTF-8 -d /tmp/genesis-u58-tests app/src/main/java/org/genesis/preview/{ChessRules,ChessBrain}.java host-tests/ChessTest.java
           java -cp /tmp/genesis-u58-tests org.genesis.preview.ChessTest
+          javac -encoding UTF-8 -d /tmp/genesis-u58b-tests app/src/main/java/org/genesis/preview/{ChessTint,Lang,UiGerman}.java host-tests/ChessTintTest.java
+          java -cp /tmp/genesis-u58b-tests org.genesis.preview.ChessTintTest
           javac -encoding UTF-8 -d /tmp/genesis-u36-tests app/src/main/java/org/genesis/preview/{PagePictures,PhoneActions,ImagePolicy,Veil,Lang,UiGerman,ViewerRules}.java host-tests/{Update36Test,Update37Test,PhoneActionsTest,ViewerRulesTest}.java
           java -cp /tmp/genesis-u36-tests org.genesis.preview.Update36Test
           java -cp /tmp/genesis-u36-tests org.genesis.preview.PhoneActionsTest
