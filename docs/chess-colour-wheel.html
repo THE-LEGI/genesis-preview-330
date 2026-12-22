@@ -42,11 +42,11 @@ p{color:#9A96AB;font-size:14px;text-align:center;max-width:340px;margin:6px 0}
 <div class="v"><div class="strip" id="strip"></div><button class="spin" data-s="1">Spin</button><p>Swipe left or right. The big board in the middle is chosen.</p></div>
 <div class="v"><div class="dialbox"><div class="pin"></div><div class="dial" id="dial"></div><div class="hub"></div></div><button class="spin" data-s="2">Spin</button><p>Turn the wheel with your finger. The colour under the arrow is chosen.</p></div>
 <script>
-const C=[["Amethyst", "#E3D8F7", "#8E63C7"], ["Moss", "#E4E6C3", "#71803F"], ["Wood", "#E9CFA3", "#A56B3F"], ["Ocean", "#CFE6EE", "#2F7F9E"], ["Slate", "#D5DAE1", "#66758A"], ["Midnight", "#8F9CC4", "#2F3B6E"], ["Blossom", "#FBE3EA", "#E08AA6"], ["Jade", "#D8F0E2", "#2FA37C"], ["Charcoal", "#B9B9BD", "#46464C"], ["Sand", "#F3E6C8", "#CDAE7C"], ["Ice", "#F2FAFD", "#9CCFE3"], ["Honey", "#FBEBB0", "#E0A32E"]];
-const check=(l,d,n)=>`conic-gradient(${d} 25%,${l} 0 50%,${d} 0 75%,${l} 0) 0 0/${200/n}% ${200/n}%`;
+const C=[["Amethyst", "#EBDCFF", "#8B3DFF"], ["Moss", "#E6F2B8", "#5E9A1F"], ["Wood", "#FFD9A0", "#C7651A"], ["Ocean", "#C4F1FF", "#0A84D6"], ["Slate", "#DCE6F5", "#4F6FA8"], ["Midnight", "#9FB0FF", "#2B2FA8"], ["Blossom", "#FFE0EC", "#FF4F93"], ["Jade", "#CFFBE6", "#00B37A"], ["Charcoal", "#C9CBD6", "#3B3D4D"], ["Sand", "#FFF0C9", "#E3A857"], ["Ice", "#F0FCFF", "#4FC3F7"], ["Honey", "#FFF0A8", "#FFA800"]];
+const check=(l,d,n)=>`linear-gradient(135deg,rgba(255,255,255,.22),rgba(255,255,255,0) 45%,rgba(0,0,0,.18)),conic-gradient(${d} 25%,${l} 0 50%,${d} 0 75%,${l} 0) 0 0/${200/n}% ${200/n}%`;
 let cur=0;try{cur=+(localStorage.getItem('genChessColour')||0)%12}catch(e){}
 const board=document.getElementById('board'),nameEl=document.getElementById('name');
-function pick(i){cur=(i%12+12)%12;board.style.background=check(C[cur][1],C[cur][2],8);nameEl.textContent=C[cur][0];try{localStorage.setItem('genChessColour',cur)}catch(e){}}
+function pick(i){cur=(i%12+12)%12;board.style.background=check(C[cur][1],C[cur][2],8);nameEl.textContent=C[cur][0];nameEl.style.color=C[cur][2];nameEl.style.textShadow='0 0 14px '+C[cur][2];board.style.boxShadow='0 0 26px 2px '+C[cur][2]+'AA';try{localStorage.setItem('genChessColour',cur)}catch(e){}}
 // 1 reel and 2 strip: native swipe with snapping
 function scroller(el,vertical,make){C.forEach((c,i)=>el.appendChild(make(c,i)));const kids=[...el.children];
  const centre=()=>{const r=el.getBoundingClientRect(),m=vertical?r.top+r.height/2:r.left+r.width/2;let best=0,bd=1e9;kids.forEach((k,i)=>{const q=k.getBoundingClientRect(),d=Math.abs((vertical?q.top+q.height/2:q.left+q.width/2)-m);if(d<bd){bd=d;best=i}k.classList.remove('c')});kids[best].classList.add('c');return best};
@@ -54,7 +54,7 @@ function scroller(el,vertical,make){C.forEach((c,i)=>el.appendChild(make(c,i)));
  const go=(i,smooth)=>{const k=kids[i];el.scrollTo(vertical?{top:k.offsetTop-(el.clientHeight-k.offsetHeight)/2,behavior:smooth?'smooth':'auto'}:{left:k.offsetLeft-(el.clientWidth-k.offsetWidth)/2,behavior:smooth?'smooth':'auto'})};
  return {go,centre}}
 const reel=scroller(document.getElementById('reel'),true,c=>{const d=document.createElement('div');d.innerHTML=`<i class="sw" style="background:${check(c[1],c[2],2)}"></i>${c[0]}`;return d});
-const strip=scroller(document.getElementById('strip'),false,c=>{const d=document.createElement('div');d.style.background=check(c[1],c[2],4);return d});
+const strip=scroller(document.getElementById('strip'),false,c=>{const d=document.createElement('div');d.style.background=check(c[1],c[2],4);d.style.boxShadow='0 0 16px '+c[2]+'99';return d});
 // 3 dial
 const dial=document.getElementById('dial');let ang=0;
 dial.style.background='conic-gradient(from -15deg,'+C.map((c,i)=>`${c[1]} ${i*30}deg ${i*30+15}deg,${c[2]} ${i*30+15}deg ${i*30+30}deg`).join(',')+')';
