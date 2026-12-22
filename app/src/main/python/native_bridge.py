@@ -26,6 +26,7 @@ import native_conversations as conversations
 import native_documents as documents
 import native_creations as creations
 import native_feedback as feedback
+import native_lessons as lessons
 import native_screen as screen
 _cloud_mode=None
 _cloud_history=[]
@@ -918,8 +919,11 @@ def dispatch(command,payload='{}'):
                     if data.get('owner_profile') is True:
                         # Update 31: learned answer style and related earlier conversations (local model only).
                         try:
-                            style=feedback.style_context(_core)
-                            if style:result['owner_style']=style
+                            # Update 57: what the owner taught her in words (corrections, standing rules). Ratings shape nothing.
+                            taught=lessons.context(_core,query)
+                            if taught:result['lessons']=taught
+                        except Exception:pass
+                        try:
                             if query.strip():
                                 past=feedback.related(_core,query)
                                 if past:result['related']=past
@@ -993,6 +997,11 @@ def dispatch(command,payload='{}'):
                         # Optional: a failure here must never lose the recorded chat.
                         try:result['remembered']=remember.capture(_core,q)
                         except Exception:result['remembered']=[]
+                        # Update 57: a correction or standing rule in the owner's message is kept as a lesson and shown with an undo.
+                        try:
+                            earlier=[t for t in _native_history(3) if t.get('question')!=q]
+                            result['learned']=lessons.capture(_core,q,earlier[-1]['question'] if earlier else '')
+                        except Exception:result['learned']=[]
                     return json.dumps(result)
                 if command=='semantic_todo':return json.dumps(semantic.todo(_core,data.get('model'),data.get('limit',16)))
                 if command=='semantic_put':return json.dumps(semantic.put(_core,data.get('model'),data.get('items')))
@@ -1009,6 +1018,16 @@ def dispatch(command,payload='{}'):
                     target=data.get('folder')
                     if not isinstance(target,str) or not target.startswith('/') or '..' in target or len(target)>400:raise ValueError('Invalid memory card folder.')
                     return json.dumps({'snapshot':snapshot.take(_core,_root,'card',_core.VERSION,'',into=target)})
+                if command=='lessons':
+                    _auth();return json.dumps(lessons.listing(_core,'en' if data.get('language')=='en' else 'de'))
+                if command=='lesson_forget':
+                    _auth()
+                    if data.get('all') is True:
+                        if data.get('confirmed') is not True:raise ValueError('Confirm forgetting all lessons.')
+                        return json.dumps(lessons.forget(_core,everything=True))
+                    return json.dumps(lessons.forget(_core,data.get('id')))
+                if command=='lessons_setting':
+                    _auth();lessons.set_enabled(_core,data.get('enabled'));return json.dumps({'on':lessons.enabled(_core)})
                 if command=='remember_undo':return json.dumps(remember.undo(_core,data.get('id')))
                 if command=='answer_rate':return json.dumps(feedback.rate(_core,data.get('id'),data.get('rating'),data.get('reason') or ''))
                 if command=='feedback_summary':

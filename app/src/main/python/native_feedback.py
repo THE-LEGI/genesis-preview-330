@@ -2,8 +2,8 @@
 
 - Every GENESIS answer can be rated (thumbs up / down) with an optional fixed reason. Ratings hold no
   free text, so they need no sealing; they disappear together with their chat turn.
-- Repeated feedback turns into short style guidance for the local model ("keep answers short").
-  Only the most recent ratings count, so GENESIS adapts when the owner's taste changes.
+- Update 57: ratings never turn into guidance on how to write. The owner wants a good, detailed answer
+  every time, not one shaped by what was liked before.
 - An answer marked "wrong" is excluded from later automatic context, like an owner correction.
 - Related earlier conversations: when a new question clearly matches turns of another conversation,
   a short excerpt is offered to the local model as reference data (never as instructions).
@@ -14,35 +14,17 @@ import re
 
 TABLE = 'answer_feedback31'
 SETTING_RECALL = 'recall_conversations31'
-WINDOW = 60            # ratings that shape the style guidance
+WINDOW = 60            # ratings shown in the summary
 DOWN = ('wrong', 'too_long', 'too_short', 'unclear', 'language', 'off_topic', 'other')
 UP = ('good',)
 WRONG_MARK = 'You marked this answer as wrong; it is no longer used as context.'
 
-# Style guidance from repeated feedback: (reason, minimum count, guidance).
-_RULES = (
-    ('too_long', 2, 'Keep answers short and to the point.'),
-    ('too_short', 2, 'Give complete, detailed answers.'),
-    ('unclear', 2, 'Explain step by step in simple words.'),
-    ('language', 2, 'Always answer in the language the owner writes in.'),
-    ('off_topic', 2, 'Answer exactly what was asked before adding anything else.'),
-    ('wrong', 3, 'Be careful with facts and say clearly when you are not sure.'),
-)
 LABELS = {
     'wrong': ('Wrong', 'Falsch'), 'too_long': ('Too long', 'Zu lang'), 'too_short': ('Too short', 'Zu kurz'),
     'unclear': ('Unclear', 'Unverständlich'), 'language': ('Wrong language', 'Falsche Sprache'),
     'off_topic': ('Missed the question', 'Frage verfehlt'), 'other': ('Something else', 'Etwas anderes'),
     'good': ('Good answer', 'Gute Antwort'),
 }
-_GUIDANCE_DE = {
-    'Keep answers short and to the point.': 'Kurze, präzise Antworten.',
-    'Give complete, detailed answers.': 'Vollständige, ausführliche Antworten.',
-    'Explain step by step in simple words.': 'Schritt für Schritt in einfachen Worten erklären.',
-    'Always answer in the language the owner writes in.': 'Immer in der Sprache des Besitzers antworten.',
-    'Answer exactly what was asked before adding anything else.': 'Zuerst genau die Frage beantworten.',
-    'Be careful with facts and say clearly when you are not sure.': 'Vorsichtig mit Fakten; Unsicherheit offen sagen.',
-}
-
 
 def ensure(c):
     c.execute('CREATE TABLE IF NOT EXISTS ' + TABLE + '(turn_id INTEGER PRIMARY KEY,rating INTEGER NOT NULL,'
@@ -108,42 +90,28 @@ def _recent(core):
 
 
 def guidance(core):
-    """Learned style rules, strongest evidence first; empty when the feedback is mixed or thin."""
-    counts = {}
-    for _, reason in _recent(core):
-        counts[reason] = counts.get(reason, 0) + 1
-    out = []
-    for reason, minimum, text in _RULES:
-        n = counts.get(reason, 0)
-        opposite = {'too_long': 'too_short', 'too_short': 'too_long'}.get(reason)
-        if opposite:
-            n -= counts.get(opposite, 0)
-        if n >= minimum:
-            out.append((n, text))
-    return [t for _, t in sorted(out, key=lambda x: -x[0])][:4]
+    """Update 57: always empty. Ratings are no longer turned into rules about how to write."""
+    return []
 
 
 def style_context(core):
-    rules = guidance(core)
-    return '\n'.join('- ' + r for r in rules)
+    """Update 57: ratings no longer shape how she writes. The owner wants a good, detailed answer every time, never
+    one written a certain way to suit what was liked before. A rating still marks a wrong answer as unusable."""
+    return ''
 
 
 def summary(core, language='de'):
     rows = _recent(core)
     up = sum(1 for r, _ in rows if r > 0)
     down = sum(1 for r, _ in rows if r < 0)
-    rules = guidance(core)
+    rules = []
     de = language == 'de'
+    note = ('Bewertungen ändern nie, wie ich schreibe. Eine als falsch markierte Antwort benutze ich nicht mehr als Kontext.'
+            if de else 'Ratings never change how I write. An answer marked as wrong is no longer used as context.')
     if not rows:
-        text = ('Noch keine Bewertungen. Tippe unter einer Antwort auf 👍 oder 👎 – GENESIS lernt daraus, wie du Antworten magst.'
-                if de else 'No ratings yet. Tap 👍 or 👎 below an answer – GENESIS learns how you like answers.')
+        text = ('Noch keine Bewertungen. ' if de else 'No ratings yet. ') + note
     else:
-        head = (f'Letzte {len(rows)} Bewertungen: 👍 {up} · 👎 {down}' if de else f'Last {len(rows)} ratings: 👍 {up} · 👎 {down}')
-        if rules:
-            learned = [(_GUIDANCE_DE.get(r, r) if de else r) for r in rules]
-            text = head + '\n' + ('Gelernt:' if de else 'Learned:') + '\n' + '\n'.join('• ' + r for r in learned)
-        else:
-            text = head + '\n' + ('Noch keine eindeutige Vorliebe erkannt.' if de else 'No clear preference yet.')
+        text = (f'Letzte {len(rows)} Bewertungen: 👍 {up} · 👎 {down}' if de else f'Last {len(rows)} ratings: 👍 {up} · 👎 {down}') + '\n' + note
     return {'up': up, 'down': down, 'rules': rules, 'text': text}
 
 

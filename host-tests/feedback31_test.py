@@ -33,23 +33,23 @@ with tempfile.TemporaryDirectory() as d:
  ok('Licht in Zucker' not in json.dumps(ctx['messages']),'wrong answer no longer used as context')
  call('answer_rate',id=t['id'],rating=1)
  ok(turns()[-1]['problem']=='','changing the rating removes the wrong mark')
- # Style guidance needs repeated evidence; opposite feedback cancels out.
+ # Update 57: ratings never become style guidance, however often they repeat (the owner's rule).
  ids=[]
  for i in range(4):
   chat('Frage Nummer %d zu Planeten'%i,'Antwort %d'%i);ids.append(turns()[-1]['id'])
  call('answer_rate',id=ids[0],rating=-1,reason='too_long')
  ok(fb.guidance(b._core)==[],'one rating is not yet a preference')
  call('answer_rate',id=ids[1],rating=-1,reason='too_long')
- ok(fb.guidance(b._core)==['Keep answers short and to the point.'],'two ratings become guidance')
+ ok(fb.guidance(b._core)==[],'two ratings are still no guidance')
  call('answer_rate',id=ids[2],rating=-1,reason='too_short')
  ok(fb.guidance(b._core)==[],'opposite feedback cancels the preference')
  call('answer_rate',id=ids[3],rating=-1,reason='too_long');call('answer_rate',id=ids[2],rating=-1,reason='too_long')
  ctx=call('native_context',text='Wie groß ist Jupiter?',owner_profile=True)
- ok('Keep answers short' in ctx.get('owner_style',''),'learned style reaches the local model context')
+ ok('owner_style' not in ctx and fb.style_context(b._core)=='','ratings shape no answer style')
  ok('owner_style' not in call('native_context',text='Wie groß ist Jupiter?'),'style only when the caller asks for owner context')
  s=call('feedback_summary',language='de')
- ok(s['down']==4 and 'Kurze, präzise Antworten.' in s['text'],'German summary lists what was learned')
- ok('Keep answers short' in call('feedback_summary',language='en')['text'],'English summary')
+ ok(s['down']==4 and s['rules']==[] and 'Bewertungen ändern nie, wie ich schreibe' in s['text'],'German summary counts ratings and says they change nothing')
+ ok('Ratings never change how I write' in call('feedback_summary',language='en')['text'],'English summary')
  ok('error' in call('feedback_reset'),'reset needs confirmation')
  call('feedback_reset',confirmed=True)
  ok(fb.guidance(b._core)==[] and all('rating' not in x for x in turns()),'reset removes all ratings')
