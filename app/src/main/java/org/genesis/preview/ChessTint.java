@@ -55,7 +55,10 @@ final class ChessTint {
     static final int FIRST = 13;
     static int place(int board) { for (int i = 0; i < SHOWN.length; i++) if (SHOWN[i] == board) return i; return 0; }
     /** Update 62: taken pieces are plain white and plain black on every board. */
-    static final int TAKEN_WHITE = 0xFFFFFFFF, TAKEN_BLACK = 0xFF000000, TAKEN_PANEL = 0xFF6B6789;
+    static final int TAKEN_WHITE = 0xFFFFFFFF, TAKEN_BLACK = 0xFF000000;
+    /** Update 62: "Dusk", the background of the playing screen (top, middle, bottom), and the lighter band laid over it. */
+    static final int[] DUSK = {0xFF6F6AA8, 0xFF4A4780, 0xFF34325C};
+    static final int BAND = 0x29FFFFFF;
 
     static int[] tones(int board) {
         float[] l = hsv(LIGHT[board]), d = hsv(DARK[board]);

@@ -268,6 +268,10 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 4. Chess: the promotion window is a list with the chosen piece in its colour in front of each word.
 5. Chess: the rules page explains everything on 20 pages, 14 of them with a picture (moves as dots, special moves as arrows).
 6. Chess: every achievement has a medal with its own picture; the ring shows bronze, silver, gold or diamond.
+7. Chess: the playing screen has the Dusk background (violet to dark blue) with light bands.
+8. Chess: the phone's back key no longer ends a running match; elsewhere it goes one step back.
+9. Chess: the name is a card with a letter; its window has a counter, a clear button and saves with Done.
+10. Chess puzzles: buttons Previous, No., Next and Hint, Solution, Menu; nicer lines above and below the board.
 
 ## Update 61 — released (Gen61)
 1. Chess: two more boards, Ruby (red) and Classic (black and white); the pieces match them too.

@@ -20,7 +20,7 @@ ok(len(lines)==1500 and all(l.count('|')==2 for l in lines),'1,500 puzzles ship 
 ok(os.path.getsize(FILE)<300*1024,'the puzzle file is small')
 PZ=SCREEN.split('// ---------- Update 60: puzzles ----------')[1].split('// ---------- Update 60: achievements and numbers ----------')[0]
 ok(not re.search(r'(?i)timer|countdown|deadline|per day|daily|streak',PZ),'no timer, no daily limit, no streak in the puzzles')
-ok('void askNumber()' in PZ and 'showPuzzle(nextOpen())' in PZ and 'showPuzzle(puzzleAt - 1)' in PZ and 'showPuzzle(puzzleAt + 1)' in PZ,'any puzzle can be opened: by number, next open, back and forward')
+ok('void askNumber()' in PZ and 'showPuzzle(puzzleAt - 1)' in PZ and 'showPuzzle(puzzleAt + 1)' in PZ,'any puzzle can be opened: by number, back and forward')
 ok('ChessPuzzles.right(puzzle, board, puzzleStep, m)' in PZ and 'if (puzzle != null) { puzzleMove(m); return; }' in SCREEN,'a puzzle move is checked by the puzzle rules')
 ok('if (!viewing && puzzle == null) {' in SCREEN and 'if (viewing || puzzle != null) { viewing = false; puzzle = null; load(); }' in SCREEN,'a puzzle never replaces the game in progress')
 ok('prefs.edit().putString("pz", solved.toString()).apply()' in PZ,'solved puzzles are remembered')

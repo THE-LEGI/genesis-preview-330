@@ -12,7 +12,9 @@ public final class ChessTintTest {
         ok("Ruby".equals(ChessTint.EN[12]) && "Classic".equals(ChessTint.EN[13]) && "Amethyst".equals(ChessTint.EN[0]), "Ruby and Classic come after the twelve, so saved choices keep their board");
         { float[] red = ChessTint.hsv(ChessTint.DARK[12]), grey = ChessTint.hsv(ChessTint.DARK[13]); ok((red[0] < 15 || red[0] > 345) && red[1] > 0.6f, "Ruby is red"); ok(ChessTint.SHOWN.length == ChessTint.BOARDS && ChessTint.SHOWN[0] == 13 && ChessTint.FIRST == 13 && ChessTint.place(13) == 0 && ChessTint.place(0) == 1 && ChessTint.place(12) == 13, "Classic is offered first and is the default"); { boolean[] seen = new boolean[ChessTint.BOARDS]; for (int x : ChessTint.SHOWN) seen[x] = true; for (boolean x : seen) ok(x, "every board is offered once"); }
           ok(ChessTint.LIGHT[13] == 0xFFFFFFFF && ChessTint.light(ChessTint.DARK[13]) < 0.26f && ChessTint.light(ChessTint.DARK[13]) > 0.15f, "Classic: pure white and a very dark grey");
-          ok(ChessTint.light(ChessTint.TAKEN_PANEL) > 0.35f && ChessTint.light(ChessTint.TAKEN_PANEL) < 0.55f, "the band behind taken pieces lets black and white both stand out");
+          ok(ChessTint.DUSK.length == 3 && ChessTint.light(ChessTint.DUSK[0]) > ChessTint.light(ChessTint.DUSK[1]) && ChessTint.light(ChessTint.DUSK[1]) > ChessTint.light(ChessTint.DUSK[2]), "Dusk runs from lighter to darker");
+          for (int c : ChessTint.DUSK) ok(ChessTint.light(c) > 0.18f && ChessTint.light(c) < 0.6f, "Dusk is a middle tone, so black and white pieces both stand out");
+          ok((ChessTint.BAND >>> 24) > 0x18 && (ChessTint.BAND >>> 24) < 0x60 && (ChessTint.BAND & 0xFFFFFF) == 0xFFFFFF, "the band is a light veil");
           ok(grey[1] < 0.05f && ChessTint.hsv(ChessTint.LIGHT[13])[1] < 0.05f, "Classic has no colour");
           int silver = ChessTint.pixel(0xFF2060E0, 255, true, grey) ; float[] x = ChessTint.hsv(silver); ok(x[1] < 0.05f, "on Classic the coloured parts of the pieces turn grey " + x[1]); }
         ok(ChessTint.SETS.length == 4 && ChessTint.SET_EN.length == 4 && ChessTint.SET_DE.length == 4, "four sets");
