@@ -10,7 +10,7 @@ def ok(cond,name):
     count+=1
 SCREEN=src('ChessScreen.java');TINT=src('ChessTint.java');CI=open(os.path.join(ROOT,'.github','workflows','android-build.yml'),encoding='utf-8').read()
 ok('SHOWN = {13, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}' in TINT and 'prefs.getInt("board", ChessTint.FIRST)' in SCREEN,'Classic is first in the strip and the board of a new installation')
-ok('ChessTint.place(look)' in SCREEN and 'look = ChessTint.SHOWN[i];' in SCREEN,'the strip shows the new order while saved choices keep their board')
+ok('ChessTint.place(look)' in SCREEN and 'peek[0] = ChessTint.SHOWN[i];' in SCREEN,'the strip shows the new order while saved choices keep their board')
 ok('bright ? ChessTint.TAKEN_WHITE : ChessTint.TAKEN_BLACK' in SCREEN and 'TAKEN_BLACK = 0xFF000000' in TINT,'taken pieces are plain white and plain black on every board')
 ok('panel(line); return line;' in SCREEN and 'panel(movesScroll);' in SCREEN,'a lighter band behind the taken pieces and the move list')
 ok('String title = won ? Lang.t("You won!", "Du hast gewonnen!") :' in SCREEN and '" won!"' not in SCREEN,'the result card says You won')
@@ -23,5 +23,7 @@ ok('boolean matchRunning() { return inGame && puzzle == null && !viewing && boar
 ok('LinearLayout nameCard()' in SCREEN and 'static String initial(String name)' in SCREEN and 'IME_ACTION_DONE' in SCREEN and 'TYPE_TEXT_FLAG_CAP_WORDS' in SCREEN and '" / " + max' in SCREEN and 'field.setText("")' in SCREEN,'name: a card with a letter, and a window with counter, clear button and Done')
 ok('Lang.t("Previous", "Zurück")' in SCREEN and 'Lang.t("Next", "Weiter") + "  →"' in SCREEN and '"Next open"' not in SCREEN and 'key(2, null, null); key(3, "☰  " + Lang.t("Menu", "Menü"), v -> showMenu());\n            view.invalidate();' in SCREEN,'puzzles: Previous, number, Next; and Hint, Solution, Menu on one line each')
 ok('void say(String text)' in SCREEN and 'status.setText(out);' in SCREEN and SCREEN.count('status.setText(')==1,'the lines above the board have a strong first line')
+ok('Lang.t("Spin", "Drehen")' not in SCREEN and 'Math.random() * ChessTint.BOARDS' not in SCREEN,'the random spin is gone')
+ok('"✓  " + Lang.t("Selected", "Gewählt") : Lang.t("Select", "Wählen")' in SCREEN and 'if (peek[0] == look) return; look = peek[0];' in SCREEN,'scrolling only shows a board; Select makes it the board, and the chosen one says Selected')
 ok('update62_test.py' in CI,'CI runs this test')
 print('update62 ok',count)

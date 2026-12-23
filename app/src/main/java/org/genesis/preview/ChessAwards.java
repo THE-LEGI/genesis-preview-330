@@ -129,7 +129,7 @@ final class ChessAwards {
         for (int i = 0; i < ChessTint.SETS.length; i++) one("set." + i, 1, ChessTint.SET_EN[i] + " Army", ChessTint.SET_DE[i] + "-Armee", "Finish a game with the " + ChessTint.SET_EN[i] + " pieces.", "Beende eine Partie mit den Figuren " + ChessTint.SET_DE[i] + ".");
         one("sets", ChessTint.SETS.length, "Collector of Armies", "Armeesammler", "Finish a game with every piece set.", "Beende eine Partie mit jedem Figurensatz.");
         one("original", 1, "True Colours", "Wahre Farben", "Finish a game with the original piece colours.", "Beende eine Partie mit den Originalfarben der Figuren.");
-        ladder("spins", "Lucky Spin", "Glücksdreh", "Spin the board colours.", "Drehe die Brettfarben.", 1);
+        ladder("spins", "New Look", "Neuer Look", "Select another board colour.", "Wähle eine andere Brettfarbe.", 1);      // Update 62: the spin is gone; the counter keeps its old name so earned ones stay
         one("named", 1, "Hello, My Name Is", "Hallo, ich heiße", "Give yourself a player name.", "Gib dir einen Spielernamen.");
         one("rules", 1, "By the Book", "Nach Vorschrift", "Open the rules page.", "Öffne die Regelseite.");
         ladder("hints", "Good Advice", "Guter Rat", "Ask for a hint.", "Bitte um einen Tipp.", 1);
@@ -149,7 +149,7 @@ final class ChessAwards {
         {"hints", "💡"}, {"kingonly", "🤴"}, {"long.", "🐢"}, {"loss", "🌧"}, {"mate.castle", "🏰"}, {"mate.ep", "👻"}, {"mate.promo", "👑"}, {"mate", "☠"}, {"moves", "👣"},
         {"named", "✏"}, {"noblunder", "🛡"}, {"nocastle", "🚶"}, {"nomistake", "🧠"}, {"nopiece", "🕊"}, {"noqueenmove", "🙈"}, {"oldgames", "📜"}, {"onepawn", "☝"},
         {"openings", "📚"}, {"open", "📖"}, {"original", "🖼"}, {"pacifist", "☮"}, {"pawnsking", "🌱"}, {"promo", "👑"}, {"puzzles", "🧩"}, {"rematches", "🥊"},
-        {"rules", "🎓"}, {"set.", "🎭"}, {"sets", "🎭"}, {"spins", "🎰"}, {"sweep", "🧹"}, {"takebacks", "↩"}, {"wins.black", "🛡"}, {"wins.white", "⚔"}, {"wins", "🏆"}, {"win", "🏆"}};
+        {"rules", "🎓"}, {"set.", "🎭"}, {"sets", "🎭"}, {"spins", "🎨"}, {"sweep", "🧹"}, {"takebacks", "↩"}, {"wins.black", "🛡"}, {"wins.white", "⚔"}, {"wins", "🏆"}, {"win", "🏆"}};
     static String icon(Award w) {
         String best = "⭐"; int length = 0;
         for (String[] pair : ICONS) if (w.stat.startsWith(pair[0]) && pair[0].length() > length) { best = pair[1]; length = pair[0].length(); }

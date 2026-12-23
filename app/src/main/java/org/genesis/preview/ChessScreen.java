@@ -558,20 +558,23 @@ final class ChessScreen {
             root.addView(head(Lang.t("Board", "Brett"))); root.addView(boardName);
             strips[0] = new Strip(a, ChessTint.BOARDS, dp(104), dp(4), ChessTint.place(look), (c, i, w, h) -> miniBoard(c, w, h, 4, ChessTint.LIGHT[ChessTint.SHOWN[i]], ChessTint.DARK[ChessTint.SHOWN[i]], dp(12)));      // Classic first
             root.addView(strips[0], new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            root.addView(line(pill("🎰", Lang.t("Spin", "Drehen"), false, v -> { count("spins"); strips[0].go((int) (Math.random() * ChessTint.BOARDS), true); })));
+            // Update 62: scrolling only shows a board; it becomes the board to play on with "Select". On the chosen one the button says "Selected".
+            final int[] peek = {look}; final TextView pickBoard = pill("", "", false, null); root.addView(line(pickBoard));
+            final Runnable pickText = () -> { boolean mine = peek[0] == look; pickBoard.setText(mine ? "✓  " + Lang.t("Selected", "Gewählt") : Lang.t("Select", "Wählen")); paint(pickBoard, mine); };
 
             final TextView setName = label("", 18, TEXT, true); setName.setGravity(Gravity.CENTER);
             root.addView(head(Lang.t("Pieces", "Figuren"))); root.addView(setName);
             final Paint smooth = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             strips[1] = new Strip(a, ChessTint.SETS.length, dp(124), dp(4), set, (c, i, w, h) -> {
                 // Update 61: the chosen board is always the background here, with matched and with original piece colours.
-                miniBoard(c, w, h, 2, ChessTint.LIGHT[look], ChessTint.DARK[look], dp(12)); float cell = w / 2; int b = boardIndex();
+                miniBoard(c, w, h, 2, ChessTint.LIGHT[peek[0]], ChessTint.DARK[peek[0]], dp(12)); float cell = w / 2; int b = original ? ChessArt.ORIGINAL : peek[0];
                 piece(c, ChessArt.piece(a, i, b, -ChessRules.K), 0, 0, cell, smooth); piece(c, ChessArt.piece(a, i, b, -ChessRules.N), cell, 0, cell, smooth);
                 piece(c, ChessArt.piece(a, i, b, ChessRules.Q), 0, cell, cell, smooth); piece(c, ChessArt.piece(a, i, b, ChessRules.K), cell, cell, cell, smooth);
             });
             root.addView(strips[1], new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            final Runnable names = () -> { boardName.setText(ChessTint.boardName(look)); boardName.setTextColor(ChessTint.light(ChessTint.DARK[look]) < 0.3f ? TEXT : ChessTint.DARK[look] | 0xFF000000); setName.setText(ChessTint.setName(set)); };
-            strips[0].chosen = i -> { look = ChessTint.SHOWN[i]; names.run(); strips[1].repaint(); save(); };
+            final Runnable names = () -> { boardName.setText(ChessTint.boardName(peek[0])); boardName.setTextColor(ChessTint.light(ChessTint.DARK[peek[0]]) < 0.3f ? TEXT : ChessTint.DARK[peek[0]] | 0xFF000000); setName.setText(ChessTint.setName(set)); pickText.run(); };
+            strips[0].chosen = i -> { peek[0] = ChessTint.SHOWN[i]; names.run(); strips[1].repaint(); };
+            pickBoard.setOnClickListener(v -> { if (peek[0] == look) return; look = peek[0]; count("spins"); save(); pickText.run(); });
             strips[1].chosen = i -> { set = i; names.run(); save(); };
             root.addView(pick(new String[]{"🎨  " + Lang.t("Matched", "Passend"), "🖼  " + Lang.t("Original", "Original")}, original ? 1 : 0, i -> { original = i == 1; strips[1].repaint(); save(); }));
             names.run();

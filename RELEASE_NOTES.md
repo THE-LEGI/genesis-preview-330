@@ -1,37 +1,43 @@
-# Gen61 (GENESIS 61.0.0) — Schach: neue Startseite, zwei neue Bretter
+# Gen62 (GENESIS 62.0.0) — Schach: Regeln mit Bildern, Medaillen, neues Spielfeld-Design
 
-Installiert sich direkt über v38 bis v60 (gleiche Signatur). Deine Daten bleiben erhalten. An der Stimme ändert sich nichts.
-Auf einem echten Handy ist diese Version noch nicht getestet. Das Aussehen der neuen Seite konnte ich nicht selbst ansehen.
+Installiert sich direkt über v38 bis v61 (gleiche Signatur). Deine Daten bleiben erhalten. An der Stimme ändert sich nichts.
+Auf einem echten Handy ist diese Version noch nicht getestet. Das Aussehen konnte ich nicht selbst ansehen.
 
 **Neu**
-- Zwei neue Bretter: Rubin (rot) und Klassik (schwarz-weiß). Die Figuren passen sich an. Klassik nutzt Dunkelgrau statt reinem Schwarz, damit schwarze Figuren sichtbar bleiben.
-- Brett-Auswahl: Das Brett in der Mitte ist groß, die Nachbarn etwa halb so groß; sie wachsen beim Scrollen.
-- Seiten heißen jetzt ⚔ Angreifer (Weiß, zieht zuerst), 🛡 Verteidiger (Schwarz) und 🎲 Zufall.
-- Aufgeräumte Startseite: „Spielen“ steht oben, darunter vier Kacheln (Rätsel, Erfolge, Letzte Partien, Regeln). Knöpfe sind nur so breit wie ihr Text. Ton ist ein einzelner Schalter. Auch die Knöpfe im Spiel haben Symbole.
-- Im +-Menü unter „Spiele“ gibt es einen Platz für Tic-Tac-Toe. Das Spiel selbst ist noch nicht gebaut und sagt das auch.
+- Regeln: 20 Seiten, 14 davon mit Bild in deinem Brett und deinen Figuren. Punkte zeigen, wohin eine Figur darf; Pfeile zeigen Schlagen, Schach, Rochade, En passant und Umwandlung. Tests prüfen, dass jedes Bild eine richtige Stellung ist.
+- Erfolge: Jeder der 250 hat eine Medaille mit eigenem Bild. Der Ring zeigt Bronze, Silber, Gold oder Diamant.
+- Spielbildschirm: Hintergrund „Dusk“ (Violett zu Dunkelblau) mit hellen Bändern.
+- Geschlagene Figuren sind immer rein weiß und rein schwarz.
+- Umwandlung: Liste mit der gewählten Figur in ihrer Farbe vor jedem Wort.
+- Name: Karte mit Buchstabe und Stift. Das Fenster hat Zähler, Leeren-Knopf und speichert mit „Fertig“.
+- Rätsel: Knöpfe „Zurück“, „Nr.“, „Weiter“ sowie „Tipp“, „Lösung“, „Menü“; schönere Zeilen über und unter dem Brett.
 
 **Geändert**
-- Kein Knopf liegt mehr unter der oberen oder unteren Leiste des Handys.
-- Figuren ziehen immer sanft. Die drei Knöpfe dafür sind weg.
-- Die Vibration ist entfernt, zusammen mit ihrer Berechtigung.
-- Bei „Original“-Farben wechselt die Figuren-Vorschau jetzt das Brett mit.
+- Klassik ist das erste Brett und der Standard bei neuer Installation; Felder sind weißer und dunkler. Dein gespeichertes Brett bleibt.
+- Brettfarbe: Der Zufalls-Dreh ist weg. Scrollen zeigt ein Brett nur; „Wählen“ nimmt es, beim gewählten steht „Gewählt“.
+- Die Zurück-Taste des Handys beendet keine laufende Partie mehr. Sonst geht sie wie gewohnt einen Schritt zurück.
+- Auf der Ergebnis-Karte steht „Du hast gewonnen!“.
+- Der Erfolg „Glücksdreh“ heißt jetzt „Neuer Look“ (eine andere Brettfarbe wählen).
 
 ---
 
-# Gen61 (GENESIS 61.0.0) — Chess: new start page, two new boards
+# Gen62 (GENESIS 62.0.0) — Chess: rules with pictures, medals, new playing screen
 
-Installs directly over v38 to v60 (same signature). Your data stays. The voice is unchanged.
-This version has not been tested on a real phone yet. I could not look at the new page myself.
+Installs directly over v38 to v61 (same signature). Your data stays. The voice is unchanged.
+This version has not been tested on a real phone yet. I could not look at it myself.
 
 **New**
-- Two new boards: Ruby (red) and Classic (black and white). The pieces match them. Classic uses dark grey instead of pure black, so black pieces stay visible.
-- Board strip: the board in the middle is big, its neighbours about half the size; they grow while you scroll.
-- Sides are now called ⚔ Attacker (White, moves first), 🛡 Defender (Black) and 🎲 Random.
-- Tidier start page: Play is at the top, with four tiles under it (Puzzles, Achievements, Last games, Rules). Buttons are only as wide as their words. Sound is one switch. The buttons in the game have icons too.
-- In the + menu under Games there is a place for Tic Tac Toe. The game itself is not built yet and says so.
+- Rules: 20 pages, 14 with a picture in your board and pieces. Dots show where a piece may go; arrows show capturing, check, castling, en passant and promotion. Tests check that every picture is a correct position.
+- Achievements: each of the 250 has a medal with its own picture. The ring shows bronze, silver, gold or diamond.
+- Playing screen: the "Dusk" background (violet to dark blue) with light bands.
+- Taken pieces are always plain white and plain black.
+- Promotion: a list with the chosen piece in its colour in front of each word.
+- Name: a card with a letter and a pencil. Its window has a counter, a clear button and saves with Done.
+- Puzzles: buttons Previous, No., Next and Hint, Solution, Menu; nicer lines above and below the board.
 
 **Changed**
-- No button lies under the phone's top or bottom bar any more.
-- Pieces always move smoothly. The three buttons for it are gone.
-- Vibration is removed, together with its permission.
-- With Original colours, the piece preview now changes its board too.
+- Classic is the first board and the default of a new installation; its squares are whiter and darker. Your saved board stays.
+- Board colour: the random spin is gone. Scrolling only shows a board; Select takes it, and the chosen one says Selected.
+- The phone's back key no longer ends a running match. Elsewhere it goes one step back as usual.
+- The result card says "You won!".
+- The achievement "Lucky Spin" is now "New Look" (select another board colour).

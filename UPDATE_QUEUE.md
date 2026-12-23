@@ -261,7 +261,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 62 — collecting (not released)
+## Update 62 — released (Gen62)
 1. Chess: Classic is the first board and the default of a new installation; its squares are whiter and darker.
 2. Chess: taken pieces are always plain white and plain black, on a lighter band; the move list has the same band.
 3. Chess: the result card says "You won!" instead of the name.
@@ -272,6 +272,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 8. Chess: the phone's back key no longer ends a running match; elsewhere it goes one step back.
 9. Chess: the name is a card with a letter; its window has a counter, a clear button and saves with Done.
 10. Chess puzzles: buttons Previous, No., Next and Hint, Solution, Menu; nicer lines above and below the board.
+11. Chess: the random spin is gone; a board is chosen with Select, and the chosen one shows Selected.
 
 ## Update 61 — released (Gen61)
 1. Chess: two more boards, Ruby (red) and Classic (black and white); the pieces match them too.
