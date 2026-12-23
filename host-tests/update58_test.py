@@ -28,7 +28,7 @@ for no in ('what is chess?','who invented chess','tell me about chess openings',
 ok('Viewer.track(dialog, true)' in SCREEN and 'Viewer.track(dialog, false)' in SCREEN,'counts as an open window, so nothing starts on top of it')
 ok('g.stopThinking()' in SCREEN and 'if (closed || mine != token) return;' in SCREEN,'her thinking stops with the screen and old results are dropped')
 ok('if (!board.legalList().contains(m)) break;' in SCREEN,'a saved game is replayed move by move and checked')
-ok('if (!helped) {' in SCREEN and 'prefs.edit().putInt(key + level, prefs.getInt(key + level, 0) + 1).apply();' in SCREEN,'games with take-back or hint are not counted')
+ok('if (!helped) {' in SCREEN and 'prefs.edit().putInt(key + range, prefs.getInt(key + range, 0) + 1).apply();' in SCREEN,'games with take-back or hint are not counted')
 ok(SCREEN.count('Lang.t(')>=30,'both languages')
 # The four piece sets, the twelve boards and the start page
 TINT=src('ChessTint.java');ART=src('ChessArt.java');SOUND=src('ChessSound.java')
@@ -48,7 +48,7 @@ ok('Lang.t("Castling", "Rochade")' in SCREEN and 'En passant' in SCREEN and 'Lan
 ok('Lang.t("Colours fit the board", "Farben passen zum Brett"), Lang.t("Original colours", "Originalfarben")' in SCREEN,'matched or original colours')
 ok('g.sound.release(); ChessArt.forget();' in SCREEN,'sound and pictures are freed when the screen closes')
 ok('ChessTintTest' in CI,'colour rule test runs in CI')
-ok('edge = dp(4); root.setPadding(edge, pad, edge, pad)' in SCREEN and 'Math.min(width, room)' in SCREEN,'the board fills the screen width and still leaves room for the buttons')
+ok('edge = dp(4); root.setPadding(edge, pad, edge, pad)' in SCREEN and 'Math.min(width, Math.max(room, g.dp(140)))' in SCREEN,'the board fills the screen width and still leaves room for the buttons')
 # Games in the + menu, and one step back
 MAIN58=src('MainActivity.java');VIEW58=src('Viewer.java')
 ok('Lang.t("🎮  Games","🎮  Spiele")' in MAIN58 and 'private void gamesMenu()' in MAIN58 and 'Lang.t("♟  Chess","♟  Schach")' in MAIN58,'Games entry with chess inside')

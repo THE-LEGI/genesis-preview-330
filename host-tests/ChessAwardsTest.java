@@ -52,6 +52,15 @@ public final class ChessAwardsTest {
         ChessAwards.fresh(many, haveM); ok(haveM.size() == 250, "everything can be earned: " + haveM.size());
         // Elo: winning raises, losing lowers, beating a stronger level gives more
         ok(ChessAwards.elo(800, 3, 1) > 800 && ChessAwards.elo(800, 3, 0) < 800 && ChessAwards.elo(800, 5, 1) > ChessAwards.elo(800, 1, 1) && ChessAwards.elo(100, 5, 0) >= 100, "Elo steps");
+        // Her Elo setting: a higher number never makes her weaker in any setting, and every setting gives a legal move
+        for (int e = ChessBrain.ELO_MIN; e < ChessBrain.ELO_MAX; e += ChessBrain.ELO_STEP) {
+            ok(ChessBrain.depthFor(e + 50) >= ChessBrain.depthFor(e) && ChessBrain.noiseFor(e + 50) <= ChessBrain.noiseFor(e) && ChessBrain.randomFor(e + 50) <= ChessBrain.randomFor(e), "stronger with a higher number at " + e);
+            ok(ChessAwards.band(e + 50) >= ChessAwards.band(e), "ranges in order");
+        }
+        ok(ChessBrain.noiseFor(200) > 250 && ChessBrain.noiseFor(1000) == 0 && ChessBrain.randomFor(200) == 30 && ChessBrain.randomFor(500) == 0 && ChessBrain.depthFor(1500) == 9 && ChessBrain.millisFor(1500) == 4000, "the ends of the scale");
+        ok(ChessAwards.band(200) == 1 && ChessAwards.band(700) == 2 && ChessAwards.band(1000) == 3 && ChessAwards.band(1300) == 4 && ChessAwards.band(1500) == 5, "five ranges");
+        for (int e : new int[]{200, 350, 500, 700, 900, 1100}) for (int seed = 0; seed < 6; seed++) { ChessRules b = new ChessRules(); for (int m : game("e2e4 e7e5 g1f3")) b.make(m); int m = new ChessBrain(b, seed).chooseElo(e); ok(m != 0 && b.legalList().contains(m), "a legal move at Elo " + e); }
+        ok(ChessAwards.eloAgainst(800, 1500, 1) > ChessAwards.eloAgainst(800, 200, 1) && ChessAwards.eloAgainst(800, 800, 0.5) == 800, "the owner's Elo follows her setting");
         Lang.set(Lang.GERMAN, "de"); ok(ChessAwards.ALL.get(0).name().equals("Spieler I") && ChessAwards.ALL.get(0).text().equals("Beende eine Partie."), "German"); Lang.set(Lang.ENGLISH, "en");
         System.out.println("PASS chess awards " + n + " checks");
     }

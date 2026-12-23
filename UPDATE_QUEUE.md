@@ -261,11 +261,18 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 60 — collecting (not released)
+## Update 60 — released (Gen60)
 1. Chess: 1,500 puzzles (mate in 1, mate in 2, win material), made by her own engine and checked by the rules; no timer, any puzzle at any time.
 2. Chess: 250 achievements from very easy to very hard, each with a short name and one sentence, counted from the games themselves.
 3. Chess: a page with all achievements, progress and the owner's numbers.
 4. Chess: the owner's Elo as an estimate that rises and falls with counted games.
+5. Chess: her strength is set as an Elo number on a slider (200 to 1500, steps of 50) instead of five level buttons.
+6. Fix: menus no longer pop back up after a choice did its work (file picker, style, rename, delete).
+7. Fix: the board-colour and piece-set strips reach every item and keep the saved choice.
+8. Fix: looking at an old game can no longer replace the running game; back leads to the list.
+9. Fix: taken pieces are counted from real captures; a promoted pawn is not shown as taken.
+10. Fix: a real short vibration (new normal permission VIBRATE) and move sounds a phone speaker can play.
+11. Fix: the "Mistakes" button walks through all weak moves; a long name fits on the result card; the start page returns where it was left.
 
 ## Update 59 — released (Gen59)
 1. Chess: pieces slide to their square (Jump / Fast / Smooth).

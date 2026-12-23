@@ -253,6 +253,8 @@ final class ChessRules {
     int lastMove() { return ply == 0 ? 0 : uMove[ply - 1]; }
     int capturedBy(int index) { return uCap[index]; }
     int moveAt(int index) { return uMove[index]; }
+    /** Update 60: the piece that was taken by the move at this index (0 when none), with its sign. */
+    int capturedAt(int index) { return uCap[index]; }
 
     /** All moves that are allowed in this position. Returns the count. */
     int legal(int[] out) {

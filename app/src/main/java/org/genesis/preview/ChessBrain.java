@@ -124,6 +124,24 @@ final class ChessBrain {
     }
     static boolean mate(int score) { return Math.abs(score) > MATE - 1000; }
 
+    /** Update 60: the owner sets her strength as an Elo number instead of five steps. */
+    static final int ELO_MIN = 200, ELO_MAX = 1500, ELO_STEP = 50;
+    /** How far she looks ahead at this Elo. */
+    static int depthFor(int elo) { return elo < 550 ? 1 : elo < 850 ? 2 : elo < 1150 ? 3 : elo < 1300 ? 4 : elo < 1400 ? 6 : 9; }
+    /** How big her deliberate mistakes are at this Elo, in hundredths of a pawn. Zero from 1000 up. */
+    static int noiseFor(int elo) { return elo >= 1000 ? 0 : elo >= 700 ? 45 * (1000 - elo) / 300 : elo >= 400 ? 45 + 95 * (700 - elo) / 300 : 140 + 180 * (400 - elo) / 200; }
+    /** How long she may think at this Elo, in milliseconds. */
+    static long millisFor(int elo) { return elo < 1150 ? 6000 : elo < 1400 ? 1500 : 1500 + 2500L * (elo - 1400) / 100; }
+    /** Below 500 she sometimes plays any legal move at all, as a real beginner does. In percent. */
+    static int randomFor(int elo) { return elo >= 500 ? 0 : (500 - elo) / 10; }
+
+    /** Her move at this Elo. The numbers are rough: her real strength is not measured yet. */
+    int chooseElo(int elo) {
+        elo = Math.max(ELO_MIN, Math.min(ELO_MAX, elo));
+        if (random.nextInt(100) < randomFor(elo)) { int[] m = new int[256]; int n = board.legal(m); if (n > 0) return m[random.nextInt(n)]; }
+        return choose(depthFor(elo), millisFor(elo), noiseFor(elo));
+    }
+
     int choose(int maxDepth, long millis, int noise) {
         stop = false; timedOut = false; nodes = 0; reached = 0; lastScore = 0;
         deadline = millis > 0 ? System.nanoTime() + millis * 1000000L : 0;

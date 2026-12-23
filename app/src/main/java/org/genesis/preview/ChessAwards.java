@@ -16,6 +16,9 @@ final class ChessAwards {
     private ChessAwards() {}
     static final class Award { String id, stat, en, de, textEn, textDe; int need; String name() { return Lang.german() ? de : en; } String text() { return Lang.german() ? textDe : textEn; } }
     static final List<Award> ALL = new ArrayList<>();
+    /** Update 60: her Elo setting falls into five ranges; scores and some achievements are kept per range. */
+    static final String[] RANGE = {"", "200–549", "550–849", "850–1149", "1150–1399", "1400–1500"};
+    static int band(int elo) { return elo < 550 ? 1 : elo < 850 ? 2 : elo < 1150 ? 3 : elo < 1400 ? 4 : 5; }
     private static final String[] ROMAN = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
 
     private static void one(String stat, int need, String en, String de, String textEn, String textDe) {
@@ -39,8 +42,8 @@ final class ChessAwards {
         ladder("games", "Player", "Spieler", "Finish # games.", "Beende # Partien.", 1, 5, 10, 25, 50, 100, 250, 500, 1000);
         ladder("wins", "Winner", "Sieger", "Win # games.", "Gewinne # Partien.", 1, 5, 10, 25, 50, 100, 250, 500);
         String[] lvEn = {"Beginner's Bane", "Easy Does It", "Middle Ground", "Strong Stuff", "Giant Slayer"}, lvDe = {"Anfängerschreck", "Leichtes Spiel", "Goldene Mitte", "Starkes Stück", "Riesentöter"};
-        for (int l = 1; l <= 5; l++) ladder("win.L" + l, lvEn[l - 1], lvDe[l - 1], "Win # games against level " + l + ".", "Gewinne # Partien gegen Stufe " + l + ".", 1, 5, 25);
-        ladder("win.L5", "Legend", "Legende", "Win # games against level 5.", "Gewinne # Partien gegen Stufe 5.", 50, 100);
+        for (int l = 1; l <= 5; l++) ladder("win.L" + l, lvEn[l - 1], lvDe[l - 1], "Win # games while her Elo is set to " + RANGE[l] + ".", "Gewinne # Partien, während ihre Elo auf " + RANGE[l] + " steht.", 1, 5, 25);
+        ladder("win.L5", "Legend", "Legende", "Win # games while her Elo is set to " + RANGE[5] + ".", "Gewinne # Partien, während ihre Elo auf " + RANGE[5] + " steht.", 50, 100);
         ladder("best.winstreak", "On a Roll", "Lauf", "Win # games in a row.", "Gewinne # Partien in Folge.", 2, 3, 5, 10);
         one("best.lossstreak", 2, "Bad Day", "Schlechter Tag", "Lose twice in a row.", "Verliere zweimal in Folge.");
         one("best.lossstreak", 5, "Never Give Up", "Niemals aufgeben", "Lose five times in a row and keep playing.", "Verliere fünfmal in Folge und spiele trotzdem weiter.");
@@ -48,7 +51,7 @@ final class ChessAwards {
         ladder("wins.white", "White Knight", "Weißer Ritter", "Win # games with White.", "Gewinne # Partien mit Weiß.", 1, 10, 50);
         ladder("wins.black", "Dark Horse", "Dunkles Pferd", "Win # games with Black.", "Gewinne # Partien mit Schwarz.", 1, 10, 50);
         ladder("moves", "Mover", "Zieher", "Make # moves.", "Mache # Züge.", 100, 1000);
-        one("loss.L1", 1, "Humbled", "Demut", "Lose a game against level 1.", "Verliere eine Partie gegen Stufe 1.");
+        one("loss.L1", 1, "Humbled", "Demut", "Lose a game while her Elo is set to " + RANGE[1] + ".", "Verliere eine Partie, während ihre Elo auf " + RANGE[1] + " steht.");
         // --- on the board
         ladder("captures", "Hunter", "Jäger", "Capture # pieces.", "Schlage # Figuren.", 10, 100, 500, 1000);
         ladder("cap.P", "Pawn Eater", "Bauernfresser", "Capture # pawns.", "Schlage # Bauern.", 50, 250);
@@ -207,5 +210,7 @@ final class ChessAwards {
     /** Update 60: the owner's playing strength as a number. Her levels have fixed rough values; they are estimates, not measured. */
     static final int[] LEVEL_ELO = {0, 400, 700, 1000, 1300, 1500};
     static final int START_ELO = 800;
-    static int elo(int mine, int level, double result) { double expected = 1 / (1 + Math.pow(10, (LEVEL_ELO[level] - mine) / 400.0)); return Math.max(100, (int) Math.round(mine + 32 * (result - expected))); }
+    static int elo(int mine, int level, double result) { return eloAgainst(mine, LEVEL_ELO[level], result); }
+    /** The owner's new Elo after a game against her set to the Elo hers. */
+    static int eloAgainst(int mine, int hers, double result) { double expected = 1 / (1 + Math.pow(10, (hers - mine) / 400.0)); return Math.max(100, (int) Math.round(mine + 32 * (result - expected))); }
 }

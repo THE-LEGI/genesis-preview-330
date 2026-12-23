@@ -62,6 +62,7 @@ final class Viewer {
         @Override public boolean add(Dialog d) { d.setOnCancelListener(x -> cancelled = true); return super.add(d); }
         @Override public boolean remove(Object o) {
             boolean gone = super.remove(o);
+            if (gone && !isEmpty()) cancelled = false;      // back on an inner window only closes that window
             if (gone && isEmpty()) { boolean home = cancelled; cancelled = false; Runnable r = home ? whenHome : whenEmpty; whenEmpty = null; whenHome = null; if (!closing && r != null) r.run(); }
             return gone;
         }

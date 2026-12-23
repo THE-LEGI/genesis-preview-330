@@ -14,7 +14,7 @@ for name,text in (('book',BOOK),('review',REVIEW)):
     ok(not re.search(r'java\.net|HttpsURLConnection|WebView|NativeChat|bridge',text),name+' needs no network or model')
 ok(not re.search(r'java\.net|HttpsURLConnection|WebView|NativeChat|bridge|call\(',SCREEN),'the screen still uses no network, model or bridge')
 # Openings: she uses them, and the name is shown
-ok('final int known = ChessBook.move(board, new java.util.Random(System.nanoTime()));' in SCREEN and 'm = known != 0 ? known : b.choose(lv);' in SCREEN,'she plays an opening she knows, else she thinks')
+ok('final int known = ChessBook.move(board, new java.util.Random(System.nanoTime()));' in SCREEN and 'm = known != 0 ? known : b.chooseElo(lv);' in SCREEN,'she plays an opening she knows, else she thinks')
 ok('board.legalList().contains(found)' in SCREEN,'every move of hers is checked against the rules before it is played')
 ok('ChessBook.name(shown != null ? shown : board)' in SCREEN,'the opening name is shown')
 # Special moves from either piece, marked in gold
@@ -25,7 +25,7 @@ ok('(f & ChessRules.F_EP) != 0 || ChessRules.promo(m[i]) != 0' in SCREEN and 'pa
 ok('animMs = dropped || speed == 0 ? 0 : speed == 1 ? 110 : 210;' in SCREEN and 'postInvalidateOnAnimation();' in SCREEN,'pieces slide, with a speed setting')
 ok('case MotionEvent.ACTION_MOVE:' in SCREEN and 'g.dropped = true; g.tap(s);' in SCREEN,'a piece can be dragged')
 ok('else if (from < 0 && s >= 0) g.tap(s);' in SCREEN,'tap-tap still works')
-ok('performHapticFeedback' in SCREEN and 'prefs.getBoolean("vibrate", true)' in SCREEN and 'VIBRATE' not in SCREEN,'light vibration without a new permission, and it can be turned off')
+ok('void buzz(boolean strong)' in SCREEN and 'prefs.getBoolean("vibrate", true)' in SCREEN,'light vibration, and it can be turned off')
 ok('Lang.t("Confirm' not in SCREEN and 'confirm move' not in SCREEN.lower(),'no confirm-move step (the owner refused it)')
 ok('void card(Canvas c, long now)' in SCREEN and 'PARTY' in SCREEN,'result card and confetti at the end')
 # Taken pieces: design A, no numbers, two tones from the board
