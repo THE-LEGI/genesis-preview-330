@@ -261,7 +261,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 61 — collecting (not released)
+## Update 61 — released (Gen61)
 1. Chess: two more boards, Ruby (red) and Classic (black and white); the pieces match them too.
 2. Chess: in the board strip the one in the middle is big and its neighbours small; they grow while scrolling.
 3. Chess: no button lies under the phone's status or navigation bar any more.
