@@ -269,6 +269,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 5. Chess: the piece preview follows the chosen board with original colours too.
 6. Chess: sides are called Attacker (White), Defender (Black) and Random, each with an icon.
 7. Chess: tidier start page — Play first, four tiles with icons, buttons only as wide as their words, icons on the game buttons.
+8. Games menu: a place for Tic Tac Toe (says it comes later; the game is not built yet).
 
 ## Update 60 — released (Gen60)
 1. Chess: 1,500 puzzles (mate in 1, mate in 2, win material), made by her own engine and checked by the rules; no timer, any puzzle at any time.
