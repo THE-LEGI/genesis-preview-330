@@ -1,53 +1,67 @@
-# Gen58 (GENESIS 58.0.0) — Schach
+# Gen59 (GENESIS 59.0.0) — Schach wächst
 
-Installiert sich direkt über v38 bis v57 (gleiche Signatur). Deine Daten bleiben erhalten. An der Stimme ändert sich nichts.
-Auf einem echten Handy ist diese Version noch nicht getestet. Die Töne konnte ich nicht anhören.
+Installiert sich direkt über v38 bis v58 (gleiche Signatur). Deine Daten bleiben erhalten. An der Stimme ändert sich nichts.
+Auf einem echten Handy ist diese Version noch nicht getestet. Vibration und Töne konnte ich nicht prüfen.
 
-**Schach gegen Gen, komplett offline**
-- Alle Regeln: Rochade, En passant, Umwandlung, Schach, Matt, Patt und alle Remis-Regeln.
-- Startseite: Weiß, Schwarz oder Zufall, und ihre Stärke in fünf Stufen.
-- Zwölf Brettfarben zum Durchwischen, mit „Drehen“. Die letzte Farbe bleibt gespeichert.
-- Vier Figurensätze aus deinen Bildern: Wappen, Weltraum, Wald, Königlich. Ihre Farben passen sich jedem Brett an, oder du nimmst die Originalfarben.
-- Das Brett ist so groß, wie der Bildschirm erlaubt.
-- Regelseite mit jeder Figur und den Sonderzügen.
-- Töne für Zug, Schlagen, Schach und Spielende (abschaltbar).
-- Zurücknehmen, Tipp, Zugliste, Punktestand pro Stufe.
-- Nach der Partie: Revanche, und mit ◀ ▶ durch die Züge gehen.
-- Die Partie bleibt gespeichert, auch wenn du die App schließt.
-- Wie stark sie spielt, ist noch nicht gemessen.
+**Spielgefühl**
+- Figuren gleiten auf ihr Feld (Springen / Schnell / Sanft).
+- Du kannst eine Figur mit dem Finger ziehen. Antippen geht weiterhin. Kein Bestätigen nötig.
+- Leichte Vibration beim Zug, stärker bei Schlagen und Schach (abschaltbar).
+- Ergebnis-Karte am Ende, mit Konfetti, wenn du gewinnst.
+- Spielername (bis 16 Zeichen), neben dem Brett und auf der Ergebnis-Karte.
 
-**Plus-Menü**
-- Neu: „Spiele“, darin Schach. Weitere Spiele folgen.
-- „Ihr eine Aufgabe geben“ ist entfernt; die Aufgabenliste macht dasselbe.
+**Geschlagene Figuren**
+- Zwei schmale Reihen: oben, was Gen geschlagen hat, unten, was du geschlagen hast.
+- Einfache Formen in zwei Tönen aus der Brettfarbe, nach Wert sortiert, ohne Zahlen.
 
-**Zurückgehen**
-- Zurück, Schließen oder Abbrechen in einem Fenster geht einen Schritt zurück.
-- Der Zurück-Pfeil des Handys schließt alle Fenster und führt in den Chat.
+**Sonderzüge**
+- Rochade geht jetzt auch vom Turm aus: König dann Turm, oder Turm dann König.
+- Rochade, En passant und Umwandlung sind golden markiert.
+
+**Eröffnungen**
+- Sie spielt rund 60 bekannte Eröffnungen, jede Partie anders.
+- Der Name der Eröffnung wird angezeigt.
+
+**Analyse nach der Partie**
+- Genauigkeit in Prozent für dich und für Gen.
+- Jeder Zug bekommt ein Urteil: Bester Zug, Gut, Ungenauigkeit, Fehler, Grober Fehler.
+- Bei schwachen Zügen erklärt sie, was besser war und warum.
+- Ihr Urteil ist nur so gut wie ihr eigenes Rechnen (wenige Züge tief). Es ist kein Meisterurteil.
+
+**Letzte Partien**
+- Die letzten 20 beendeten Partien bleiben gespeichert und lassen sich wieder öffnen und analysieren.
 
 ---
 
-# Gen58 (GENESIS 58.0.0) — Chess
+# Gen59 (GENESIS 59.0.0) — Chess grows
 
-Installs directly over v38 to v57 (same signature). Your data stays. The voice is unchanged.
-This version has not been tested on a real phone yet. I could not listen to the sounds.
+Installs directly over v38 to v58 (same signature). Your data stays. The voice is unchanged.
+This version has not been tested on a real phone yet. I could not check vibration or sounds.
 
-**Chess against Gen, fully offline**
-- All rules: castling, en passant, promotion, check, mate, stalemate and all draw rules.
-- Start page: White, Black or Random, and her strength in five levels.
-- Twelve board colours to swipe through, with "Spin". The last colour is kept.
-- Four piece sets from your pictures: Heraldry, Space, Forest, Royal. Their colours fit every board, or use the original colours.
-- The board is as big as the screen allows.
-- Rules page with every piece and the special moves.
-- Sounds for move, capture, check and game end (can be turned off).
-- Take back, hint, move list, score per level.
-- After a game: Rematch, and step through the moves with ◀ ▶.
-- The game is kept, even when you close the app.
-- How strong she plays is not measured yet.
+**Feel**
+- Pieces slide to their square (Jump / Fast / Smooth).
+- You can drag a piece with your finger. Tapping still works. No confirm step.
+- Light vibration on a move, stronger on capture and check (can be turned off).
+- Result card at the end, with confetti when you win.
+- Player name (up to 16 letters), beside the board and on the result card.
 
-**Plus menu**
-- New: "Games", with Chess inside. More games follow.
-- "Give her a task" is removed; the task list does the same.
+**Taken pieces**
+- Two thin rows: above, what Gen took; below, what you took.
+- Simple shapes in two tones from the board colour, sorted by value, no numbers.
 
-**Going back**
-- Back, Close or Cancel inside a window goes one step back.
-- The phone's back arrow closes all windows and returns to the chat.
+**Special moves**
+- Castling now also works from the rook: king then rook, or rook then king.
+- Castling, en passant and promotion are marked in gold.
+
+**Openings**
+- She plays about 60 well-known openings, a different one each game.
+- The name of the opening is shown.
+
+**Analysis after a game**
+- Accuracy in percent for you and for Gen.
+- Every move gets a verdict: Best move, Good, Inaccuracy, Mistake, Blunder.
+- For weak moves she explains what was better and why.
+- Her verdict is only as good as her own calculation (a few moves deep). It is not a master's verdict.
+
+**Last games**
+- The last 20 finished games are kept and can be opened and analysed again.

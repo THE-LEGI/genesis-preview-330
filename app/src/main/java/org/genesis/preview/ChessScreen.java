@@ -108,7 +108,7 @@ final class ChessScreen {
         ChessBrain brain; final int[] targets = new int[64], targetMove = new int[64]; final boolean[] targetSpecial = new boolean[64]; int targetCount;
         BoardView view; TextView status, moves; ScrollView movesScroll; final TextView[] keys = new TextView[4]; LinearLayout reviewRow; TextView analyse; TakenView takenTop, takenBottom;
         int animFrom = -1, animTo, animPiece, animMs; long animStart, endAt;
-        ChessReview judged, judging; String lastResult = "";
+        ChessReview judged, judging; String lastResult = "", name = "";
         final java.util.Map<Integer, Bitmap> shapes = new java.util.HashMap<>();
 
         Game(Activity a, Dialog dialog) { this.a = a; this.dialog = dialog; prefs = a.getSharedPreferences(PREF, Context.MODE_PRIVATE); frame = new FrameLayout(a); frame.setBackgroundColor(BG); }
@@ -120,7 +120,7 @@ final class ChessScreen {
         void load() {
             human = prefs.getInt("human", 1) == -1 ? -1 : 1; side = prefs.getInt("side", 1); level = Math.max(1, Math.min(ChessBrain.LEVELS, prefs.getInt("level", 2)));
             look = Math.max(0, Math.min(ChessTint.BOARDS - 1, prefs.getInt("board", 0))); set = Math.max(0, Math.min(ChessTint.SETS.length - 1, prefs.getInt("set", 3)));
-            original = prefs.getBoolean("original", false); sound.on = prefs.getBoolean("sound", true); speed = Math.max(0, Math.min(2, prefs.getInt("speed", 2))); vibrate = prefs.getBoolean("vibrate", true);
+            original = prefs.getBoolean("original", false); sound.on = prefs.getBoolean("sound", true); speed = Math.max(0, Math.min(2, prefs.getInt("speed", 2))); vibrate = prefs.getBoolean("vibrate", true); name = cleanName(prefs.getString("name", ""));
             helped = prefs.getBoolean("helped", false); counted = prefs.getBoolean("counted", false);
             board = new ChessRules(); sans.clear();
             for (String part : prefs.getString("moves", "").split(",")) {
@@ -139,6 +139,19 @@ final class ChessScreen {
                 e.putString("moves", out.toString()).putInt("human", human).putBoolean("helped", helped).putBoolean("counted", counted);
             }
             e.apply();
+        }
+
+        /** Update 59: the owner's name in the game. Kept short and on one line; it stays on this phone. */
+        static String cleanName(String raw) { String t = raw == null ? "" : raw.replaceAll("[\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim(); return t.length() > 16 ? t.substring(0, 16).trim() : t; }
+        String player() { return name.isEmpty() ? Lang.t("You", "Du") : name; }
+
+        void askName(final TextView shownOn) {
+            final android.widget.EditText field = new android.widget.EditText(a); field.setSingleLine(true); field.setText(name); field.setSelection(name.length()); field.setHint(Lang.t("Your name (up to 16 letters)", "Dein Name (bis 16 Zeichen)"));
+            field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(16)}); field.setTextColor(TEXT); field.setHintTextColor(SECOND);
+            FrameLayout box = new FrameLayout(a); int pad = dp(20); box.setPadding(pad, dp(8), pad, 0); box.addView(field);
+            DialogStyle.builder(a).setTitle(Lang.t("Player name", "Spielername")).setView(box)
+                .setPositiveButton(Lang.t("Save", "Speichern"), (d, w) -> { name = cleanName(field.getText().toString()); prefs.edit().putString("name", name).apply(); shownOn.setText(player()); })
+                .setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).show();
         }
 
         /** The last twenty finished games are kept, newest first. */
@@ -387,6 +400,8 @@ final class ChessScreen {
             top.addView(chip(Lang.t("Close", "Schließen"), v -> dialog.dismiss())); root.addView(top);
             final TextView tally = label(score(), 14, SECOND, false); tally.setPadding(0, dp(4), 0, 0); root.addView(tally);
 
+            root.addView(head(Lang.t("Player name", "Spielername")));
+            final TextView who = chip(player(), null); who.setOnClickListener(v -> askName(who)); root.addView(who);
             root.addView(head(Lang.t("You play", "Du spielst")));
             root.addView(choice(new String[]{Lang.t("White", "Weiß"), Lang.t("Black", "Schwarz"), Lang.t("Random", "Zufall")}, side == 1 ? 0 : side == -1 ? 1 : 2, i -> { side = i == 0 ? 1 : i == 1 ? -1 : 0; save(); }));
 
@@ -494,14 +509,22 @@ final class ChessScreen {
             root.addView(t); TextView body = label(text, 15, 0xFFCFCBDD, false); body.setLineSpacing(0, 1.2f); root.addView(body);
         }
 
+        /** A row of taken pieces with the player's name at its end. */
+        LinearLayout named(TakenView row, String who) {
+            LinearLayout line = new LinearLayout(a); line.setGravity(Gravity.CENTER_VERTICAL);
+            line.addView(row, new LinearLayout.LayoutParams(0, dp(26), 1));
+            TextView t = label(who, 13, SECOND, true); t.setSingleLine(true); t.setPadding(dp(8), 0, dp(8), 0); line.addView(t);
+            return line;
+        }
+
         void showGame() {
             inGame = true; atMenu = false; review = -1; shown = null; cardHidden = viewing;
             // The board is as wide as the screen allows; only a thin gap keeps it off the edges.
             LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(12), edge = dp(4); root.setPadding(edge, pad, edge, pad);
             status = label("", 15, TEXT, false); status.setPadding(pad - edge, 0, pad - edge, dp(4)); status.setMinLines(2); root.addView(status);
-            takenTop = new TakenView(this, true); root.addView(takenTop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26)));
+            takenTop = new TakenView(this, true); root.addView(named(takenTop, "Gen"));
             view = new BoardView(this); LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); bp.gravity = Gravity.CENTER_HORIZONTAL; root.addView(view, bp);
-            takenBottom = new TakenView(this, false); root.addView(takenBottom, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26)));
+            takenBottom = new TakenView(this, false); root.addView(named(takenBottom, player()));
             moves = label("", 14, SECOND, false); moves.setPadding(pad - edge, dp(6), pad - edge, dp(6)); moves.setLineSpacing(0, 1.15f);
             movesScroll = new ScrollView(a); movesScroll.addView(moves); root.addView(movesScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             reviewRow = new LinearLayout(a); reviewRow.setGravity(Gravity.CENTER); reviewRow.setPadding(0, 0, 0, dp(6));
@@ -621,7 +644,7 @@ final class ChessScreen {
                     paint.setColor(PARTY[i % PARTY.length]); paint.setAlpha((int) (255 * Math.max(0, 1 - age / 3.2f))); c.save(); c.rotate(age * 200 + i * 40, x, fall * w); c.drawRect(x - w * 0.012f, fall * w - w * 0.006f, x + w * 0.012f, fall * w + w * 0.006f, paint); c.restore(); }
                 postInvalidateOnAnimation();
             } else if (in < 1) postInvalidateOnAnimation();
-            String[] text = g.lastResult.split("\\. |: ", 2); String title = won ? Lang.t("You won!", "Du hast gewonnen!") : g.board.status() == ChessRules.MATE ? Lang.t("I won.", "Ich habe gewonnen.") : Lang.t("Draw", "Remis");
+            String[] text = g.lastResult.split("\\. |: ", 2); String title = won ? (g.name.isEmpty() ? Lang.t("You won!", "Du hast gewonnen!") : g.name + Lang.t(" won!", " gewinnt!")) : g.board.status() == ChessRules.MATE ? Lang.t("I won.", "Ich habe gewonnen.") : Lang.t("Draw", "Remis");
             String sub = g.board.status() == ChessRules.MATE ? Lang.t("Checkmate", "Schachmatt") : text.length > 1 ? text[1] : "";
             RectF box = new RectF(w * 0.12f, w * 0.36f, w * 0.88f, w * 0.64f); paint.setAlpha(255); paint.setStyle(Paint.Style.FILL); paint.setColor(0xF017161D); paint.setAlpha((int) (240 * in)); c.drawRoundRect(box, w * 0.05f, w * 0.05f, paint);
             paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(w * 0.008f); paint.setColor(won ? GOLD : EDGE); paint.setAlpha((int) (255 * in)); c.drawRoundRect(box, w * 0.05f, w * 0.05f, paint);
