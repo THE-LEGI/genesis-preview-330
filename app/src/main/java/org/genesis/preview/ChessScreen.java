@@ -235,18 +235,18 @@ final class ChessScreen {
                 final int move = targetMove[at];
                 if (ChessRules.promo(move) == 0) { play(move); return; }
                 final int from = ChessRules.from(move), to = ChessRules.to(move); final int[] kinds = {ChessRules.Q, ChessRules.R, ChessRules.B, ChessRules.N};
-                // Update 62: the four choices as tiles with the chosen pieces in their chosen colours.
+                // Update 62: the four choices as rows, each with the chosen piece in its chosen colour in front of the word.
                 final String[] words = {Lang.t("Queen", "Dame"), Lang.t("Rook", "Turm"), Lang.t("Bishop", "Läufer"), Lang.t("Knight", "Springer")};
-                LinearLayout row = new LinearLayout(a); row.setPadding(dp(10), dp(6), dp(10), dp(10)); final android.app.AlertDialog[] box = new android.app.AlertDialog[1];
+                LinearLayout list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(dp(14), dp(4), dp(14), dp(12)); final android.app.AlertDialog[] box = new android.app.AlertDialog[1];
                 for (int i = 0; i < kinds.length; i++) {
-                    final int kind = kinds[i]; LinearLayout tile = new LinearLayout(a); tile.setOrientation(LinearLayout.VERTICAL); tile.setGravity(Gravity.CENTER); tile.setPadding(dp(4), dp(10), dp(4), dp(10));
-                    GradientDrawable edge = new GradientDrawable(); edge.setColor(ChessTint.TAKEN_PANEL); edge.setCornerRadius(dp(16)); edge.setStroke(Math.max(1, dp(1)), ACCENT); tile.setBackground(edge);
-                    android.widget.ImageView art = new android.widget.ImageView(a); art.setImageBitmap(ChessArt.piece(a, set, boardIndex(), human * kind)); tile.addView(art, new LinearLayout.LayoutParams(dp(56), dp(56)));
-                    TextView word = label(words[i], 14, TEXT, true); word.setGravity(Gravity.CENTER); word.setSingleLine(true); tile.addView(word);
-                    tile.setContentDescription(words[i]); tile.setOnClickListener(v -> { if (box[0] != null) box[0].dismiss(); play(board.find(from, to, kind)); });
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1); lp.setMargins(dp(4), 0, dp(4), 0); row.addView(tile, lp);
+                    final int kind = kinds[i]; LinearLayout row = new LinearLayout(a); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(12), dp(6), dp(12), dp(6));
+                    GradientDrawable edge = new GradientDrawable(); edge.setColor(0xFF23212F); edge.setCornerRadius(dp(14)); row.setBackground(edge);
+                    android.widget.ImageView art = new android.widget.ImageView(a); art.setImageBitmap(ChessArt.piece(a, set, boardIndex(), human * kind)); row.addView(art, new LinearLayout.LayoutParams(dp(44), dp(44)));
+                    TextView word = label(words[i], 17, TEXT, false); word.setPadding(dp(14), 0, 0, 0); row.addView(word);
+                    row.setContentDescription(words[i]); row.setOnClickListener(v -> { if (box[0] != null) box[0].dismiss(); play(board.find(from, to, kind)); });
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); lp.setMargins(0, dp(4), 0, dp(4)); list.addView(row, lp);
                 }
-                box[0] = DialogStyle.builder(a).setTitle(Lang.t("Promote the pawn to", "Bauer umwandeln in")).setView(row).create(); box[0].show();
+                box[0] = DialogStyle.builder(a).setTitle(Lang.t("Promote the pawn to", "Bauer umwandeln in")).setView(list).create(); box[0].show();
                 return;
             }
             select(s); view.invalidate();
@@ -575,25 +575,18 @@ final class ChessScreen {
 
         TextView head(String text) { TextView t = label(text, 13, SECOND, true); t.setAllCaps(true); t.setLetterSpacing(0.06f); t.setPadding(0, dp(18), 0, dp(8)); return t; }
 
+        /** Update 62: the whole game on one page, each rule with a picture in the chosen board and pieces. */
         void showRules() {
             leaveMenu(); atMenu = false; inGame = false; stats.put("rules", 1); earn();
-            ScrollView scroll = new ScrollView(a); LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(14); root.setPadding(pad, pad, pad, pad); scroll.addView(root);
+            ScrollView scroll = new ScrollView(a); LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(14); root.setPadding(pad, pad, pad, dp(28)); scroll.addView(root);
             LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
-            top.addView(label(Lang.t("The rules of chess", "Die Schachregeln"), 22, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            top.addView(label("📖  " + Lang.t("The rules of chess", "Die Schachregeln"), 22, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             top.addView(chip("←  " + Lang.t("Back", "Zurück"), v -> showMenu())); root.addView(top);
-            rule(root, 0, Lang.t("The goal", "Das Ziel"), Lang.t("Attack the other king so that it cannot escape. That is checkmate, and the game is won. White moves first, then the players take turns.", "Greife den gegnerischen König so an, dass er nicht mehr entkommen kann. Das ist Schachmatt, und die Partie ist gewonnen. Weiß beginnt, dann wird abwechselnd gezogen."));
-            rule(root, ChessRules.K, Lang.t("King", "König"), Lang.t("One square in any direction. It may never move onto a square that is attacked.", "Ein Feld in jede Richtung. Er darf nie auf ein angegriffenes Feld ziehen."));
-            rule(root, ChessRules.Q, Lang.t("Queen", "Dame"), Lang.t("Any number of squares straight or diagonally. The strongest piece.", "Beliebig weit gerade oder schräg. Die stärkste Figur."));
-            rule(root, ChessRules.R, Lang.t("Rook", "Turm"), Lang.t("Any number of squares straight: forward, back, left or right.", "Beliebig weit gerade: vor, zurück, links oder rechts."));
-            rule(root, ChessRules.B, Lang.t("Bishop", "Läufer"), Lang.t("Any number of squares diagonally. It always stays on squares of one colour.", "Beliebig weit schräg. Er bleibt immer auf Feldern einer Farbe."));
-            rule(root, ChessRules.N, Lang.t("Knight", "Springer"), Lang.t("Two squares straight and one to the side, like an L. It is the only piece that jumps over others.", "Zwei Felder gerade und eines zur Seite, wie ein L. Er springt als einzige Figur über andere."));
-            rule(root, ChessRules.P, Lang.t("Pawn", "Bauer"), Lang.t("One square forward; from its start square it may go two. It captures one square diagonally forward. It never moves back.", "Ein Feld vorwärts; vom Startfeld aus auch zwei. Er schlägt ein Feld schräg nach vorn. Er zieht nie zurück."));
-            rule(root, 0, Lang.t("Capturing", "Schlagen"), Lang.t("Move onto a square with an enemy piece and that piece leaves the board.", "Ziehst du auf ein Feld mit einer gegnerischen Figur, verlässt diese das Brett."));
-            rule(root, 0, Lang.t("Castling", "Rochade"), Lang.t("King and rook move together: the king goes two squares toward the rook, the rook jumps to the other side of the king. Allowed only if neither has moved yet, no piece stands between them, and the king is not in check and does not pass or land on an attacked square. Tap the king, then the gold square or the rook. Or tap the rook, then the king. Special moves are always marked in gold.", "König und Turm ziehen zusammen: Der König geht zwei Felder zum Turm, der Turm springt auf die andere Seite des Königs. Nur erlaubt, wenn beide noch nicht gezogen haben, keine Figur dazwischen steht und der König nicht im Schach steht und kein angegriffenes Feld überquert oder betritt. Tippe den König an, dann das goldene Feld oder den Turm. Oder tippe den Turm an, dann den König. Sonderzüge sind immer golden markiert."));
-            rule(root, 0, Lang.t("En passant", "En passant"), Lang.t("If a pawn moves two squares and lands next to your pawn, you may capture it as if it had moved only one square. Only on the very next move.", "Zieht ein Bauer zwei Felder und landet neben deinem Bauern, darfst du ihn so schlagen, als wäre er nur ein Feld gezogen. Nur im direkt folgenden Zug."));
-            rule(root, 0, Lang.t("Promotion", "Umwandlung"), Lang.t("A pawn that reaches the last row becomes a queen, rook, bishop or knight. You choose.", "Ein Bauer, der die letzte Reihe erreicht, wird zu Dame, Turm, Läufer oder Springer. Du wählst."));
-            rule(root, 0, Lang.t("Check", "Schach"), Lang.t("Your king is attacked. You must end it at once: move the king, capture the attacker, or put a piece in between.", "Dein König ist angegriffen. Du musst das sofort beenden: König wegziehen, den Angreifer schlagen oder eine Figur dazwischenstellen."));
-            rule(root, 0, Lang.t("Draw", "Remis"), Lang.t("Nobody wins when: a player has no legal move but is not in check (stalemate); the same position comes three times; 50 moves pass without a capture or pawn move; or neither side has enough pieces left to mate.", "Niemand gewinnt, wenn: ein Spieler keinen erlaubten Zug hat, aber nicht im Schach steht (Patt); dieselbe Stellung dreimal entsteht; 50 Züge ohne Schlagen oder Bauernzug vergehen; oder keiner mehr genug Figuren zum Mattsetzen hat."));
+            for (String[] r : ChessGuide.PAGES) {
+                int kind = "KQRBNP".indexOf(r[0]) < 0 || r[0].isEmpty() ? 0 : new int[]{ChessRules.K, ChessRules.Q, ChessRules.R, ChessRules.B, ChessRules.N, ChessRules.P}["KQRBNP".indexOf(r[0])];
+                rule(root, kind, Lang.t(r[1], r[2]), Lang.t(r[3], r[4]));
+                if (!r[5].isEmpty()) { Diagram d = new Diagram(this, r[5], ChessGuide.dots(r[5], r[6]), ChessGuide.arrows(r[7])); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); lp.gravity = Gravity.CENTER_HORIZONTAL; lp.topMargin = dp(10); root.addView(d, lp); }
+            }
             frame.removeAllViews(); frame.addView(scroll);
         }
 
@@ -728,11 +721,35 @@ final class ChessScreen {
             for (int pass = 0; pass < 2; pass++) for (ChessAwards.Award w : ChessAwards.ALL) {
                 boolean got = have.contains(w.id); if (got != (pass == 0)) continue;       // earned ones first
                 int now = Math.min(w.need, ChessAwards.get(stats, w.stat));
-                TextView row = label((got ? "🏆  " : "▫  ") + w.name() + "\n" + w.text() + (got || w.need == 1 ? "" : "  (" + now + " / " + w.need + ")"), 14, got ? TEXT : SECOND, false);
-                row.setLineSpacing(0, 1.15f); row.setPadding(dp(14), dp(10), dp(14), dp(10)); GradientDrawable edge = new GradientDrawable(); edge.setColor(PANEL); edge.setCornerRadius(dp(14)); if (got) edge.setStroke(Math.max(1, dp(1.5f)), 0xFFF2D24B); row.setBackground(edge);
+                // Update 62: a medal with its own picture; the ring shows the step (bronze, silver, gold, diamond) and locked ones are dimmed.
+                int ring = ChessAwards.TIER[ChessAwards.tier(w)];
+                TextView medal = new TextView(a); medal.setText(ChessAwards.icon(w)); medal.setTextSize(22); medal.setGravity(Gravity.CENTER); medal.setAlpha(got ? 1f : 0.35f);
+                GradientDrawable round = new GradientDrawable(); round.setShape(GradientDrawable.OVAL); round.setColor(0xFF23212F); round.setStroke(Math.max(2, dp(2.5f)), got ? ring : 0xFF4A465C); medal.setBackground(round);
+                TextView words = label(w.name() + "\n" + w.text() + (got || w.need == 1 ? "" : "  (" + now + " / " + w.need + ")"), 14, got ? TEXT : SECOND, false); words.setLineSpacing(0, 1.15f); words.setPadding(dp(12), 0, 0, 0);
+                LinearLayout row = new LinearLayout(a); row.setGravity(Gravity.CENTER_VERTICAL); row.addView(medal, new LinearLayout.LayoutParams(dp(46), dp(46))); row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                row.setPadding(dp(12), dp(10), dp(14), dp(10)); GradientDrawable edge = new GradientDrawable(); edge.setColor(PANEL); edge.setCornerRadius(dp(14)); if (got) edge.setStroke(Math.max(1, dp(1.5f)), ring); row.setBackground(edge);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); lp.setMargins(0, dp(6), 0, 0); root.addView(row, lp);
             }
             frame.removeAllViews(); frame.addView(scroll);
+        }
+    }
+
+    /** Update 62: a small board for the rules page. It shows a position in the chosen colours and pieces, dots where a piece may go, and arrows for a move. */
+    private static final class Diagram extends View {
+        final Game g; final ChessRules b = new ChessRules(); final int[] dots, arrows; final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        Diagram(Game g, String fen, int[] dots, int[] arrows) { super(g.a); this.g = g; b.set(fen); this.dots = dots; this.arrows = arrows; }
+        @Override protected void onMeasure(int w, int h) { int side = Math.min(MeasureSpec.getSize(w), g.dp(232)); setMeasuredDimension(side, side); }
+        @Override protected void onDraw(Canvas c) {
+            float cell = getWidth() / 8f; int light = ChessTint.LIGHT[g.look], dark = ChessTint.DARK[g.look];
+            for (int s = 0; s < 64; s++) { int col = s & 7, row = 7 - (s >> 3); paint.setColor(((s & 7) + (s >> 3)) % 2 == 0 ? dark : light); c.drawRect(col * cell, row * cell, (col + 1) * cell, (row + 1) * cell, paint); }
+            for (int s = 0; s < 64; s++) { if (b.sq[s] == 0) continue; Bitmap art = ChessArt.piece(g.a, g.set, g.boardIndex(), b.sq[s]); if (art != null) g.piece(c, art, (s & 7) * cell, (7 - (s >> 3)) * cell, cell, paint); }
+            paint.setColor(0xD0F2D24B); for (int s : dots) c.drawCircle(((s & 7) + 0.5f) * cell, (7 - (s >> 3) + 0.5f) * cell, cell * 0.17f, paint);
+            paint.setColor(0xF0FF4F93); paint.setStrokeWidth(cell * 0.13f); paint.setStrokeCap(Paint.Cap.ROUND);
+            for (int m : arrows) {
+                float x1 = ((m & 7) + 0.5f) * cell, y1 = (7 - ((m & 63) >> 3) + 0.5f) * cell, x2 = (((m >> 6) & 7) + 0.5f) * cell, y2 = (7 - (((m >> 6) & 63) >> 3) + 0.5f) * cell;
+                double turn = Math.atan2(y2 - y1, x2 - x1); float head = cell * 0.34f; c.drawLine(x1, y1, x2, y2, paint);
+                c.drawLine(x2, y2, x2 - head * (float) Math.cos(turn - 0.5), y2 - head * (float) Math.sin(turn - 0.5), paint); c.drawLine(x2, y2, x2 - head * (float) Math.cos(turn + 0.5), y2 - head * (float) Math.sin(turn + 0.5), paint);
+            }
         }
     }
 

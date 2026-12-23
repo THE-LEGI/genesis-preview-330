@@ -140,6 +140,28 @@ final class ChessAwards {
     }
 
     /** Achievements that are reached with these numbers and were not held before. Their ids are added to have. */
+    /** Update 62: a picture for every achievement, chosen by what it is about. The longest matching start of the counter's name wins. */
+    private static final String[][] ICONS = {
+        {"acc.", "🎯"}, {"allpawns", "🧱"}, {"analyses", "🔍"}, {"awards", "🏅"}, {"best.caprun", "🔥"}, {"best.checks", "📣"}, {"best.ep", "👻"}, {"best.kingkills", "🗡"},
+        {"best.lossstreak", "🌧"}, {"best.promos", "👑"}, {"best.puzzlerun", "⚡"}, {"best.queens", "👸"}, {"best.winstreak", "🚀"}, {"board.", "🎨"}, {"boards", "🌈"},
+        {"capQ", "💔"}, {"cap", "⚔"}, {"captures", "⚔"}, {"castle.long", "🏯"}, {"castle.short", "🏰"}, {"checks", "📣"}, {"comeback", "💪"}, {"draw.fifty", "⏳"},
+        {"draw.material", "🍂"}, {"draw.repeat", "🔁"}, {"draw.stalemate", "🧊"}, {"draws", "🤝"}, {"ep", "👻"}, {"fast.", "⏱"}, {"flawless", "💎"}, {"games", "♟"},
+        {"hints", "💡"}, {"kingonly", "🤴"}, {"long.", "🐢"}, {"loss", "🌧"}, {"mate.castle", "🏰"}, {"mate.ep", "👻"}, {"mate.promo", "👑"}, {"mate", "☠"}, {"moves", "👣"},
+        {"named", "✏"}, {"noblunder", "🛡"}, {"nocastle", "🚶"}, {"nomistake", "🧠"}, {"nopiece", "🕊"}, {"noqueenmove", "🙈"}, {"oldgames", "📜"}, {"onepawn", "☝"},
+        {"openings", "📚"}, {"open", "📖"}, {"original", "🖼"}, {"pacifist", "☮"}, {"pawnsking", "🌱"}, {"promo", "👑"}, {"puzzles", "🧩"}, {"rematches", "🥊"},
+        {"rules", "🎓"}, {"set.", "🎭"}, {"sets", "🎭"}, {"spins", "🎰"}, {"sweep", "🧹"}, {"takebacks", "↩"}, {"wins.black", "🛡"}, {"wins.white", "⚔"}, {"wins", "🏆"}, {"win", "🏆"}};
+    static String icon(Award w) {
+        String best = "⭐"; int length = 0;
+        for (String[] pair : ICONS) if (w.stat.startsWith(pair[0]) && pair[0].length() > length) { best = pair[1]; length = pair[0].length(); }
+        return best;
+    }
+    /** The step of an achievement inside its ladder: 0 bronze, 1 silver, 2 gold, 3 and more diamond. Single ones are gold. */
+    static int tier(Award w) {
+        int below = 0, same = 0; for (Award o : ALL) if (o.stat.equals(w.stat)) { same++; if (o.need < w.need) below++; }
+        return same == 1 ? 2 : Math.min(3, below);
+    }
+    static final int[] TIER = {0xFFCD7F32, 0xFFC8CCD6, 0xFFF2D24B, 0xFF7FE3FF};
+
     static List<Award> fresh(Map<String, Integer> stats, Set<String> have) {
         List<Award> out = new ArrayList<>();
         for (int round = 0; round < 2; round++) {       // twice, because earning some can complete "earn # achievements"

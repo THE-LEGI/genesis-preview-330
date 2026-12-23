@@ -265,7 +265,9 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 1. Chess: Classic is the first board and the default of a new installation; its squares are whiter and darker.
 2. Chess: taken pieces are always plain white and plain black, on a lighter band; the move list has the same band.
 3. Chess: the result card says "You won!" instead of the name.
-4. Chess: the promotion window shows the four pieces of the chosen set in their colours.
+4. Chess: the promotion window is a list with the chosen piece in its colour in front of each word.
+5. Chess: the rules page explains everything on 20 pages, 14 of them with a picture (moves as dots, special moves as arrows).
+6. Chess: every achievement has a medal with its own picture; the ring shows bronze, silver, gold or diamond.
 
 ## Update 61 — released (Gen61)
 1. Chess: two more boards, Ruby (red) and Classic (black and white); the pieces match them too.
