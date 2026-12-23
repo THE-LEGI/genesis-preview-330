@@ -261,6 +261,12 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 62 — collecting (not released)
+1. Chess: Classic is the first board and the default of a new installation; its squares are whiter and darker.
+2. Chess: taken pieces are always plain white and plain black, on a lighter band; the move list has the same band.
+3. Chess: the result card says "You won!" instead of the name.
+4. Chess: the promotion window shows the four pieces of the chosen set in their colours.
+
 ## Update 61 — released (Gen61)
 1. Chess: two more boards, Ruby (red) and Classic (black and white); the pieces match them too.
 2. Chess: in the board strip the one in the middle is big and its neighbours small; they grow while scrolling.

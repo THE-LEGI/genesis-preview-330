@@ -12,8 +12,8 @@ final class ChessTint {
     static final int KEEP = 0, BODY = 128, ACCENT = 255;
     static final String[] EN = {"Amethyst", "Moss", "Wood", "Ocean", "Slate", "Midnight", "Blossom", "Jade", "Charcoal", "Sand", "Ice", "Honey", "Ruby", "Classic"};
     static final String[] DE = {"Amethyst", "Moos", "Holz", "Ozean", "Schiefer", "Mitternacht", "Blüte", "Jade", "Kohle", "Sand", "Eis", "Honig", "Rubin", "Klassik"};
-    static final int[] LIGHT = {0xFFEBDCFF, 0xFFE6F2B8, 0xFFFFD9A0, 0xFFC4F1FF, 0xFFDCE6F5, 0xFF9FB0FF, 0xFFFFE0EC, 0xFFCFFBE6, 0xFFC9CBD6, 0xFFFFF0C9, 0xFFF0FCFF, 0xFFFFF0A8, 0xFFFFD6D6, 0xFFF4F4F4};
-    static final int[] DARK = {0xFF8B3DFF, 0xFF5E9A1F, 0xFFC7651A, 0xFF0A84D6, 0xFF4F6FA8, 0xFF2B2FA8, 0xFFFF4F93, 0xFF00B37A, 0xFF3B3D4D, 0xFFE3A857, 0xFF4FC3F7, 0xFFFFA800, 0xFFE01B2F, 0xFF555555};      // Classic: dark grey, not pure black, so black pieces stay visible on it
+    static final int[] LIGHT = {0xFFEBDCFF, 0xFFE6F2B8, 0xFFFFD9A0, 0xFFC4F1FF, 0xFFDCE6F5, 0xFF9FB0FF, 0xFFFFE0EC, 0xFFCFFBE6, 0xFFC9CBD6, 0xFFFFF0C9, 0xFFF0FCFF, 0xFFFFF0A8, 0xFFFFD6D6, 0xFFFFFFFF};
+    static final int[] DARK = {0xFF8B3DFF, 0xFF5E9A1F, 0xFFC7651A, 0xFF0A84D6, 0xFF4F6FA8, 0xFF2B2FA8, 0xFFFF4F93, 0xFF00B37A, 0xFF3B3D4D, 0xFFE3A857, 0xFF4FC3F7, 0xFFFFA800, 0xFFE01B2F, 0xFF3A3A3A};      // Classic: a very dark grey, not pure black, so black pieces stay visible on it
     static final int BOARDS = 14;      // Update 61: Ruby (red) and Classic (black and white) joined the twelve
     static final String[] SETS = {"heraldry", "space", "forest", "royal"};
     static final String[] SET_EN = {"Heraldry", "Space", "Forest", "Royal"};
@@ -50,6 +50,13 @@ final class ChessTint {
     }
 
     /** Update 59: the two tones for the rows of taken pieces: {bright, dark}. Taken from the board, and pushed apart when the board's two colours are close. */
+    /** Update 62: the order in which the boards are offered. Classic comes first and is the board of a new installation; the numbers saved on the phone stay as they were. */
+    static final int[] SHOWN = {13, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    static final int FIRST = 13;
+    static int place(int board) { for (int i = 0; i < SHOWN.length; i++) if (SHOWN[i] == board) return i; return 0; }
+    /** Update 62: taken pieces are plain white and plain black on every board. */
+    static final int TAKEN_WHITE = 0xFFFFFFFF, TAKEN_BLACK = 0xFF000000, TAKEN_PANEL = 0xFF6B6789;
+
     static int[] tones(int board) {
         float[] l = hsv(LIGHT[board]), d = hsv(DARK[board]);
         float lv = Math.max(l[2], 0.92f), ls = Math.min(l[1], 0.3f), dv = d[2], ds = Math.max(d[1], 0.45f);

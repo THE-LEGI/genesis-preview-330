@@ -41,7 +41,7 @@ for name in ('heraldry','space','forest','royal'):
 ok(sum(os.path.getsize(os.path.join(d,f)) for d,_,fs in os.walk(ASSETS) for f in fs)<4*1024*1024,'the pictures stay small')
 for word in ('Amethyst','Moss','Wood','Ocean','Slate','Midnight','Blossom','Jade','Charcoal','Sand','Ice','Honey'):
     ok('"'+word+'"' in TINT,'board colour '+word)
-ok('prefs.getInt("board", 0)' in SCREEN and '.putInt("board", look)' in SCREEN and '.putInt("set", set)' in SCREEN,'the chosen look is kept')
+ok('prefs.getInt("board", ChessTint.FIRST)' in SCREEN and '.putInt("board", look)' in SCREEN and '.putInt("set", set)' in SCREEN,'the chosen look is kept')
 ok('Lang.t("Attacker", "Angreifer")' in SCREEN and 'Lang.t("Defender", "Verteidiger")' in SCREEN and 'Lang.t("Random", "Zufall")' in SCREEN,'choose a side or leave it to chance')
 ok('Lang.t("Rematch", "Revanche")' in SCREEN and 'void lookBack(int to)' in SCREEN,'rematch and a look back after the game')
 ok('Lang.t("Castling", "Rochade")' in SCREEN and 'En passant' in SCREEN and 'Lang.t("Promotion", "Umwandlung")' in SCREEN,'rules page explains the special moves')

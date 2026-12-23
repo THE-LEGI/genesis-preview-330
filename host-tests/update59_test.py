@@ -32,7 +32,7 @@ ok('private static final class TakenView' in SCREEN and 'new TakenView(this, tru
 TAKEN=SCREEN.split('private static final class TakenView')[1].split('private static final class BoardView')[0]
 ok('drawText' not in TAKEN and '"+' not in TAKEN,'no plus number in the rows')
 ok('ORDER = {ChessRules.Q, ChessRules.R, ChessRules.B, ChessRules.N, ChessRules.P}' in TAKEN,'sorted by value')
-ok('ChessTint.tones(look)[bright ? 0 : 1]' in SCREEN and 'static int[] tones(int board)' in TINT,'tones come from the board colour')
+ok('bright ? ChessTint.TAKEN_WHITE : ChessTint.TAKEN_BLACK' in SCREEN,'taken pieces are plain white and plain black')
 # Analysis
 ok('ChessReview.run(game, 4, 350,' in SCREEN and 'judging.cancel()' in SCREEN,'analysis runs beside the screen and stops when the screen is left')
 ok('Lang.t("Accuracy: you ", "Genauigkeit: du ")' in SCREEN and 'ChessReview.labelName(seen.label)' in SCREEN and 'seen.why' in SCREEN,'accuracy, a label per move and the explanation are shown')
