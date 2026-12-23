@@ -81,6 +81,8 @@ jobs:
           java -cp /tmp/genesis-u58-tests org.genesis.preview.ChessTest
           javac -encoding UTF-8 -d /tmp/genesis-u58b-tests app/src/main/java/org/genesis/preview/{ChessTint,Lang,UiGerman}.java host-tests/ChessTintTest.java
           java -cp /tmp/genesis-u58b-tests org.genesis.preview.ChessTintTest
+          javac -encoding UTF-8 -d /tmp/genesis-u59-tests app/src/main/java/org/genesis/preview/{ChessRules,ChessBrain,ChessBook,ChessReview,Lang,UiGerman}.java host-tests/ChessBookTest.java
+          java -cp /tmp/genesis-u59-tests org.genesis.preview.ChessBookTest
           javac -encoding UTF-8 -d /tmp/genesis-u36-tests app/src/main/java/org/genesis/preview/{PagePictures,PhoneActions,ImagePolicy,Veil,Lang,UiGerman,ViewerRules}.java host-tests/{Update36Test,Update37Test,PhoneActionsTest,ViewerRulesTest}.java
           java -cp /tmp/genesis-u36-tests org.genesis.preview.Update36Test
           java -cp /tmp/genesis-u36-tests org.genesis.preview.PhoneActionsTest
@@ -136,6 +138,7 @@ jobs:
           python3.11 host-tests/update56_test.py
           python3.11 host-tests/update57_test.py
           python3.11 host-tests/update58_test.py
+          python3.11 host-tests/update59_test.py
       - name: Test JNI finish and recovery handling (mock engine)
         run: bash scripts/test-native-mock.sh
       - name: Compile and verify APK

@@ -29,6 +29,8 @@ public final class ChessTintTest {
             ok(value(ChessTint.pixel(stone, ChessTint.BODY, true, target)) > 0.8f && value(ChessTint.pixel(stone, ChessTint.BODY, false, target)) < 0.35f, "stone becomes bright and dark");
             ok((ChessTint.pixel(0x80C0202A, ChessTint.ACCENT, true, target) >>> 24) == 0x80, "transparency is kept");
         }
+        for (int b = 0; b < ChessTint.BOARDS; b++) { int[] t = ChessTint.tones(b); ok(ChessTint.light(t[0]) - ChessTint.light(t[1]) >= 0.3f, "taken pieces: bright and dark rows differ clearly on " + ChessTint.EN[b] + " " + (ChessTint.light(t[0]) - ChessTint.light(t[1])));
+            ok(ChessTint.hsv(t[1])[1] < 0.08f || hueGap(ChessTint.hsv(t[1])[0], ChessTint.hsv(ChessTint.DARK[b])[0]) < 4, "the dark tone keeps the colour of the board " + b); }
         int[] px = {0x00000000, cloth, stone, outline}, mk = {0xFFFFFFFF, 0xFFFFFFFF, 0xFF808080, 0xFF000000};
         ChessTint.apply(px, mk, true, ChessTint.DARK[7]);
         ok(px[0] == 0 && px[3] == outline && px[1] != cloth && px[2] != stone, "a whole picture: empty and outline untouched, the rest coloured");

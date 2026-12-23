@@ -19,6 +19,9 @@ final class ChessRules {
     final int[] sq = new int[64];
     int side = 1, castle, ep = -1, half, full = 1, ply;
     private int kingW = 4, kingB = 60;
+    private boolean standard = true;
+    /** Update 59: true when this game began from the normal starting position (openings only make sense then). */
+    boolean startedNormally() { return standard; }
     private int[] uMove = new int[256], uCap = new int[256], uCastle = new int[256], uEp = new int[256], uHalf = new int[256];
     private long[] uKey = new long[256];
 
@@ -54,6 +57,7 @@ final class ChessRules {
     /** Sets the position from FEN. Throws IllegalArgumentException for anything that is not a playable position. */
     void set(String fen) {
         if (fen == null) throw new IllegalArgumentException("No position");
+        standard = START.equals(fen.trim());
         String[] part = fen.trim().split("\\s+");
         if (part.length < 4) throw new IllegalArgumentException("Incomplete position");
         int[] board = new int[64]; String[] rows = part[0].split("/");

@@ -29,6 +29,7 @@ final class ChessBrain {
     private volatile boolean stop;
     private boolean timedOut;
     int reached;          // how many moves ahead the last search looked
+    int lastScore;        // Update 59: what the chosen move is worth for the side to move, in hundredths of a pawn
     long searched;        // positions looked at in the last search
 
     ChessBrain(ChessRules board, long seed) { this.board = board; this.random = new Random(seed); }
@@ -115,8 +116,16 @@ final class ChessBrain {
         return choose(maxDepth, millis, noise);
     }
 
+    /** Update 59: what one given move is worth for the side to move, looking this many moves ahead. Used to judge a played move. */
+    int scoreOf(int move, int depth) {
+        stop = false; timedOut = false; nodes = 0; deadline = 0;
+        board.make(move); int score = -search(Math.max(0, depth - 1), -MATE * 2, MATE * 2, 1); board.unmake();
+        return score;
+    }
+    static boolean mate(int score) { return Math.abs(score) > MATE - 1000; }
+
     int choose(int maxDepth, long millis, int noise) {
-        stop = false; timedOut = false; nodes = 0; reached = 0;
+        stop = false; timedOut = false; nodes = 0; reached = 0; lastScore = 0;
         deadline = millis > 0 ? System.nanoTime() + millis * 1000000L : 0;
         int[] m = new int[256]; int n = board.legal(m);
         if (n == 0) return 0;
@@ -137,7 +146,7 @@ final class ChessBrain {
                 if (noise == 0 && score > alpha) alpha = score;
             }
             if (stop) break;      // an unfinished round is not trusted; the last finished one counts
-            best = found; reached = depth;
+            best = found; reached = depth; lastScore = foundScore;
             if (foundScore > MATE - 1000) break;   // a forced mate is found; no need to look further
         }
         searched = nodes; stop = false;

@@ -48,6 +48,16 @@ final class ChessTint {
         return (c & 0xFF000000) | rgb(h, s, v);
     }
 
+    /** Update 59: the two tones for the rows of taken pieces: {bright, dark}. Taken from the board, and pushed apart when the board's two colours are close. */
+    static int[] tones(int board) {
+        float[] l = hsv(LIGHT[board]), d = hsv(DARK[board]);
+        float lv = Math.max(l[2], 0.92f), ls = Math.min(l[1], 0.3f), dv = d[2], ds = Math.max(d[1], 0.45f);
+        if (light(rgb(l[0], ls, lv)) - light(rgb(d[0], ds, dv)) < 0.42f) dv = Math.min(dv, 0.5f);
+        return new int[]{0xFF000000 | rgb(l[0], ls, lv), 0xFF000000 | rgb(d[0], ds, dv)};
+    }
+    /** How bright a colour looks, 0..1. */
+    static float light(int c) { return (0.299f * ((c >> 16) & 255) + 0.587f * ((c >> 8) & 255) + 0.114f * (c & 255)) / 255f; }
+
     /** A whole picture in place. The mask picture is grey: its red channel is read. */
     static void apply(int[] pixels, int[] mask, boolean light, int boardDark) {
         float[] target = hsv(boardDark);

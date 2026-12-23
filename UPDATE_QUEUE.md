@@ -261,6 +261,17 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 59 — collecting (not released)
+1. Chess: pieces slide to their square (Jump / Fast / Smooth).
+2. Chess: a piece can be dragged with the finger, and tap-tap still works; no confirm step.
+3. Chess: light vibration on moves, stronger on capture and check (can be turned off).
+4. Chess: taken pieces in two thin rows, as one-colour shapes in two tones from the board colour, no numbers.
+5. Chess: castling also from the rook; castling, en passant and promotion are marked in gold.
+6. Chess: she plays about 60 named openings for variety, and the opening's name is shown.
+7. Chess: result card at the end, with confetti when the owner wins.
+8. Chess: Analysis after a game — accuracy in %, a label per move, a clear explanation of weak moves and the better move.
+9. Chess: the last 20 finished games are kept and can be opened and analysed again.
+
 ## Update 58 — released (Gen58)
 1. Chess against Gen, fully offline: complete rules (castling, en passant, promotion, check, mate, stalemate, all draw rules).
 2. Start page: play White, Black or Random, and choose her strength (five levels for now).
