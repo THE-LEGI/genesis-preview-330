@@ -10,11 +10,11 @@ package org.genesis.preview;
 final class ChessTint {
     private ChessTint() {}
     static final int KEEP = 0, BODY = 128, ACCENT = 255;
-    static final String[] EN = {"Amethyst", "Moss", "Wood", "Ocean", "Slate", "Midnight", "Blossom", "Jade", "Charcoal", "Sand", "Ice", "Honey"};
-    static final String[] DE = {"Amethyst", "Moos", "Holz", "Ozean", "Schiefer", "Mitternacht", "Blüte", "Jade", "Kohle", "Sand", "Eis", "Honig"};
-    static final int[] LIGHT = {0xFFEBDCFF, 0xFFE6F2B8, 0xFFFFD9A0, 0xFFC4F1FF, 0xFFDCE6F5, 0xFF9FB0FF, 0xFFFFE0EC, 0xFFCFFBE6, 0xFFC9CBD6, 0xFFFFF0C9, 0xFFF0FCFF, 0xFFFFF0A8};
-    static final int[] DARK = {0xFF8B3DFF, 0xFF5E9A1F, 0xFFC7651A, 0xFF0A84D6, 0xFF4F6FA8, 0xFF2B2FA8, 0xFFFF4F93, 0xFF00B37A, 0xFF3B3D4D, 0xFFE3A857, 0xFF4FC3F7, 0xFFFFA800};
-    static final int BOARDS = 12;
+    static final String[] EN = {"Amethyst", "Moss", "Wood", "Ocean", "Slate", "Midnight", "Blossom", "Jade", "Charcoal", "Sand", "Ice", "Honey", "Ruby", "Classic"};
+    static final String[] DE = {"Amethyst", "Moos", "Holz", "Ozean", "Schiefer", "Mitternacht", "Blüte", "Jade", "Kohle", "Sand", "Eis", "Honig", "Rubin", "Klassik"};
+    static final int[] LIGHT = {0xFFEBDCFF, 0xFFE6F2B8, 0xFFFFD9A0, 0xFFC4F1FF, 0xFFDCE6F5, 0xFF9FB0FF, 0xFFFFE0EC, 0xFFCFFBE6, 0xFFC9CBD6, 0xFFFFF0C9, 0xFFF0FCFF, 0xFFFFF0A8, 0xFFFFD6D6, 0xFFF4F4F4};
+    static final int[] DARK = {0xFF8B3DFF, 0xFF5E9A1F, 0xFFC7651A, 0xFF0A84D6, 0xFF4F6FA8, 0xFF2B2FA8, 0xFFFF4F93, 0xFF00B37A, 0xFF3B3D4D, 0xFFE3A857, 0xFF4FC3F7, 0xFFFFA800, 0xFFE01B2F, 0xFF555555};      // Classic: dark grey, not pure black, so black pieces stay visible on it
+    static final int BOARDS = 14;      // Update 61: Ruby (red) and Classic (black and white) joined the twelve
     static final String[] SETS = {"heraldry", "space", "forest", "royal"};
     static final String[] SET_EN = {"Heraldry", "Space", "Forest", "Royal"};
     static final String[] SET_DE = {"Wappen", "Weltraum", "Wald", "Königlich"};
@@ -42,7 +42,8 @@ final class ChessTint {
     static int pixel(int c, int mask, boolean light, float[] target) {
         if (mask < 64) return c;
         float[] x = hsv(c); float h = x[0], s = x[1], v = x[2];
-        if (mask >= 192) { h = target[0]; s = unit(s * Math.max(target[1], 0.35f) / 0.8f); v = unit(v * (0.6f + 0.4f * target[2])); }
+        if (mask >= 192) { h = target[0]; s = target[1] < 0.08f ? 0 : unit(s * Math.max(target[1], 0.35f) / 0.8f);      // on a black-and-white board the coloured parts turn silver-grey
+            v = unit(v * (0.6f + 0.4f * target[2])); }
         else if (light) { s *= 0.35f; v = 0.62f + 0.38f * v; }
         else { s *= 0.5f; v = 0.12f + 0.36f * v; }
         return (c & 0xFF000000) | rgb(h, s, v);

@@ -8,7 +8,10 @@ public final class ChessTintTest {
     static float hueGap(float a, float b) { float d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); }
 
     public static void main(String[] args) {
-        ok(ChessTint.BOARDS == 12 && ChessTint.EN.length == 12 && ChessTint.DE.length == 12 && ChessTint.LIGHT.length == 12 && ChessTint.DARK.length == 12, "twelve boards");
+        ok(ChessTint.BOARDS == 14 && ChessTint.EN.length == 14 && ChessTint.DE.length == 14 && ChessTint.LIGHT.length == 14 && ChessTint.DARK.length == 14, "fourteen boards");
+        ok("Ruby".equals(ChessTint.EN[12]) && "Classic".equals(ChessTint.EN[13]) && "Amethyst".equals(ChessTint.EN[0]), "Ruby and Classic come after the twelve, so saved choices keep their board");
+        { float[] red = ChessTint.hsv(ChessTint.DARK[12]), grey = ChessTint.hsv(ChessTint.DARK[13]); ok((red[0] < 15 || red[0] > 345) && red[1] > 0.6f, "Ruby is red"); ok(grey[1] < 0.05f && ChessTint.hsv(ChessTint.LIGHT[13])[1] < 0.05f, "Classic has no colour");
+          int silver = ChessTint.pixel(0xFF2060E0, 255, true, grey) ; float[] x = ChessTint.hsv(silver); ok(x[1] < 0.05f, "on Classic the coloured parts of the pieces turn grey " + x[1]); }
         ok(ChessTint.SETS.length == 4 && ChessTint.SET_EN.length == 4 && ChessTint.SET_DE.length == 4, "four sets");
         for (String name : ChessTint.EN) ok(name.indexOf(' ') < 0, "one word: " + name);
         // colour maths: there and back again

@@ -22,10 +22,9 @@ ok('else if (castle && rook && rookOf(m[i]) == s) addTarget(ChessRules.from(m[i]
 ok('if (castle) addTarget(rookOf(m[i]), m[i], true);' in SCREEN,'castling by king then rook')
 ok('(f & ChessRules.F_EP) != 0 || ChessRules.promo(m[i]) != 0' in SCREEN and 'paint.setColor(GOLD); c.drawCircle' in SCREEN,'en passant, promotion and castling are marked in gold')
 # Feel
-ok('animMs = dropped || speed == 0 ? 0 : speed == 1 ? 110 : 210;' in SCREEN and 'postInvalidateOnAnimation();' in SCREEN,'pieces slide, with a speed setting')
+ok('animMs = dropped ? 0 : 210;' in SCREEN and 'postInvalidateOnAnimation();' in SCREEN,'pieces slide smoothly')
 ok('case MotionEvent.ACTION_MOVE:' in SCREEN and 'g.dropped = true; g.tap(s);' in SCREEN,'a piece can be dragged')
 ok('else if (from < 0 && s >= 0) g.tap(s);' in SCREEN,'tap-tap still works')
-ok('void buzz(boolean strong)' in SCREEN and 'prefs.getBoolean("vibrate", true)' in SCREEN,'light vibration, and it can be turned off')
 ok('Lang.t("Confirm' not in SCREEN and 'confirm move' not in SCREEN.lower(),'no confirm-move step (the owner refused it)')
 ok('void card(Canvas c, long now)' in SCREEN and 'PARTY' in SCREEN,'result card and confetti at the end')
 # Taken pieces: design A, no numbers, two tones from the board

@@ -42,10 +42,10 @@ ok(sum(os.path.getsize(os.path.join(d,f)) for d,_,fs in os.walk(ASSETS) for f in
 for word in ('Amethyst','Moss','Wood','Ocean','Slate','Midnight','Blossom','Jade','Charcoal','Sand','Ice','Honey'):
     ok('"'+word+'"' in TINT,'board colour '+word)
 ok('prefs.getInt("board", 0)' in SCREEN and '.putInt("board", look)' in SCREEN and '.putInt("set", set)' in SCREEN,'the chosen look is kept')
-ok('Lang.t("White", "Weiß"), Lang.t("Black", "Schwarz"), Lang.t("Random", "Zufall")' in SCREEN,'choose a side or leave it to chance')
+ok('Lang.t("Attacker", "Angreifer")' in SCREEN and 'Lang.t("Defender", "Verteidiger")' in SCREEN and 'Lang.t("Random", "Zufall")' in SCREEN,'choose a side or leave it to chance')
 ok('Lang.t("Rematch", "Revanche")' in SCREEN and 'void lookBack(int to)' in SCREEN,'rematch and a look back after the game')
 ok('Lang.t("Castling", "Rochade")' in SCREEN and 'En passant' in SCREEN and 'Lang.t("Promotion", "Umwandlung")' in SCREEN,'rules page explains the special moves')
-ok('Lang.t("Colours fit the board", "Farben passen zum Brett"), Lang.t("Original colours", "Originalfarben")' in SCREEN,'matched or original colours')
+ok('Lang.t("Matched", "Passend")' in SCREEN and 'Lang.t("Original", "Original")' in SCREEN,'matched or original colours')
 ok('g.sound.release(); ChessArt.forget();' in SCREEN,'sound and pictures are freed when the screen closes')
 ok('ChessTintTest' in CI,'colour rule test runs in CI')
 ok('edge = dp(4); root.setPadding(edge, pad, edge, pad)' in SCREEN and 'Math.min(width, Math.max(room, g.dp(140)))' in SCREEN,'the board fills the screen width and still leaves room for the buttons')

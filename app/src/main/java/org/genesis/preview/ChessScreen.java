@@ -37,6 +37,8 @@ import java.util.List;
  * Update 59: pieces slide and can be dragged, taken pieces are shown, special moves are marked in gold, she plays
  * named openings, and after a game she can look back at every move and explain the weak ones.
  * Update 60: 1,500 puzzles without any timer, 250 achievements counted from the games themselves, and an estimated Elo.
+ * Update 61: a tidier start page (Play first, tiles with icons, buttons only as wide as their words), two more
+ * boards, and everything kept clear of the phone's own bars.
  * Nothing here uses the network, the language model or any private data.
  */
 final class ChessScreen {
@@ -69,7 +71,7 @@ final class ChessScreen {
                 final int index = i;
                 View v = new View(c) { @Override protected void onDraw(Canvas canvas) { painter.paint(canvas, index, getWidth(), getHeight()); } };
                 v.setOnClickListener(x -> go(index, true));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(item, item); lp.setMargins(gap, gap * 2, gap, gap * 2); row.addView(v, lp);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(item, item); lp.setMargins(gap, item / 10 + gap, gap, item / 10 + gap); row.addView(v, lp);      // room above and below for the bigger one in the middle
             }
             addView(row);
         }
@@ -88,7 +90,7 @@ final class ChessScreen {
 
         private void look() {
             float at = getScrollX() / (float) step;
-            for (int i = 0; i < count; i++) { float far = Math.min(1, Math.abs(i - at)), s = 1.12f - 0.34f * far; View v = row.getChildAt(i); v.setScaleX(s); v.setScaleY(s); v.setAlpha(1f - 0.4f * far); }
+            for (int i = 0; i < count; i++) { float far = Math.min(1, Math.abs(i - at)), s = 1.2f - 0.6f * far; View v = row.getChildAt(i); v.setScaleX(s); v.setScaleY(s); v.setAlpha(1f - 0.5f * far); }      // Update 61: the one in the middle is twice the size of its neighbours
         }
 
         @Override protected void onScrollChanged(int l, int t, int ol, int ot) {
@@ -111,8 +113,8 @@ final class ChessScreen {
     private static final class Game {
         final Activity a; final SharedPreferences prefs; final Handler ui = new Handler(Looper.getMainLooper()); final Dialog dialog; final FrameLayout frame; final ChessSound sound = new ChessSound();
         ChessRules board = new ChessRules(), shown; final List<String> sans = new ArrayList<>();
-        int human = 1, side = 1, level = 2, genElo = 700, playElo = 700, menuY, look = 0, set = 3, selected = -1, hintFrom = -1, hintTo = -1, token, review = -1, speed = 2;
-        boolean original, thinking, closed, helped, counted, inGame, atMenu, vibrate = true, viewing, dropped, cardHidden;
+        int human = 1, side = 1, level = 2, genElo = 700, playElo = 700, menuY, look = 0, set = 3, selected = -1, hintFrom = -1, hintTo = -1, token, review = -1;
+        boolean original, thinking, closed, helped, counted, inGame, atMenu, viewing, dropped, cardHidden;
         ChessBrain brain; final int[] targets = new int[64], targetMove = new int[64]; final boolean[] targetSpecial = new boolean[64]; int targetCount;
         BoardView view; TextView status, moves; ScrollView movesScroll; final TextView[] keys = new TextView[4]; LinearLayout reviewRow; TextView analyse; TakenView takenTop, takenBottom;
         int animFrom = -1, animTo, animPiece, animMs; long animStart, endAt;
@@ -132,7 +134,7 @@ final class ChessScreen {
             human = prefs.getInt("human", 1) == -1 ? -1 : 1; side = prefs.getInt("side", 1); level = Math.max(1, Math.min(ChessBrain.LEVELS, prefs.getInt("level", 2)));
             genElo = Math.max(ChessBrain.ELO_MIN, Math.min(ChessBrain.ELO_MAX, prefs.getInt("genElo", ChessAwards.LEVEL_ELO[level]))); level = ChessAwards.band(genElo); playElo = prefs.getInt("playElo", genElo);
             look = Math.max(0, Math.min(ChessTint.BOARDS - 1, prefs.getInt("board", 0))); set = Math.max(0, Math.min(ChessTint.SETS.length - 1, prefs.getInt("set", 3)));
-            original = prefs.getBoolean("original", false); sound.on = prefs.getBoolean("sound", true); speed = Math.max(0, Math.min(2, prefs.getInt("speed", 2))); vibrate = prefs.getBoolean("vibrate", true); name = cleanName(prefs.getString("name", ""));
+            original = prefs.getBoolean("original", false); sound.on = prefs.getBoolean("sound", true); name = cleanName(prefs.getString("name", ""));
             elo = prefs.getInt("elo", ChessAwards.START_ELO); solved = new StringBuilder(prefs.getString("pz", "")); puzzleAt = prefs.getInt("pzAt", 0); stats.clear(); have.clear();
             try { org.json.JSONObject o = new org.json.JSONObject(prefs.getString("stats", "{}")); for (java.util.Iterator<String> k = o.keys(); k.hasNext(); ) { String key = k.next(); stats.put(key, o.optInt(key)); }
                 org.json.JSONArray got = new org.json.JSONArray(prefs.getString("awards", "[]")); for (int i = 0; i < got.length(); i++) have.add(got.optString(i)); } catch (org.json.JSONException e) { DiagLog.add("chess", "numbers unreadable; starting them again"); }
@@ -147,7 +149,7 @@ final class ChessScreen {
         }
 
         void save() {
-            SharedPreferences.Editor e = prefs.edit().putInt("side", side).putInt("level", level).putInt("genElo", genElo).putInt("board", look).putInt("set", set).putBoolean("original", original).putBoolean("sound", sound.on).putInt("speed", speed).putBoolean("vibrate", vibrate);
+            SharedPreferences.Editor e = prefs.edit().putInt("side", side).putInt("level", level).putInt("genElo", genElo).putInt("board", look).putInt("set", set).putBoolean("original", original).putBoolean("sound", sound.on);
             if (!viewing && puzzle == null) {       // an old game or a puzzle that is only being looked at never replaces the game in progress
                 StringBuilder out = new StringBuilder();
                 for (int i = 0; i < board.ply; i++) { if (i > 0) out.append(','); out.append(board.moveAt(i)); }
@@ -240,26 +242,15 @@ final class ChessScreen {
             select(s); view.invalidate();
         }
 
-        /** Update 60: a real short vibration. Before, it only asked the phone for "touch feedback", which many phones have turned off. */
-        @SuppressWarnings("deprecation")
-        void buzz(boolean strong) {
-            if (!vibrate) return;
-            try {
-                android.os.Vibrator v = (android.os.Vibrator) a.getSystemService(Context.VIBRATOR_SERVICE); if (v == null || !v.hasVibrator()) return;
-                if (android.os.Build.VERSION.SDK_INT >= 26) v.vibrate(android.os.VibrationEffect.createOneShot(strong ? 40 : 14, strong ? 200 : 90)); else v.vibrate(strong ? 40 : 14);
-            } catch (RuntimeException e) { vibrate = false; DiagLog.add("chess", "vibration not available: " + e.getClass().getSimpleName()); }
-        }
-
         void play(int m) {
             if (m == 0 || closed) return;
             if (puzzle != null) { puzzleMove(m); return; }
             boolean takes = board.sq[ChessRules.to(m)] != 0 || (ChessRules.flags(m) & ChessRules.F_EP) != 0;
             // The piece slides to its square, unless the owner just carried it there by hand or turned sliding off.
-            animMs = dropped || speed == 0 ? 0 : speed == 1 ? 110 : 210; dropped = false;
+            animMs = dropped ? 0 : 210; dropped = false;
             if (animMs > 0) { animFrom = ChessRules.from(m); animTo = ChessRules.to(m); animPiece = ChessRules.promo(m) != 0 ? (board.side == 1 ? ChessRules.promo(m) : -ChessRules.promo(m)) : board.sq[animFrom]; animStart = android.os.SystemClock.uptimeMillis(); } else animFrom = -1;
             sans.add(board.san(m)); board.make(m); selected = -1; targetCount = 0;
             int state = board.status(); sound.play(state != ChessRules.PLAYING ? ChessSound.END : board.inCheck() ? ChessSound.CHECK : takes ? ChessSound.CAPTURE : ChessSound.MOVE);
-            buzz(takes || board.inCheck() || state != ChessRules.PLAYING);
             if (state != ChessRules.PLAYING) { endAt = android.os.SystemClock.uptimeMillis(); cardHidden = false; }
             save(); refresh();
             if (state == ChessRules.PLAYING && board.side != human) think();
@@ -387,12 +378,12 @@ final class ChessScreen {
             reviewRow.setVisibility(over ? View.VISIBLE : View.GONE);
             ((TextView) reviewRow.getChildAt(0)).setOnClickListener(v -> lookBack((review < 0 ? board.ply : review) - 1)); ((TextView) reviewRow.getChildAt(1)).setOnClickListener(v -> lookBack((review < 0 ? board.ply : review) + 1)); analyse.setOnClickListener(v -> analyse());
             if (over) {
-                if (judging == null) analyse.setText(judged == null ? Lang.t("Analysis", "Analyse") : Lang.t("Mistakes", "Fehler"));
-                if (viewing) key(0, Lang.t("Last games", "Letzte Partien"), v -> { stopThinking(); viewing = false; judged = null; load(); showArchive(); });      // an old game is only looked at; it never starts or replaces a game
-                else key(0, Lang.t("Rematch", "Revanche"), v -> { count("rematches"); newGame(); });
-                key(1, Lang.t("Menu", "Menü"), v -> showMenu()); key(2, null, null); key(3, null, null);
+                if (judging == null) analyse.setText(judged == null ? "🔍  " + Lang.t("Analysis", "Analyse") : "⚠  " + Lang.t("Mistakes", "Fehler"));
+                if (viewing) key(0, "📜  " + Lang.t("Last games", "Letzte Partien"), v -> { stopThinking(); viewing = false; judged = null; load(); showArchive(); });      // an old game is only looked at; it never starts or replaces a game
+                else key(0, "🔁  " + Lang.t("Rematch", "Revanche"), v -> { count("rematches"); newGame(); });
+                key(1, "☰  " + Lang.t("Menu", "Menü"), v -> showMenu()); key(2, null, null); key(3, null, null);
             } else {
-                key(0, Lang.t("Take back", "Zurück"), v -> undo()); key(1, Lang.t("Hint", "Tipp"), v -> hint()); key(2, null, null); key(3, Lang.t("Menu", "Menü"), v -> showMenu());
+                key(0, "↩  " + Lang.t("Take back", "Zurück"), v -> undo()); key(1, "💡  " + Lang.t("Hint", "Tipp"), v -> hint()); key(2, null, null); key(3, "☰  " + Lang.t("Menu", "Menü"), v -> showMenu());
             }
             view.invalidate(); takenTop.invalidate(); takenBottom.invalidate();
         }
@@ -445,20 +436,61 @@ final class ChessScreen {
             c.drawBitmap(b, null, new RectF(x + (cell - w) / 2, y + cell * 0.95f - h, x + (cell + w) / 2, y + cell * 0.95f), p);
         }
 
+        /** Update 61: a button only as wide as its words (never stretched over the screen), with an icon in front. */
+        TextView pill(String icon, String text, boolean primary, View.OnClickListener tap) {
+            TextView t = chip((icon.isEmpty() ? "" : icon + "  ") + text, tap); t.setPadding(dp(22), 0, dp(22), 0); t.setMinWidth(dp(96)); paint(t, primary); return t;
+        }
+        /** Views side by side in the middle of the page, each as wide as it needs. */
+        LinearLayout line(View... views) {
+            LinearLayout row = new LinearLayout(a); row.setGravity(Gravity.CENTER);
+            for (View v : views) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); lp.setMargins(dp(4), dp(4), dp(4), dp(4)); row.addView(v, lp); }
+            return row;
+        }
+        /** A tile: a big icon, a name and one small line. Used for the pages and for the side to play. */
+        TextView tile(String icon, String title, String small, View.OnClickListener tap) {
+            android.text.SpannableString text = new android.text.SpannableString(icon + "\n" + title + (small.isEmpty() ? "" : "\n" + small));
+            text.setSpan(new android.text.style.RelativeSizeSpan(1.7f), 0, icon.length(), 0);
+            if (!small.isEmpty()) { int from = text.length() - small.length(); text.setSpan(new android.text.style.RelativeSizeSpan(0.82f), from, text.length(), 0); text.setSpan(new android.text.style.ForegroundColorSpan(SECOND), from, text.length(), 0); }
+            TextView t = new TextView(a); t.setText(text); t.setTextSize(15); t.setTextColor(TEXT); t.setTypeface(Typeface.DEFAULT_BOLD); t.setGravity(Gravity.CENTER); t.setLineSpacing(0, 1.15f); t.setPadding(dp(6), dp(12), dp(6), dp(12)); t.setOnClickListener(tap); box(t, false); return t;
+        }
+        void box(TextView t, boolean chosen) { GradientDrawable edge = new GradientDrawable(); edge.setColor(chosen ? 0xFF2A2547 : PANEL); edge.setCornerRadius(dp(18)); edge.setStroke(Math.max(1, dp(chosen ? 2 : 1)), chosen ? ACCENT : 0xFF2F2B45); t.setBackground(edge); }
+        /** Tiles in one row, all the same width. */
+        LinearLayout tiles(TextView... all) {
+            LinearLayout row = new LinearLayout(a);
+            for (TextView t : all) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1); lp.setMargins(dp(4), dp(4), dp(4), dp(4)); row.addView(t, lp); }
+            return row;
+        }
+        /** Two or three choices of which one is chosen, as compact buttons in the middle. */
+        LinearLayout pick(String[] names, int chosen, final Strip.Chosen pick) {
+            final TextView[] all = new TextView[names.length];
+            for (int i = 0; i < names.length; i++) { final int index = i; all[i] = pill("", names[i], i == chosen, v -> { for (int k = 0; k < all.length; k++) paint(all[k], k == index); pick.chosen(index); }); }
+            return line(all);
+        }
+
         void showMenu() {
             stopThinking(); inGame = false; atMenu = true; review = -1; shown = null; judged = null; if (viewing || puzzle != null) { viewing = false; puzzle = null; load(); } save();
-            ScrollView scroll = new ScrollView(a); LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(14); root.setPadding(pad, pad, pad, pad); scroll.addView(root);
+            ScrollView scroll = new ScrollView(a); LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(12); root.setPadding(pad, pad, pad, dp(24)); scroll.addView(root);
             LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
-            top.addView(label(Lang.t("Chess against Gen", "Schach gegen Gen"), 22, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            top.addView(chip(Lang.t("Close", "Schließen"), v -> dialog.dismiss())); root.addView(top);
-            final TextView tally = label(score() + "\n" + Lang.t("Your Elo (estimate): ", "Deine Elo (Schätzung): ") + elo, 14, SECOND, false); tally.setPadding(0, dp(4), 0, 0); root.addView(tally);
+            top.addView(label("♟  " + Lang.t("Chess against Gen", "Schach gegen Gen"), 22, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            TextView close = chip("✕", v -> dialog.dismiss()); close.setContentDescription(Lang.t("Close", "Schließen")); close.setPadding(0, 0, 0, 0); top.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48))); root.addView(top);
+            final TextView tally = label(score() + "\n" + Lang.t("Your Elo (estimate): ", "Deine Elo (Schätzung): ") + elo, 14, SECOND, false); tally.setPadding(dp(4), dp(2), 0, dp(10)); root.addView(tally);
 
-            root.addView(head(Lang.t("Player name", "Spielername")));
-            final TextView who = chip(player(), null); who.setOnClickListener(v -> askName(who)); root.addView(who);
-            root.addView(head(Lang.t("You play", "Du spielst")));
-            root.addView(choice(new String[]{Lang.t("White", "Weiß"), Lang.t("Black", "Schwarz"), Lang.t("Random", "Zufall")}, side == 1 ? 0 : side == -1 ? 1 : 2, i -> { side = i == 0 ? 1 : i == 1 ? -1 : 0; save(); }));
+            // The main action first: no scrolling to the bottom to start a game.
+            boolean running = board.ply > 0 && board.status() == ChessRules.PLAYING;
+            TextView play = pill(running ? "＋" : "▶", running ? Lang.t("New game", "Neue Partie") : Lang.t("Play", "Spielen"), !running, v -> newGame()); play.setTextSize(17);
+            if (running) { TextView go = pill("▶", Lang.t("Continue", "Fortsetzen"), true, v -> { leaveMenu(); showGame(); if (board.side != human) think(); }); go.setTextSize(17); root.addView(line(go, play)); }
+            else { play.setMinWidth(dp(200)); root.addView(line(play)); }
+            root.addView(tiles(tile("🧩", Lang.t("Puzzles", "Rätsel"), solvedCount() + " / " + Math.max(1500, solved.length()), v -> showPuzzle(puzzleAt)), tile("🏆", Lang.t("Achievements", "Erfolge"), have.size() + " / " + ChessAwards.ALL.size(), v -> showAwards())));
+            root.addView(tiles(tile("📜", Lang.t("Last games", "Letzte Partien"), Lang.t("up to 20", "bis zu 20"), v -> showArchive()), tile("📖", Lang.t("Rules", "Regeln"), Lang.t("and special moves", "und Sonderzüge"), v -> showRules())));
 
-            root.addView(head(Lang.t("My strength", "Meine Stärke")));
+            root.addView(head(Lang.t("You", "Du")));
+            final TextView who = pill("✏", player(), false, null); who.setOnClickListener(v -> askName(who)); root.addView(line(who));
+            // Attacker = White (moves first), Defender = Black.
+            final TextView[] sides = {tile("⚔", Lang.t("Attacker", "Angreifer"), Lang.t("White, moves first", "Weiß, zieht zuerst"), null), tile("🛡", Lang.t("Defender", "Verteidiger"), Lang.t("Black", "Schwarz"), null), tile("🎲", Lang.t("Random", "Zufall"), Lang.t("either one", "eins von beiden"), null)};
+            for (int i = 0; i < sides.length; i++) { final int index = i; box(sides[i], (side == 1 ? 0 : side == -1 ? 1 : 2) == i); sides[i].setOnClickListener(v -> { side = index == 0 ? 1 : index == 1 ? -1 : 0; for (int k = 0; k < sides.length; k++) box(sides[k], k == index); save(); }); }
+            root.addView(tiles(sides));
+
+            root.addView(head(Lang.t("Gen's strength", "Gens Stärke")));
             // Update 60: her strength as an Elo number on a slider, in steps of 50.
             final TextView about = label(eloName(genElo), 14, SECOND, false); final TextView number = label("Elo " + genElo, 26, ACCENT, true); number.setGravity(Gravity.CENTER); root.addView(number);
             android.widget.SeekBar bar = new android.widget.SeekBar(a); bar.setMax((ChessBrain.ELO_MAX - ChessBrain.ELO_MIN) / ChessBrain.ELO_STEP); bar.setProgress((genElo - ChessBrain.ELO_MIN) / ChessBrain.ELO_STEP); bar.setPadding(dp(18), dp(10), dp(18), dp(10));
@@ -471,47 +503,31 @@ final class ChessScreen {
             root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             about.setPadding(dp(4), dp(6), 0, 0); root.addView(about);
 
-            final TextView boardName = label("", 18, TEXT, true); final Strip[] strips = new Strip[2];
+            final TextView boardName = label("", 18, TEXT, true); boardName.setGravity(Gravity.CENTER); final Strip[] strips = new Strip[2];
             root.addView(head(Lang.t("Board", "Brett"))); root.addView(boardName);
-            strips[0] = new Strip(a, ChessTint.BOARDS, dp(96), dp(6), look, (c, i, w, h) -> miniBoard(c, w, h, 4, ChessTint.LIGHT[i], ChessTint.DARK[i], dp(12)));
+            strips[0] = new Strip(a, ChessTint.BOARDS, dp(104), dp(4), look, (c, i, w, h) -> miniBoard(c, w, h, 4, ChessTint.LIGHT[i], ChessTint.DARK[i], dp(12)));
             root.addView(strips[0], new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            TextView spin = chip(Lang.t("Spin", "Drehen"), v -> { count("spins"); strips[0].go((int) (Math.random() * ChessTint.BOARDS), true); }); LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); sp.gravity = Gravity.CENTER_HORIZONTAL; root.addView(spin, sp);
+            root.addView(line(pill("🎰", Lang.t("Spin", "Drehen"), false, v -> { count("spins"); strips[0].go((int) (Math.random() * ChessTint.BOARDS), true); })));
 
-            final TextView setName = label("", 18, TEXT, true);
+            final TextView setName = label("", 18, TEXT, true); setName.setGravity(Gravity.CENTER);
             root.addView(head(Lang.t("Pieces", "Figuren"))); root.addView(setName);
             final Paint smooth = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            strips[1] = new Strip(a, ChessTint.SETS.length, dp(120), dp(6), set, (c, i, w, h) -> {
-                int shownBoard = original ? 0 : look; miniBoard(c, w, h, 2, ChessTint.LIGHT[shownBoard], ChessTint.DARK[shownBoard], dp(12)); float cell = w / 2; int b = boardIndex();
+            strips[1] = new Strip(a, ChessTint.SETS.length, dp(124), dp(4), set, (c, i, w, h) -> {
+                // Update 61: the chosen board is always the background here, with matched and with original piece colours.
+                miniBoard(c, w, h, 2, ChessTint.LIGHT[look], ChessTint.DARK[look], dp(12)); float cell = w / 2; int b = boardIndex();
                 piece(c, ChessArt.piece(a, i, b, -ChessRules.K), 0, 0, cell, smooth); piece(c, ChessArt.piece(a, i, b, -ChessRules.N), cell, 0, cell, smooth);
                 piece(c, ChessArt.piece(a, i, b, ChessRules.Q), 0, cell, cell, smooth); piece(c, ChessArt.piece(a, i, b, ChessRules.K), cell, cell, cell, smooth);
             });
             root.addView(strips[1], new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            final Runnable names = () -> { boardName.setText(ChessTint.boardName(look)); boardName.setTextColor(ChessTint.DARK[look] | 0xFF000000); setName.setText(ChessTint.setName(set)); };
+            final Runnable names = () -> { boardName.setText(ChessTint.boardName(look)); boardName.setTextColor(ChessTint.light(ChessTint.DARK[look]) < 0.3f ? TEXT : ChessTint.DARK[look] | 0xFF000000); setName.setText(ChessTint.setName(set)); };
             strips[0].chosen = i -> { look = i; names.run(); strips[1].repaint(); save(); };
             strips[1].chosen = i -> { set = i; names.run(); save(); };
-            root.addView(choice(new String[]{Lang.t("Colours fit the board", "Farben passen zum Brett"), Lang.t("Original colours", "Originalfarben")}, original ? 1 : 0, i -> { original = i == 1; strips[1].repaint(); save(); }));
+            root.addView(pick(new String[]{"🎨  " + Lang.t("Matched", "Passend"), "🖼  " + Lang.t("Original", "Original")}, original ? 1 : 0, i -> { original = i == 1; strips[1].repaint(); save(); }));
             names.run();
 
             root.addView(head(Lang.t("Sound", "Ton")));
-            root.addView(choice(new String[]{Lang.t("On", "An"), Lang.t("Off", "Aus")}, sound.on ? 0 : 1, i -> { sound.on = i == 0; if (sound.on) sound.play(ChessSound.MOVE); save(); }));
-
-            root.addView(head(Lang.t("Pieces move", "Figuren ziehen")));
-            root.addView(choice(new String[]{Lang.t("Jump", "Springen"), Lang.t("Fast", "Schnell"), Lang.t("Smooth", "Sanft")}, speed, i -> { speed = i; save(); }));
-            root.addView(head(Lang.t("Vibration", "Vibration")));
-            root.addView(choice(new String[]{Lang.t("On", "An"), Lang.t("Off", "Aus")}, vibrate ? 0 : 1, i -> { vibrate = i == 0; save(); }));
-
-            View gap = new View(a); root.addView(gap, new LinearLayout.LayoutParams(1, dp(18)));
-            boolean running = board.ply > 0 && board.status() == ChessRules.PLAYING;
-            if (running) { TextView go = chip(Lang.t("Continue the game", "Partie fortsetzen"), v -> { leaveMenu(); showGame(); if (board.side != human) think(); }); paint(go, true); root.addView(go); root.addView(new View(a), new LinearLayout.LayoutParams(1, dp(8))); }
-            TextView play = chip(running ? Lang.t("New game", "Neue Partie") : Lang.t("Play", "Spielen"), v -> newGame()); paint(play, !running); root.addView(play);
-            root.addView(new View(a), new LinearLayout.LayoutParams(1, dp(8)));
-            root.addView(chip(Lang.t("Puzzles", "Rätsel") + " · " + solvedCount() + " / " + Math.max(1500, solved.length()), v -> showPuzzle(puzzleAt)));
-            root.addView(new View(a), new LinearLayout.LayoutParams(1, dp(8)));
-            root.addView(chip(Lang.t("Achievements", "Erfolge") + " · " + have.size() + " / " + ChessAwards.ALL.size(), v -> showAwards()));
-            root.addView(new View(a), new LinearLayout.LayoutParams(1, dp(8)));
-            root.addView(chip(Lang.t("Last games", "Letzte Partien"), v -> showArchive()));
-            root.addView(new View(a), new LinearLayout.LayoutParams(1, dp(8)));
-            root.addView(chip(Lang.t("Rules", "Regeln"), v -> showRules()));
+            final TextView tone = pill("", "", false, null); final Runnable toneText = () -> { tone.setText(sound.on ? "🔊  " + Lang.t("Sound is on", "Ton ist an") : "🔇  " + Lang.t("Sound is off", "Ton ist aus")); paint(tone, sound.on); };
+            tone.setOnClickListener(v -> { sound.on = !sound.on; if (sound.on) sound.play(ChessSound.MOVE); toneText.run(); save(); }); toneText.run(); root.addView(line(tone));
             frame.removeAllViews(); frame.addView(scroll); menuView = scroll; final int back = menuY; scroll.post(() -> scroll.scrollTo(0, back));
         }
 
@@ -521,7 +537,7 @@ final class ChessScreen {
             ScrollView scroll = new ScrollView(a); LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(14); root.setPadding(pad, pad, pad, pad); scroll.addView(root);
             LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
             top.addView(label(Lang.t("Last games", "Letzte Partien"), 22, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            top.addView(chip(Lang.t("Back", "Zurück"), v -> showMenu())); root.addView(top);
+            top.addView(chip("←  " + Lang.t("Back", "Zurück"), v -> showMenu())); root.addView(top);
             org.json.JSONArray list; try { list = new org.json.JSONArray(prefs.getString("archive", "[]")); } catch (org.json.JSONException e) { list = new org.json.JSONArray(); }
             if (list.length() == 0) { TextView none = label(Lang.t("No finished game yet. The last 20 are kept here.", "Noch keine beendete Partie. Die letzten 20 werden hier aufbewahrt."), 15, SECOND, false); none.setPadding(0, dp(18), 0, 0); root.addView(none); }
             java.text.DateFormat day = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
@@ -554,7 +570,7 @@ final class ChessScreen {
             ScrollView scroll = new ScrollView(a); LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(14); root.setPadding(pad, pad, pad, pad); scroll.addView(root);
             LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
             top.addView(label(Lang.t("The rules of chess", "Die Schachregeln"), 22, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            top.addView(chip(Lang.t("Back", "Zurück"), v -> showMenu())); root.addView(top);
+            top.addView(chip("←  " + Lang.t("Back", "Zurück"), v -> showMenu())); root.addView(top);
             rule(root, 0, Lang.t("The goal", "Das Ziel"), Lang.t("Attack the other king so that it cannot escape. That is checkmate, and the game is won. White moves first, then the players take turns.", "Greife den gegnerischen König so an, dass er nicht mehr entkommen kann. Das ist Schachmatt, und die Partie ist gewonnen. Weiß beginnt, dann wird abwechselnd gezogen."));
             rule(root, ChessRules.K, Lang.t("King", "König"), Lang.t("One square in any direction. It may never move onto a square that is attacked.", "Ein Feld in jede Richtung. Er darf nie auf ein angegriffenes Feld ziehen."));
             rule(root, ChessRules.Q, Lang.t("Queen", "Dame"), Lang.t("Any number of squares straight or diagonally. The strongest piece.", "Beliebig weit gerade oder schräg. Die stärkste Figur."));
@@ -630,7 +646,7 @@ final class ChessScreen {
 
         void puzzleMove(int m) {
             if (puzzleSolved) return;
-            if (!ChessPuzzles.right(puzzle, board, puzzleStep, m)) { puzzleClean = false; puzzleRun = 0; selected = -1; targetCount = 0; dropped = false; buzz(true); puzzleNote = Lang.t("Not this move. Look again, there is no hurry.", "Dieser Zug ist es nicht. Schau noch einmal, es eilt nicht."); refresh(); return; }
+            if (!ChessPuzzles.right(puzzle, board, puzzleStep, m)) { puzzleClean = false; puzzleRun = 0; selected = -1; targetCount = 0; dropped = false; puzzleNote = Lang.t("Not this move. Look again, there is no hurry.", "Dieser Zug ist es nicht. Schau noch einmal, es eilt nicht."); refresh(); return; }
             puzzleNote = ""; hintFrom = hintTo = -1; slide(m);
             if (board.status() == ChessRules.MATE || puzzle.kind == ChessPuzzles.WIN) { puzzleDone(); return; }
             puzzleStep = 1; refresh(); final int mine = ++token;
@@ -640,10 +656,10 @@ final class ChessScreen {
         /** Plays a move on the board with its sound and movement, without the rest of a normal game. */
         void slide(int m) {
             boolean takes = board.sq[ChessRules.to(m)] != 0 || (ChessRules.flags(m) & ChessRules.F_EP) != 0;
-            animMs = dropped || speed == 0 ? 0 : speed == 1 ? 110 : 210; dropped = false;
+            animMs = dropped ? 0 : 210; dropped = false;
             if (animMs > 0) { animFrom = ChessRules.from(m); animTo = ChessRules.to(m); animPiece = ChessRules.promo(m) != 0 ? (board.side == 1 ? ChessRules.promo(m) : -ChessRules.promo(m)) : board.sq[animFrom]; animStart = android.os.SystemClock.uptimeMillis(); } else animFrom = -1;
             sans.add(board.san(m)); board.make(m); selected = -1; targetCount = 0;
-            sound.play(board.status() == ChessRules.MATE ? ChessSound.END : board.inCheck() ? ChessSound.CHECK : takes ? ChessSound.CAPTURE : ChessSound.MOVE); buzz(takes || board.inCheck());
+            sound.play(board.status() == ChessRules.MATE ? ChessSound.END : board.inCheck() ? ChessSound.CHECK : takes ? ChessSound.CAPTURE : ChessSound.MOVE);
         }
 
         void puzzleDone() {
@@ -680,7 +696,7 @@ final class ChessScreen {
             moves.setText(puzzleSolved ? Lang.t("Solved! ", "Gelöst! ") + String.join(" ", sans) : !puzzleNote.isEmpty() ? puzzleNote : puzzleStep == 1 ? Lang.t("Right. Now finish it.", "Richtig. Jetzt mach es zu Ende.") : Lang.t("Find the move. Take all the time you like.", "Finde den Zug. Nimm dir so viel Zeit, wie du magst."));
             reviewRow.setVisibility(View.VISIBLE); analyse.setText(Lang.t("Next open", "Nächstes offenes")); analyse.setOnClickListener(v -> showPuzzle(nextOpen()));
             ((TextView) reviewRow.getChildAt(0)).setOnClickListener(v -> showPuzzle(puzzleAt - 1)); ((TextView) reviewRow.getChildAt(1)).setOnClickListener(v -> showPuzzle(puzzleAt + 1));
-            key(0, Lang.t("Hint", "Tipp"), v -> puzzleHelp(false)); key(1, Lang.t("Solution", "Lösung"), v -> puzzleHelp(true)); key(2, Lang.t("No. …", "Nr. …"), v -> askNumber()); key(3, Lang.t("Menu", "Menü"), v -> showMenu());
+            key(0, "💡  " + Lang.t("Hint", "Tipp"), v -> puzzleHelp(false)); key(1, "✅  " + Lang.t("Solution", "Lösung"), v -> puzzleHelp(true)); key(2, Lang.t("No. …", "Nr. …"), v -> askNumber()); key(3, "☰  " + Lang.t("Menu", "Menü"), v -> showMenu());
             view.invalidate();
         }
 
@@ -690,7 +706,7 @@ final class ChessScreen {
             ScrollView scroll = new ScrollView(a); LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(14); root.setPadding(pad, pad, pad, pad); scroll.addView(root);
             LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
             top.addView(label(Lang.t("Achievements", "Erfolge") + " · " + have.size() + " / " + ChessAwards.ALL.size(), 22, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            top.addView(chip(Lang.t("Back", "Zurück"), v -> showMenu())); root.addView(top);
+            top.addView(chip("←  " + Lang.t("Back", "Zurück"), v -> showMenu())); root.addView(top);
             int g = ChessAwards.get(stats, "games");
             TextView numbers = label(Lang.t("Counted games: ", "Gezählte Partien: ") + g + " · " + ChessAwards.get(stats, "wins") + Lang.t(" won, ", " gewonnen, ") + ChessAwards.get(stats, "losses") + Lang.t(" lost, ", " verloren, ") + ChessAwards.get(stats, "draws") + Lang.t(" drawn", " remis")
                 + "\n" + Lang.t("Your Elo (estimate): ", "Deine Elo (Schätzung): ") + elo + " · " + Lang.t("Puzzles solved: ", "Rätsel gelöst: ") + solvedCount()
@@ -731,7 +747,7 @@ final class ChessScreen {
         private static final int GOLD = 0xFFF2D24B; private static final int[] PARTY = {0xFFF2D24B, 0xFFB39DFF, 0xFF5BE3B0, 0xFFFF4F93, 0xFF4FC3F7, 0xFFFFFFFF};
         BoardView(Game g) { super(g.a); this.g = g; light = ChessTint.LIGHT[g.look]; dark = ChessTint.DARK[g.look]; setContentDescription(Lang.t("Chess board", "Schachbrett")); }
 
-        @Override protected void onMeasure(int w, int h) { int width = MeasureSpec.getSize(w), room = g.frame.getHeight() - g.dp(262); int side = Math.min(width, Math.max(room, g.dp(140))); setMeasuredDimension(side, side); }      // never taller than the room left for it, so the buttons stay on screen
+        @Override protected void onMeasure(int w, int h) { int width = MeasureSpec.getSize(w), room = g.frame.getHeight() - g.frame.getPaddingTop() - g.frame.getPaddingBottom() - g.dp(262); int side = Math.min(width, Math.max(room, g.dp(140))); setMeasuredDimension(side, side); }      // never taller than the room left for it, so the buttons stay on screen
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) { shine.setShader(new LinearGradient(0, 0, w, h, new int[]{0x38FFFFFF, 0x00FFFFFF, 0x2E000000}, new float[]{0, 0.45f, 1}, Shader.TileMode.CLAMP)); }
 
         int squareAt(float x, float y) {
@@ -828,6 +844,13 @@ final class ChessScreen {
         final Dialog dialog = new Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar);
         final Game g = new Game(a, dialog); g.load();
         dialog.setContentView(g.frame);
+        // Update 61: the page keeps clear of the phone's own bars (status bar, navigation bar, camera cut-out), so no button lies under them.
+        g.frame.setOnApplyWindowInsetsListener((v, in) -> {
+            int l, t, r, b;
+            if (android.os.Build.VERSION.SDK_INT >= 30) { android.graphics.Insets bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime()); l = bars.left; t = bars.top; r = bars.right; b = bars.bottom; }
+            else { l = in.getSystemWindowInsetLeft(); t = in.getSystemWindowInsetTop(); r = in.getSystemWindowInsetRight(); b = in.getSystemWindowInsetBottom(); }
+            v.setPadding(l, t, r, b); return in;
+        });
         Window w = dialog.getWindow();
         if (w != null) { w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG)); }
         Viewer.immerse(w); Viewer.track(dialog, true);

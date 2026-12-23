@@ -39,7 +39,7 @@ final class ChessAwards {
 
     static {
         // --- playing and winning
-        ladder("games", "Player", "Spieler", "Finish # games.", "Beende # Partien.", 1, 5, 10, 25, 50, 100, 250, 500, 1000);
+        ladder("games", "Player", "Spieler", "Finish # games.", "Beende # Partien.", 1, 5, 10, 25, 50, 100, 250, 500);
         ladder("wins", "Winner", "Sieger", "Win # games.", "Gewinne # Partien.", 1, 5, 10, 25, 50, 100, 250, 500);
         String[] lvEn = {"Beginner's Bane", "Easy Does It", "Middle Ground", "Strong Stuff", "Giant Slayer"}, lvDe = {"Anfängerschreck", "Leichtes Spiel", "Goldene Mitte", "Starkes Stück", "Riesentöter"};
         for (int l = 1; l <= 5; l++) ladder("win.L" + l, lvEn[l - 1], lvDe[l - 1], "Win # games while her Elo is set to " + RANGE[l] + ".", "Gewinne # Partien, während ihre Elo auf " + RANGE[l] + " steht.", 1, 5, 25);
@@ -54,7 +54,7 @@ final class ChessAwards {
         one("loss.L1", 1, "Humbled", "Demut", "Lose a game while her Elo is set to " + RANGE[1] + ".", "Verliere eine Partie, während ihre Elo auf " + RANGE[1] + " steht.");
         // --- on the board
         ladder("captures", "Hunter", "Jäger", "Capture # pieces.", "Schlage # Figuren.", 10, 100, 500, 1000);
-        ladder("cap.P", "Pawn Eater", "Bauernfresser", "Capture # pawns.", "Schlage # Bauern.", 50, 250);
+        ladder("cap.P", "Pawn Eater", "Bauernfresser", "Capture # pawns.", "Schlage # Bauern.", 50);
         ladder("cap.N", "Horse Tamer", "Pferdebändiger", "Capture # knights.", "Schlage # Springer.", 10, 50);
         ladder("cap.B", "Bishop Hunter", "Läuferjäger", "Capture # bishops.", "Schlage # Läufer.", 10, 50);
         ladder("cap.R", "Tower Breaker", "Turmbrecher", "Capture # rooks.", "Schlage # Türme.", 10, 50);
