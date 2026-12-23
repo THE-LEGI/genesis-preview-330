@@ -72,14 +72,22 @@ final class ChessBook {
         return board.find(from, to, 0);
     }
 
+    static String name(ChessRules board) { return name(board, Lang.german()); }
     /** The name of the opening on the board, or "" when the game began with something she has no name for. */
-    static String name(ChessRules board) {
+    static String name(ChessRules board, boolean german) {
         if (board.ply == 0 || !board.startedNormally()) return "";
         String so = played(board), best = ""; int length = -1;
         for (String line : LINES) {
             int bar = line.indexOf('|'); String moves = line.substring(0, bar);
-            if (starts(so, moves) && moves.length() > length) { length = moves.length(); String[] names = line.substring(bar + 1).split("\\|"); best = Lang.german() ? names[1] : names[0]; }
+            if (starts(so, moves) && moves.length() > length) { length = moves.length(); String[] names = line.substring(bar + 1).split("\\|"); best = german ? names[1] : names[0]; }
         }
         return best;
+    }
+
+    /** Update 60: every opening name once, as {English, German}, in the order of the table. */
+    static java.util.List<String[]> names() {
+        java.util.List<String[]> out = new ArrayList<>(); java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String line : LINES) { String[] part = line.split("\\|"); if (seen.add(part[1])) out.add(new String[]{part[1], part[2]}); }
+        return out;
     }
 }

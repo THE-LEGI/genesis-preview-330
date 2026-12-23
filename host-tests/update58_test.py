@@ -28,7 +28,7 @@ for no in ('what is chess?','who invented chess','tell me about chess openings',
 ok('Viewer.track(dialog, true)' in SCREEN and 'Viewer.track(dialog, false)' in SCREEN,'counts as an open window, so nothing starts on top of it')
 ok('g.stopThinking()' in SCREEN and 'if (closed || mine != token) return;' in SCREEN,'her thinking stops with the screen and old results are dropped')
 ok('if (!board.legalList().contains(m)) break;' in SCREEN,'a saved game is replayed move by move and checked')
-ok('if (!helped) prefs.edit().putInt(key + level' in SCREEN,'games with take-back or hint are not counted')
+ok('if (!helped) {' in SCREEN and 'prefs.edit().putInt(key + level, prefs.getInt(key + level, 0) + 1).apply();' in SCREEN,'games with take-back or hint are not counted')
 ok(SCREEN.count('Lang.t(')>=30,'both languages')
 # The four piece sets, the twelve boards and the start page
 TINT=src('ChessTint.java');ART=src('ChessArt.java');SOUND=src('ChessSound.java')

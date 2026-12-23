@@ -261,6 +261,12 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 60 — collecting (not released)
+1. Chess: 1,500 puzzles (mate in 1, mate in 2, win material), made by her own engine and checked by the rules; no timer, any puzzle at any time.
+2. Chess: 250 achievements from very easy to very hard, each with a short name and one sentence, counted from the games themselves.
+3. Chess: a page with all achievements, progress and the owner's numbers.
+4. Chess: the owner's Elo as an estimate that rises and falls with counted games.
+
 ## Update 59 — released (Gen59)
 1. Chess: pieces slide to their square (Jump / Fast / Smooth).
 2. Chess: a piece can be dragged with the finger, and tap-tap still works; no confirm step.
