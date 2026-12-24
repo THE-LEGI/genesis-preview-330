@@ -264,6 +264,9 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 ## Update 67 — collecting (not released)
 1. Updates: the small "Updates" list closes for good when the Update Center is opened.
 2. Chess: the board really shrinks when the extra rows appear after a game (its old size was remembered), so the bottom buttons are whole; the step buttons are taller.
+3. Gallery: a new entry in the + menu shows the phone's pictures and videos as a grid (All, Pictures, Videos, Albums), opens them full screen with zoom and swipe, plays videos in her player, and offers Share, Details and "Ask Gen".
+4. Phone folders: a new entry in the + menu opens the phone's own file app.
+5. YouTube: a new entry in the + menu opens YouTube in her browser window; nothing is downloaded from it and its ads stay.
 
 ## Update 66 — released (Gen66)
 1. Chess: the board takes exactly the room that is left, so the bottom buttons never slide off the screen.

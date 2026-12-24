@@ -369,7 +369,7 @@ public class MainActivity extends Activity {
         }
         return super.dispatchTouchEvent(e);
     }
-    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==96&&unlocked){if(AutomaticUpdateJob.notificationsAllowed(this)){status.setTextColor(secondary());status.setText("Phone notifications enabled.");}else error("Phone notifications not allowed. Enable them in Android settings; in-app notices still work.");}if(code==600&&voiceReady()){if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)error("Microphone permission denied.");else voiceState("Microphone permission granted. Authorize advanced AI again if needed, then select online Whisper.",false);}if(code==451&&voiceReady()){voiceState(microphoneGranted()?"Microphone allowed. Open Voice → Start voice conversation again.":"Microphone permission denied.",!microphoneGranted());}if(code==450&&voiceReady()){if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)error("Microphone permission denied. Enable it in Android app permissions to use dictation.");else dictation();}}
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==GalleryScreen.PERMISSION){GalleryScreen.answered();return;}if(code==96&&unlocked){if(AutomaticUpdateJob.notificationsAllowed(this)){status.setTextColor(secondary());status.setText("Phone notifications enabled.");}else error("Phone notifications not allowed. Enable them in Android settings; in-app notices still work.");}if(code==600&&voiceReady()){if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)error("Microphone permission denied.");else voiceState("Microphone permission granted. Authorize advanced AI again if needed, then select online Whisper.",false);}if(code==451&&voiceReady()){voiceState(microphoneGranted()?"Microphone allowed. Open Voice → Start voice conversation again.":"Microphone permission denied.",!microphoneGranted());}if(code==450&&voiceReady()){if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)error("Microphone permission denied. Enable it in Android app permissions to use dictation.");else dictation();}}
     private void chooseVoice(String lang){if(!voiceReady()||!voiceMemory())return;stopSpeech();choosingNeural=false;voiceChoiceLanguage=lang;voice.listVoices(lang,"");if(voice.running())voiceStop.setVisibility(View.VISIBLE);}
     private void voiceChoices(java.util.List<android.speech.tts.Voice> voices){
         if(!voiceReady())return;final String lang=voiceChoiceLanguage;
@@ -4044,10 +4044,30 @@ public class MainActivity extends Activity {
         if(!unlocked||busy)return;
         new PrivateDialogBuilder(this).setTitle(Lang.t("Add or ask","Hinzufügen oder fragen")).setItems(new String[]{
             Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge"),
-            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("🎮  Games","🎮  Spiele"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte")},(d,i)->{
+            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("🎮  Games","🎮  Spiele"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte"),Lang.t("🖼  Gallery","🖼  Galerie"),Lang.t("📂  Phone folders","📂  Handy-Ordner"),Lang.t("▶️  YouTube","▶️  YouTube")},(d,i)->{
             // Update 43: creating pictures, documents, games and videos lives on the Create tab only.
-            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTaskList();break;case 5:askJob();break;case 6:gamesMenu();break;case 7:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 8:myReports();break;}
+            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTaskList();break;case 5:askJob();break;case 6:gamesMenu();break;case 7:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 8:myReports();break;case 9:openGallery();break;case 10:openPhoneFolders();break;case 11:hideKeyboard();stopSpeech();openBrowser("https://m.youtube.com/");break;}
         }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
+    }
+    // Update 67: the gallery shows the pictures and videos of the phone; "Ask Gen" hands one picture to her eyes.
+    private void openGallery(){
+        if(!unlocked||busy)return;hideKeyboard();stopSpeech();final MainActivity self=this;
+        GalleryScreen.open(this,new GalleryScreen.Host(){public Viewer.Host viewer(){return viewerHost();}public void ask(android.net.Uri picture){self.askAboutThis(picture);}});
+    }
+    private void askAboutThis(android.net.Uri picture){
+        if(!unlocked||busy||picture==null)return;
+        if(!Eyes.ready(this)){askAboutPicture();return;}// this explains the vision model that is needed first
+        if(StudioService.JOBS.running()!=null){error(Lang.t("A creation is running. Ask about a picture when it has finished; both together need too much memory.","Gerade läuft eine Erstellung. Frage nach einem Bild, wenn sie fertig ist; beides zusammen braucht zu viel Speicher."));return;}
+        pictureQuestion(picture);
+    }
+    /** Opens the phone's own file app. Gen does not read the folders herself here; the owner looks at them in that app. */
+    private void openPhoneFolders(){
+        if(!unlocked)return;hideKeyboard();stopSpeech();
+        for(String app:new String[]{"com.sec.android.app.myfiles","com.google.android.apps.nbu.files","com.google.android.documentsui","com.android.documentsui"}){
+            try{Intent i=getPackageManager().getLaunchIntentForPackage(app);if(i!=null){startActivity(i);return;}}catch(RuntimeException ignored){}
+        }
+        try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(android.provider.DocumentsContract.buildRootUri("com.android.externalstorage.documents","primary"),"vnd.android.document/root"));}
+        catch(RuntimeException e){error(Lang.t("I found no file app on this phone.","Ich habe auf diesem Handy keine Datei-App gefunden."));}
     }
     // Update 58: all games in one place. Chess is the first; more follow.
     private void gamesMenu(){
