@@ -1,35 +1,43 @@
-# Gen67 (GENESIS 67.0.0) — Galerie, YouTube, Handy-Ordner und Schach-Tasten
+# Gen68 (GENESIS 68.0.0) — Musik-Player und YouTube wie gewohnt
 
-Installiert sich direkt über v38 bis v66 (gleiche Signatur). Deine Daten bleiben erhalten.
-Auf einem echten Handy ist diese Version noch nicht getestet.
+Installiert sich direkt über v38 bis v67 (gleiche Signatur). Deine Daten bleiben erhalten.
+Auf einem echten Handy ist diese Version noch nicht getestet. Ob der Ton gut klingt, kann ich nicht hören.
 
-**Neu im +-Menü**
-- **Galerie:** die Bilder und Videos deines Handys, das Neueste zuerst. Reiter: Alle, Bilder, Videos, Alben. Tippen öffnet im Vollbild; wischen für das nächste, mit zwei Fingern oder Doppeltipp vergrößern. Videos laufen in ihrem Player. Tasten: Teilen, Details und „Gen fragen“. Android fragt dich einmal um Erlaubnis. Sie zeigt die Dateien nur; sie ändert, löscht und sendet nichts.
-- **YouTube:** öffnet YouTube in einem Tab deines Handy-Browsers über Gen. Dort meldest du dich einmal an und hast dein Konto. Google erlaubt die Anmeldung nicht im eigenen Fenster einer App; das wird nicht umgangen.
-- **Handy-Ordner:** öffnet die Datei-App deines Handys.
+**Neu: Musik (im +-Menü)**
+- Spielt die Musikdateien deines Handys und der SD-Karte.
+- Reiter: Titel, Alben, Interpreten, Favoriten. Dazu eine Suche.
+- „Alle spielen“ und „Zufall“ über jeder Liste. Der Stern merkt Favoriten.
+- Unten ein kleiner Player. Ein Tipp öffnet den großen: Cover, Zeitleiste, Zurück, Abspielen, Weiter, Zufall, Wiederholen (alle oder einen), Schlaf-Timer und „Als Nächstes“.
+- Die Musik läuft weiter, wenn du Gen verlässt oder der Bildschirm aus ist. Tasten gibt es im Hinweis oben und auf dem Sperrbildschirm.
+- Sie pausiert bei Anrufen und wenn du die Kopfhörer abziehst.
+- Android fragt dich einmal um Erlaubnis. Gen spielt die Dateien nur ab; sie ändert, löscht und sendet nichts.
 
-**Behoben**
-- Schach: Nach einer Partie war die unterste Tastenreihe weiter abgeschnitten. Das Brett behielt seine alte Größe. Jetzt wird es jedes Mal neu gemessen, und die Tasten bleiben ganz. Die vier Schritt-Tasten sind höher.
-- Updates: Die kleine Liste „Updates“ schließt sich endgültig, wenn du „Native Update Center“ antippst.
+**Geändert**
+- YouTube: Die Taste öffnet jetzt die echte YouTube-App. Sie sieht aus wie gewohnt, ohne Leiste von Gen. Mit der Zurück-Taste des Handys kommst du zurück zu Gen.
 
 **Gut zu wissen**
-- YouTube: keine Downloads, Werbung bleibt. Im Browser-Tab kann Gen die Seite nicht lesen.
+- Die Musik hat einen eigenen Hinweis mit den Tasten. So verlangt es Android für Musik im Hintergrund.
+- Noch nicht gebaut: eigene Wiedergabelisten, Klangregler, Liedtexte.
 
 ---
 
-# Gen67 (GENESIS 67.0.0) — Gallery, YouTube, phone folders and chess buttons
+# Gen68 (GENESIS 68.0.0) — Music player and YouTube as you know it
 
-Installs directly over v38 to v66 (same signature). Your data stays.
-This version has not been tested on a real phone yet.
+Installs directly over v38 to v67 (same signature). Your data stays.
+This version has not been tested on a real phone yet. I cannot hear whether the sound is good.
 
-**New in the + menu**
-- **Gallery:** the pictures and videos on your phone, newest first. Tabs: All, Pictures, Videos, Albums. A tap opens full screen; swipe for the next, pinch or double tap to zoom. Videos play in her player. Buttons: Share, Details and "Ask Gen". Android asks you once for permission. She only shows the files; she does not change, delete or send anything.
-- **YouTube:** opens YouTube in a tab of your phone's browser on top of Gen. You sign in there once and have your account. Google does not allow signing in inside an app's own window; this is not worked around.
-- **Phone folders:** opens your phone's own file app.
+**New: Music (in the + menu)**
+- Plays the music files on your phone and SD card.
+- Tabs: Songs, Albums, Artists, Favourites. Plus a search.
+- "Play all" and "Shuffle" above every list. The star keeps favourites.
+- A small player at the bottom. A tap opens the large one: cover, time bar, previous, play, next, shuffle, repeat (all or one), sleep timer and "Up next".
+- The music keeps playing when you leave Gen or the screen is off. There are keys in the notice and on the lock screen.
+- It pauses for calls and when you pull out the headphones.
+- Android asks you once for permission. Gen only plays the files; she does not change, delete or send anything.
 
-**Fixed**
-- Chess: after a game the lowest row of buttons was still cut. The board kept its old size. Now it is measured again every time and the buttons stay whole. The four step buttons are taller.
-- Updates: the small "Updates" list closes for good when you tap "Native Update Center".
+**Changed**
+- YouTube: the button now opens the real YouTube app. It looks as you know it, without a bar of Gen. The phone's back key brings you back to Gen.
 
 **Good to know**
-- YouTube: no downloads, ads stay. In the browser tab Gen cannot read the page.
+- The music has its own notice with the keys. Android requires this for music in the background.
+- Not built yet: your own playlists, equaliser, lyrics.

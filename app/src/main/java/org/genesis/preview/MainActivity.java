@@ -369,7 +369,7 @@ public class MainActivity extends Activity {
         }
         return super.dispatchTouchEvent(e);
     }
-    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==GalleryScreen.PERMISSION){GalleryScreen.answered();return;}if(code==96&&unlocked){if(AutomaticUpdateJob.notificationsAllowed(this)){status.setTextColor(secondary());status.setText("Phone notifications enabled.");}else error("Phone notifications not allowed. Enable them in Android settings; in-app notices still work.");}if(code==600&&voiceReady()){if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)error("Microphone permission denied.");else voiceState("Microphone permission granted. Authorize advanced AI again if needed, then select online Whisper.",false);}if(code==451&&voiceReady()){voiceState(microphoneGranted()?"Microphone allowed. Open Voice → Start voice conversation again.":"Microphone permission denied.",!microphoneGranted());}if(code==450&&voiceReady()){if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)error("Microphone permission denied. Enable it in Android app permissions to use dictation.");else dictation();}}
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==GalleryScreen.PERMISSION){GalleryScreen.answered();return;}if(code==MusicScreen.PERMISSION){MusicScreen.answered();return;}if(code==96&&unlocked){if(AutomaticUpdateJob.notificationsAllowed(this)){status.setTextColor(secondary());status.setText("Phone notifications enabled.");}else error("Phone notifications not allowed. Enable them in Android settings; in-app notices still work.");}if(code==600&&voiceReady()){if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)error("Microphone permission denied.");else voiceState("Microphone permission granted. Authorize advanced AI again if needed, then select online Whisper.",false);}if(code==451&&voiceReady()){voiceState(microphoneGranted()?"Microphone allowed. Open Voice → Start voice conversation again.":"Microphone permission denied.",!microphoneGranted());}if(code==450&&voiceReady()){if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)error("Microphone permission denied. Enable it in Android app permissions to use dictation.");else dictation();}}
     private void chooseVoice(String lang){if(!voiceReady()||!voiceMemory())return;stopSpeech();choosingNeural=false;voiceChoiceLanguage=lang;voice.listVoices(lang,"");if(voice.running())voiceStop.setVisibility(View.VISIBLE);}
     private void voiceChoices(java.util.List<android.speech.tts.Voice> voices){
         if(!voiceReady())return;final String lang=voiceChoiceLanguage;
@@ -4044,9 +4044,9 @@ public class MainActivity extends Activity {
         if(!unlocked||busy)return;
         new PrivateDialogBuilder(this).setTitle(Lang.t("Add or ask","Hinzufügen oder fragen")).setItems(new CharSequence[]{
             Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge"),
-            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("🎮  Games","🎮  Spiele"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte"),Lang.t("🖼  Gallery","🖼  Galerie"),Lang.t("📂  Phone folders","📂  Handy-Ordner"),youTubeLabel()},(d,i)->{
+            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("🎮  Games","🎮  Spiele"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte"),Lang.t("🖼  Gallery","🖼  Galerie"),Lang.t("🎵  Music","🎵  Musik"),Lang.t("📂  Phone folders","📂  Handy-Ordner"),youTubeLabel()},(d,i)->{
             // Update 43: creating pictures, documents, games and videos lives on the Create tab only.
-            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTaskList();break;case 5:askJob();break;case 6:gamesMenu();break;case 7:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 8:myReports();break;case 9:openGallery();break;case 10:openPhoneFolders();break;case 11:openYouTube();break;}
+            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTaskList();break;case 5:askJob();break;case 6:gamesMenu();break;case 7:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 8:myReports();break;case 9:openGallery();break;case 10:if(unlocked&&!busy){hideKeyboard();stopSpeech();MusicScreen.open(this);}break;case 11:openPhoneFolders();break;case 12:openYouTube();break;}
         }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
     // Update 67: the gallery shows the pictures and videos of the phone; "Ask Gen" hands one picture to her eyes.
@@ -4077,12 +4077,13 @@ public class MainActivity extends Activity {
         android.text.SpannableString text=new android.text.SpannableString("▶  YouTube");text.setSpan(new android.text.style.ImageSpan(sign,android.text.style.ImageSpan.ALIGN_BASELINE),0,1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);return text;
     }
     /**
-     * Update 67: YouTube with the owner's own account. Google does not allow signing in inside an app's own web window, and Gen does not go around that.
-     * So YouTube opens in a browser tab of the phone's browser, shown on top of Gen. There the owner is signed in as in the browser, or signs in once.
-     * Without such a browser the YouTube app opens; only as the last way her own window, without an account.
+     * YouTube with the owner's own account. Update 68: the YouTube app itself opens first. It looks as the owner knows it, has no bar of Gen on top,
+     * and the phone's back key leads back to Gen. Google does not allow signing in inside an app's own web window, and Gen does not go around that.
+     * Without the app, YouTube opens in a tab of the phone's browser; only as the last way in her own window, without an account.
      */
     private void openYouTube(){
         if(!unlocked)return;hideKeyboard();stopSpeech();
+        try{Intent app=getPackageManager().getLaunchIntentForPackage("com.google.android.youtube");if(app!=null){startActivity(app);return;}}catch(RuntimeException ignored){}
         for(String browser:new String[]{"com.android.chrome","com.sec.android.app.sbrowser","org.mozilla.firefox","com.brave.browser","com.microsoft.emmx"}){
             try{
                 Intent tab=new Intent(Intent.ACTION_VIEW,Uri.parse("https://m.youtube.com/")).setPackage(browser);
@@ -4091,7 +4092,6 @@ public class MainActivity extends Activity {
                 startActivity(tab);return;
             }catch(RuntimeException ignored){}
         }
-        try{Intent app=getPackageManager().getLaunchIntentForPackage("com.google.android.youtube");if(app!=null){startActivity(app);return;}}catch(RuntimeException ignored){}
         openBrowser("https://m.youtube.com/");
     }
     /** Opens the phone's own file app. Gen does not read the folders herself here; the owner looks at them in that app. */

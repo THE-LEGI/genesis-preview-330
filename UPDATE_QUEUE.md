@@ -261,6 +261,12 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 68 — released (Gen68)
+1. Music: a new entry in the + menu plays the phone's own music files, with Songs, Albums, Artists, Favourites and search.
+2. Music player: cover, time bar, previous/play/next, shuffle, repeat (all or one), sleep timer and the "Up next" list.
+3. Music in the background: it keeps playing with the screen off, with keys in the notice and on the lock screen; it pauses for calls and when headphones are pulled out.
+4. YouTube: the button now opens the real YouTube app (no bar of Gen on top; the phone's back key leads back).
+
 ## Update 67 — released (Gen67)
 1. Updates: the small "Updates" list closes for good when the Update Center is opened.
 2. Chess: the board really shrinks when the extra rows appear after a game (its old size was remembered), so the bottom buttons are whole; the step buttons are taller.

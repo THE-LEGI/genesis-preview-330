@@ -10,7 +10,7 @@ assert SCREEN.count('if (view != null) view.forceLayout();')==2,'the board is as
 assert 't.setSingleLine(true); t.setMinHeight(dp(46));' in SCREEN,'the step buttons have a comfortable height'
 GAL=open(os.path.join(ROOT,'app','src','main','java','org','genesis','preview','GalleryScreen.java'),encoding='utf-8').read()
 MAN=open(os.path.join(ROOT,'app','src','main','AndroidManifest.xml'),encoding='utf-8').read()
-for word in ('"🖼  Gallery"','"📂  Phone folders"','youTubeLabel()},(d,i)->{','new android.text.style.ImageSpan(sign','case 9:openGallery();break;case 10:openPhoneFolders();break;','case 11:openYouTube();break;','extras.putBinder("android.support.customtabs.extra.SESSION",null)','getLaunchIntentForPackage("com.google.android.youtube")'):
+for word in ('"🖼  Gallery"','"📂  Phone folders"','youTubeLabel()},(d,i)->{','new android.text.style.ImageSpan(sign','case 9:openGallery();break;','openPhoneFolders();break;','openYouTube();break;}','extras.putBinder("android.support.customtabs.extra.SESSION",null)','getLaunchIntentForPackage("com.google.android.youtube")'):
     assert word in MAIN,'the plus menu has the new entry: '+word
 for word in ('READ_MEDIA_IMAGES','READ_MEDIA_VIDEO','READ_MEDIA_VISUAL_USER_SELECTED','android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"'):
     assert word in MAN,'the gallery asks Android for: '+word
