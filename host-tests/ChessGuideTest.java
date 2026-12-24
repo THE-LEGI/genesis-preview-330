@@ -39,6 +39,8 @@ public final class ChessGuideTest {
         { int at = 0; for (int i = 0; i < 6; i++) at = ChessReplay.next(at); ok(at == 0 && ChessReplay.next(5) == 0, "the speed button goes round"); }
         ok(java.util.Arrays.equals(ChessReplay.square(400, 300), new int[]{50, 0, 300}) && java.util.Arrays.equals(ChessReplay.square(300, 400), new int[]{0, 50, 300}) && java.util.Arrays.equals(ChessReplay.square(256, 256), new int[]{0, 0, 256}), "the middle square of a picture");
         ok(ChessReplay.sample(4000, 3000, 256) == 8 && ChessReplay.sample(256, 256, 256) == 1 && ChessReplay.sample(100, 100, 256) == 1 && ChessReplay.sample(600, 5000, 256) == 2, "big pictures are read smaller, never below the wanted size");
+        ok(ChessReplay.cover(400, 300, 264f) == 264f / 300 && ChessReplay.cover(300, 400, 264f) == 264f / 300, "the picture always fills the round window");
+        ok(ChessReplay.hold(50f, 400f, 264f) == 0f && ChessReplay.hold(-500f, 400f, 264f) == -136f && ChessReplay.hold(-60f, 400f, 264f) == -60f && ChessReplay.hold(10f, 264f, 264f) == 0f, "the picture cannot be moved out of the window");
         System.out.println("PASS chess guide " + n + " checks");
     }
 }

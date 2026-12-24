@@ -215,33 +215,63 @@ final class ChessScreen {
             String[] items = has ? new String[]{"📷  " + Lang.t("Take a photo", "Foto aufnehmen"), "🖼  " + Lang.t("Choose from storage", "Aus dem Speicher wählen"), "🗑  " + Lang.t("Remove the picture", "Bild entfernen")} : new String[]{"📷  " + Lang.t("Take a photo", "Foto aufnehmen"), "🖼  " + Lang.t("Choose from storage", "Aus dem Speicher wählen")};
             DialogStyle.builder(a).setTitle(Lang.t("Profile picture", "Profilbild")).setItems(items, (d, i) -> {
                 try {
-                    if (i == 0) a.startActivityForResult(new android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE), PHOTO);      // the phone's camera app takes the photo; Gen needs no camera permission
-                    else if (i == 1) a.startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(android.content.Intent.CATEGORY_OPENABLE), IMAGE);
+                    if (i == 0) {      // the phone's camera app takes the photo; Gen needs no camera permission
+                        android.content.Intent shot = new android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE); photoAt = null;
+                        if (android.os.Build.VERSION.SDK_INT >= 29) try {      // a full-size photo, so it stays sharp when cut; the camera writes it to a place Gen made for it
+                            android.content.ContentValues v = new android.content.ContentValues(); v.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "gen-chess-profile-" + System.currentTimeMillis() + ".jpg"); v.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg"); v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Gen");
+                            photoAt = a.getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                            if (photoAt != null) { shot.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, photoAt); shot.addFlags(android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION); }
+                        } catch (RuntimeException e) { photoAt = null; }
+                        pickStarted = android.os.SystemClock.elapsedRealtime(); a.startActivityForResult(shot, PHOTO);
+                    }
+                    else if (i == 1) { pickStarted = android.os.SystemClock.elapsedRealtime(); a.startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(android.content.Intent.CATEGORY_OPENABLE), IMAGE); }
                     else { if (!faceFile().delete()) DiagLog.add("chess", "profile picture not removed"); faceRead = false; if (nameShown != null) nameShown.run(); }
                 } catch (RuntimeException e) { toast(i == 0 ? Lang.t("No camera app answered.", "Keine Kamera-App hat geantwortet.") : Lang.t("No file picker answered.", "Keine Dateiauswahl hat geantwortet.")); }
             }).show();
         }
         void toast(String text) { try { android.widget.Toast.makeText(a, text, android.widget.Toast.LENGTH_LONG).show(); } catch (RuntimeException ignored) {} }
-        /** Reads the photo or the chosen file, cuts the middle square, shrinks it to 256 points and keeps it. Web addresses are not read. */
-        void takePicture(int request, android.content.Intent data) {
-            Bitmap src = null;
+        android.net.Uri photoAt;
+        /** Reads a picture file of the phone, at most about 1,000 points on its short side, turned upright. Web addresses are not read. */
+        Bitmap readPicture(android.net.Uri uri) throws java.io.IOException {
+            if (uri == null || !"content".equals(uri.getScheme())) return null;
+            android.graphics.BitmapFactory.Options size = new android.graphics.BitmapFactory.Options(); size.inJustDecodeBounds = true;
+            try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { android.graphics.BitmapFactory.decodeStream(in, null, size); }
+            if (size.outWidth <= 0 || size.outHeight <= 0) return null;
+            android.graphics.BitmapFactory.Options read = new android.graphics.BitmapFactory.Options(); read.inSampleSize = ChessReplay.sample(size.outWidth, size.outHeight, 720); Bitmap src;
+            try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { src = android.graphics.BitmapFactory.decodeStream(in, null, read); }
+            int turn = 0; try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { int o = new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1); turn = o == 6 ? 90 : o == 3 ? 180 : o == 8 ? 270 : 0; } catch (java.io.IOException | RuntimeException ignored) {}
+            if (src != null && turn != 0) { android.graphics.Matrix m = new android.graphics.Matrix(); m.postRotate(turn); src = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, true); }
+            return src;
+        }
+        /** The camera or the picker answered: read the picture and let the owner cut it. */
+        void takePicture(int request, int result, android.content.Intent data) {
+            android.net.Uri shot = photoAt; photoAt = null; Bitmap src = null;
             try {
-                if (request == PHOTO) { Object o = data.getExtras() == null ? null : data.getExtras().get("data"); if (o instanceof Bitmap) src = (Bitmap) o; }
-                else if (data.getData() != null && "content".equals(data.getData().getScheme())) {
-                    android.net.Uri uri = data.getData(); android.graphics.BitmapFactory.Options size = new android.graphics.BitmapFactory.Options(); size.inJustDecodeBounds = true;
-                    try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { android.graphics.BitmapFactory.decodeStream(in, null, size); }
-                    if (size.outWidth > 0 && size.outHeight > 0) {
-                        android.graphics.BitmapFactory.Options read = new android.graphics.BitmapFactory.Options(); read.inSampleSize = ChessReplay.sample(size.outWidth, size.outHeight, 256);
-                        try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { src = android.graphics.BitmapFactory.decodeStream(in, null, read); }
-                        int turn = 0; try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { int o = new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1); turn = o == 6 ? 90 : o == 3 ? 180 : o == 8 ? 270 : 0; } catch (java.io.IOException | RuntimeException ignored) {}
-                        if (src != null && turn != 0) { android.graphics.Matrix m = new android.graphics.Matrix(); m.postRotate(turn); src = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, true); }
-                    }
+                if (result == Activity.RESULT_OK) {
+                    if (request == PHOTO) { if (shot != null) src = readPicture(shot); if (src == null && data != null) { Object o = data.getExtras() == null ? null : data.getExtras().get("data"); if (o instanceof Bitmap) src = (Bitmap) o; } }
+                    else if (data != null) src = readPicture(data.getData());
+                    if (src == null) toast(Lang.t("I could not read that picture.", "Ich konnte dieses Bild nicht lesen."));
                 }
-                if (src == null) { toast(Lang.t("I could not read that picture.", "Ich konnte dieses Bild nicht lesen.")); return; }
-                int[] cut = ChessReplay.square(src.getWidth(), src.getHeight()); Bitmap small = Bitmap.createScaledBitmap(Bitmap.createBitmap(src, cut[0], cut[1], cut[2], cut[2]), 256, 256, true);
-                try (java.io.FileOutputStream out = new java.io.FileOutputStream(faceFile())) { small.compress(Bitmap.CompressFormat.PNG, 100, out); }
-                faceRead = false; if (nameShown != null && atMenu) nameShown.run();
-            } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) { DiagLog.add("chess", "profile picture not saved: " + e.getClass().getSimpleName()); toast(Lang.t("I could not save that picture.", "Ich konnte dieses Bild nicht speichern.")); }
+            } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) { DiagLog.add("chess", "profile picture not read: " + e.getClass().getSimpleName()); toast(Lang.t("I could not read that picture.", "Ich konnte dieses Bild nicht lesen.")); }
+            if (shot != null) try { a.getContentResolver().delete(shot, null, null); } catch (RuntimeException ignored) {}      // the full-size photo was only needed for cutting; it does not stay in the gallery
+            if (src != null && !closed) cutPicture(src);
+        }
+        /** Update 63: the owner moves and zooms the picture inside a circle; what the circle shows becomes the profile picture. */
+        void cutPicture(final Bitmap src) {
+            final CropView crop = new CropView(a, src); LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL); box.setGravity(Gravity.CENTER_HORIZONTAL); box.setPadding(dp(16), dp(6), dp(16), 0);
+            TextView how = label(Lang.t("Move the picture with one finger. Zoom with two fingers or with the slider.", "Bewege das Bild mit einem Finger. Zoome mit zwei Fingern oder mit dem Regler."), 13, SECOND, false); how.setPadding(0, 0, 0, dp(8)); box.addView(how);
+            box.addView(crop, new LinearLayout.LayoutParams(dp(264), dp(264)));
+            android.widget.SeekBar zoom = new android.widget.SeekBar(a); zoom.setMax(100); zoom.setPadding(dp(18), dp(12), dp(18), dp(4)); zoom.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT)); zoom.setThumbTintList(android.content.res.ColorStateList.valueOf(ACCENT)); zoom.setContentDescription("Zoom");
+            zoom.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar b, int value, boolean byOwner) { if (byOwner) crop.zoom(1f + value / 100f * (CropView.MAX - 1f)); }
+                @Override public void onStartTrackingTouch(android.widget.SeekBar b) {} @Override public void onStopTrackingTouch(android.widget.SeekBar b) {}
+            });
+            crop.onZoom = () -> zoom.setProgress(Math.round((crop.times() - 1f) / (CropView.MAX - 1f) * 100)); box.addView(zoom, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            DialogStyle.builder(a).setTitle(Lang.t("Cut the picture", "Bild zuschneiden")).setView(box).setNegativeButton(Lang.t("Cancel", "Abbrechen"), null)
+                .setPositiveButton(Lang.t("Use it", "Verwenden"), (d, w) -> {
+                    try { Bitmap small = crop.result(256); try (java.io.FileOutputStream out = new java.io.FileOutputStream(faceFile())) { small.compress(Bitmap.CompressFormat.PNG, 100, out); } faceRead = false; if (nameShown != null && atMenu) nameShown.run(); }
+                    catch (java.io.IOException | RuntimeException | OutOfMemoryError e) { DiagLog.add("chess", "profile picture not saved: " + e.getClass().getSimpleName()); toast(Lang.t("I could not save that picture.", "Ich konnte dieses Bild nicht speichern.")); }
+                }).show();
         }
 
         /** The first letter of the name in upper case, or a pawn when there is no name. */
@@ -898,6 +928,46 @@ final class ChessScreen {
         }
     }
 
+    /** Update 63: a picture that is moved with one finger and zoomed with two; the circle shows what is kept. */
+    private static final class CropView extends View {
+        static final float MAX = 4f;
+        final Bitmap src; final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG); final android.graphics.Matrix at = new android.graphics.Matrix(); final android.graphics.Path veil = new android.graphics.Path();
+        float scale, least, x, y, lastX, lastY; boolean moving; Runnable onZoom; final android.view.ScaleGestureDetector pinch;
+        CropView(Context c, Bitmap src) {
+            super(c); this.src = src;
+            pinch = new android.view.ScaleGestureDetector(c, new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScale(android.view.ScaleGestureDetector d) { zoomAt(scale * d.getScaleFactor(), d.getFocusX(), d.getFocusY()); if (onZoom != null) onZoom.run(); return true; }
+            });
+        }
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) { least = ChessReplay.cover(src.getWidth(), src.getHeight(), w); scale = least; x = (w - src.getWidth() * scale) / 2; y = (h - src.getHeight() * scale) / 2; veil.reset(); veil.setFillType(android.graphics.Path.FillType.EVEN_ODD); veil.addRect(0, 0, w, h, android.graphics.Path.Direction.CW); veil.addCircle(w / 2f, h / 2f, w / 2f, android.graphics.Path.Direction.CW); }
+        float times() { return least <= 0 ? 1f : scale / least; }
+        void zoom(float times) { zoomAt(least * times, getWidth() / 2f, getHeight() / 2f); }
+        void zoomAt(float to, float fx, float fy) {
+            if (least <= 0) return; float next = Math.max(least, Math.min(least * MAX, to)), k = next / scale; x = fx - (fx - x) * k; y = fy - (fy - y) * k; scale = next; hold(); invalidate();
+        }
+        void hold() { x = ChessReplay.hold(x, src.getWidth() * scale, getWidth()); y = ChessReplay.hold(y, src.getHeight() * scale, getHeight()); }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            pinch.onTouchEvent(e); if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: lastX = e.getX(); lastY = e.getY(); moving = true; break;
+                case MotionEvent.ACTION_POINTER_DOWN: case MotionEvent.ACTION_POINTER_UP: moving = false; break;      // after a pinch the next single touch starts fresh
+                case MotionEvent.ACTION_MOVE: if (moving && e.getPointerCount() == 1 && !pinch.isInProgress()) { x += e.getX() - lastX; y += e.getY() - lastY; lastX = e.getX(); lastY = e.getY(); hold(); invalidate(); } break;
+                default: moving = false;
+            }
+            return true;
+        }
+        @Override protected void onDraw(Canvas c) {
+            at.reset(); at.postScale(scale, scale); at.postTranslate(x, y); c.drawBitmap(src, at, paint);
+            paint.setStyle(Paint.Style.FILL); paint.setColor(0xB0100E18); c.drawPath(veil, paint);
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(getWidth() / 90f); paint.setColor(0xFFB39DFF); c.drawCircle(getWidth() / 2f, getHeight() / 2f, getWidth() / 2f - paint.getStrokeWidth() / 2, paint); paint.setStyle(Paint.Style.FILL);
+        }
+        /** What the window shows, as a square picture of the given size. */
+        Bitmap result(int size) {
+            Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(out); float k = size / (float) Math.max(1, getWidth());
+            android.graphics.Matrix m = new android.graphics.Matrix(); m.postScale(scale, scale); m.postTranslate(x, y); m.postScale(k, k); c.drawBitmap(src, m, new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG)); return out;
+        }
+    }
+
     /** Update 59: one thin row of taken pieces. Above the board: the pieces Gen took. Below: the pieces the owner took. Every piece stays visible; no numbers. */
     private static final class TakenView extends View {
         private static final int[] ORDER = {ChessRules.Q, ChessRules.R, ChessRules.B, ChessRules.N, ChessRules.P};
@@ -1017,7 +1087,10 @@ final class ChessScreen {
     /** Update 63: request numbers for the profile picture, and the open chess window that receives the answer. */
     static final int PHOTO = 3601, IMAGE = 3602;
     private static Game live;
-    static void picture(int request, int result, android.content.Intent data) { Game g = live; if (g == null || g.closed || result != Activity.RESULT_OK || data == null) return; g.takePicture(request, data); }
+    private static long pickStarted;
+    /** True while the camera or the picker for the profile picture is open (for five minutes at most). */
+    static boolean picking() { return live != null && !live.closed && pickStarted > 0 && android.os.SystemClock.elapsedRealtime() - pickStarted < 300_000L; }
+    static void picture(int request, int result, android.content.Intent data) { pickStarted = 0; Game g = live; if (g == null || g.closed) return; g.takePicture(request, result, data); }
 
     static void open(final Activity a) {
         if (a == null || a.isFinishing()) return;
