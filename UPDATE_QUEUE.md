@@ -263,6 +263,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 
 ## Update 67 — collecting (not released)
 1. Updates: the small "Updates" list closes for good when the Update Center is opened.
+2. Chess: the board really shrinks when the extra rows appear after a game (its old size was remembered), so the bottom buttons are whole; the step buttons are taller.
 
 ## Update 66 — released (Gen66)
 1. Chess: the board takes exactly the room that is left, so the bottom buttons never slide off the screen.

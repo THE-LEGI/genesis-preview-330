@@ -832,10 +832,12 @@ final class ChessScreen {
                 @Override protected void onMeasure(int w, int h) {
                     int have = MeasureSpec.getSize(h);
                     if (MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED && have > 0) {
-                        boardCap = 0; super.onMeasure(w, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)); int rest = getMeasuredHeight();
+                        // Update 67: Android remembers the last size of a view and does not ask again. The board must be asked again each time, or it keeps the big size from play when the extra rows appear after the game. That was why the bottom buttons were still cut.
+                        boardCap = 0; if (view != null) view.forceLayout(); super.onMeasure(w, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)); int rest = getMeasuredHeight();
                         if (puzzle == null && movesScroll != null) rest += dp(56) - movesScroll.getMeasuredHeight();      // the words about a move always get the same small room, so the board does not change its size from move to move
                         boardCap = Math.max(dp(140), have - rest);
                     } else boardCap = Integer.MAX_VALUE;
+                    if (view != null) view.forceLayout();
                     super.onMeasure(w, h);
                 }
             };
@@ -861,7 +863,7 @@ final class ChessScreen {
             TextView back = chip("◀", v -> lookBack((review < 0 ? board.ply : review) - 1)), on = chip("▶", v -> lookBack((review < 0 ? board.ply : review) + 1)); analyse = chip("", v -> analyse());
             TextView first = chip("⏮", v -> { stopReplay(); lookBack(0); }), last = chip("⏭", v -> { stopReplay(); lookBack(board.ply); });
             first.setContentDescription(Lang.t("First move", "Erster Zug")); back.setContentDescription(Lang.t("One move back", "Ein Zug zurück")); on.setContentDescription(Lang.t("One move on", "Ein Zug weiter")); last.setContentDescription(Lang.t("Last move", "Letzter Zug"));
-            for (TextView t : new TextView[]{first, back, on, last, analyse}) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, t == analyse ? 2.4f : 1); lp.setMargins(dp(3), 0, dp(3), 0); t.setSingleLine(true); t.setPadding(dp(6), 0, dp(6), 0); reviewRow.addView(t, lp); }
+            for (TextView t : new TextView[]{first, back, on, last, analyse}) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, t == analyse ? 2.4f : 1); lp.setMargins(dp(3), 0, dp(3), 0); t.setSingleLine(true); t.setMinHeight(dp(46)); t.setPadding(dp(6), 0, dp(6), 0); reviewRow.addView(t, lp); }      // the height is set after the one-line rule, which would otherwise make these buttons very flat
             // Update 63: a finished game is played back like a video: play or pause, a bar to move through it, and the speed.
             replayRow = new LinearLayout(a); replayRow.setGravity(Gravity.CENTER_VERTICAL); replayRow.setPadding(0, 0, 0, dp(6));
             replayKey = chip("▶", v -> { if (playing) stopReplay(); else startReplay(); }); replayKey.setPadding(0, 0, 0, 0); replayKey.setContentDescription(Lang.t("Play or pause", "Abspielen oder anhalten")); replayRow.addView(replayKey, new LinearLayout.LayoutParams(dp(52), dp(48)));
