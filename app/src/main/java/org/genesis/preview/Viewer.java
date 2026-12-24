@@ -209,9 +209,16 @@ final class Viewer {
         };
         web.setWebChromeClient(chrome);
         final String agent = s.getUserAgentString();
+        // Update 70: when the owner taps a website's own download button and the site hands out a video, sound or picture, it is saved at once.
+        // The tap is the request, so there is no second question. Without a fresh tap (a page that starts a download by itself) Gen still asks first.
+        final long[] touched = {0};
+        web.setOnTouchListener((v, e) -> { if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) touched[0] = android.os.SystemClock.elapsedRealtime(); return false; });
         web.setDownloadListener((fileUrl, userAgent, disposition, mime, length) -> {
             if (!allowed(fileUrl)) return;
-            askSave(a, h, fileUrl, mime == null ? "" : mime, length, agent, web.getUrl());
+            String m = mime == null ? "" : mime.toLowerCase(java.util.Locale.ROOT);
+            boolean media = m.startsWith("video/") || m.startsWith("audio/") || m.startsWith("image/") || !kind(fileUrl).isEmpty();
+            if (media && ViewerRules.fresh(touched[0], android.os.SystemClock.elapsedRealtime())) download(a, h, fileUrl, agent, web.getUrl());
+            else askSave(a, h, fileUrl, m, length, agent, web.getUrl());
         });
         web.setOnLongClickListener(v -> {
             WebView.HitTestResult hit = web.getHitTestResult();

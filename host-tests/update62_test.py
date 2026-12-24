@@ -14,7 +14,7 @@ ok('ChessTint.place(look)' in SCREEN and 'peek[0] = ChessTint.SHOWN[i];' in SCRE
 ok('bright ? ChessTint.TAKEN_WHITE : ChessTint.TAKEN_BLACK' in SCREEN and 'TAKEN_BLACK = 0xFF000000' in TINT,'taken pieces are plain white and plain black on every board')
 ok('line.setBackground(glass(dp(16))); return line;' in SCREEN and 'panel(movesScroll);' in SCREEN,'a lighter band behind the taken pieces and the move list')
 ok('String title = won ? Lang.t("You won!", "Du hast gewonnen!") :' in SCREEN and '" won!"' not in SCREEN,'the result card says You won')
-ok('art.setImageBitmap(ChessArt.piece(a, set, boardIndex(), human * kind));' in SCREEN and 'row.setOnClickListener(v -> { if (box[0] != null) box[0].dismiss(); play(board.find(from, to, kind)); });' in SCREEN and 'list.setOrientation(LinearLayout.VERTICAL)' in SCREEN,'promotion: a list with the chosen piece in front of each word')
+ok('art.setImageBitmap(ChessArt.piece(a, set, boardIndex(), me() * kind));' in SCREEN and 'row.setOnClickListener(v -> { if (box[0] != null) box[0].dismiss(); play(board.find(from, to, kind)); });' in SCREEN and 'list.setOrientation(LinearLayout.VERTICAL)' in SCREEN,'promotion: a list with the chosen piece in front of each word')
 ok('for (String[] r : ChessGuide.PAGES)' in SCREEN and 'new Diagram(this, r[5], ChessGuide.dots(r[5], r[6]), ChessGuide.arrows(r[7]))' in SCREEN,'the rules page shows every page with its picture')
 ok('medal.setText(ChessAwards.icon(w));' in SCREEN and 'ChessAwards.TIER[ChessAwards.tier(w)]' in SCREEN,'every achievement has a medal with its own picture')
 ok('ChessGuideTest' in CI,'CI checks the rule pictures')

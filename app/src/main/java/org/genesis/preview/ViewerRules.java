@@ -7,6 +7,8 @@ final class ViewerRules {
     private ViewerRules() {}
 
     /** Only HTTPS, no addresses inside the phone or the home network. Plain rule, checked by a host test. */
+    /** Update 70: a download counts as asked for by the owner when they touched the page within the last eight seconds. */
+    static boolean fresh(long touchedAt, long now) { return touchedAt > 0 && now >= touchedAt && now - touchedAt <= 8000; }
     static boolean allowed(String url) {
         if (url == null) return false;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("^https://([^/?#@\\s]+)(?:[/?#].*)?$").matcher(url.trim());

@@ -43,13 +43,17 @@ document.querySelectorAll('video,audio').forEach(function(m){
   m.querySelectorAll('source[src]').forEach(function(s){add(s.src,k,(s.getAttribute('label')||s.getAttribute('res')||s.getAttribute('size')||'')+' '+l);});
 });
 meta(['og:video:secure_url','og:video:url','og:video'],'video');meta(['og:audio:secure_url','og:audio:url','og:audio'],'audio');
+var HASV=!!document.querySelector('video,meta[property="og:video"],meta[property="og:video:url"]'),HASA=!!document.querySelector('audio,meta[property="og:audio"]');
 document.querySelectorAll('a[href]').forEach(function(a){
-  var u=abs(a.href);if(!u)return;var p=path(u),t=clean(a.innerText||a.title||a.getAttribute('download'));
+  var u=abs(a.href);if(!u)return;var p=path(u),t=clean(a.innerText||a.title||a.getAttribute('aria-label')||a.getAttribute('download'));
   if(V.test(p))add(u,'video',t);else if(A.test(p))add(u,'audio',t);
   else if(I.test(p)){if(/original|full ?size|full ?res|hi-?res|download|view larger|originalbild|volle gr/i.test(t))add(u,'image',t||'Original');}
-  else if(a.hasAttribute('download')||/\b(download|herunterladen)\b/i.test(t)||/^\s*(mp4|webm|mkv|mov|mp3|flac|wav|m4a|ogg)\b/i.test(t)){
+  else if(a.hasAttribute('download')||/\b(downloads?|herunterladen|speichern|t\u00e9l\u00e9charger|descargar|scarica)\b/i.test(t)||/^\s*(mp4|webm|mkv|mov|mp3|flac|wav|m4a|ogg)\b/i.test(t)){
     /* a download link whose address does not end in a file name, e.g. "MP4 - 1280x720 (428 MB)" */
     if(/\b(mp4|webm|mkv|mov|m4v)\b/i.test(t))add(u,'video',t);else if(/\b(mp3|flac|wav|m4a|ogg|opus|aac)\b/i.test(t))add(u,'audio',t);
+    /* Update 70: the site's own download link without a format in its name. It is listed when the page plays a video or a sound, or when the
+       link is marked as a download by the page itself. Whether it really is a media file is checked when it is fetched; a page is never saved. */
+    else if(a.hasAttribute('download')||HASV||HASA)add(u,HASV?'video':'audio','\u2B07 '+(t||'Download'));
   }
 });
 meta(['og:image:secure_url','og:image:url','og:image'],'image');

@@ -261,6 +261,11 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 70 — collecting (not released)
+1. Chess with a friend: on the start page the opponent is Gen or a friend on this phone; both sides are moved by hand, White at the bottom, and such games are not counted.
+2. Tic Tac Toe: a new game against Gen (easy, medium, hard) or a friend, on 3×3, 4×4 and 5×5 boards, with a kept score.
+3. Downloads: a website's own "Download" links are listed under Files, and tapping a site's download button saves a video, sound or picture at once.
+
 ## Update 69 — released (Gen69)
 1. Music look: drawn signs instead of emoji, albums as a grid of covers, coloured frames for songs without a cover, a time line in the small player, and a large player that takes on the cover's colour.
 2. Play next: holding a song (or its three dots) offers "Play next"; each further song is put behind those already waiting.

@@ -4105,9 +4105,11 @@ public class MainActivity extends Activity {
     }
     // Update 58: all games in one place. Chess is the first; more follow.
     private void gamesMenu(){
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Games","Spiele")).setItems(new String[]{Lang.t("♟  Chess","♟  Schach"),Lang.t("❌⭕  Tic Tac Toe (coming later)","❌⭕  Tic-Tac-Toe (kommt später)")},(d,i)->{hideKeyboard();stopSpeech();
-            if(i==0)ChessScreen.open(this);else Toast.makeText(this,Lang.t("Tic Tac Toe is not built yet. It comes in a later update.","Tic-Tac-Toe ist noch nicht gebaut. Es kommt in einem späteren Update."),Toast.LENGTH_LONG).show();}).show();// Update 61: the place for Tic Tac Toe is there; the game itself is not built yet
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Games","Spiele")).setItems(new String[]{Lang.t("♟  Chess","♟  Schach"),Lang.t("❌⭕  Tic Tac Toe","❌⭕  Tic-Tac-Toe")},(d,i)->{hideKeyboard();stopSpeech();
+            if(i==0)ChessScreen.open(this);else TicTacScreen.open(this);// Update 70: Tic Tac Toe is built
+        }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
+
     private CreateStudio.Host studioHost(){
         MainActivity self=this;
         return new CreateStudio.Host(){

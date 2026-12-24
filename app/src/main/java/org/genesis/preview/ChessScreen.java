@@ -114,7 +114,7 @@ final class ChessScreen {
         final Activity a; final SharedPreferences prefs; final Handler ui = new Handler(Looper.getMainLooper()); final Dialog dialog; final FrameLayout frame; final ChessSound sound = new ChessSound();
         ChessRules board = new ChessRules(), shown; final List<String> sans = new ArrayList<>();
         int human = 1, side = 1, level = 2, genElo = 700, playElo = 700, menuY, look = 0, set = 3, selected = -1, hintFrom = -1, hintTo = -1, token, review = -1;
-        boolean original, thinking, closed, helped, counted, inGame, atMenu, viewing, dropped, cardHidden;
+        boolean original, thinking, closed, helped, counted, inGame, atMenu, viewing, dropped, cardHidden, friend, duo;      // Update 70: friend = the owner chose a friend as opponent; duo = the running game is such a game
         ChessBrain brain; final int[] targets = new int[64], targetMove = new int[64]; final boolean[] targetSpecial = new boolean[64]; int targetCount;
         int boardCap = Integer.MAX_VALUE; final TextView[] ahead = new TextView[2]; final View[] lamps = new View[2]; TextView opened; int eloChange, gained; boolean rated;
         BoardView view; TextView status, moves, line; ScrollView movesScroll; HorizontalScrollView lineScroll; final TextView[] keys = new TextView[4]; LinearLayout reviewRow; TextView analyse; TakenView takenTop, takenBottom;
@@ -137,7 +137,13 @@ final class ChessScreen {
         int boardIndex() { return original ? ChessArt.ORIGINAL : look; }
         Bitmap art(int piece) { return ChessArt.piece(a, set, boardIndex(), piece); }
 
+        /** Update 70: true while two people play each other on this phone. Then nobody is "Gen": both sides are moved by hand and nothing is counted. */
+        boolean two() { return duo && puzzle == null && !viewing; }
+        /** The side that may be moved by hand right now. */
+        int me() { return two() ? board.side : human; }
+
         void load() {
+            friend = prefs.getBoolean("friend", false); duo = prefs.getBoolean("duo", false);
             human = prefs.getInt("human", 1) == -1 ? -1 : 1; side = prefs.getInt("side", 1); level = Math.max(1, Math.min(ChessBrain.LEVELS, prefs.getInt("level", 2)));
             genElo = Math.max(ChessBrain.ELO_MIN, Math.min(ChessBrain.ELO_MAX, prefs.getInt("genElo", ChessAwards.LEVEL_ELO[level]))); level = ChessAwards.band(genElo); playElo = prefs.getInt("playElo", genElo);
             look = Math.max(0, Math.min(ChessTint.BOARDS - 1, prefs.getInt("board", ChessTint.FIRST))); set = Math.max(0, Math.min(ChessTint.SETS.length - 1, prefs.getInt("set", 3)));
@@ -156,11 +162,11 @@ final class ChessScreen {
         }
 
         void save() {
-            SharedPreferences.Editor e = prefs.edit().putInt("side", side).putInt("level", level).putInt("genElo", genElo).putInt("board", look).putInt("set", set).putBoolean("original", original).putBoolean("sound", sound.on).putInt("volume", Math.round(sound.volume() * 100));
+            SharedPreferences.Editor e = prefs.edit().putBoolean("friend", friend).putInt("side", side).putInt("level", level).putInt("genElo", genElo).putInt("board", look).putInt("set", set).putBoolean("original", original).putBoolean("sound", sound.on).putInt("volume", Math.round(sound.volume() * 100));
             if (!viewing && puzzle == null) {       // an old game or a puzzle that is only being looked at never replaces the game in progress
                 StringBuilder out = new StringBuilder();
                 for (int i = 0; i < board.ply; i++) { if (i > 0) out.append(','); out.append(board.moveAt(i)); }
-                e.putString("moves", out.toString()).putInt("playElo", playElo).putInt("human", human).putBoolean("helped", helped).putBoolean("counted", counted);
+                e.putString("moves", out.toString()).putInt("playElo", playElo).putInt("human", human).putBoolean("duo", duo).putBoolean("helped", helped).putBoolean("counted", counted);
             }
             e.apply();
         }
@@ -322,8 +328,8 @@ final class ChessScreen {
         void stopThinking() { stopReplay(); token++; thinking = false; if (brain != null) brain.cancel(); if (judging != null) { judging.cancel(); judging = null; } }
 
         void newGame() {
-            leaveMenu(); stopThinking(); viewing = false; judged = null; cardHidden = false; animFrom = -1; playElo = genElo; human = side == 0 ? ((System.nanoTime() & 1) == 0 ? 1 : -1) : side; board = new ChessRules(); sans.clear(); selected = -1; targetCount = 0; hintFrom = hintTo = -1; helped = false; counted = false; review = -1; shown = null;
-            save(); showGame(); if (board.side != human) think();
+            leaveMenu(); stopThinking(); viewing = false; judged = null; cardHidden = false; animFrom = -1; playElo = genElo; puzzle = null; duo = friend; human = duo ? 1 : side == 0 ? ((System.nanoTime() & 1) == 0 ? 1 : -1) : side; board = new ChessRules(); sans.clear(); selected = -1; targetCount = 0; hintFrom = hintTo = -1; helped = false; counted = false; review = -1; shown = null;
+            save(); showGame(); if (!two() && board.side != human) think();
         }
 
         /** Where the rook stands in a castling move. */
@@ -337,7 +343,7 @@ final class ChessScreen {
         /** Update 59: special moves show up from either piece. King: the castling square and the rook. Rook: the king. Pawn: en passant and promotion. */
         void select(int s) {
             selected = -1; targetCount = 0;
-            if (s < 0 || board.sq[s] * human <= 0) return;
+            if (s < 0 || board.sq[s] * me() <= 0) return;
             int[] m = new int[256]; int n = board.legal(m); boolean rook = Math.abs(board.sq[s]) == ChessRules.R;
             for (int i = 0; i < n; i++) {
                 int f = ChessRules.flags(m[i]); boolean castle = (f & ChessRules.F_CASTLE) != 0;
@@ -349,7 +355,7 @@ final class ChessScreen {
 
         int targetAt(int s) { for (int i = 0; i < targetCount; i++) if (targets[i] == s) return i; return -1; }
         boolean target(int s) { return targetAt(s) >= 0; }
-        boolean mayMove() { return !closed && !thinking && !viewing && !(puzzle != null && puzzleSolved) && review < 0 && board.side == human && board.status() == ChessRules.PLAYING; }
+        boolean mayMove() { return !closed && !thinking && !viewing && !(puzzle != null && puzzleSolved) && review < 0 && (two() || board.side == human) && board.status() == ChessRules.PLAYING; }
 
         void tap(int s) {
             if (!mayMove()) { if (board.status() != ChessRules.PLAYING && !cardHidden) { cardHidden = true; view.invalidate(); } return; }
@@ -364,7 +370,7 @@ final class ChessScreen {
                 for (int i = 0; i < kinds.length; i++) {
                     final int kind = kinds[i]; LinearLayout row = new LinearLayout(a); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(12), dp(6), dp(12), dp(6));
                     GradientDrawable edge = new GradientDrawable(); edge.setColor(0xFF23212F); edge.setCornerRadius(dp(14)); row.setBackground(edge);
-                    android.widget.ImageView art = new android.widget.ImageView(a); art.setImageBitmap(ChessArt.piece(a, set, boardIndex(), human * kind)); row.addView(art, new LinearLayout.LayoutParams(dp(44), dp(44)));
+                    android.widget.ImageView art = new android.widget.ImageView(a); art.setImageBitmap(ChessArt.piece(a, set, boardIndex(), me() * kind)); row.addView(art, new LinearLayout.LayoutParams(dp(44), dp(44)));
                     TextView word = label(words[i], 17, TEXT, false); word.setPadding(dp(14), 0, 0, 0); row.addView(word);
                     row.setContentDescription(words[i]); row.setOnClickListener(v -> { if (box[0] != null) box[0].dismiss(); play(board.find(from, to, kind)); });
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); lp.setMargins(0, dp(4), 0, dp(4)); list.addView(row, lp);
@@ -386,7 +392,7 @@ final class ChessScreen {
             int state = board.status(); sound.play(state != ChessRules.PLAYING ? ChessSound.END : board.inCheck() ? ChessSound.CHECK : takes ? ChessSound.CAPTURE : ChessSound.MOVE);
             if (state != ChessRules.PLAYING) { endAt = android.os.SystemClock.uptimeMillis(); cardHidden = false; }
             save(); refresh();
-            if (state == ChessRules.PLAYING && board.side != human) think();
+            if (state == ChessRules.PLAYING && !two() && board.side != human) think();
         }
 
         void think() {
@@ -407,7 +413,9 @@ final class ChessScreen {
 
         void undo() {
             if (closed || viewing || puzzle != null || board.ply == 0) return;
-            stopThinking(); count("takebacks");
+            stopThinking();
+            if (two()) { board.unmake(); sans.remove(sans.size() - 1); selected = -1; targetCount = 0; hintFrom = hintTo = -1; animFrom = -1; save(); refresh(); return; }      // between two people one move goes back
+            count("takebacks");
             // Back to the owner's last own turn: her answer and the owner's move before it.
             do { board.unmake(); sans.remove(sans.size() - 1); } while (board.ply > 0 && board.side != human);
             selected = -1; targetCount = 0; hintFrom = hintTo = -1; helped = true; animFrom = -1; save(); refresh();
@@ -416,7 +424,7 @@ final class ChessScreen {
 
         void hint() {
             if (!mayMove() || puzzle != null) return;
-            count("hints"); thinking = true; helped = true; final int mine = ++token; final ChessBrain b = new ChessBrain(copy(board.ply), System.nanoTime()); brain = b; refresh();
+            if (!two()) count("hints"); thinking = true; helped = true; final int mine = ++token; final ChessBrain b = new ChessBrain(copy(board.ply), System.nanoTime()); brain = b; refresh();
             say(Lang.t("I look for a good move for you…", "Ich suche einen guten Zug für dich…"));
             new Thread(() -> {
                 int m = 0; try { m = b.choose(6, 1500, 0); } catch (RuntimeException ignored) {}
@@ -465,7 +473,7 @@ final class ChessScreen {
                     for (ChessReview.Move m : done.moves) if (m.white == (human == 1)) worst = Math.max(worst, m.label);
                     if (!viewing && !helped) {       // judged achievements only for a game just played without help
                         if (worst < ChessReview.BLUNDER) stats.put("noblunder", 1); if (worst < ChessReview.MISTAKE) stats.put("nomistake", 1);
-                        if (board.status() == ChessRules.MATE && board.side != human) for (int mark : new int[]{70, 80, 90, 95}) if (mine >= mark) stats.put("acc." + mark, 1);
+                        if (!duo && board.status() == ChessRules.MATE && board.side != human) for (int mark : new int[]{70, 80, 90, 95}) if (mine >= mark) stats.put("acc." + mark, 1);
                     }
                     earn(); firstWeak(); });
             }, "genesis-chess-review");
@@ -498,15 +506,17 @@ final class ChessScreen {
             if (puzzle != null) { refreshPuzzle(); return; }
             int state = board.status(); String line; boolean over = state != ChessRules.PLAYING; String opening = ChessBook.title(shown != null ? shown : board, Lang.german());
             if (!over) {
-                line = (thinking && board.side != human ? Lang.t("I am thinking…", "Ich denke nach…")
+                line = two() ? (board.side == 1 ? Lang.t("White to move", "Weiß ist am Zug") : Lang.t("Black to move", "Schwarz ist am Zug")) + (board.inCheck() ? Lang.t(" · check!", " · Schach!") : "") + (hintFrom >= 0 ? Lang.t(" · idea: ", " · Idee: ") + ChessRules.name(hintFrom) + "–" + ChessRules.name(hintTo) : "")
+                    : (thinking && board.side != human ? Lang.t("I am thinking…", "Ich denke nach…")
                     : (board.side == human ? Lang.t("Your move", "Du bist am Zug") : Lang.t("My move", "Ich bin am Zug")) + (board.inCheck() ? Lang.t(" · check!", " · Schach!") : "")
                       + (hintFrom >= 0 ? Lang.t(" · my idea: ", " · meine Idee: ") + ChessRules.name(hintFrom) + "–" + ChessRules.name(hintTo) : ""))
                     ;
             } else {
                 String result; String key;
-                if (state == ChessRules.MATE) { boolean won = board.side != human; result = won ? Lang.t("Checkmate. You won!", "Schachmatt. Du hast gewonnen!") : Lang.t("Checkmate. I won.", "Schachmatt. Ich habe gewonnen."); key = won ? "win" : "loss"; }
+                if (state == ChessRules.MATE) { boolean won = board.side != human; result = two() ? (board.side == -1 ? Lang.t("Checkmate. White won!", "Schachmatt. Weiß hat gewonnen!") : Lang.t("Checkmate. Black won!", "Schachmatt. Schwarz hat gewonnen!")) : won ? Lang.t("Checkmate. You won!", "Schachmatt. Du hast gewonnen!") : Lang.t("Checkmate. I won.", "Schachmatt. Ich habe gewonnen."); key = won ? "win" : "loss"; }
                 else { key = "draw"; result = state == ChessRules.STALEMATE ? Lang.t("Draw: stalemate (no legal move, no check).", "Remis: Patt (kein erlaubter Zug, kein Schach).") : state == ChessRules.DRAW_FIFTY ? Lang.t("Draw: 50 moves without a capture or pawn move.", "Remis: 50 Züge ohne Schlagen oder Bauernzug.") : state == ChessRules.DRAW_REPEAT ? Lang.t("Draw: the same position three times.", "Remis: dreimal dieselbe Stellung.") : Lang.t("Draw: too little material to mate.", "Remis: zu wenig Material zum Mattsetzen."); }
                 lastResult = result;
+                if (!counted && !viewing && two()) { counted = true; rated = false; save(); }      // a game between two people is not counted: no score, no Elo, no achievements, not in the last games
                 if (!counted && !viewing) { counted = true; keep(key); rated = !helped; final int was = elo, had = have.size();
                     if (!helped) {       // only games played without take-back and hint count for the score, the Elo and the achievements
                         int range = ChessAwards.band(playElo);
@@ -515,7 +525,7 @@ final class ChessScreen {
                         ChessAwards.game(stats, game, human, range, look, set, original); elo = ChessAwards.eloAgainst(elo, playElo, "win".equals(key) ? 1 : "loss".equals(key) ? 0 : 0.5); earn(); eloChange = elo - was; gained = have.size() - had;
                     }
                     save(); }
-                String exact = judged == null ? "" : Lang.t("Accuracy: you ", "Genauigkeit: du ") + (human == 1 ? judged.whiteAccuracy : judged.blackAccuracy) + " % · Gen " + (human == 1 ? judged.blackAccuracy : judged.whiteAccuracy) + " %";
+                String exact = judged == null ? "" : two() ? Lang.t("Accuracy: White ", "Genauigkeit: Weiß ") + judged.whiteAccuracy + Lang.t(" % · Black ", " % · Schwarz ") + judged.blackAccuracy + " %" : Lang.t("Accuracy: you ", "Genauigkeit: du ") + (human == 1 ? judged.whiteAccuracy : judged.blackAccuracy) + " % · Gen " + (human == 1 ? judged.blackAccuracy : judged.whiteAccuracy) + " %";
                 if (review >= 0) {
                     ChessReview.Move m = judged != null && review > 0 && review <= judged.moves.size() ? judged.moves.get(review - 1) : null;
                     line = Lang.t("Move ", "Zug ") + review + Lang.t(" of ", " von ") + board.ply + (review > 0 ? " · " + sans.get(review - 1) + (m == null ? "" : ChessReview.mark(m.label) + " · " + ChessReview.labelName(m.label)) : "") + "\n" + (exact.isEmpty() ? result : exact);
@@ -528,11 +538,11 @@ final class ChessScreen {
             ChessReview.Move seen = judged != null && review > 0 && review <= judged.moves.size() ? judged.moves.get(review - 1) : null;
             if (seen != null) {
                 // Looking at one judged move: what she thinks of it, in words.
-                String who = seen.white == (human == 1) ? Lang.t("Your move ", "Dein Zug ") : Lang.t("My move ", "Mein Zug ");
+                String who = two() ? (seen.white ? Lang.t("White: ", "Weiß: ") : Lang.t("Black: ", "Schwarz: ")) : seen.white == (human == 1) ? Lang.t("Your move ", "Dein Zug ") : Lang.t("My move ", "Mein Zug ");
                 moves.setText(who + seen.san + ChessReview.mark(seen.label) + ": " + ChessReview.labelName(seen.label) + "." + (seen.why.isEmpty() ? (seen.label <= ChessReview.GOOD ? "" : " " + Lang.t(seen.bestSan + " was a little better.", seen.bestSan + " war etwas besser.")) : "\n" + seen.why));
                 moves.setTextColor(TEXT);
             } else {
-                moves.setText(!sans.isEmpty() ? "" : human == 1 ? Lang.t("You play White. Tap a piece, then the square it should go to, or drag it there.", "Du spielst Weiß. Tippe eine Figur an, dann das Zielfeld, oder ziehe sie dorthin.") : Lang.t("You play Black. Tap a piece, then the square it should go to, or drag it there.", "Du spielst Schwarz. Tippe eine Figur an, dann das Zielfeld, oder ziehe sie dorthin."));
+                moves.setText(!sans.isEmpty() ? "" : two() ? Lang.t("Two players on this phone. White begins. After each move, hand the phone over. This game is not counted.", "Zwei Spieler an diesem Handy. Weiß beginnt. Gebt das Handy nach jedem Zug weiter. Diese Partie wird nicht gezählt.") : human == 1 ? Lang.t("You play White. Tap a piece, then the square it should go to, or drag it there.", "Du spielst Weiß. Tippe eine Figur an, dann das Zielfeld, oder ziehe sie dorthin.") : Lang.t("You play Black. Tap a piece, then the square it should go to, or drag it there.", "Du spielst Schwarz. Tippe eine Figur an, dann das Zielfeld, oder ziehe sie dorthin."));
                 moves.setTextColor(SECOND);
             }
             movesScroll.setVisibility(moves.length() == 0 ? View.INVISIBLE : View.VISIBLE);      // the place stays, so the buttons keep their position
@@ -681,7 +691,7 @@ final class ChessScreen {
             boolean running = board.ply > 0 && board.status() == ChessRules.PLAYING;
             TextView play = pill(running ? "＋" : "▶", running ? Lang.t("New game", "Neue Partie") : Lang.t("Play", "Spielen"), !running, v -> newGame()); play.setTextSize(17);
             play.setMinHeight(dp(56)); play.setLetterSpacing(0.08f);
-            if (running) { TextView go = pill("▶", Lang.t("Continue", "Fortsetzen"), true, v -> { leaveMenu(); showGame(); if (board.side != human) think(); }); go.setTextSize(17); go.setMinHeight(dp(56)); gold(go); root.addView(line(go, play)); }
+            if (running) { TextView go = pill("▶", Lang.t("Continue", "Fortsetzen"), true, v -> { leaveMenu(); showGame(); if (!two() && board.side != human) think(); }); go.setTextSize(17); go.setMinHeight(dp(56)); gold(go); root.addView(line(go, play)); }
             else { play.setMinWidth(dp(240)); play.setTextSize(19); gold(play); root.addView(line(play)); }
             root.addView(tiles(tile("🧩", Lang.t("PUZZLES", "RÄTSEL"), solvedCount() + " / " + Math.max(1500, solved.length()), v -> showPuzzle(puzzleAt)), tile("🏅", Lang.t("ACHIEVEMENTS", "ERFOLGE"), have.size() + " / " + ChessAwards.ALL.size(), v -> showAwards())));
             root.addView(tiles(tile("🗃️", Lang.t("LAST GAMES", "LETZTE PARTIEN"), kept() + Lang.t(" kept", " aufbewahrt"), v -> showArchive()), tile("📖", Lang.t("RULES", "REGELN"), ChessGuide.PAGES.length + Lang.t(" pages", " Seiten"), v -> showRules())));
@@ -689,7 +699,13 @@ final class ChessScreen {
             // Attacker = White (moves first), Defender = Black.
             final TextView[] sides = {tile("🪓", Lang.t("Attacker", "Angreifer"), Lang.t("White, moves first", "Weiß, zieht zuerst"), null), tile("🛡", Lang.t("Defender", "Verteidiger"), Lang.t("Black", "Schwarz"), null), tile("🎲", Lang.t("Random", "Zufall"), Lang.t("either one", "eins von beiden"), null)};
             for (int i = 0; i < sides.length; i++) { final int index = i; box(sides[i], (side == 1 ? 0 : side == -1 ? 1 : 2) == i); sides[i].setOnClickListener(v -> { side = index == 0 ? 1 : index == 1 ? -1 : 0; for (int k = 0; k < sides.length; k++) box(sides[k], k == index); save(); }); }
-            final LinearLayout foe = card(Lang.t("Opponent", "Gegner")); foe.addView(tiles(sides));
+            final LinearLayout foe = card(Lang.t("Opponent", "Gegner"));
+            // Update 70: against Gen, or against a friend on this phone.
+            final TextView[] who = {tile("🤖", "Gen", Lang.t("she plays against you", "sie spielt gegen dich"), null), tile("👥", Lang.t("Friend", "Freund"), Lang.t("two on this phone", "zu zweit an diesem Handy"), null)};
+            final List<View> forGen = new ArrayList<>(); final TextView withFriend = label(Lang.t("White is at the bottom and begins. After each move, hand the phone over. Games against a friend are not counted: no score, no Elo, no achievements.", "Weiß ist unten und beginnt. Gebt das Handy nach jedem Zug weiter. Partien gegen einen Freund werden nicht gezählt: keine Bilanz, kein Elo, keine Erfolge."), 13, SECOND, false); withFriend.setPadding(dp(4), dp(8), dp(4), 0);
+            final Runnable whoNow = () -> { box(who[0], !friend); box(who[1], friend); for (View v : forGen) v.setVisibility(friend ? View.GONE : View.VISIBLE); withFriend.setVisibility(friend ? View.VISIBLE : View.GONE); };
+            for (int i = 0; i < 2; i++) { final boolean pick = i == 1; who[i].setOnClickListener(v -> { friend = pick; whoNow.run(); save(); }); }
+            foe.addView(tiles(who)); foe.addView(withFriend); View sideRow = tiles(sides); foe.addView(sideRow); forGen.add(sideRow);
             // Update 60: her strength as an Elo number on a slider, in steps of 50.
             final TextView about = label(eloName(genElo), 14, SECOND, false); final TextView number = label("Elo " + genElo, 26, ACCENT, true); number.setGravity(Gravity.CENTER); number.setPadding(0, dp(8), 0, 0); foe.addView(number);
             android.widget.SeekBar bar = new android.widget.SeekBar(a); bar.setMax((ChessBrain.ELO_MAX - ChessBrain.ELO_MIN) / ChessBrain.ELO_STEP); bar.setProgress((genElo - ChessBrain.ELO_MIN) / ChessBrain.ELO_STEP); bar.setPadding(dp(18), dp(10), dp(18), dp(10));
@@ -700,7 +716,7 @@ final class ChessScreen {
                 @Override public void onStopTrackingTouch(android.widget.SeekBar b) { save(); }
             });
             foe.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            about.setPadding(dp(4), dp(6), 0, 0); foe.addView(about); foe.addView(tally); root.addView(foe);
+            about.setPadding(dp(4), dp(6), 0, 0); foe.addView(about); foe.addView(tally); root.addView(foe); forGen.add(number); forGen.add(bar); forGen.add(about); forGen.add(tally); whoNow.run();
 
             final TextView boardName = label("", 18, TEXT, true); boardName.setGravity(Gravity.CENTER); final Strip[] strips = new Strip[2];
             final LinearLayout style = card(Lang.t("Look", "Aussehen")); style.addView(boardName);
@@ -808,11 +824,11 @@ final class ChessScreen {
         LinearLayout named(TakenView row, String who, boolean top) {
             LinearLayout line = new LinearLayout(a); line.setGravity(Gravity.CENTER_VERTICAL); line.setPadding(dp(8), dp(5), dp(10), dp(5));
             TextView face = new TextView(a); face.setGravity(Gravity.CENTER); face.setTextSize(13); face.setTypeface(Typeface.DEFAULT_BOLD); face.setTextColor(INK);
-            GradientDrawable round = new GradientDrawable(); round.setShape(GradientDrawable.OVAL); round.setColor(top ? 0xFF5BE3B0 : ACCENT); round.setStroke(dp(1.5f), 0xFFFFFFFF); Bitmap pic = top ? null : face();
-            if (pic == null) { face.setText(top ? "G" : initial(name)); face.setBackground(round); } else { GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setColor(0); ring.setStroke(dp(1.5f), 0xFFFFFFFF); face.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{new BitmapDrawable(a.getResources(), pic), ring})); }
+            GradientDrawable round = new GradientDrawable(); round.setShape(GradientDrawable.OVAL); round.setColor(top ? 0xFF5BE3B0 : ACCENT); round.setStroke(dp(1.5f), 0xFFFFFFFF); Bitmap pic = top || two() ? null : face();
+            if (pic == null) { face.setText(two() ? who.substring(0, 1) : top ? "G" : initial(name)); face.setBackground(round); } else { GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setColor(0); ring.setStroke(dp(1.5f), 0xFFFFFFFF); face.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{new BitmapDrawable(a.getResources(), pic), ring})); }
             line.addView(face, new LinearLayout.LayoutParams(dp(30), dp(30)));
             TextView t = label(who, 14, TEXT, true); t.setSingleLine(true); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setMaxWidth(dp(120)); t.setPadding(dp(8), 0, dp(6), 0); line.addView(t);
-            TextView rate = label(String.valueOf(top ? playElo : elo), 12, SECOND, false); rate.setPadding(0, 0, dp(6), 0); line.addView(rate); if (viewing) rate.setVisibility(View.GONE);
+            TextView rate = label(String.valueOf(top ? playElo : elo), 12, SECOND, false); rate.setPadding(0, 0, dp(6), 0); line.addView(rate); if (viewing || duo) rate.setVisibility(View.GONE);
             line.addView(row, new LinearLayout.LayoutParams(0, dp(24), 1));
             TextView adv = label("", 12, 0xFF3A2800, true); adv.setPadding(dp(7), dp(2), dp(7), dp(2)); GradientDrawable badge = new GradientDrawable(); badge.setColor(GOLD); badge.setCornerRadius(dp(10)); adv.setBackground(badge); adv.setVisibility(View.GONE); line.addView(adv);
             View dot = new View(a); GradientDrawable lamp = new GradientDrawable(); lamp.setShape(GradientDrawable.OVAL); lamp.setColor(0xFF5BE3B0); dot.setBackground(lamp); LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(10), dp(10)); dl.setMargins(dp(8), 0, 0, 0); dot.setVisibility(View.INVISIBLE); line.addView(dot, dl);
@@ -847,10 +863,10 @@ final class ChessScreen {
             // Update 64: the opening as a small label at the top; one bar for each player with picture, name, Elo, taken pieces, who is ahead and whose move it is.
             opened = label("", 13, SOFT, false); opened.setSingleLine(true); opened.setEllipsize(android.text.TextUtils.TruncateAt.END); opened.setPadding(dp(12), dp(6), dp(12), dp(6)); panel(opened);
             LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); op.setMargins(0, 0, 0, dp(6)); root.addView(opened, op); if (puzzle != null) opened.setVisibility(View.GONE);
-            takenTop = new TakenView(this, true); takenLines[0] = named(takenTop, "Gen", true); root.addView(takenLines[0]);
+            takenTop = new TakenView(this, true); takenLines[0] = named(takenTop, two() ? Lang.t("Black", "Schwarz") : "Gen", true); root.addView(takenLines[0]);
             view = new BoardView(this); LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); bp.gravity = Gravity.CENTER_HORIZONTAL; bp.setMargins(0, dp(6), 0, dp(6)); root.addView(view, bp);
             view.setOutlineProvider(new android.view.ViewOutlineProvider() { @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(8)); } }); view.setClipToOutline(true); view.setElevation(dp(10));      // round corners and a shadow under the board
-            takenBottom = new TakenView(this, false); takenLines[1] = named(takenBottom, player(), false); root.addView(takenLines[1]);
+            takenBottom = new TakenView(this, false); takenLines[1] = named(takenBottom, two() ? Lang.t("White", "Weiß") : player(), false); root.addView(takenLines[1]);
             // Update 64: the moves stand in one line that is moved sideways; the words about a move have their own place below.
             line = label("", 16, TEXT, false); line.setSingleLine(true); line.setHorizontallyScrolling(true); line.setPadding(dp(12), dp(10), dp(12), dp(10)); line.setHighlightColor(0);
             lineScroll = new HorizontalScrollView(a); lineScroll.setHorizontalScrollBarEnabled(false); lineScroll.setFillViewport(true); lineScroll.addView(line); panel(lineScroll);
@@ -1132,7 +1148,7 @@ final class ChessScreen {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     dragFrom = -1; dragging = false; g.dropped = false; downX = e.getX(); downY = e.getY();
-                    if (g.mayMove() && s >= 0 && !(g.selected >= 0 && g.target(s)) && g.board.sq[s] * g.human > 0) { g.hintFrom = g.hintTo = -1; g.select(s); if (g.selected == s) { dragFrom = s; dragX = downX; dragY = downY; } invalidate(); }
+                    if (g.mayMove() && s >= 0 && !(g.selected >= 0 && g.target(s)) && g.board.sq[s] * g.me() > 0) { g.hintFrom = g.hintTo = -1; g.select(s); if (g.selected == s) { dragFrom = s; dragX = downX; dragY = downY; } invalidate(); }
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     if (dragFrom >= 0) { dragX = e.getX(); dragY = e.getY(); if (!dragging && Math.hypot(dragX - downX, dragY - downY) > getWidth() / 8f * 0.3f) dragging = true; if (dragging) invalidate(); }
@@ -1191,7 +1207,7 @@ final class ChessScreen {
 
         /** The end of a game: a card with the result, and confetti when the owner won. A tap on the board puts it away. */
         void card(Canvas c, long now) {
-            float w = getWidth(), age = (now - g.endAt) / 1000f, in = Math.min(1, Math.max(0, age / 0.35f)); boolean won = g.board.status() == ChessRules.MATE && g.board.side != g.human;
+            float w = getWidth(), age = (now - g.endAt) / 1000f, in = Math.min(1, Math.max(0, age / 0.35f)); boolean won = g.board.status() == ChessRules.MATE && (g.two() || g.board.side != g.human);
             if (won && age < 3.2f) {
                 for (int i = 0; i < 70; i++) { float seed = i * 12.9898f, x = (float) ((Math.sin(seed) * 43758.5453) % 1 + 1) % 1 * w + (float) Math.sin(age * 3 + i) * w * 0.03f, fall = age * (0.35f + (i % 7) * 0.06f) - (i % 10) * 0.05f; if (fall < 0) continue;
                     paint.setColor(PARTY[i % PARTY.length]); paint.setAlpha((int) (255 * Math.max(0, 1 - age / 3.2f))); c.save(); c.rotate(age * 200 + i * 40, x, fall * w); c.drawRect(x - w * 0.012f, fall * w - w * 0.006f, x + w * 0.012f, fall * w + w * 0.006f, paint); c.restore(); }
