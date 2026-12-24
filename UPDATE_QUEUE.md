@@ -261,6 +261,9 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 65 — collecting (not released)
+1. Updates: after "Check for updates" the update window comes back and shows the result.
+
 ## Update 64 — released (Gen64)
 1. Chess: captured pieces are shown as plain chess icons (style B), not as the chosen piece set.
 2. Chess: the clean-game rule (take-back or hint = not counted) stands in the rules; the note and the score are gone from the game screen.

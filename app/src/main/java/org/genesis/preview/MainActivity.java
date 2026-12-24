@@ -1009,7 +1009,7 @@ public class MainActivity extends Activity {
         if(!unlocked||busy)return;IMPORT_CANCELLED.set(false);final int gen=generation;
         submit(()->{try{RemoteUpdates.Info info=RemoteUpdates.check(this,download,IMPORT_CANCELLED::get,msg->runOnUiThread(()->{if(!closed&&active&&generation==gen&&busy)status.setText(msg);}));return new JSONObject().put("version",info.version).put("notes",info.notes).put("newer",info.newer).put("ready",info.ready).put("size",info.size);}
             catch(Exception e){return new JSONObject().put("error",e instanceof IOException?e.getMessage():"Update check failed. Verify GitHub access and try again.");}
-        },r->{if(!unlocked)return;if(!r.optBoolean("newer")){status.setText(RemoteUpdates.status(this));return;}
+        },r->{if(!unlocked)return;if(!r.optBoolean("newer")){status.setText(RemoteUpdates.status(this));releaseCenter();return;}// Update 65: the update window comes back and shows the result, so a check never ends without an answer
             String next=r.optString("version");AlertDialog.Builder dialog=new PrivateDialogBuilder(this).setTitle("GENESIS "+next).setMessage((r.optBoolean("ready")?"Verified download ready to install.":"Update available · "+((r.optLong("size")+1048575)/1048576)+" MiB")+"\n\n"+RichText.half(r.optString("notes"),Lang.german())).setNegativeButton("Close",null);
             if(r.optBoolean("ready"))dialog.setPositiveButton("Install",(d,w)->installReady());else dialog.setPositiveButton("Download",(d,w)->checkRelease(true));dialog.show();
         });stop.setVisibility(View.VISIBLE);
