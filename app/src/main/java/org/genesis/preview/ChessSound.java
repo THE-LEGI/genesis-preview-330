@@ -10,6 +10,10 @@ final class ChessSound {
     private static final int RATE = 22050;
     private final AudioTrack[] tracks = new AudioTrack[4];
     boolean on = true;
+    /** Update 63: how loud the chess sounds are, 0 to 1. */
+    private float volume = 1f;
+    void volume(float v) { volume = Math.max(0f, Math.min(1f, v)); for (AudioTrack t : tracks) if (t != null) try { t.setVolume(volume); } catch (RuntimeException ignored) {} }
+    float volume() { return volume; }
 
     ChessSound() {
         // Update 60: higher and a little longer than before, so small phone speakers can play them.
@@ -40,7 +44,7 @@ final class ChessSound {
     }
 
     void play(int which) {
-        AudioTrack t = tracks[which]; if (!on || t == null || t.getState() != AudioTrack.STATE_INITIALIZED) return;
+        AudioTrack t = tracks[which]; if (!on || volume <= 0f || t == null || t.getState() != AudioTrack.STATE_INITIALIZED) return;
         try { if (t.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) t.stop(); t.reloadStaticData(); t.play(); } catch (RuntimeException ignored) {}
     }
 

@@ -261,6 +261,13 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 63 — collecting (not released)
+1. Chess: a finished or old game plays back like a video (play/pause, a bar, speeds 0.25× to 3×).
+2. Chess: a profile picture, taken with the camera app or chosen from storage; it stays on the phone.
+3. Chess: the Elo stands beside the name; the pen is ✒️.
+4. Chess: a volume slider for the chess sounds.
+5. Chess: icons 🪓 Attacker, 🗃️ Last games, 🏅 Achievements; the four tiles in capital letters.
+
 ## Update 62 — released (Gen62)
 1. Chess: Classic is the first board and the default of a new installation; its squares are whiter and darker.
 2. Chess: taken pieces are always plain white and plain black, on a lighter band; the move list has the same band.

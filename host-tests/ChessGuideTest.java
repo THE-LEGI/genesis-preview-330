@@ -32,6 +32,13 @@ public final class ChessGuideTest {
         ChessRules e = at("En passant"); int ep = e.find(ChessGuide.square("e5"), ChessGuide.square("d6"), 0); ok(ep != 0 && (ChessRules.flags(ep) & ChessRules.F_EP) != 0, "en passant is legal in the picture");
         ChessRules p = at("Promotion"); ok(p.find(ChessGuide.square("e7"), ChessGuide.square("e8"), ChessRules.Q) != 0 && p.find(ChessGuide.square("e7"), ChessGuide.square("e8"), ChessRules.N) != 0, "promotion is legal in the picture");
         ChessRules x = at("Capturing"); int cap = x.find(ChessGuide.square("e2"), ChessGuide.square("c4"), 0); ok(cap != 0 && x.sq[ChessGuide.square("c4")] < 0, "the capture in the picture is legal");
+        // Update 63: replay speeds and the cut of a profile picture
+        ok(ChessReplay.SPEEDS.length == 6 && ChessReplay.SPEEDS[0] == 0.25f && ChessReplay.SPEEDS[5] == 3f && ChessReplay.SPEEDS[ChessReplay.NORMAL] == 1f, "six speeds from 0.25 to 3, normal is 1");
+        ok(ChessReplay.delay(ChessReplay.NORMAL) == 1000 && ChessReplay.delay(0) == 4000 && ChessReplay.delay(5) == 333 && ChessReplay.delay(99) == 333 && ChessReplay.delay(-1) == 4000, "one move a second at 1x");
+        ok("0.25×".equals(ChessReplay.label(0)) && "1×".equals(ChessReplay.label(3)) && "3×".equals(ChessReplay.label(5)), "speed names");
+        { int at = 0; for (int i = 0; i < 6; i++) at = ChessReplay.next(at); ok(at == 0 && ChessReplay.next(5) == 0, "the speed button goes round"); }
+        ok(java.util.Arrays.equals(ChessReplay.square(400, 300), new int[]{50, 0, 300}) && java.util.Arrays.equals(ChessReplay.square(300, 400), new int[]{0, 50, 300}) && java.util.Arrays.equals(ChessReplay.square(256, 256), new int[]{0, 0, 256}), "the middle square of a picture");
+        ok(ChessReplay.sample(4000, 3000, 256) == 8 && ChessReplay.sample(256, 256, 256) == 1 && ChessReplay.sample(100, 100, 256) == 1 && ChessReplay.sample(600, 5000, 256) == 2, "big pictures are read smaller, never below the wanted size");
         System.out.println("PASS chess guide " + n + " checks");
     }
 }

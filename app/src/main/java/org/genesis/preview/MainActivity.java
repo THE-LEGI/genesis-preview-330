@@ -2332,6 +2332,7 @@ public class MainActivity extends Activity {
         }).create();dialog.setOnCancelListener(d->clearMedia());dialog.show();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
+        if(request==ChessScreen.PHOTO||request==ChessScreen.IMAGE){ChessScreen.picture(request,result,data);return;}// Update 63: the profile picture for chess
         if(request==3101){if(result==RESULT_OK&&data!=null&&data.getData()!=null)finishExport(data.getData());else pendingExport=null;return;}
         if(request==3501){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&unlocked)pictureQuestion(data.getData());return;}
         if(request==3102){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&unlocked)importPictureModel(data.getData());return;}if(request==91){exportPicker=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportMedia(data.getData());else clearMedia();return;}

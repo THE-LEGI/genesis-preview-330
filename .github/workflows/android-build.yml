@@ -83,7 +83,7 @@ jobs:
           java -cp /tmp/genesis-u58b-tests org.genesis.preview.ChessTintTest
           javac -encoding UTF-8 -d /tmp/genesis-u59-tests app/src/main/java/org/genesis/preview/{ChessRules,ChessBrain,ChessBook,ChessReview,Lang,UiGerman}.java host-tests/ChessBookTest.java
           java -cp /tmp/genesis-u59-tests org.genesis.preview.ChessBookTest
-          javac -encoding UTF-8 -d /tmp/genesis-u62-tests app/src/main/java/org/genesis/preview/{ChessRules,ChessGuide}.java host-tests/ChessGuideTest.java
+          javac -encoding UTF-8 -d /tmp/genesis-u62-tests app/src/main/java/org/genesis/preview/{ChessRules,ChessGuide,ChessReplay}.java host-tests/ChessGuideTest.java
           java -cp /tmp/genesis-u62-tests org.genesis.preview.ChessGuideTest
           javac -encoding UTF-8 -d /tmp/genesis-u60-tests app/src/main/java/org/genesis/preview/{ChessRules,ChessBrain,ChessBook,ChessAwards,ChessPuzzles,ChessTint,Lang,UiGerman}.java host-tests/ChessAwardsTest.java host-tests/ChessPuzzlesTest.java
           java -cp /tmp/genesis-u60-tests org.genesis.preview.ChessAwardsTest
@@ -147,6 +147,7 @@ jobs:
           python3.11 host-tests/update60_test.py
           python3.11 host-tests/update61_test.py
           python3.11 host-tests/update62_test.py
+          python3.11 host-tests/update63_test.py
       - name: Test JNI finish and recovery handling (mock engine)
         run: bash scripts/test-native-mock.sh
       - name: Compile and verify APK
