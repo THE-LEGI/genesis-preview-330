@@ -116,7 +116,7 @@ final class ChessScreen {
         int human = 1, side = 1, level = 2, genElo = 700, playElo = 700, menuY, look = 0, set = 3, selected = -1, hintFrom = -1, hintTo = -1, token, review = -1;
         boolean original, thinking, closed, helped, counted, inGame, atMenu, viewing, dropped, cardHidden;
         ChessBrain brain; final int[] targets = new int[64], targetMove = new int[64]; final boolean[] targetSpecial = new boolean[64]; int targetCount;
-        final TextView[] ahead = new TextView[2]; final View[] lamps = new View[2]; TextView opened; int eloChange, gained; boolean rated;
+        int boardCap = Integer.MAX_VALUE; final TextView[] ahead = new TextView[2]; final View[] lamps = new View[2]; TextView opened; int eloChange, gained; boolean rated;
         BoardView view; TextView status, moves, line; ScrollView movesScroll; HorizontalScrollView lineScroll; final TextView[] keys = new TextView[4]; LinearLayout reviewRow; TextView analyse; TakenView takenTop, takenBottom;
         int animFrom = -1, animTo, animPiece, animMs; long animStart, endAt;
         ChessReview judged, judging; String lastResult = "", name = "";
@@ -827,9 +827,21 @@ final class ChessScreen {
         void showGame() {
             inGame = true; atMenu = false; review = -1; shown = null; cardHidden = viewing || puzzle != null;
             // The board is as wide as the screen allows; only a thin gap keeps it off the edges.
-            LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(12), edge = dp(4); root.setPadding(edge, pad, edge, pad);
+            // Update 66: the page first measures everything except the board, then the board gets exactly the room that is left. So the bottom buttons can never slide off the screen, however many rows there are.
+            LinearLayout root = new LinearLayout(a) {
+                @Override protected void onMeasure(int w, int h) {
+                    int have = MeasureSpec.getSize(h);
+                    if (MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED && have > 0) {
+                        boardCap = 0; super.onMeasure(w, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)); int rest = getMeasuredHeight();
+                        if (puzzle == null && movesScroll != null) rest += dp(56) - movesScroll.getMeasuredHeight();      // the words about a move always get the same small room, so the board does not change its size from move to move
+                        boardCap = Math.max(dp(140), have - rest);
+                    } else boardCap = Integer.MAX_VALUE;
+                    super.onMeasure(w, h);
+                }
+            };
+            root.setOrientation(LinearLayout.VERTICAL); int pad = dp(12), edge = dp(4); root.setPadding(edge, pad, edge, pad);
                  // Update 64: the page background is the same on every chess page
-            status = label("", 15, TEXT, false); status.setPadding(pad - edge, dp(4), pad - edge, dp(4)); if (puzzle != null) { status.setMinLines(2); root.addView(status); } else status.setGravity(Gravity.CENTER);
+            status = label("", 15, TEXT, false); status.setPadding(pad - edge, dp(4), pad - edge, dp(4)); status.setMinLines(2); if (puzzle != null) root.addView(status); else status.setGravity(Gravity.CENTER);
             // Update 64: the opening as a small label at the top; one bar for each player with picture, name, Elo, taken pieces, who is ahead and whose move it is.
             opened = label("", 13, SOFT, false); opened.setSingleLine(true); opened.setEllipsize(android.text.TextUtils.TruncateAt.END); opened.setPadding(dp(12), dp(6), dp(12), dp(6)); panel(opened);
             LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); op.setMargins(0, 0, 0, dp(6)); root.addView(opened, op); if (puzzle != null) opened.setVisibility(View.GONE);
@@ -1101,7 +1113,7 @@ final class ChessScreen {
         private static final int GOLD = 0xFFF2D24B; private static final int[] PARTY = {0xFFF2D24B, 0xFFB39DFF, 0xFF5BE3B0, 0xFFFF4F93, 0xFF4FC3F7, 0xFFFFFFFF};
         BoardView(Game g) { super(g.a); this.g = g; light = ChessTint.LIGHT[g.look]; dark = ChessTint.DARK[g.look]; setContentDescription(Lang.t("Chess board", "Schachbrett")); }
 
-        @Override protected void onMeasure(int w, int h) { int width = MeasureSpec.getSize(w), room = g.frame.getHeight() - g.frame.getPaddingTop() - g.frame.getPaddingBottom() - g.dp(262); int side = Math.min(width, Math.max(room, g.dp(140))); setMeasuredDimension(side, side); }      // never taller than the room left for it, so the buttons stay on screen
+        @Override protected void onMeasure(int w, int h) { int side = Math.max(0, Math.min(MeasureSpec.getSize(w), g.boardCap)); setMeasuredDimension(side, side); }      // never taller than the room left for it, so the buttons stay on screen
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) { shine.setShader(new LinearGradient(0, 0, w, h, new int[]{0x38FFFFFF, 0x00FFFFFF, 0x2E000000}, new float[]{0, 0.45f, 1}, Shader.TileMode.CLAMP)); }
 
         int squareAt(float x, float y) {
