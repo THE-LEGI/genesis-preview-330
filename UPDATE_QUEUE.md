@@ -261,7 +261,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 65 — collecting (not released)
+## Update 65 — released (Gen65)
 1. Updates: after "Check for updates" the update window comes back and shows the result.
 
 ## Update 64 — released (Gen64)
