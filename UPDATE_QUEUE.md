@@ -261,7 +261,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 67 — collecting (not released)
+## Update 67 — released (Gen67)
 1. Updates: the small "Updates" list closes for good when the Update Center is opened.
 2. Chess: the board really shrinks when the extra rows appear after a game (its old size was remembered), so the bottom buttons are whole; the step buttons are taller.
 3. Gallery: a new entry in the + menu shows the phone's pictures and videos as a grid (All, Pictures, Videos, Albums), opens them full screen with zoom and swipe, plays videos in her player, and offers Share, Details and "Ask Gen".
