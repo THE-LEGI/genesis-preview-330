@@ -829,7 +829,8 @@ public class MainActivity extends Activity {
         if(!unlocked||!hostReady){error("Unlock GENESIS to manage updates.");return;}
         new PrivateDialogBuilder(this).setTitle("Updates · "+version.getText())
             .setItems(new String[]{"Native Update Center","Install downloaded update","Check builds on GitHub"},(d,i)->{
-                if(i==0)releaseCenter();else if(i==1)pickUpdate();else try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/THE-LEGI/genesis-preview-330/actions")));}catch(RuntimeException e){error("Browser unavailable.");}
+                if(i==0){final AlertDialog list=openingFrom;openingFrom=null;try{releaseCenter();}finally{openingFrom=list;}}// Update 67: the Update Center stands alone; this small list closes for good and does not come back behind it
+                else if(i==1)pickUpdate();else try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/THE-LEGI/genesis-preview-330/actions")));}catch(RuntimeException e){error("Browser unavailable.");}
             }).setNegativeButton("Close",null).show();
     }
     private boolean allowInstall(){
