@@ -84,6 +84,50 @@ final class ChessBook {
         return best;
     }
 
+    // Update 64: the full table of named openings (3,865 lines from the open list lichess-org/chess-openings, public domain). It is found by the position
+    // on the board, so an opening is also named when it was reached by another order of moves.
+    private static volatile java.util.HashMap<String, String> known;
+    private static final String[] GERMAN = {"Sicilian Defense", "Sizilianische Verteidigung", "Ruy Lopez", "Spanische Partie", "French Defense", "Französische Verteidigung", "Queen's Gambit Declined", "Abgelehntes Damengambit", "Italian Game", "Italienische Partie", "English Opening", "Englische Eröffnung", "King's Gambit Accepted", "Angenommenes Königsgambit", "King's Indian Defense", "Königsindische Verteidigung", "Caro-Kann Defense", "Caro-Kann-Verteidigung", "Nimzo-Indian Defense", "Nimzoindische Verteidigung", "Queen's Pawn Game", "Damenbauernspiel", "Semi-Slav Defense", "Halbslawische Verteidigung", "Dutch Defense", "Holländische Verteidigung", "Benoni Defense", "Benoni-Verteidigung", "Queen's Gambit Accepted", "Angenommenes Damengambit", "Grünfeld Defense", "Grünfeld-Indische Verteidigung", "Queen's Indian Defense", "Damenindische Verteidigung", "Alekhine Defense", "Aljechin-Verteidigung", "Scotch Game", "Schottische Partie", "King's Gambit Declined", "Abgelehntes Königsgambit", "Indian Defense", "Indische Verteidigung", "Slav Defense", "Slawische Verteidigung", "Petrov's Defense", "Russische Verteidigung", "Four Knights Game", "Vierspringerspiel", "Scandinavian Defense", "Skandinavische Verteidigung", "Philidor Defense", "Philidor-Verteidigung", "Réti Opening", "Réti-Eröffnung", "Nimzowitsch Defense", "Nimzowitsch-Verteidigung", "Vienna Game", "Wiener Partie", "Bishop's Opening", "Läuferspiel", "Modern Defense", "Moderne Verteidigung", "King's Pawn Game", "Königsbauernspiel", "Catalan Opening", "Katalanische Eröffnung", "Pirc Defense", "Pirc-Verteidigung", "Bird Opening", "Bird-Eröffnung", "Tarrasch Defense", "Tarrasch-Verteidigung", "Bogo-Indian Defense", "Bogoindische Verteidigung", "King's Indian Attack", "Königsindischer Angriff", "Latvian Gambit", "Lettisches Gambit", "Ponziani Opening", "Ponziani-Eröffnung", "Old Indian Defense", "Altindische Verteidigung", "Trompowsky Attack", "Trompowsky-Angriff", "Benko Gambit", "Wolga-Gambit", "Owen Defense", "Owen-Verteidigung", "English Defense", "Englische Verteidigung", "Torre Attack", "Torre-Angriff", "Three Knights Opening", "Dreispringerspiel", "Queen's Gambit", "Damengambit", "King's Gambit", "Königsgambit", "London System", "Londoner System", "Danish Gambit", "Nordisches Gambit", "Center Game", "Mittelgambit"};
+    /** A position without the move counters and without the en-passant square. */
+    static String key(ChessRules board) { String f = board.fen(); int cut = f.indexOf(' '); cut = f.indexOf(' ', cut + 1); cut = f.indexOf(' ', cut + 1); return cut < 0 ? f : f.substring(0, cut); }
+    static boolean loaded() { return known != null; }
+    /** Reads the table: one line is "moves|code|name". Returns how many positions have a name now. */
+    static int load(java.io.InputStream in) throws java.io.IOException {
+        java.util.HashMap<String, String> map = new java.util.HashMap<>(8192);
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                int bar = line.indexOf('|'), bar2 = line.indexOf('|', bar + 1); if (bar <= 0 || bar2 < 0) continue;
+                ChessRules board = new ChessRules(); boolean ok = true;
+                for (String m : line.substring(0, bar).split(" ")) {
+                    if (m.length() != 4) { ok = false; break; }
+                    int move = board.find((m.charAt(0) - 'a') + (m.charAt(1) - '1') * 8, (m.charAt(2) - 'a') + (m.charAt(3) - '1') * 8, 0);
+                    if (move == 0) { ok = false; break; } board.make(move);
+                }
+                if (ok) map.put(key(board), line.substring(bar + 1));      // "code|name"
+            }
+        }
+        known = map; return map.size();
+    }
+    /** The German word for the family of an opening where there is a usual one; the name of the line stays as it is. */
+    static String german(String name) {
+        int colon = name.indexOf(':'); String family = colon < 0 ? name : name.substring(0, colon);
+        for (int i = 0; i < GERMAN.length; i += 2) if (GERMAN[i].equals(family)) return GERMAN[i + 1] + (colon < 0 ? "" : name.substring(colon));
+        return name;
+    }
+    /** {code, name} of the opening on the board: the last named position the game went through. Null when the table has nothing. */
+    static String[] found(ChessRules board) {
+        java.util.HashMap<String, String> map = known; if (map == null || board.ply == 0 || !board.startedNormally()) return null;
+        ChessRules t = new ChessRules(); String best = null;
+        for (int i = 0; i < board.ply && i < 40; i++) { t.make(board.moveAt(i)); String n = map.get(key(t)); if (n != null) best = n; }
+        if (best == null) return null; int bar = best.indexOf('|'); return new String[]{best.substring(0, bar), best.substring(bar + 1)};
+    }
+    /** What the screen shows above the board: the full name from the table, or the short name she always knows. */
+    static String title(ChessRules board, boolean german) {
+        String[] f = found(board); if (f == null) return name(board, german);
+        return german ? german(f[1]) : f[1];
+    }
+
     /** Update 60: every opening name once, as {English, German}, in the order of the table. */
     static java.util.List<String[]> names() {
         java.util.List<String[]> out = new ArrayList<>(); java.util.Set<String> seen = new java.util.HashSet<>();

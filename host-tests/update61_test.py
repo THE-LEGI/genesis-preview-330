@@ -23,7 +23,7 @@ ok('side = index == 0 ? 1 : index == 1 ? -1 : 0;' in MENU,'Attacker is White and
 ok(MENU.index('v -> newGame()')<MENU.index('Lang.t("You", "Du")')<MENU.index('Lang.t("Board", "Brett")'),'Play comes first, settings below')
 ok('choice(' not in MENU and 'root.addView(line(pickBoard));' in MENU and 'root.addView(line(tone));' in MENU,'buttons are as wide as their words, not stretched')
 ok('t.setMinWidth(dp(96));' in SCREEN and 'new LinearLayout.LayoutParams(dp(48), dp(48))' in MENU,'buttons stay big enough to tap')
-for icon in ('🧩','🏅','🗃️','📖','🎨','🔊','🔇','✒️','↩','💡','☰','🔁','🔍','←'):ok(icon in SCREEN,'icon '+icon)
+for icon in ('🧩','🏅','🗃️','📖','🎨','🔊','🔇','✒️','↩️','💡','🏠','🔄','🔍','←'):ok(icon in SCREEN,'icon '+icon)
 ok('sound.on = !sound.on;' in MENU and '"On"' not in MENU,'sound is one switch, not two wide buttons')
 MAIN=src('MainActivity.java')
 ok('Tic Tac Toe (coming later)' in MAIN and 'Tic Tac Toe is not built yet.' in MAIN and 'if(i==0)ChessScreen.open(this);' in MAIN,'Games has a place for Tic Tac Toe and says honestly that it is not built yet')

@@ -54,6 +54,20 @@ public final class ChessBookTest {
         ok(ChessReview.label(0, false) == ChessReview.BEST && ChessReview.label(8, false) == ChessReview.INACCURACY && ChessReview.label(15, false) == ChessReview.MISTAKE && ChessReview.label(30, false) == ChessReview.BLUNDER && ChessReview.label(30, true) == ChessReview.BEST, "labels");
         // cancelling ends it
         ChessReview stop = new ChessReview(); stop.cancel(); ok(ChessReview.run(game("e2e4 e7e5"), 3, 0, null, stop) == null, "cancelled gives nothing");
+        // Update 64: the full table of openings
+        ChessRules ruy = new ChessRules(); for (int m : game("e2e4 e7e5 g1f3 b8c6 f1b5")) ruy.make(m);
+        ok(!ChessBook.loaded() && ChessBook.title(ruy, false).equals(ChessBook.name(ruy, false)), "without the table she still names what she always knew");
+        int positions; try (java.io.InputStream in = new java.io.FileInputStream("app/src/main/assets/chess/openings.txt")) { positions = ChessBook.load(in); } catch (java.io.IOException e) { throw new AssertionError("openings table: " + e); }
+        ok(ChessBook.loaded() && positions >= 3000, "the table names at least 3,000 positions: " + positions);
+        ok(ChessBook.title(ruy, false).equals("Ruy Lopez") && ChessBook.found(ruy)[0].equals("C60") && ChessBook.title(ruy, true).equals("Spanische Partie"), "the Ruy Lopez has its name and code, and a German name");
+        ChessRules other = new ChessRules(); for (int m : game("g1f3 b8c6 e2e4 e7e5 f1b5")) other.make(m);
+        ok(ChessBook.title(other, false).equals("Ruy Lopez"), "an opening is also named when it was reached by another order of moves");
+        ChessRules naj = new ChessRules(); for (int m : game("e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6")) naj.make(m);
+        ok(ChessBook.title(naj, false).equals("Sicilian Defense: Najdorf Variation") && ChessBook.title(naj, true).equals("Sizilianische Verteidigung: Najdorf Variation"), "a line keeps its own name: " + ChessBook.title(naj, false));
+        for (int m : game("e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6 a2a4 h7h5")) { } ChessRules far = new ChessRules(); for (int m : game("e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6 h2h3 h7h5 a2a3 h5h4")) far.make(m);
+        ok(ChessBook.title(far, false).startsWith("Sicilian Defense: Najdorf Variation"), "after the known moves the last name stays: " + ChessBook.title(far, false));
+        ok(ChessBook.title(new ChessRules(), false).isEmpty() && ChessBook.german("Unknown Thing: Line") .equals("Unknown Thing: Line"), "no name before the first move; unknown families stay as they are");
+        ok(ChessBook.name(naj, false).equals("Sicilian, Najdorf"), "the short names for the achievements did not change");
         System.out.println("PASS chess book and review " + n + " checks");
     }
 }

@@ -261,6 +261,14 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 64 — collecting (not released)
+1. Chess: captured pieces are shown as plain chess icons (style B), not as the chosen piece set.
+2. Chess: the clean-game rule (take-back or hint = not counted) stands in the rules; the note and the score are gone from the game screen.
+3. Chess: the moves stand in one line you move sideways; after a game a tap on a move shows it.
+4. Chess: in-game buttons with the icon above the word, plus buttons for the first and the last move.
+6. Chess: the small boards in the board and piece selection no longer show thin lines at their corners.
+5. Chess: the opening above the board comes from the full open table (3,865 names), also when reached by another order of moves.
+
 ## Update 63 — released (Gen63)
 1. Chess: a finished or old game plays back like a video (play/pause, a bar, speeds 0.25× to 3×).
 2. Chess: a profile picture, taken with the camera app or chosen from storage; it stays on the phone. You cut it yourself (move, zoom) inside a circle. With password protection on, chess stays open meanwhile.

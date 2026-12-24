@@ -44,7 +44,7 @@ ok('dialogActed.add(dialog);dialog.dismiss();' in MAIN and 'dialogActed.add(wait
 ok('jobResult?waitingParent:null' in MAIN,'a waiting menu adopts only the window of its own job')
 ok('if (gone && !isEmpty()) cancelled = false;' in VIEW,'back on an inner window does not close everything later')
 ok('@Override protected void onMeasure(int w, int h) {\n            int pad = Math.max(0, (MeasureSpec.getSize(w) - step) / 2);' in SCREEN and 'if (ready && now != selected)' in SCREEN,'the strips reach every item and keep the saved choice')
-ok('if (viewing) key(0, "🗃️  " + Lang.t("Last games", "Letzte Partien")' in SCREEN,'an old game offers no rematch that would replace the running game')
+ok('if (viewing) key(0, face("🗃️", Lang.t("Last games", "Letzte Partien"))' in SCREEN,'an old game offers no rematch that would replace the running game')
 ok('int cap = b.capturedAt(i); if (cap * sign > 0) taken[Math.abs(cap)]++;' in SCREEN,'taken pieces come from the captures, so a promoted pawn is not shown as taken')
 ok('playElo = genElo;' in SCREEN and 'ChessAwards.band(playElo)' in SCREEN,'a game is counted at the strength it was started with')
 ok('Math.min(width, Math.max(room, g.dp(140)))' in SCREEN,'the board never pushes the buttons off the screen')
