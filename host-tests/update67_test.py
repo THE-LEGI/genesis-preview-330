@@ -10,7 +10,7 @@ assert SCREEN.count('if (view != null) view.forceLayout();')==2,'the board is as
 assert 't.setSingleLine(true); t.setMinHeight(dp(46));' in SCREEN,'the step buttons have a comfortable height'
 GAL=open(os.path.join(ROOT,'app','src','main','java','org','genesis','preview','GalleryScreen.java'),encoding='utf-8').read()
 MAN=open(os.path.join(ROOT,'app','src','main','AndroidManifest.xml'),encoding='utf-8').read()
-for word in ('"🖼  Gallery"','"📂  Phone folders"','"▶️  YouTube"','case 9:openGallery();break;case 10:openPhoneFolders();break;','openBrowser("https://m.youtube.com/")'):
+for word in ('"🖼  Gallery"','"📂  Phone folders"','youTubeLabel()},(d,i)->{','new android.text.style.ImageSpan(sign','case 9:openGallery();break;case 10:openPhoneFolders();break;','case 11:openYouTube();break;','extras.putBinder("android.support.customtabs.extra.SESSION",null)','getLaunchIntentForPackage("com.google.android.youtube")'):
     assert word in MAIN,'the plus menu has the new entry: '+word
 for word in ('READ_MEDIA_IMAGES','READ_MEDIA_VIDEO','READ_MEDIA_VISUAL_USER_SELECTED','android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"'):
     assert word in MAN,'the gallery asks Android for: '+word
@@ -18,6 +18,7 @@ assert 'MANAGE_EXTERNAL_STORAGE' not in MAN and 'WRITE_EXTERNAL_STORAGE' not in 
 assert 'a.requestPermissions(wanted(), PERMISSION)' in GAL and 'if(code==GalleryScreen.PERMISSION){GalleryScreen.answered();return;}' in MAIN,'Android asks the owner before she reads anything'
 for bad in ('.delete(','getContentResolver().update(','getContentResolver().insert(','HttpURLConnection','openOutputStream'):
     assert bad not in GAL,'the gallery does not change, delete or send anything: '+bad
+assert 'setUserAgentString' not in MAIN[MAIN.index('private void openYouTube'):MAIN.index('/** Opens the phone')],'no disguise as another browser to get past the sign-in rule'
 assert 'GalleryRulesTest' in CI,'the gallery rules are tested on GitHub'
 assert 'update67_test.py' in CI,'this test runs on GitHub'
-print('PASS update67 18 checks')
+print('PASS update67 22 checks')

@@ -4042,11 +4042,11 @@ public class MainActivity extends Activity {
     }
     private void plusMenu(){
         if(!unlocked||busy)return;
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Add or ask","Hinzufügen oder fragen")).setItems(new String[]{
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Add or ask","Hinzufügen oder fragen")).setItems(new CharSequence[]{
             Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge"),
-            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("🎮  Games","🎮  Spiele"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte"),Lang.t("🖼  Gallery","🖼  Galerie"),Lang.t("📂  Phone folders","📂  Handy-Ordner"),Lang.t("▶️  YouTube","▶️  YouTube")},(d,i)->{
+            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("🎮  Games","🎮  Spiele"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte"),Lang.t("🖼  Gallery","🖼  Galerie"),Lang.t("📂  Phone folders","📂  Handy-Ordner"),youTubeLabel()},(d,i)->{
             // Update 43: creating pictures, documents, games and videos lives on the Create tab only.
-            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTaskList();break;case 5:askJob();break;case 6:gamesMenu();break;case 7:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 8:myReports();break;case 9:openGallery();break;case 10:openPhoneFolders();break;case 11:hideKeyboard();stopSpeech();openBrowser("https://m.youtube.com/");break;}
+            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTaskList();break;case 5:askJob();break;case 6:gamesMenu();break;case 7:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 8:myReports();break;case 9:openGallery();break;case 10:openPhoneFolders();break;case 11:openYouTube();break;}
         }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
     // Update 67: the gallery shows the pictures and videos of the phone; "Ask Gen" hands one picture to her eyes.
@@ -4059,6 +4059,40 @@ public class MainActivity extends Activity {
         if(!Eyes.ready(this)){askAboutPicture();return;}// this explains the vision model that is needed first
         if(StudioService.JOBS.running()!=null){error(Lang.t("A creation is running. Ask about a picture when it has finished; both together need too much memory.","Gerade läuft eine Erstellung. Frage nach einem Bild, wenn sie fertig ist; beides zusammen braucht zu viel Speicher."));return;}
         pictureQuestion(picture);
+    }
+    /** Update 67: the menu line for YouTube with its red play sign drawn in front of the name. */
+    private CharSequence youTubeLabel(){
+        final int h=dp(20),w=Math.round(h*1.42f);
+        android.graphics.drawable.Drawable sign=new android.graphics.drawable.Drawable(){
+            final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(android.graphics.Canvas c){
+                android.graphics.Rect b=getBounds();float bw=b.width(),bh=b.height();paint.setColor(0xFFFF0000);c.drawRoundRect(new android.graphics.RectF(b),bh*0.28f,bh*0.28f,paint);
+                paint.setColor(0xFFFFFFFF);android.graphics.Path play=new android.graphics.Path();play.moveTo(b.left+bw*0.40f,b.top+bh*0.28f);play.lineTo(b.left+bw*0.66f,b.top+bh*0.5f);play.lineTo(b.left+bw*0.40f,b.top+bh*0.72f);play.close();c.drawPath(play,paint);
+            }
+            @Override public void setAlpha(int alpha){}
+            @Override public void setColorFilter(android.graphics.ColorFilter filter){}
+            @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+        };
+        sign.setBounds(0,0,w,h);
+        android.text.SpannableString text=new android.text.SpannableString("▶  YouTube");text.setSpan(new android.text.style.ImageSpan(sign,android.text.style.ImageSpan.ALIGN_BASELINE),0,1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);return text;
+    }
+    /**
+     * Update 67: YouTube with the owner's own account. Google does not allow signing in inside an app's own web window, and Gen does not go around that.
+     * So YouTube opens in a browser tab of the phone's browser, shown on top of Gen. There the owner is signed in as in the browser, or signs in once.
+     * Without such a browser the YouTube app opens; only as the last way her own window, without an account.
+     */
+    private void openYouTube(){
+        if(!unlocked)return;hideKeyboard();stopSpeech();
+        for(String browser:new String[]{"com.android.chrome","com.sec.android.app.sbrowser","org.mozilla.firefox","com.brave.browser","com.microsoft.emmx"}){
+            try{
+                Intent tab=new Intent(Intent.ACTION_VIEW,Uri.parse("https://m.youtube.com/")).setPackage(browser);
+                android.os.Bundle extras=new android.os.Bundle();extras.putBinder("android.support.customtabs.extra.SESSION",null);tab.putExtras(extras);
+                tab.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR",0xFF120F2A).putExtra("android.support.customtabs.extra.TITLE_VISIBILITY",1);
+                startActivity(tab);return;
+            }catch(RuntimeException ignored){}
+        }
+        try{Intent app=getPackageManager().getLaunchIntentForPackage("com.google.android.youtube");if(app!=null){startActivity(app);return;}}catch(RuntimeException ignored){}
+        openBrowser("https://m.youtube.com/");
     }
     /** Opens the phone's own file app. Gen does not read the folders herself here; the owner looks at them in that app. */
     private void openPhoneFolders(){
