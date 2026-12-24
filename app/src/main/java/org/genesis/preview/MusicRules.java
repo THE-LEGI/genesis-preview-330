@@ -16,6 +16,28 @@ final class MusicRules {
         if (first >= 0 && first < out.length) for (int i = 0; i < out.length; i++) if (out[i] == first) { out[i] = out[0]; out[0] = first; break; }
         return out;
     }
+    /** Update 69: puts one more entry into the playing order at this place. */
+    static int[] insert(int[] order, int place, int value) {
+        int at = Math.max(0, Math.min(order.length, place)); int[] out = new int[order.length + 1];
+        System.arraycopy(order, 0, out, 0, at); out[at] = value; System.arraycopy(order, at, out, at + 1, order.length - at); return out;
+    }
+    /** Takes the entry at this place out of the playing order. */
+    static int[] remove(int[] order, int place) {
+        if (place < 0 || place >= order.length) return order; int[] out = new int[order.length - 1];
+        System.arraycopy(order, 0, out, 0, place); System.arraycopy(order, place + 1, out, place, order.length - place - 1); return out;
+    }
+    /**
+     * Shuffle is switched while music plays. Everything up to "keep" stays as it is: what was played, the running song and the songs the owner put next.
+     * On: the rest is mixed. Off: the rest follows in list order, starting after the running song and going round.
+     */
+    static int[] reshuffle(int[] order, int keep, int running, boolean on, long seed) {
+        int from = Math.max(0, Math.min(order.length, keep + 1)); int[] out = order.clone(); int n = out.length - from; if (n < 2) return out;
+        if (on) { java.util.Random random = new java.util.Random(seed); for (int i = n - 1; i > 0; i--) { int j = random.nextInt(i + 1); int t = out[from + i]; out[from + i] = out[from + j]; out[from + j] = t; } return out; }
+        int[] rest = java.util.Arrays.copyOfRange(out, from, out.length); java.util.Arrays.sort(rest); int start = 0; while (start < n && rest[start] < running) start++;
+        for (int i = 0; i < n; i++) out[from + i] = rest[(start + i) % n]; return out;
+    }
+    /** How many songs the owner put next are still waiting after the player moved to this place. */
+    static int waiting(int pos, int nextCount, int newPos) { return newPos == pos ? nextCount : newPos < pos ? 0 : Math.max(0, pos + nextCount - newPos); }
     /** What plays when a song has ended by itself; -1 means the list is over and the music stops. */
     static int after(int at, int count, int repeat) {
         if (count <= 0) return -1;

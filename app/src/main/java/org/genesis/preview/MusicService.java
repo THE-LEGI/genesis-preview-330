@@ -46,7 +46,7 @@ public final class MusicService extends Service {
 
     // All of this is touched on the main thread only.
     static final List<Track> queue = new ArrayList<>(); static int[] order = new int[0]; static int pos = -1;
-    static boolean shuffle, playing, prepared; static int repeat; static long sleepAt; static MusicService live;
+    static boolean shuffle, playing, prepared; static int repeat, nextCount; static long sleepAt; static MusicService live;
     static final List<Runnable> watchers = new CopyOnWriteArrayList<>();
     private static final android.util.LruCache<Long, Bitmap> ART = new android.util.LruCache<>(60);
 
@@ -60,14 +60,35 @@ public final class MusicService extends Service {
         if (list == null || list.isEmpty()) return;
         List<Track> copy = new ArrayList<>(list); queue.clear(); queue.addAll(copy);
         int first = Math.max(0, Math.min(queue.size() - 1, index));
-        order = MusicRules.order(queue.size(), shuffle, first, System.nanoTime()); pos = shuffle ? 0 : first;
+        order = MusicRules.order(queue.size(), shuffle, first, System.nanoTime()); pos = shuffle ? 0 : first; nextCount = 0;
         send(c, PLAY);
     }
     /** Plays the song at this place of the running order. */
-    static void jump(Context c, int place) { if (place < 0 || place >= order.length) return; pos = place; send(c, PLAY); }
+    static void jump(Context c, int place) { if (place < 0 || place >= order.length) return; move(place); send(c, PLAY); }
+    /** The player goes to this place; the count of songs that were put next follows. */
+    private static void move(int place) { nextCount = MusicRules.waiting(pos, nextCount, place); pos = place; }
+    static boolean running() { return live != null && current() != null; }
+    /** Update 69: these songs play right after the running one. Each further one is put behind those already waiting, so a list grows in the order it was built. */
+    static void playNext(Context c, List<Track> tracks) {
+        if (tracks == null || tracks.isEmpty()) return;
+        if (!running()) { List<Track> copy = new ArrayList<>(tracks); queue.clear(); queue.addAll(copy); order = MusicRules.order(queue.size(), false, 0, 0L); pos = 0; nextCount = 0; send(c, PLAY); return; }
+        for (Track t : new ArrayList<>(tracks)) { queue.add(t); order = MusicRules.insert(order, pos + 1 + nextCount, queue.size() - 1); nextCount++; }
+        tell();
+    }
+    /** These songs play after everything else. */
+    static void addLast(Context c, List<Track> tracks) {
+        if (tracks == null || tracks.isEmpty()) return;
+        if (!running()) { playNext(c, tracks); return; }
+        for (Track t : new ArrayList<>(tracks)) { queue.add(t); order = MusicRules.insert(order, order.length, queue.size() - 1); }
+        tell();
+    }
+    /** Takes a song that has not played yet out of the list. */
+    static void removeAt(int place) { if (place <= pos || place >= order.length) return; if (place <= pos + nextCount) nextCount--; order = MusicRules.remove(order, place); tell(); }
+    /** Empties everything after the running song. */
+    static void clearUpcoming() { if (pos < 0 || pos >= order.length) return; order = java.util.Arrays.copyOf(order, pos + 1); nextCount = 0; tell(); }
     static void setShuffle(Context c, boolean on) {
         shuffle = on; prefs(c).edit().putBoolean("shuffle", on).apply();
-        if (pos >= 0 && pos < order.length) { int now = order[pos]; order = MusicRules.order(queue.size(), on, now, System.nanoTime()); pos = on ? 0 : now; }
+        if (pos >= 0 && pos < order.length) order = MusicRules.reshuffle(order, pos + nextCount, order[pos], on, System.nanoTime());
         tell();
     }
     static void setRepeat(Context c, int mode) { repeat = mode; prefs(c).edit().putInt("repeat", mode).apply(); tell(); }
@@ -152,7 +173,7 @@ public final class MusicService extends Service {
             p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             p.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
             p.setOnPreparedListener(mp -> { if (mp != player) return; prepared = true; errors = 0; if (wanted) begin(); else publish(); });
-            p.setOnCompletionListener(mp -> { if (mp != player) return; int next = MusicRules.after(pos, order.length, repeat); if (next < 0) { playing = false; wanted = false; try { mp.seekTo(0); } catch (RuntimeException ignored) {} publish(); } else { pos = next; load(); } });
+            p.setOnCompletionListener(mp -> { if (mp != player) return; int next = MusicRules.after(pos, order.length, repeat); if (next < 0) { playing = false; wanted = false; try { mp.seekTo(0); } catch (RuntimeException ignored) {} publish(); } else { move(next); load(); } });
             p.setOnErrorListener((mp, what, extra) -> { if (mp != player) return true; DiagLog.add("music", "a song could not be played (" + what + ")"); failed(); return true; });
             p.setDataSource(getApplicationContext(), t.uri()); p.prepareAsync();
         } catch (java.io.IOException | RuntimeException e) { DiagLog.add("music", "a song could not be opened: " + e.getClass().getSimpleName()); failed(); return; }
@@ -161,7 +182,7 @@ public final class MusicService extends Service {
     /** A song that cannot be played is skipped; after a few in a row the player stops instead of running through the whole list. */
     private void failed() {
         release(); prepared = false; playing = false; errors++;
-        if (errors < 5 && errors < order.length) { pos = MusicRules.step(pos, 1, order.length); ui.post(this::load); } else { wanted = false; errors = 0; publish(); }
+        if (errors < 5 && errors < order.length) { move(MusicRules.step(pos, 1, order.length)); ui.post(this::load); } else { wanted = false; errors = 0; publish(); }
     }
     private void begin() {
         if (player == null || !prepared) { load(); return; }
@@ -176,7 +197,7 @@ public final class MusicService extends Service {
     private void skip(int by) {
         if (order.length == 0) return;
         if (by < 0 && MusicRules.restarts(position())) { seek(0); return; }
-        pos = MusicRules.step(pos, by, order.length); load();
+        move(MusicRules.step(pos, by, order.length)); load();
     }
     private void release() { MediaPlayer p = player; player = null; if (p != null) try { p.reset(); p.release(); } catch (RuntimeException ignored) {} }
 

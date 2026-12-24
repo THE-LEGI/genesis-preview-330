@@ -261,6 +261,12 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 69 — collecting (not released)
+1. Music look: drawn signs instead of emoji, albums as a grid of covers, coloured frames for songs without a cover, a time line in the small player, and a large player that takes on the cover's colour.
+2. Play next: holding a song (or its three dots) offers "Play next"; each further song is put behind those already waiting.
+3. Up next: its own page shows the running song and what follows; songs can be played at once or taken out, and the list can be saved as a playlist.
+4. Playlists: a new tab with Favourites and the owner's own lists (new, add songs, rename, delete); the music files are never touched.
+
 ## Update 68 — released (Gen68)
 1. Music: a new entry in the + menu plays the phone's own music files, with Songs, Albums, Artists, Favourites and search.
 2. Music player: cover, time bar, previous/play/next, shuffle, repeat (all or one), sleep timer and the "Up next" list.

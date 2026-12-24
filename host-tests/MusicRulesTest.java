@@ -23,6 +23,15 @@ public final class MusicRulesTest {
         ok(!MusicRules.matches("queen jazz", "Bohemian Rhapsody", "Queen", "A Night at the Opera"), "every word must fit");
         ok(MusicRules.clock(0).equals("0:00") && MusicRules.clock(187000).equals("3:07") && MusicRules.clock(3765000).equals("1:02:45") && MusicRules.clock(-5).equals("0:00"), "times read well");
         ok(MusicRules.shown("<unknown>", "Unknown").equals("Unknown") && MusicRules.shown(" ", "x").equals("x") && MusicRules.shown(" Queen ", "x").equals("Queen"), "missing names get a word");
+        int[] q = {0, 1, 2};
+        ok(java.util.Arrays.equals(MusicRules.insert(q, 1, 9), new int[]{0, 9, 1, 2}) && java.util.Arrays.equals(MusicRules.insert(q, 99, 9), new int[]{0, 1, 2, 9}) && java.util.Arrays.equals(MusicRules.insert(new int[0], 0, 4), new int[]{4}), "a song is put at its place");
+        ok(java.util.Arrays.equals(MusicRules.remove(new int[]{0, 9, 1, 2}, 1), q) && MusicRules.remove(q, 7) == q, "a song is taken out again");
+        int[] grown = {0}; grown = MusicRules.insert(grown, 1, 5); grown = MusicRules.insert(grown, 2, 6); grown = MusicRules.insert(grown, 3, 7);
+        ok(java.util.Arrays.equals(grown, new int[]{0, 5, 6, 7}), "songs put next play in the order they were added");
+        int[] base = {4, 9, 0, 1, 2, 3, 5, 6, 7, 8};
+        for (long seed = 0; seed < 20; seed++) { int[] r = MusicRules.reshuffle(base, 1, 4, true, seed); ok(r[0] == 4 && r[1] == 9, "the running song and the chosen next stay"); int sum = 0; for (int v : r) sum += v; ok(sum == 45 && r.length == 10, "no song is lost by shuffling"); }
+        ok(java.util.Arrays.equals(MusicRules.reshuffle(new int[]{4, 9, 8, 0, 7, 1, 6, 2, 5, 3}, 1, 4, false, 0L), new int[]{4, 9, 5, 6, 7, 8, 0, 1, 2, 3}), "without shuffle the rest follows in list order after the running song");
+        ok(MusicRules.waiting(3, 2, 4) == 1 && MusicRules.waiting(3, 2, 5) == 0 && MusicRules.waiting(3, 2, 9) == 0 && MusicRules.waiting(3, 2, 2) == 0 && MusicRules.waiting(3, 2, 3) == 2 && MusicRules.waiting(3, 0, 4) == 0, "the count of waiting songs follows the player");
         System.out.println("PASS music rules " + n + " checks");
     }
 }
