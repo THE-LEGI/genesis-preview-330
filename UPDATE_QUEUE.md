@@ -261,7 +261,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 66 — collecting (not released)
+## Update 66 — released (Gen66)
 1. Chess: the board takes exactly the room that is left, so the bottom buttons never slide off the screen.
 
 ## Update 65 — released (Gen65)
