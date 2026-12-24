@@ -14,7 +14,7 @@ START=SCREEN.index('        void showMenu() {');MENU=SCREEN[START:SCREEN.index('
 ok('"Ruby", "Classic"' in TINT and 'static final int BOARDS = 14;' in TINT,'a red and a black-and-white board joined the collection')
 ok('s = 1.2f - 0.6f * far' in SCREEN and 'item / 10 + gap' in SCREEN,'the board in the middle is twice the size of its neighbours and grows while scrolling')
 ok('setOnApplyWindowInsetsListener' in SCREEN and 'WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout()' in SCREEN and 'v.setPadding(l, t, r, b)' in SCREEN,'no button lies under the phone bars')
-ok('g.frame.getPaddingTop() - g.frame.getPaddingBottom()' in SCREEN,'the board size leaves the room of the phone bars free')
+ok('int have = MeasureSpec.getSize(h);' in SCREEN,'the board size leaves the room of the phone bars free')
 ok('vibrate' not in SCREEN and 'Vibrator' not in SCREEN and 'VIBRATE' not in MANIFEST,'vibration is gone, with its permission')
 ok('speed ==' not in SCREEN and 'animMs = dropped ? 0 : 210;' in SCREEN and '"Jump"' not in SCREEN,'pieces always move smoothly; the three buttons are gone')
 ok('miniBoard(c, w, h, 2, ChessTint.LIGHT[peek[0]], ChessTint.DARK[peek[0]], dp(12));' in MENU and 'shownBoard' not in MENU,'the piece preview follows the chosen board with original colours too')

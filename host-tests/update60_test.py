@@ -47,7 +47,7 @@ ok('@Override protected void onMeasure(int w, int h) {\n            int pad = Ma
 ok('if (viewing) key(0, face("🗃️", Lang.t("Last games", "Letzte Partien"))' in SCREEN,'an old game offers no rematch that would replace the running game')
 ok('int cap = b.capturedAt(i); if (cap * sign > 0) taken[Math.abs(cap)]++;' in SCREEN,'taken pieces come from the captures, so a promoted pawn is not shown as taken')
 ok('playElo = genElo;' in SCREEN and 'ChessAwards.band(playElo)' in SCREEN,'a game is counted at the strength it was started with')
-ok('Math.min(width, Math.max(room, g.dp(140)))' in SCREEN,'the board never pushes the buttons off the screen')
+ok('Math.min(MeasureSpec.getSize(w), g.boardCap)' in SCREEN,'the board never pushes the buttons off the screen')
 ok('paint.measureText(title) > w * 0.7f' in SCREEN,'a long name fits on the result card')
 ok('knock(0.10, 520, 0.8)' in SOUND and 'AudioTrack.STATE_INITIALIZED' in SOUND,'move sounds a phone speaker can play')
 ok('final int back = menuY; scroll.post(() -> scroll.scrollTo(0, back));' in SCREEN,'the start page comes back where it was left')
