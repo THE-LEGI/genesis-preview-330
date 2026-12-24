@@ -108,7 +108,7 @@ with tempfile.TemporaryDirectory() as d2:
   ok(ni.self_intent(q)==kind,'questions about herself are recognised, questions about the world are not: '+q)
 # Update 43: she stays open like a normal app, nothing written is lost, doubled menu entries are gone
 main43=(ROOT/'app/src/main/java/org/genesis/preview/MainActivity.java').read_text(encoding='utf-8')
-ok('private boolean stayOpen(){return unlocked&&!appPasswordRequired&&hostReady;}' in main43 and 'lifecycle("stop");if(stayOpen())return;active=false;generation++;' in main43 and 'lifecycle("screen-off"); if(stayOpen())return;' in main43,'without password protection leaving closes, hides and stops nothing; with protection the old rules stay')
+ok('private boolean stayOpen(){return unlocked&&!appPasswordRequired&&hostReady;}' in main43 and 'lifecycle("stop");if(stayOpen())return;' in main43 and 'active=false;generation++;if(!keepWorking())' in main43 and 'lifecycle("screen-off"); if(stayOpen())return;' in main43,'without password protection leaving closes, hides and stops nothing; with protection the old rules stay')
 ok('if(stayOpen()&&(busy||Viewer.showing()))workInBackground();' in main43 and '(expired||locked)&&!stay' in main43,'running work continues in the background and coming back does not lock')
 ok('String kept=Reasoning.split(written[0]).answer.trim();' in main43 and 'IMPORT_CANCELLED.get()||memoryStop?Reasoning' not in main43,'whatever ends an answer, the text written so far is kept')
 ok('call("partial_save"' in main43 and 'call("partial_take"' in main43 and 'this::restorePartial' in main43 and 'finally{if(partialKept)' in main43,'the answer is kept while she writes, cleared when it ends and restored after a sudden end')
