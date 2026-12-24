@@ -261,11 +261,12 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 64 — collecting (not released)
+## Update 64 — released (Gen64)
 1. Chess: captured pieces are shown as plain chess icons (style B), not as the chosen piece set.
 2. Chess: the clean-game rule (take-back or hint = not counted) stands in the rules; the note and the score are gone from the game screen.
 3. Chess: the moves stand in one line you move sideways; after a game a tap on a move shows it.
 4. Chess: in-game buttons with the icon above the word, plus buttons for the first and the last move.
+7. Chess: one new look for all chess pages: violet background with glow, glass cards, gold for Play and Rematch, player bars, start page in cards, achievements with ring, filters and bars.
 6. Chess: the small boards in the board and piece selection no longer show thin lines at their corners.
 5. Chess: the opening above the board comes from the full open table (3,865 names), also when reached by another order of moves.
 

@@ -13,7 +13,7 @@ CI=open(os.path.join(ROOT,'.github','workflows','android-build.yml'),encoding='u
 ok('tile("🪓", Lang.t("Attacker", "Angreifer")' in SCREEN,'the Attacker has the axe')
 ok('tile("🗃️", Lang.t("LAST GAMES", "LETZTE PARTIEN")' in SCREEN and 'tile("🏅", Lang.t("ACHIEVEMENTS", "ERFOLGE")' in SCREEN and 'tile("🧩", Lang.t("PUZZLES", "RÄTSEL")' in SCREEN and 'tile("📖", Lang.t("RULES", "REGELN")' in SCREEN,'the four tiles in capital letters with the wished icons')
 ok('label("✒️", 18, ACCENT, false)' in SCREEN,'the pen for the name')
-ok('String rating = "   Elo " + elo' in SCREEN and 'final TextView tally = label(score(), 14, SECOND, false);' in SCREEN,'the Elo stands beside the name, not at the top')
+ok('String rating = "   Elo " + elo' in SCREEN and 'final TextView tally = label(score(), 13, SECOND, false);' in SCREEN,'the Elo stands beside the name, not at the top')
 ok('void startReplay()' in SCREEN and 'ui.postDelayed(this, ChessReplay.delay(speedAt))' in SCREEN and 'if (byOwner) lookBack(value);' in SCREEN and 'speedAt = ChessReplay.next(speedAt);' in SCREEN,'a finished game plays back like a video: play, pause, bar and speed')
 ok('void stopThinking() { stopReplay();' in SCREEN and '@Override public void onStartTrackingTouch(android.widget.SeekBar b) { stopReplay(); }' in SCREEN,'the replay stops when the page is left or the bar is touched')
 ok('if (closed || !inGame || puzzle != null || board.status() == ChessRules.PLAYING && !viewing) return;' in SCREEN,'no replay during a running game or a puzzle')

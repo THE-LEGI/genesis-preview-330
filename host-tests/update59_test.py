@@ -43,7 +43,7 @@ ok('now.length() < 20' in SCREEN and 'void showArchive()' in SCREEN and 'void op
 ok('if (!viewing && puzzle == null) {' in SCREEN and 'viewing = false; puzzle = null; load(); }' in SCREEN,'looking at an old game never replaces the game in progress')
 ok('if (!old.legalList().contains(m)) break;' in SCREEN,'an old game is replayed move by move and checked')
 ok('static String cleanName(String raw)' in SCREEN and 'final int max = 16;' in SCREEN and 'LengthFilter(max)' in SCREEN and 'prefs.edit().putString("name", name).apply()' in SCREEN,'a player name: short, one line, kept on the phone')
-ok('named(takenBottom, player())' in SCREEN and 'named(takenTop, "Gen")' in SCREEN,'the names stand beside the rows of taken pieces')
+ok('named(takenBottom, player(), false)' in SCREEN and 'named(takenTop, "Gen", true)' in SCREEN,'the names stand beside the rows of taken pieces')
 ok(SCREEN.count('Lang.t(')>=75,'both languages')
 ok('ChessBookTest' in CI and 'update59_test.py' in CI,'tests run in CI')
 print('update59 ok',n)
