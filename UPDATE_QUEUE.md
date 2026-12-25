@@ -261,7 +261,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 71 — collecting (not released)
+## Update 71 — released (Gen71)
 1. Phone bars: every page of the browser, the files list, the picture view and the video and sound players keeps clear of the navigation keys, the status bar and the camera cut-out, so no key lies behind them.
 2. Look first: a tapped download of a video, sound or picture opens in the player or picture view, and its download key saves it; other files still ask.
 3. Largest picture: a picture is shown and saved in the largest size the website really has (the likely original address is checked first).
