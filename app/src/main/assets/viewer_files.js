@@ -44,11 +44,30 @@ document.querySelectorAll('video,audio').forEach(function(m){
 });
 meta(['og:video:secure_url','og:video:url','og:video'],'video');meta(['og:audio:secure_url','og:audio:url','og:audio'],'audio');
 var HASV=!!document.querySelector('video,meta[property="og:video"],meta[property="og:video:url"]'),HASA=!!document.querySelector('audio,meta[property="og:audio"]');
+/* Update 71: a download ICON counts like the word "download". A page draws such an icon as a named sign: an icon-font class (fa-download,
+   bi-download, mdi-download), an SVG sign (#download, data-icon), a picture named download, or an icon-font word (file_download, get_app,
+   save_alt). DLICON reads those names; it looks at names only, never at the pixels. */
+/*DLICON-START*/
+function DLICON(names){
+  return /(^|[^a-z])(download(s|ing)?|file[-_ ]?download|get[-_ ]app|save[-_ ]alt|(cloud|tray|inbox|box|file|circle|square)[-_ ]arrow[-_ ](in[-_ ])?down([-_ ]tray)?|arrow[-_ ]down[-_ ](to[-_ ](line|bracket|square)|tray|on[-_ ]square)|arrow[-_ ]alt[-_ ]circle[-_ ]down|cloud[-_ ]download([-_ ]alt)?|herunterladen|descargar)([^a-z]|$)/i.test(String(names||'').replace(/([a-z])([A-Z])/g,'$1 $2'));
+}
+/*DLICON-END*/
+function signs(a){
+  var out=[a.className&&a.className.baseVal!==undefined?a.className.baseVal:a.className,a.id,a.getAttribute('data-icon'),a.getAttribute('data-action'),a.title,a.getAttribute('aria-label')],n=0;
+  a.querySelectorAll('i,span,svg,use,img,em,b').forEach(function(e){
+    if(n++>12)return;var c=e.className;out.push(c&&c.baseVal!==undefined?c.baseVal:c,e.getAttribute('data-icon'),e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('alt'),e.getAttribute('href'),e.getAttribute('xlink:href'));
+    if(e.tagName==='IMG'){var f=String(e.getAttribute('src')||'').split(/[?#]/)[0].split('/').pop();if(f.length<60)out.push(f);}
+    if(/material|icon|symbol/i.test(String(c&&c.baseVal!==undefined?c.baseVal:c))&&e.children.length===0)out.push(e.textContent);
+  });
+  return out.join(' ');
+}
 document.querySelectorAll('a[href]').forEach(function(a){
   var u=abs(a.href);if(!u)return;var p=path(u),t=clean(a.innerText||a.title||a.getAttribute('aria-label')||a.getAttribute('download'));
+  var ICON=!V.test(p)&&!A.test(p)&&!I.test(p)&&!a.hasAttribute('download')&&(HASV||HASA)&&u.split('#')[0]!==location.href.split('#')[0]&&DLICON(signs(a));
+  if(ICON&&/^(file_download|get_app|save_alt|download)?$/i.test(t))t='Download';
   if(V.test(p))add(u,'video',t);else if(A.test(p))add(u,'audio',t);
   else if(I.test(p)){if(/original|full ?size|full ?res|hi-?res|download|view larger|originalbild|volle gr/i.test(t))add(u,'image',t||'Original');}
-  else if(a.hasAttribute('download')||/\b(downloads?|herunterladen|speichern|t\u00e9l\u00e9charger|descargar|scarica)\b/i.test(t)||/^\s*(mp4|webm|mkv|mov|mp3|flac|wav|m4a|ogg)\b/i.test(t)){
+  else if(ICON||a.hasAttribute('download')||/\b(downloads?|herunterladen|speichern|t\u00e9l\u00e9charger|descargar|scarica)\b/i.test(t)||/^\s*(mp4|webm|mkv|mov|mp3|flac|wav|m4a|ogg)\b/i.test(t)){
     /* a download link whose address does not end in a file name, e.g. "MP4 - 1280x720 (428 MB)" */
     if(/\b(mp4|webm|mkv|mov|m4v)\b/i.test(t))add(u,'video',t);else if(/\b(mp3|flac|wav|m4a|ogg|opus|aac)\b/i.test(t))add(u,'audio',t);
     /* Update 70: the site's own download link without a format in its name. It is listed when the page plays a video or a sound, or when the

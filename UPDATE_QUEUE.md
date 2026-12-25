@@ -267,7 +267,8 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 3. Largest picture: a picture is shown and saved in the largest size the website really has (the likely original address is checked first).
 4. Drawn keys: the browser, the files list, the players and the gallery use drawn signs instead of symbol characters and emoji.
 5. New chat: its key carries the pen of the chess name key.
-6. 4K key: the picture view sharpens a website picture 2× or 4× (up to 4096 pixels a side) with the Real-ESRGAN module of the Create studio; the result lands in Create → Gallery.
+7. Download icons: a link that shows a download icon (icon font, SVG sign or picture named download) counts like the word "download" on pages that play a video or sound.
+6. 4K key: the picture view sharpens a website picture 2× or 4× (up to 4096 pixels a side) with the Real-ESRGAN module of the Create studio; the result is saved like any download (Pictures/GENESIS/Web).
 
 ## Update 70 — released (Gen70)
 1. Chess with a friend: on the start page the opponent is Gen or a friend on this phone; both sides are moved by hand, White at the bottom, and such games are not counted.

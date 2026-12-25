@@ -13,8 +13,12 @@ Auf einem echten Handy ist diese Version noch nicht getestet.
 **Neu: Taste „4K“ in der Bildansicht**
 - Sie macht ein Website-Bild 2× oder 4× größer und schärfer (bis 4096 Pixel pro Seite). Full HD wird so zu 3840×2160.
 - Dafür nutzt Gen das Modul Real-ESRGAN aus dem Erstellen-Studio. Es wird einmal nach einer Frage geladen.
-- Das dauert einige Minuten. Das Ergebnis liegt unter Erstellen → Galerie.
+- Das dauert einige Minuten. Gespeichert wird wie jeder Download: Bilder → GENESIS → Web.
 - Ehrlich: Das Modul schärft und erfindet feine Details. Was die Website nie hatte, kommt nicht zurück.
+
+**Download-Symbole**
+- Ein Link mit Download-Symbol (Pfeil nach unten in die Schale) zählt jetzt wie das Wort „Download“ und steht in der Dateien-Liste.
+- Drei Punkte allein sind ein Menü. Sein Download-Eintrag zählt, sobald die Seite ihn zeigt.
 
 **Bilder in bester Größe**
 - Viele Seiten zeigen nur eine kleine Kopie (…-300x200.jpg, ?w=640). Gen prüft die wahrscheinliche Adresse des Originals und nimmt es, wenn die Website es wirklich hat. Sonst bleibt das gezeigte Bild.
@@ -43,8 +47,12 @@ This version has not been tested on a real phone yet.
 **New: "4K" key in the picture view**
 - It makes a website picture 2× or 4× larger and sharper (up to 4096 pixels a side). Full HD becomes 3840×2160.
 - Gen uses the Real-ESRGAN module of the Create studio for it. It is downloaded once after a question.
-- This takes a few minutes. The result is in Create → Gallery.
+- This takes a few minutes. It is saved like any download: Pictures → GENESIS → Web.
 - Honest: the module sharpens and invents fine detail. What the website never had does not come back.
+
+**Download icons**
+- A link with a download icon (arrow down into a tray) now counts like the word "download" and is listed in Files.
+- Three dots alone are a menu. Its download entry counts once the page shows it.
 
 **Pictures in the best size**
 - Many pages show only a small copy (…-300x200.jpg, ?w=640). Gen checks the likely address of the original and takes it when the website really has it. Otherwise the shown picture stays.

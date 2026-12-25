@@ -260,7 +260,7 @@ public final class StudioService extends Service {
     private void upscaleItem(StudioJobs.Job j, UpscaleTask t, MediaVault vault) throws IOException {
         final boolean web = t.data != null;
         MediaVault.Item src = web ? null : vault.meta(t.itemId);
-        if (!web && !MediaVault.PICTURE.equals(src.kind)) throw new IOException("Not a picture.");
+        if (src != null && !MediaVault.PICTURE.equals(src.kind)) throw new IOException("Not a picture.");
         byte[] png = web ? t.data : vault.readBytes(t.itemId, 64L * 1024 * 1024); t.data = null;
         Bitmap b = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
         if (b == null) throw new IOException(Lang.t("The picture could not be read.", "Das Bild konnte nicht gelesen werden."));
@@ -269,13 +269,27 @@ public final class StudioService extends Service {
         ImageEngine.Picture in = new ImageEngine.Picture(ImageEngine.rgb(argb), b.getWidth(), b.getHeight());
         b.recycle();
         ImageEngine.Picture out = upscale(j, new ImageModels(modelDir(this)), in, t.factor, null);
+        if (web) {
+            // Update 71: a sharpened website picture is saved like any download: Pictures/GENESIS/Web/<website> on the phone's storage, not in the Create gallery.
+            Bitmap big = Bitmap.createBitmap(ImageEngine.argb(out.rgb, out.width, out.height), out.width, out.height, Bitmap.Config.ARGB_8888);
+            String base = String.valueOf(t.name).replaceAll("\\.[A-Za-z0-9]{2,5}$", "").replaceAll("[^A-Za-z0-9 _.()+-]", "_").trim(); if (base.isEmpty()) base = "picture"; if (base.length() > 80) base = base.substring(0, 80);
+            java.io.File tmp = java.io.File.createTempFile("sharp", ".png", getCacheDir());
+            try {
+                try (java.io.FileOutputStream f = new java.io.FileOutputStream(tmp)) { if (!big.compress(Bitmap.CompressFormat.PNG, 100, f)) throw new IOException("PNG encoding failed."); }
+                finally { big.recycle(); }
+                PictureSaver.Saved kept = PictureSaver.save(this, tmp, base + "-" + out.width + "x" + out.height + ".png", "image/png", String.valueOf(t.from));
+                DiagLog.add("sharpen", out.width + "×" + out.height + " · " + kept.where);
+            } finally { if (!tmp.delete()) tmp.deleteOnExit(); }
+            JOBS.done(j, "", System.currentTimeMillis());
+            return;
+        }
         JSONObject extra = new JSONObject();
         try {
-            extra = web || src.extra == null ? new JSONObject() : new JSONObject(src.extra.toString());
+            extra = src.extra == null ? new JSONObject() : new JSONObject(src.extra.toString());
             extra.remove("thumb");
-            extra.put("width", out.width).put("height", out.height).put("upscaled", t.factor).put("source", web ? String.valueOf(t.from) : src.id);
+            extra.put("width", out.width).put("height", out.height).put("upscaled", t.factor).put("source", src.id);
         } catch (org.json.JSONException ignored) {}
-        MediaVault.Item item = store(vault, out, web ? String.valueOf(t.name) : src.prompt, extra);
+        MediaVault.Item item = store(vault, out, src.prompt, extra);
         JOBS.done(j, item.id, System.currentTimeMillis());
     }
 

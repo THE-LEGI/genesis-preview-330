@@ -926,7 +926,7 @@ final class Viewer {
 
     /**
      * Update 71: makes a picture of a website larger and sharper with the Real-ESRGAN module the Create studio already uses (2× or 4×, up to 4096 pixels a side).
-     * The owner taps "4K"; the module is downloaded once after a question; the work runs as a visible studio job and the result lands in Create → Gallery.
+     * The owner taps "4K"; the module is downloaded once after a question; the work runs as a visible studio job and the result is saved like any download (Pictures/GENESIS/Web).
      * It sharpens what is there and invents fine detail; it cannot bring back what the website never had.
      */
     static void sharpen(final Activity a, final String url, final String title, final String agent) {
@@ -944,7 +944,7 @@ final class Viewer {
                 final Runnable go = () -> {
                     StudioService.UpscaleTask t = new StudioService.UpscaleTask(); t.factor = factor; t.data = data; t.name = title == null || title.isEmpty() ? PictureSaver.site(url) : title; t.from = url;
                     say(a, StudioService.submit(a, StudioJobs.UPSCALE, t.name, t) == null ? Lang.t("Too many jobs are waiting. Let some finish first.", "Zu viele Aufträge warten. Lass erst einige fertig werden.")
-                        : Lang.t("Sharpening " + width + "×" + height + " to " + width * factor + "×" + height * factor + ". This takes a few minutes. The result appears in Create → Gallery.", "Schärfe " + width + "×" + height + " auf " + width * factor + "×" + height * factor + ". Das dauert einige Minuten. Das Ergebnis erscheint unter Erstellen → Galerie."));
+                        : Lang.t("Sharpening " + width + "×" + height + " to " + width * factor + "×" + height * factor + ". This takes a few minutes. It is then saved with your other downloads (Pictures → GENESIS → Web). The notification shows the progress.", "Schärfe " + width + "×" + height + " auf " + width * factor + "×" + height * factor + ". Das dauert einige Minuten. Danach liegt es bei deinen anderen Downloads (Bilder → GENESIS → Web). Die Benachrichtigung zeigt den Fortschritt."));
                 };
                 ImageModels models = new ImageModels(StudioService.modelDir(a));
                 if (models.installed(pack)) { go.run(); return; }
