@@ -261,7 +261,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 72 — collecting (not released)
+## Update 72 — released (Gen72)
 1. Who I am: her own short page about her interests, opinions and way of working; she rewrites it after she studied something, the owner can read, edit, clear and switch it off; it is character and never a rule or permission.
 2. Topics of her own: with self-study on and nothing open she sets herself one public learning goal a day (switch), checked like every goal and shown in the diary.
 3. Morning line: once a day she says in the chat what she did by herself since yesterday.
