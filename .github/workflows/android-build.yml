@@ -162,6 +162,7 @@ jobs:
           python3.11 host-tests/update69_test.py
           python3.11 host-tests/update70_test.py
           python3.11 host-tests/update71_test.py
+          python3.11 host-tests/update72_test.py
           node host-tests/download_icon_test.js
       - name: Test JNI finish and recovery handling (mock engine)
         run: bash scripts/test-native-mock.sh

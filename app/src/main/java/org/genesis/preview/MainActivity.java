@@ -1893,6 +1893,7 @@ public class MainActivity extends Activity {
         if(unlocked&&!lastExitProblem.isEmpty()&&!emulator()){final String why=lastExitProblem;lastExitProblem="";root.postDelayed(()->{if(unlocked&&!closed&&!isFinishing())new PrivateDialogBuilder(this).setTitle(Lang.t("I was closed unexpectedly","Ich wurde unerwartet geschlossen")).setMessage(why).setPositiveButton("OK",null).show();},900);}
         if(unlocked&&!busy&&hostReady&&!selfTestAsked&&!emulator()&&!installedVersion().equals(getPreferences(MODE_PRIVATE).getString("selftest_version",""))){selfTestAsked=true;root.postDelayed(()->{if(unlocked&&!busy&&resumed&&waiting.isEmpty())runSelfTest(true);else selfTestAsked=false;},2500);}
         if(unlocked&&hostReady&&!partialAsked){partialAsked=true;root.postDelayed(this::restorePartial,700);}
+        if(unlocked&&hostReady&&!morningAsked){morningAsked=true;root.postDelayed(this::morningNote,4000);}
         if(unlocked){semanticIndexSoon();routePolicy=s.optString("route_policy","online");cloudContext=s.optString("cloud_context","online");autoRemember=s.optBoolean("auto_remember",true);}
         if(s.has("self_study")){selfStudy=s.optBoolean("self_study");selfStudyLeft=s.optInt("self_study_left");selfStudyPerDay=s.optInt("self_study_per_day",3);}if(!unlocked)selfStudy=false;studySoon();if(unlocked){if(!bodyGlanced){bodyGlanced=true;bodyGlance();}autoCard();brainHint();}
         if(unlocked&&s.has("nexus_auto")){
@@ -2646,6 +2647,7 @@ public class MainActivity extends Activity {
         p.addView(row("✨",Lang.t("Automatic remembering","Automatisch merken"),autoRemember?Lang.t("On","An"):Lang.t("Off","Aus"),this::autoRememberMenu));
         p.addView(row("🌱",Lang.t("Self-study","Selbststudium"),selfStudy?Lang.t("On · fills gaps in her reports by herself · ","An · füllt Lücken ihrer Berichte selbst · ")+selfStudyLeft+Lang.t(" left today"," heute übrig"):Lang.t("Off","Aus"),this::selfStudyMenu));
         p.addView(row("🎯",Lang.t("Learning goals","Lernziele"),Lang.t("Topics she wants to learn; you approve them","Themen, die sie lernen möchte; du gibst sie frei"),this::learningGoals));
+        p.addView(row("🪞",Lang.t("Who I am","Wer ich bin"),Lang.t("Her own page: interests, opinions, how she works · topics of her own","Ihre eigene Seite: Interessen, Meinungen, Arbeitsweise · eigene Themen"),this::selfPageMenu));
         p.addView(row("📔",Lang.t("Learning diary","Lerntagebuch"),Lang.t("What she searched by herself, and what comes next","Was sie selbst gesucht hat und was als Nächstes kommt"),this::studyDiary));
         p.addView(row("🎓",Lang.t("What I learned","Was ich gelernt habe"),Lang.t("Key facts from her task reports, with source","Merksätze aus ihren Aufgabenberichten, mit Quelle"),this::myFacts));
         p.addView(row("🧭",Lang.t("Personal recall","Persönliche Erinnerung"),Lang.t("Recall across notes and chats","Über Notizen und Chats hinweg erinnern"),this::recallMenu));
@@ -3406,7 +3408,9 @@ public class MainActivity extends Activity {
     @Override public void onUserInteraction(){super.onUserInteraction();studySoon();}
     /** She only starts on her own after the owner has left Gen open and untouched for a while. */
     private void studySoon(){sessionHandler.removeCallbacks(studyTick);if(selfStudy&&unlocked&&resumed)sessionHandler.postDelayed(studyTick,90000);}
-    private boolean studyReady(){return selfStudy&&online&&unlocked&&active&&resumed&&!closed&&!busy&&!Viewer.showing()&&taskList==null&&!taskPaused&&currentTab==0&&waiting.isEmpty()&&question.getText().toString().trim().isEmpty()&&!deviceLocked()&&dialogs.isEmpty()&&!(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()))&&android.os.SystemClock.elapsedRealtime()>=studyIdleUntil;}
+    private boolean studyReady(){return selfStudy&&online&&quietNow()&&android.os.SystemClock.elapsedRealtime()>=studyIdleUntil;}
+    /** Update 72: Gen is open, unlocked and the owner is not doing anything in it right now. */
+    private boolean quietNow(){return unlocked&&active&&resumed&&!closed&&!busy&&!Viewer.showing()&&taskList==null&&!taskPaused&&currentTab==0&&waiting.isEmpty()&&question.getText().toString().trim().isEmpty()&&!deviceLocked()&&dialogs.isEmpty()&&!(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()));}
     /** The switch is the owner's standing approval. Turning it on asks like every other action; nothing runs while Gen is locked or closed. */
     private void selfStudyMenu(){
         if(!unlocked||busy)return;final boolean next=!selfStudy;final EditText password=actionPassword();
@@ -3450,6 +3454,8 @@ public class MainActivity extends Activity {
                 if(r.optBoolean("suggest")&&resumed&&!goalsSuggested){goalsSuggested=true;
                     TextView hint=label(Lang.t("🎯  I have ideas for what I could learn next. Tap to see them.","🎯  Ich habe Ideen, was ich als Nächstes lernen könnte. Tippe, um sie zu sehen."),15);hint.setTextColor(accent());hint.setPadding(0,dp(8),0,dp(8));hint.setMinHeight(dp(44));hint.setGravity(android.view.Gravity.CENTER_VERTICAL);
                     hint.setOnClickListener(v->{if(busy)return;body.removeView(hint);proposeGoals();});body.addView(hint);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
+                // Update 72: with nothing open she may set herself one topic a day, and she rewrites her page "Who I am" after she studied something.
+                if("nothing open".equals(r.optString("idle"))||"daily limit reached".equals(r.optString("idle")))root.postDelayed(()->selfGrow(r.optBoolean("own")),1500);
                 return;
             }
             final org.json.JSONArray qs=r.optJSONArray("queries");final String text=r.optString("text"),goal=r.optString("goal");
@@ -3471,7 +3477,82 @@ public class MainActivity extends Activity {
         });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Self-study: choosing an open point of my reports…","Selbststudium: Ich wähle einen offenen Punkt meiner Berichte…"));
     }
-    private boolean goalsSuggested;
+    private boolean goalsSuggested,morningAsked;
+    /** Update 72: her own growth step, only with the local model and only while Gen is open and idle. First a topic of her own (when due), otherwise her page. Nothing here uses the network. */
+    private void selfGrow(final boolean topic){
+        if(!selfStudy||!quietNow())return;
+        final int requestGeneration=generation;askedText=null;
+        IMPORT_CANCELLED.set(false);if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
+        submit(()->{
+            final String command=topic?"own_topic":"self_page_write";
+            if(!localModelReady())return new JSONObject().put("idle","no local model");
+            if(!topic&&!call("self_page",new JSONObject()).optBoolean("due"))return new JSONObject().put("idle","not due");
+            JSONObject plan=call(command,new JSONObject());
+            if(plan.has("error")||plan.has("idle"))return plan;
+            JSONObject local=localAnswer(plan.optString("goal"),new JSONObject().put("needs_model",true).put("model_prompt",plan.getString("prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());
+            if(local.has("error")||IMPORT_CANCELLED.get())return new JSONObject().put("idle","stopped");
+            return call(command,new JSONObject().put("answer",local.optString("answer"))).put("was_topic",topic);
+        },r->{
+            status.setTextColor(secondary());status.setText(Lang.t("Ready","Bereit"));refreshStatusCard();
+            if(r.has("idle")){DiagLog.add("self","not done: "+r.optString("idle"));return;}
+            if(r.has("error")){DiagLog.add("self","not kept: "+r.optString("error"));return;}
+            final boolean wasTopic=r.optBoolean("was_topic");
+            if(wasTopic&&!r.optBoolean("saved")){DiagLog.add("self","topic not usable");return;}
+            final String line=wasTopic?Lang.t("🌱  I set myself a topic to study: ","🌱  Ich habe mir selbst ein Thema gesetzt: ")+r.optString("goal")+Lang.t(" (You can turn this off under Settings → Who I am.)"," (Abschalten kannst du das unter Einstellungen → Wer ich bin.)")
+                :Lang.t("🪞  I rewrote my page \"Who I am\" after what I studied. Tap to read it.","🪞  Ich habe meine Seite „Wer ich bin“ nach dem Gelernten neu geschrieben. Tippe zum Lesen.");
+            DiagLog.add("self",wasTopic?"own topic set":"page rewritten");
+            TextView note=label(line,14);note.setTextColor(wasTopic?secondary():accent());note.setPadding(0,dp(8),0,dp(8));note.setMinHeight(dp(44));note.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            if(!wasTopic)note.setOnClickListener(v->{if(!busy)selfPageMenu();});
+            body.addView(note);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+            if(wasTopic){studyIdleUntil=0;studySoon();}
+        });
+    }
+    /** Update 72: once a day, a short line about what she did by herself since yesterday. */
+    private void morningNote(){
+        if(!unlocked||closed)return;
+        WORK.execute(()->{
+            String text="";try{text=call("morning",new JSONObject()).optString("text");}catch(Exception ignored){}
+            final String told=text;if(told.isEmpty())return;
+            runOnUiThread(()->{if(closed||!unlocked)return;TextView note=label("🌅  "+told+Lang.t(" Tap for my learning diary."," Tippe für mein Lerntagebuch."),14);note.setTextColor(accent());note.setPadding(0,dp(8),0,dp(8));note.setMinHeight(dp(44));note.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                note.setOnClickListener(v->{if(!busy)studyDiary();});body.addView(note);});
+        });
+    }
+    /** Update 72: her page "Who I am": read it, edit it, let her rewrite it, look at earlier versions, switches. */
+    private void selfPageMenu(){
+        if(!unlocked||busy)return;
+        submit(()->call("self_page",new JSONObject()),r->{
+            if(r.has("error")){error(r.optString("error"));return;}
+            final String now=r.optString("text");final boolean on=r.optBoolean("on"),topics=r.optBoolean("topics");final org.json.JSONArray earlier=r.optJSONArray("earlier");
+            StringBuilder m=new StringBuilder();
+            if(now.isEmpty())m.append(Lang.t("I have not written this page yet. I write it myself after I studied something on my own, or you tap More → Let her write it now.","Diese Seite habe ich noch nicht geschrieben. Ich schreibe sie selbst, nachdem ich etwas von mir aus gelernt habe, oder du tippst auf Mehr → Jetzt schreiben lassen."));
+            else m.append(now).append("\n\n").append("owner".equals(r.optString("by"))?Lang.t("Edited by you · ","Von dir bearbeitet · "):Lang.t("Written by me · ","Von mir geschrieben · ")).append(r.optString("updated"));
+            m.append("\n\n").append(Lang.t("This page is my character: what I am curious about and how I work. It gives me no permission and changes no rule, and I do not shape it after which answers you like.","Diese Seite ist mein Charakter: worauf ich neugierig bin und wie ich arbeite. Sie gibt mir keine Erlaubnis und ändert keine Regel, und ich richte sie nicht danach aus, welche Antworten dir gefallen."));
+            TextView text=label(m.toString(),15);text.setTextIsSelectable(true);text.setLineSpacing(dp(3),1f);text.setPadding(dp(20),dp(8),dp(20),dp(8));ScrollView sc=new ScrollView(this);sc.addView(text);
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Who I am","Wer ich bin")).setView(sc).setPositiveButton(Lang.t("Close","Schließen"),null)
+                .setNeutralButton(Lang.t("Edit","Bearbeiten"),(d,w)->{
+                    final EditText edit=new EditText(this);edit.setText(now);edit.setTextColor(textColor());edit.setMinLines(5);edit.setGravity(android.view.Gravity.TOP);edit.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+                    FrameLayout pad=new FrameLayout(this);pad.setPadding(dp(20),dp(8),dp(20),0);pad.addView(edit);
+                    new PrivateDialogBuilder(this).setTitle(Lang.t("Edit her page","Ihre Seite bearbeiten")).setView(pad).setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
+                        .setPositiveButton(Lang.t("Save","Speichern"),(d2,w2)->{final String typed=edit.getText().toString();submit(()->call("self_page_set",new JSONObject().put("text",typed)),x->{if(x.has("error")){error(x.optString("error"));return;}status.setText(Lang.t("Page saved.","Seite gespeichert."));selfPageMenu();});}).show();})
+                .setNegativeButton(Lang.t("More","Mehr"),(d,w)->{
+                    final String[] items={Lang.t("Let her write it now","Jetzt schreiben lassen"),Lang.t("Topics of her own: ","Eigene Themen: ")+(topics?Lang.t("On","An"):Lang.t("Off","Aus")),Lang.t("Use the page in answers: ","Seite in Antworten nutzen: ")+(on?Lang.t("On","An"):Lang.t("Off","Aus")),Lang.t("Earlier versions","Frühere Fassungen"),Lang.t("Clear the page","Seite leeren")};
+                    new PrivateDialogBuilder(this).setTitle(Lang.t("Who I am","Wer ich bin")).setItems(items,(d2,i)->{
+                        if(i==0){
+                            final int requestGeneration=generation;IMPORT_CANCELLED.set(false);if(NativeChat.AVAILABLE)NativeChat.resetCancel();
+                            submit(()->{if(!localModelReady())return new JSONObject().put("error",Lang.t("I need my local model for this.","Dafür brauche ich mein lokales Modell."));
+                                JSONObject plan=call("self_page_write",new JSONObject());if(plan.has("error")||plan.has("idle"))return plan;
+                                JSONObject local=localAnswer(plan.optString("goal"),new JSONObject().put("needs_model",true).put("model_prompt",plan.getString("prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());
+                                if(local.has("error"))return local;return call("self_page_write",new JSONObject().put("answer",local.optString("answer")));
+                            },x->{status.setTextColor(secondary());status.setText(Lang.t("Ready","Bereit"));if(x.has("idle")){error(Lang.t("Turn on \"Use the page in answers\" first.","Schalte zuerst „Seite in Antworten nutzen“ ein."));return;}if(x.has("error")){error(Lang.t("I could not keep what I wrote: ","Was ich schrieb, konnte ich nicht behalten: ")+x.optString("error"));return;}selfPageMenu();});}
+                        else if(i==1||i==2){final boolean next=i==1?!topics:!on;submit(()->call("self_page_set",new JSONObject().put("switch",i==1?"topics":"page").put("enabled",next)),x->{if(x.has("error")){error(x.optString("error"));return;}studyIdleUntil=0;selfPageMenu();});}
+                        else if(i==3){StringBuilder old=new StringBuilder();if(earlier!=null)for(int k=0;k<earlier.length();k++){JSONObject e=earlier.optJSONObject(k);if(e!=null)old.append(e.optString("updated")).append("owner".equals(e.optString("by"))?Lang.t(" · you"," · du"):Lang.t(" · me"," · ich")).append("\n").append(e.optString("text")).append("\n\n");}
+                            TextView t2=label(old.length()==0?Lang.t("There is no earlier version.","Es gibt keine frühere Fassung."):old.toString().trim(),15);t2.setTextIsSelectable(true);t2.setPadding(dp(20),dp(8),dp(20),dp(8));ScrollView s2=new ScrollView(this);s2.addView(t2);
+                            new PrivateDialogBuilder(this).setTitle(Lang.t("Earlier versions","Frühere Fassungen")).setView(s2).setPositiveButton(Lang.t("Close","Schließen"),null).show();}
+                        else new PrivateDialogBuilder(this).setTitle(Lang.t("Clear the page?","Seite leeren?")).setMessage(Lang.t("The page and its earlier versions are deleted. I start again from nothing.","Die Seite und ihre früheren Fassungen werden gelöscht. Ich fange von vorn an.")).setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
+                            .setPositiveButton(Lang.t("Clear","Leeren"),(d3,w3)->submit(()->call("self_page_set",new JSONObject().put("reset",true).put("confirmed",true)),x->{if(x.has("error")){error(x.optString("error"));return;}status.setText(Lang.t("Page cleared.","Seite geleert."));})).show();
+                    }).show();}).show();
+        });
+    }
     private void studyFailed(){WORK.execute(()->{try{call("study_failed",new JSONObject());}catch(Exception ignored){}});}
     /** Update 49: the pages of her own search for a second source. She judges them; the key fact gets its mark and she reports it in the chat. */
     private void factCheck(final org.json.JSONArray pages,final boolean stopped){
