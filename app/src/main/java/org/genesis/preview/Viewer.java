@@ -234,8 +234,12 @@ final class Viewer {
             if (!allowed(fileUrl)) return;
             String m = mime == null ? "" : mime.toLowerCase(java.util.Locale.ROOT);
             boolean media = m.startsWith("video/") || m.startsWith("audio/") || m.startsWith("image/") || !kind(fileUrl).isEmpty();
-            // Update 71: the owner wants to look first. A tapped download of a video, sound or picture offers "Open first" and "Save".
-            askSave(a, h, fileUrl, m, length, agent, web.getUrl(), media && ViewerRules.fresh(touched[0], android.os.SystemClock.elapsedRealtime()));
+            // Update 71: the owner wants to look first. A tapped download of a video, sound or picture opens in the player or the picture view; its download key saves it.
+            final String k = m.startsWith("video/") ? "video" : m.startsWith("audio/") ? "audio" : m.startsWith("image/") ? "image" : kind(fileUrl); final String page = web.getUrl();
+            if (media && !k.isEmpty() && ViewerRules.fresh(touched[0], android.os.SystemClock.elapsedRealtime())) {
+                String last = Uri.parse(fileUrl).getLastPathSegment(); final String shown = last == null || last.isEmpty() ? PictureSaver.site(fileUrl) : last; Runnable save = () -> download(a, h, fileUrl, agent, page);
+                if ("image".equals(k)) picture(a, h, fileUrl, shown, save); else watch(a, h, fileUrl, k, shown, page, save);
+            } else askSave(a, h, fileUrl, m, length, agent, page, media);
         });
         web.setOnLongClickListener(v -> {
             WebView.HitTestResult hit = web.getHitTestResult();
@@ -920,6 +924,58 @@ final class Viewer {
         fill[0].run(); dialog.show();
     }
 
+    /**
+     * Update 71: makes a picture of a website larger and sharper with the Real-ESRGAN module the Create studio already uses (2× or 4×, up to 4096 pixels a side).
+     * The owner taps "4K"; the module is downloaded once after a question; the work runs as a visible studio job and the result lands in Create → Gallery.
+     * It sharpens what is there and invents fine detail; it cannot bring back what the website never had.
+     */
+    static void sharpen(final Activity a, final String url, final String title, final String agent) {
+        if (!allowed(url) || gone(a)) return;
+        say(a, Lang.t("Fetching the picture…", "Hole das Bild…")); final Handler ui = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            final byte[] data = bytes(url, agent, null, 40L * 1024 * 1024); int w = 0, hgt = 0;
+            if (data != null) { android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); o.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o); w = o.outWidth; hgt = o.outHeight; }
+            final int width = w, height = hgt, factor = ViewerRules.sharpenFactor(w, hgt);
+            ui.post(() -> {
+                if (gone(a)) return;
+                if (data == null || width <= 0) { say(a, Lang.t("I could not fetch this picture.", "Ich konnte dieses Bild nicht holen.")); return; }
+                if (factor == 0) { say(a, Lang.t("This picture is already " + width + "×" + height + ". It is too large to sharpen further.", "Dieses Bild hat schon " + width + "×" + height + ". Es ist zu groß, um es weiter zu schärfen.")); return; }
+                final ImageCatalog.Pack pack = ImageCatalog.find(factor == 4 ? "upscaler-x4" : "upscaler-x2"); if (pack == null) return;
+                final Runnable go = () -> {
+                    StudioService.UpscaleTask t = new StudioService.UpscaleTask(); t.factor = factor; t.data = data; t.name = title == null || title.isEmpty() ? PictureSaver.site(url) : title; t.from = url;
+                    say(a, StudioService.submit(a, StudioJobs.UPSCALE, t.name, t) == null ? Lang.t("Too many jobs are waiting. Let some finish first.", "Zu viele Aufträge warten. Lass erst einige fertig werden.")
+                        : Lang.t("Sharpening " + width + "×" + height + " to " + width * factor + "×" + height * factor + ". This takes a few minutes. The result appears in Create → Gallery.", "Schärfe " + width + "×" + height + " auf " + width * factor + "×" + height * factor + ". Das dauert einige Minuten. Das Ergebnis erscheint unter Erstellen → Galerie."));
+                };
+                ImageModels models = new ImageModels(StudioService.modelDir(a));
+                if (models.installed(pack)) { go.run(); return; }
+                DialogStyle.builder(a).setTitle(pack.label).setMessage(Lang.t("To sharpen pictures I need this module once (", "Zum Schärfen brauche ich einmal dieses Modul (") + ImageModels.gb(models.missingBytes(pack)) + Lang.t("). It is saved with the other picture models. Download it now and sharpen this picture afterwards?", "). Es wird bei den anderen Bildmodellen gespeichert. Jetzt laden und danach dieses Bild schärfen?"))
+                    .setNegativeButton(Lang.t("Cancel", "Abbrechen"), null)
+                    .setPositiveButton(Lang.t("Download", "Laden"), (d, x) -> { StudioService.DownloadTask dl = new StudioService.DownloadTask(); dl.packId = pack.id; StudioService.submit(a, StudioJobs.DOWNLOAD, pack.label, dl); go.run(); }).show();
+            });
+        }, "gen-sharpen").start();
+    }
+    /** The bytes of a public HTTPS file, with the same guards as every other fetch here; null when it is not there, too large or behind a wall. Worker thread. */
+    private static byte[] bytes(String url, String agent, String page, long max) {
+        java.net.HttpURLConnection c = null;
+        try {
+            String at = url; int hops = 0;
+            while (true) {
+                if (!allowed(at)) return null;
+                c = (java.net.HttpURLConnection) new java.net.URL(at).openConnection(); c.setInstanceFollowRedirects(false); c.setConnectTimeout(8000); c.setReadTimeout(20000);
+                for (Map.Entry<String, String> e : headersFor(at, agent, page).entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
+                int code = c.getResponseCode(); String location = c.getHeaderField("Location");
+                if (code >= 300 && code < 400 && location != null && hops++ < 4) { at = new java.net.URL(new java.net.URL(at), location).toString(); c.disconnect(); c = null; continue; }
+                if (code != 200) return null;
+                break;
+            }
+            if (c.getContentLengthLong() > max) return null;
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(); byte[] buffer = new byte[65536]; int n;
+            try (java.io.InputStream in = c.getInputStream()) { while ((n = in.read(buffer)) > 0) { if (out.size() + n > max) return null; out.write(buffer, 0, n); } }
+            return out.toByteArray();
+        } catch (java.io.IOException | RuntimeException e) { return null; }
+        finally { if (c != null) try { c.disconnect(); } catch (RuntimeException ignored) {} }
+    }
+
     /** One picture, full screen, zoomable; the three-dot menu downloads it. */
     private static void picture(final Activity a, final Host h, final String url, String title, Runnable download) { picture(a, h, url, title, download, null); }
     private static void picture(final Activity a, final Host h, final String url, String title, Runnable download, Runnable site) {
@@ -928,7 +984,8 @@ final class Viewer {
         LinearLayout top = new LinearLayout(a); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
         TextView close = chip(a, h, "✕", Color.WHITE);
         TextView name = new TextView(a); name.setText(title == null ? "" : title); name.setTextSize(14); name.setTextColor(Color.WHITE); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) { top.addView(arrow(a, h, Color.WHITE, download)); top.addView(more(a, h, Color.WHITE, download, null, null, site)); } root.addView(top);
+        top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); final TextView sharp = chip(a, h, "4K", Color.WHITE); sharp.setContentDescription(Lang.t("Sharpen up to 4K", "Bis 4K schärfen")); top.addView(sharp);
+        if (download != null) { top.addView(arrow(a, h, Color.WHITE, download)); top.addView(more(a, h, Color.WHITE, download, null, null, site)); } root.addView(top);
         final WebView web = new WebView(a); web.setBackgroundColor(Color.BLACK);
         WebSettings s = web.getSettings(); s.setJavaScriptEnabled(false); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setBuiltInZoomControls(true); s.setDisplayZoomControls(false); s.setLoadWithOverviewMode(true); s.setUseWideViewPort(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -940,8 +997,9 @@ final class Viewer {
         d.setOnDismissListener(x -> { shut[0] = true; OPEN.remove(d); try { web.loadUrl("about:blank"); holder.removeAllViews(); web.destroy(); } catch (RuntimeException ignored) {} });
         d.show();
         // Update 71: the same picture is often kept in a larger size under a related address. That one is shown when the website really has it.
-        final String agent = web.getSettings().getUserAgentString(); final Handler ui = new Handler(Looper.getMainLooper());
-        new Thread(() -> { final String big = largest(url, agent, null); ui.post(() -> { if (!shut[0]) try { web.loadUrl(big); } catch (RuntimeException ignored) {} }); }, "gen-picture-size").start();
+        final String agent = web.getSettings().getUserAgentString(); final Handler ui = new Handler(Looper.getMainLooper()); final String[] showing = {url};
+        sharp.setOnClickListener(v -> sharpen(a, showing[0], title, agent));
+        new Thread(() -> { final String big = largest(url, agent, null); ui.post(() -> { if (!shut[0]) try { showing[0] = big; web.loadUrl(big); } catch (RuntimeException ignored) {} }); }, "gen-picture-size").start();
     }
 
     private static void askSave(final Activity a, final Host h, final String fileUrl, final String mime, long length, final String agent, final String page) { askSave(a, h, fileUrl, mime, length, agent, page, false); }

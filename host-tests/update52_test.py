@@ -9,7 +9,7 @@ def ok(cond,name):
     assert cond,name
     n+=1
 ok('AlertDialog dialog=DialogStyle.watch(super.create());dialogs.add(dialog);' in JAVA,'every window of the app goes through the shared look')
-ok(VIEW.count('DialogStyle.builder(a)')==3,'the browser windows too')
+ok(VIEW.count('DialogStyle.builder(a)')>=3 and 'new AlertDialog.Builder(' not in VIEW,'the browser windows too')
 plain=[f for f in glob.glob(os.path.join(DIR,'*.java')) if 'new AlertDialog.Builder(' in open(f,encoding='utf-8').read() and not f.endswith('DialogStyle.java')]
 ok(not plain,'no window is built without the shared look: '+str(plain))
 ok('addOnAttachStateChangeListener' in STYLE and 'try { apply(dialog); } catch (RuntimeException ignored) {}' in STYLE,'the look is applied when the window appears and can never break a window')

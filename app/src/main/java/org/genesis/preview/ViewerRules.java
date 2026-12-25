@@ -29,6 +29,16 @@ final class ViewerRules {
         }
         out.remove(url); java.util.List<String> list = new java.util.ArrayList<>(out); return list.size() > 4 ? list.subList(0, 4) : list;
     }
+    /**
+     * Update 71: how much a picture is enlarged when the owner taps "4K": 4× when it is small enough that 2× would stay under 4K,
+     * otherwise 2×; 0 when even 2× would pass 4096 pixels on a side (the limit of the sharpening module on the phone).
+     */
+    static int sharpenFactor(int width, int height) {
+        if (width <= 0 || height <= 0) return 0; int longest = Math.max(width, height);
+        if (longest * 4 <= 4096 && longest * 2 < 3840) return 4;
+        return longest * 2 <= 4096 ? 2 : 0;
+    }
+
     /** Update 70: a download counts as asked for by the owner when they touched the page within the last eight seconds. */
     static boolean fresh(long touchedAt, long now) { return touchedAt > 0 && now >= touchedAt && now - touchedAt <= 8000; }
     static boolean allowed(String url) {

@@ -1,4 +1,4 @@
-# Gen71 (GENESIS 71.0.0) — Tasten nicht mehr hinter der Navigation, erst ansehen, größtes Bild
+# Gen71 (GENESIS 71.0.0) — Tasten frei, erst ansehen, Bilder bis 4K
 
 Installiert sich direkt über v38 bis v70 (gleiche Signatur). Deine Daten bleiben erhalten.
 Auf einem echten Handy ist diese Version noch nicht getestet.
@@ -8,7 +8,13 @@ Auf einem echten Handy ist diese Version noch nicht getestet.
 
 **Erst ansehen, dann speichern**
 - In der Dateien-Liste öffnet ein Tipp wie bisher zuerst den Player oder die Bildansicht. Nur der Pfeil speichert.
-- Startet eine Website selbst einen Download, gibt es jetzt „Erst ansehen“ neben „Speichern“. Ohne deine Wahl wird nichts gespeichert.
+- Tippst du auf einer Website auf Download, öffnet sich Video, Ton oder Bild zuerst. Die Download-Taste dort speichert es. Andere Dateien fragen wie bisher.
+
+**Neu: Taste „4K“ in der Bildansicht**
+- Sie macht ein Website-Bild 2× oder 4× größer und schärfer (bis 4096 Pixel pro Seite). Full HD wird so zu 3840×2160.
+- Dafür nutzt Gen das Modul Real-ESRGAN aus dem Erstellen-Studio. Es wird einmal nach einer Frage geladen.
+- Das dauert einige Minuten. Das Ergebnis liegt unter Erstellen → Galerie.
+- Ehrlich: Das Modul schärft und erfindet feine Details. Was die Website nie hatte, kommt nicht zurück.
 
 **Bilder in bester Größe**
 - Viele Seiten zeigen nur eine kleine Kopie (…-300x200.jpg, ?w=640). Gen prüft die wahrscheinliche Adresse des Originals und nimmt es, wenn die Website es wirklich hat. Sonst bleibt das gezeigte Bild.
@@ -22,7 +28,7 @@ Auf einem echten Handy ist diese Version noch nicht getestet.
 
 ---
 
-# Gen71 (GENESIS 71.0.0) — Keys no longer behind the navigation, look first, largest picture
+# Gen71 (GENESIS 71.0.0) — Keys clear, look first, pictures up to 4K
 
 Installs directly over v38 to v70 (same signature). Your data stays.
 This version has not been tested on a real phone yet.
@@ -32,7 +38,13 @@ This version has not been tested on a real phone yet.
 
 **Look first, then save**
 - In the files list a tap still opens the player or the picture view first. Only the arrow saves.
-- When a website starts a download by itself, there is now "Open first" beside "Save". Nothing is saved without your choice.
+- When you tap Download on a website, the video, sound or picture opens first. The download key there saves it. Other files ask as before.
+
+**New: "4K" key in the picture view**
+- It makes a website picture 2× or 4× larger and sharper (up to 4096 pixels a side). Full HD becomes 3840×2160.
+- Gen uses the Real-ESRGAN module of the Create studio for it. It is downloaded once after a question.
+- This takes a few minutes. The result is in Create → Gallery.
+- Honest: the module sharpens and invents fine detail. What the website never had does not come back.
 
 **Pictures in the best size**
 - Many pages show only a small copy (…-300x200.jpg, ?w=640). Gen checks the likely address of the original and takes it when the website really has it. Otherwise the shown picture stays.

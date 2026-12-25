@@ -263,10 +263,11 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 
 ## Update 71 — collecting (not released)
 1. Phone bars: every page of the browser, the files list, the picture view and the video and sound players keeps clear of the navigation keys, the status bar and the camera cut-out, so no key lies behind them.
-2. Look first: a download a website starts offers "Open first" (player or picture view) besides "Save"; nothing is saved without the owner choosing it.
+2. Look first: a tapped download of a video, sound or picture opens in the player or picture view, and its download key saves it; other files still ask.
 3. Largest picture: a picture is shown and saved in the largest size the website really has (the likely original address is checked first).
 4. Drawn keys: the browser, the files list, the players and the gallery use drawn signs instead of symbol characters and emoji.
 5. New chat: its key carries the pen of the chess name key.
+6. 4K key: the picture view sharpens a website picture 2× or 4× (up to 4096 pixels a side) with the Real-ESRGAN module of the Create studio; the result lands in Create → Gallery.
 
 ## Update 70 — released (Gen70)
 1. Chess with a friend: on the start page the opponent is Gen or a friend on this phone; both sides are moved by hand, White at the bottom, and such games are not counted.

@@ -32,7 +32,7 @@ public final class StudioService extends Service {
         boolean hires;
         byte[] sourceRgb; int sourceWidth, sourceHeight; float strength = 0.6f;
     }
-    static final class UpscaleTask { String itemId; int factor = 2; }
+    static final class UpscaleTask { String itemId; int factor = 2; /** Update 71: a picture from a website instead of one from the gallery. */ byte[] data; String name, from; }
     static final class DownloadTask { String packId; }
     /** Videos are rendered by {@link VideoEngine}; the task carries its own renderer. */
     interface VideoTask { MediaVault.Item render(Context c, MediaVault vault, StudioJobs.Job job, StudioJobs jobs) throws IOException; }
@@ -258,9 +258,10 @@ public final class StudioService extends Service {
     }
 
     private void upscaleItem(StudioJobs.Job j, UpscaleTask t, MediaVault vault) throws IOException {
-        MediaVault.Item src = vault.meta(t.itemId);
-        if (!MediaVault.PICTURE.equals(src.kind)) throw new IOException("Not a picture.");
-        byte[] png = vault.readBytes(t.itemId, 64L * 1024 * 1024);
+        final boolean web = t.data != null;
+        MediaVault.Item src = web ? null : vault.meta(t.itemId);
+        if (!web && !MediaVault.PICTURE.equals(src.kind)) throw new IOException("Not a picture.");
+        byte[] png = web ? t.data : vault.readBytes(t.itemId, 64L * 1024 * 1024); t.data = null;
         Bitmap b = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
         if (b == null) throw new IOException(Lang.t("The picture could not be read.", "Das Bild konnte nicht gelesen werden."));
         int[] argb = new int[b.getWidth() * b.getHeight()];
@@ -270,11 +271,11 @@ public final class StudioService extends Service {
         ImageEngine.Picture out = upscale(j, new ImageModels(modelDir(this)), in, t.factor, null);
         JSONObject extra = new JSONObject();
         try {
-            extra = src.extra == null ? new JSONObject() : new JSONObject(src.extra.toString());
+            extra = web || src.extra == null ? new JSONObject() : new JSONObject(src.extra.toString());
             extra.remove("thumb");
-            extra.put("width", out.width).put("height", out.height).put("upscaled", t.factor).put("source", src.id);
+            extra.put("width", out.width).put("height", out.height).put("upscaled", t.factor).put("source", web ? String.valueOf(t.from) : src.id);
         } catch (org.json.JSONException ignored) {}
-        MediaVault.Item item = store(vault, out, src.prompt, extra);
+        MediaVault.Item item = store(vault, out, web ? String.valueOf(t.name) : src.prompt, extra);
         JOBS.done(j, item.id, System.currentTimeMillis());
     }
 

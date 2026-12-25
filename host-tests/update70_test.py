@@ -28,7 +28,7 @@ ok('HttpURLConnection' not in TTT and 'HttpURLConnection' not in RULES,'the game
 ok("HASV?'video':'audio'" in JS and "a.hasAttribute('download')||HASV||HASA" in JS,'a site\'s own download link is listed when the page plays media or marks the link as a download')
 ok('descargar' in JS and 'herunterladen' in JS,'the word is known in several languages')
 ok('static boolean fresh(long touchedAt, long now) { return touchedAt > 0 && now >= touchedAt && now - touchedAt <= 8000; }' in VR,'only a fresh touch counts as the owner asking')
-ok('askSave(a, h, fileUrl, m, length, agent, web.getUrl(), media && ViewerRules.fresh(touched[0], android.os.SystemClock.elapsedRealtime()));' in VIEW,'a tapped media download offers to open it first (Update 71) or to save it')
+ok('if (media && !k.isEmpty() && ViewerRules.fresh(touched[0], android.os.SystemClock.elapsedRealtime())) {' in VIEW,'a tapped media download offers to open it first (Update 71) or to save it')
 ok('if (code == 402) problem' in VIEW and 'else if (code == 401 || code == 403) problem' in VIEW,'payment and sign-in walls stay respected')
 low=(VIEW+JS+MAIN).lower()
 for bad in ('youtube-dl','yt-dlp','signaturecipher','googlevideo','innertube'):

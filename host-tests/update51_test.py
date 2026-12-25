@@ -35,7 +35,7 @@ ok('static void immerse(Window w)' in VIEW and 'statusBars()' in VIEW and 'BEHAV
 ok('Viewer.immerse(getWindow())' in JAVA and 'getBoolean("full_screen",true)' in JAVA and 'this::fullScreenMenu' in JAVA,'Gen itself too, with a switch in Settings')
 ok(VIEW.index('root.addView(bar, new LinearLayout.LayoutParams(-1, -2));\n        final ProgressBar progress')>0 and 'files.setMinHeight(h.dp(56))' in VIEW,'the browser buttons are at the top (the phone bar is gone) and larger')
 ok('final Runnable download = () -> download(a, h, u, agent, page);' in VIEW and 'row.addView(arrow(a, h, h.accent(), download));' in VIEW,'one tap downloads from the files list')
-ok(VIEW.count('askSave(a, h,')>=3 and 'askSave(a, h, fileUrl, m, length, agent, web.getUrl(), media && ViewerRules.fresh(' in VIEW,'a download a page starts by itself is still asked first (Update 70: only a fresh tap by the owner saves at once)')
+ok(VIEW.count('askSave(a, h,')>=3 and '} else askSave(a, h, fileUrl, m, length, agent, page, media);' in VIEW,'a download a page starts by itself is still asked first (Update 70: only a fresh tap by the owner saves at once)')
 ok('if (code == 402) problem' in VIEW and 'I do not download it.' in VIEW,'what costs money is still not downloaded')
 ok('else if (code == 401 || code == 403) problem' in VIEW and 'Sign in on the website yourself' in VIEW and 'CookieManager.getInstance().flush()' in VIEW and 'c.setRequestProperty("Cookie", cookies)' in VIEW,'the owner signs in by hand in her browser; that sign-in is kept and used for downloads')
 ok('input[type=password]' in VIEW and 'sign-in page, skipped' in VIEW,'she still does not read or fill in password pages')
