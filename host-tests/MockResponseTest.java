@@ -49,14 +49,16 @@ public class MockResponseTest {
             // Context size follows the model's real KV cost and the memory budget.
             String large=model.get("large-");
             run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),256);
-            check(NativeChat.contextTokens()==2304,"1.7B-class model with 256 MiB budget gets 2304 tokens");
+            check(NativeChat.contextTokens()==2048,"Update 75: a short job gets a small fresh context (2048), not the largest the budget allows (2304)");
             run(large,"Hi again",new String[]{"Hi","ABC"},"S",GenerationPolicy.forText("Hi",false),768);
-            check(NativeChat.contextTokens()==2304,"existing context kept while the conversation fits (cache preserved)");
+            check(NativeChat.contextTokens()==2048,"existing context kept while the conversation fits (cache preserved)");
             run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),48);
             check(NativeChat.contextTokens()==1024,"tight memory shrinks the context to the 1024-token floor");
             NativeChat.release();
             run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),768);
-            check(NativeChat.contextTokens()==6912,"generous memory allows a long context");
+            check(NativeChat.contextTokens()==2048,"Update 75: generous memory does not make a short job take a long context");
+            run(large,"y".repeat(2600),new String[0],"S",GenerationPolicy.forText("Hi",false),768);
+            check(NativeChat.contextTokens()==6912,"a long prompt grows the context to what generous memory allows");
             run(normal,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),768);
             check(NativeChat.contextTokens()==2048,"context never exceeds the model's training length");
 
