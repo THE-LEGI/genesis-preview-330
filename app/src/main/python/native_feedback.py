@@ -46,7 +46,8 @@ def rate(core, turn_id, rating, reason=''):
         c.execute('BEGIN IMMEDIATE')
         ensure(c)
         row = c.execute("SELECT mode FROM history WHERE id=?", (turn_id,)).fetchone()
-        if not row or row[0] != 'chat':
+        # Update 74: her web answers, task reports and self-study reports are saved as 'chat_system' and can be rated too.
+        if not row or row[0] not in ('chat', 'chat_system'):
             raise ValueError('Only GENESIS chat answers can be rated.')
         if rating == 0:
             c.execute('DELETE FROM ' + TABLE + ' WHERE turn_id=?', (turn_id,))

@@ -263,6 +263,10 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 
 ## Update 74 — collecting (not released)
 1. Learning goals in the owner's own words: several at once from the chat ("Goal: …"), the plus menu or the goals window; up to 60 open goals.
+2. Freer research: five searches per task and four per study, up to 14 pages read per run, the best six picked for the answer, a third search site.
+3. Public https links are allowed in tasks and learning goals; she opens the named pages first.
+4. Research library: every page she reads is kept (up to 1,200) and fitting ones join later research; a screen shows and clears it.
+5. Thumbs work on web answers and reports; the summary gets a further try when memory is short.
 
 ## Update 73 — released (Gen73)
 1. Discord bot: Gen answers slash commands on the owner's servers with the owner's own bot token (sealed in the Keystore), only while the switch is on, with a notice and Stop.

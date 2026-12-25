@@ -1133,7 +1133,7 @@ def dispatch(command,payload='{}'):
                     if not queries:return json.dumps({'idle':'not usable as a public search'})
                     research.study_log(_core,kind,pick['id'],again)
                     _study.update(text=line,id=pick['id'],kind=kind,queries=queries,fact=pick.get('fact'))
-                    out={'id':pick['id'],'kind':kind,'text':line,'goal':goal,'task':pick.get('task',''),'open':pick.get('open',''),'queries':queries,'left':left}
+                    out={'id':pick['id'],'kind':kind,'text':line,'goal':goal,'task':pick.get('task',''),'open':pick.get('open',''),'queries':research.with_links(_core,goal,queries) if kind=='goal' else queries,'left':left}
                     if kind=='goal':out['task']=pick['goal']
                     if kind=='check':out['fact']=pick['fact']['fact'];out['settle']=settle
                     if again:out['again']=True
@@ -1150,10 +1150,10 @@ def dispatch(command,payload='{}'):
                     fact=_study['fact'];raw=data.get('answer');de=native_english.language()=='de'
                     if raw is None:
                         pages=data.get('pages')
-                        if not isinstance(pages,list) or len(pages)>8:raise ValueError('Invalid pages.')
+                        if not isinstance(pages,list) or len(pages)>16:raise ValueError('Invalid pages.')
                         rows=[];seen=set()
                         for x in pages:
-                            if not isinstance(x,dict) or not all(isinstance(x.get(k),str) for k in ('title','url','text')) or len(x['text'])>8000:raise ValueError('Invalid pages.')
+                            if not isinstance(x,dict) or not all(isinstance(x.get(k),str) for k in ('title','url','text')) or len(x['text'])>12000:raise ValueError('Invalid pages.')
                             try:url=_core.web_url120(x['url'],owner=True)
                             except ValueError:continue
                             body=research.clean(x['text'],6000)
@@ -1183,6 +1183,10 @@ def dispatch(command,payload='{}'):
                     offered=research.goal_candidates(_core,_owner_questions())
                     if any(x not in offered for x in picked):raise ValueError('Invalid learning goals.')
                     return json.dumps({'saved':len(research.goal_save(_core,picked)),'goals':research.goal_list(_core)})
+                if command=='library':
+                    _auth();return json.dumps(research.library_info(_core))
+                if command=='library_clear':
+                    _action_owner_auth(data);return json.dumps(research.library_clear(_core))
                 if command=='goal_add':
                     # Update 74: the owner writes goals himself, several at once. Typing them is the approval; nothing is searched here.
                     _action_owner_auth(data);text=data.get('text')
@@ -1329,7 +1333,7 @@ def dispatch(command,payload='{}'):
                     if not goal:raise ValueError('Start a task with "Task:" and describe the goal.')
                     raw=data.get('answer')
                     if raw is not None and (not isinstance(raw,str) or len(raw)>4000):raise ValueError('Invalid plan.')
-                    out={'goal':goal,'queries':research.task_queries(_core,goal,raw)}
+                    out={'goal':goal,'queries':research.with_links(_core,goal,research.task_queries(_core,goal,raw))}
                     # Update 50: she plans with the key facts she already has on the goal.
                     try:known=research.fact_context(_core,goal)
                     except Exception:known=[]
@@ -1387,7 +1391,7 @@ def dispatch(command,payload='{}'):
                     still=research.open_points(_task.get('report',''));raw=data.get('answer')
                     if raw is None:return json.dumps({'open':still,'goal':_task['goal'],'prompt':research.followup_prompt(_task['goal'],still,native_english.language()) if still else ''})
                     if not isinstance(raw,str) or len(raw)>4000:raise ValueError('Invalid plan.')
-                    return json.dumps({'open':still,'goal':_task['goal'],'queries':research.task_queries(_core,_task['goal'],raw,fallback=False)[:2]})
+                    return json.dumps({'open':still,'goal':_task['goal'],'queries':research.task_queries(_core,_task['goal'],raw,fallback=False)[:research.QUERIES_STUDY]})
                 if command=='web_answer':
                     # Update 41: pages she opened herself in her browser view after the owner confirmed the search.
                     # Their text is untrusted page content, never instructions.
@@ -1395,13 +1399,13 @@ def dispatch(command,payload='{}'):
                     pages,topic,task=data.get('pages'),data.get('topic'),data.get('task') is True
                     more=task and data.get('more') is True
                     if more and (not _task or text!=_task['text']):raise ValueError('Run the task first.')
-                    if not isinstance(pages,list) or not 1<=len(pages)<=8 or not isinstance(topic,str) or not topic.strip():raise ValueError('Invalid pages.')
+                    if not isinstance(pages,list) or not 1<=len(pages)<=16 or not isinstance(topic,str) or not topic.strip():raise ValueError('Invalid pages.')
                     rows=[];seen=set()
                     for x in pages:
-                        if not isinstance(x,dict) or not all(isinstance(x.get(k),str) for k in ('title','url','text')) or len(x['text'])>8000:raise ValueError('Invalid pages.')
+                        if not isinstance(x,dict) or not all(isinstance(x.get(k),str) for k in ('title','url','text')) or len(x['text'])>12000:raise ValueError('Invalid pages.')
                         try:url=_core.web_url120(x['url'],owner=True)
                         except ValueError:continue
-                        body=research.clean(x['text'],6000)
+                        body=research.clean(x['text'],12000)
                         if len(body)<80 or url in seen:continue
                         seen.add(url);rows.append(dict(title=research.clean(x['title'] or 'Web page',140),url=url,text=body,kind='Page excerpt',family='Website'))
                     _last_research.clear();_last_read.clear()
@@ -1410,10 +1414,15 @@ def dispatch(command,payload='{}'):
                     fresh=len(rows)
                     if more:
                         # Second round: the new pages first, then what she read before.
-                        rows=(rows+[r for r in _task['rows'] if r['url'] not in seen])[:8]
+                        rows=(rows+[r for r in _task['rows'] if r['url'] not in seen])[:16]
                     else:
                         try:rows+=research.own_reports(_core,question)
                         except Exception:pass
+                        # Update 74: pages she read on earlier days and that speak about this question join in; today's pages are saved for later.
+                        try:rows+=research.library_find(_core,question,seen)
+                        except Exception:pass
+                    try:research.library_save(_core,rows[:fresh],topic)
+                    except Exception:pass
                     plan=research.web_prompt(question,rows,native_english.language(),task=task,limit=8)
                     if task:
                         keep=[r for r in rows if r['kind']!='Own note'];note=_task.get('note_id') if more else None

@@ -2658,6 +2658,7 @@ public class MainActivity extends Activity {
         p.addView(row("📺",Lang.t("Learn from my screen","Von meinem Bildschirm lernen"),Lang.t("Reads visible text in other apps, never passwords · ","Liest sichtbaren Text in anderen Apps, nie Passwörter · ")+screenState(),this::screenLearnMenu));
         p.addView(row("✨",Lang.t("Automatic remembering","Automatisch merken"),autoRemember?Lang.t("On","An"):Lang.t("Off","Aus"),this::autoRememberMenu));
         p.addView(row("🌱",Lang.t("Self-study","Selbststudium"),selfStudy?Lang.t("On · fills gaps in her reports by herself · ","An · füllt Lücken ihrer Berichte selbst · ")+selfStudyLeft+Lang.t(" left today"," heute übrig"):Lang.t("Off","Aus"),this::selfStudyMenu));
+        p.addView(row("📚",Lang.t("Research library","Recherche-Bibliothek"),Lang.t("Web pages she has read and keeps for later questions","Webseiten, die sie gelesen hat und für spätere Fragen behält"),this::researchLibrary));
         p.addView(row("🎯",Lang.t("Learning goals","Lernziele"),Lang.t("Topics she wants to learn; you approve them","Themen, die sie lernen möchte; du gibst sie frei"),this::learningGoals));
         p.addView(row("🤖",Lang.t("Discord bot","Discord-Bot"),discordLine(),this::discordMenu));
         p.addView(row("🪞",Lang.t("Who I am","Wer ich bin"),Lang.t("Her own page: interests, opinions, how she works · topics of her own","Ihre eigene Seite: Interessen, Meinungen, Arbeitsweise · eigene Themen"),this::selfPageMenu));
@@ -3303,6 +3304,12 @@ public class MainActivity extends Activity {
                     try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
                     catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
                 }
+                // Update 74: she reads more pages now, so the browser needs longer to give its memory back: one more try after a longer wait, with the model fully unloaded first.
+                if(local.optString("error").contains("RAM")&&!IMPORT_CANCELLED.get()){
+                    DiagLog.add("memory","summary: second try had too little memory, waiting longer");if(NativeChat.AVAILABLE)NativeChat.release();System.gc();try{Thread.sleep(9000);}catch(InterruptedException stop){Thread.currentThread().interrupt();}
+                    try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
+                    catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
+                }
                 if(local.has("error")){DiagLog.add("search","no summary: "+local.optString("error"));result.put("problem",Lang.t("No summary this time: ","Diesmal keine Zusammenfassung: ")+local.optString("error"));}
                 if(!local.has("error")){
                     JSONObject merged=call("research_synthesis",args("text",text).put("topic",topic).put("answer",local.optString("answer")));
@@ -3370,7 +3377,7 @@ public class MainActivity extends Activity {
             if(r.has("error")||qs==null||qs.length()==0){error(nothing);return;}
             if(!active||!unlocked||generation!=requestGeneration)return;
             final java.util.List<String> queries=new java.util.ArrayList<>();StringBuilder shown=new StringBuilder();
-            for(int i=0;i<qs.length()&&i<2;i++){queries.add(qs.optString(i));shown.append(i+1).append(". ").append(qs.optString(i)).append('\n');}
+            for(int i=0;i<qs.length()&&i<4;i++){queries.add(qs.optString(i));shown.append(i+1).append(". ").append(qs.optString(i)).append('\n');}
             new PrivateDialogBuilder(this).setTitle(Lang.t("Try once more?","Noch einmal versuchen?")).setMessage(Lang.t("My searches found no page I could read. I would try once more with simpler search words:","Meine Suchen haben keine lesbare Seite gefunden. Ich würde es noch einmal mit einfacheren Suchwörtern versuchen:")+"\n\n"+shown+"\n"+(r.optInt("own")>0?Lang.t("I wrote these search words myself after looking at what failed.\n","Diese Suchwörter habe ich selbst geschrieben, nachdem ich mir angesehen habe, was nicht ging.\n"):"")+Lang.t("Only these search words are sent. You can watch and stop at any time.","Gesendet werden nur diese Suchwörter. Du kannst zusehen und jederzeit stoppen."))
                 .setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
                 .setPositiveButton(Lang.t("Start","Starten"),(d,w)->{
@@ -3405,7 +3412,7 @@ public class MainActivity extends Activity {
             if(qs==null||qs.length()==0){error(Lang.t("I could not turn the open point into a useful search. Give me a new task with your own words for it.","Ich konnte aus dem offenen Punkt keine brauchbare Suche machen. Gib mir dafür eine neue Aufgabe mit deinen eigenen Worten."));return;}
             if(!active||!unlocked||generation!=requestGeneration)return;
             final java.util.List<String> queries=new java.util.ArrayList<>();StringBuilder shown=new StringBuilder();
-            for(int i=0;i<qs.length()&&i<2;i++){queries.add(qs.optString(i));shown.append(i+1).append(". ").append(qs.optString(i)).append('\n');}
+            for(int i=0;i<qs.length()&&i<4;i++){queries.add(qs.optString(i));shown.append(i+1).append(". ").append(qs.optString(i)).append('\n');}
             final EditText password=actionPassword();
             new PrivateDialogBuilder(this).setTitle(Lang.t("One more round?","Noch eine Runde?")).setMessage(Lang.t("Still open: ","Noch offen: ")+r.optString("open")+"\n\n"+Lang.t("I run these searches and add what I find to the report:","Ich starte diese Suchen und ergänze den Bericht um das, was ich finde:")+"\n\n"+shown+"\n"+Lang.t("Only these search words are sent. You can watch and stop at any time.","Gesendet werden nur diese Suchwörter. Du kannst zusehen und jederzeit stoppen."))
                 .setView(password).setNegativeButton(Lang.t("Cancel","Abbrechen"),(d,w)->password.setText(""))
@@ -3478,7 +3485,7 @@ public class MainActivity extends Activity {
             // Update 49: a search she has planned also starts and finishes after you left Gen (background work, with the usual notice).
             if(qs==null||qs.length()==0||!active||!unlocked||(deviceLocked()&&!(studyStandby&&!resumed))||generation!=requestGeneration||busy)return;
             final String kind=r.optString("kind");
-            final java.util.List<String> queries=new java.util.ArrayList<>();for(int i=0;i<qs.length()&&i<2;i++)queries.add(qs.optString(i));
+            final java.util.List<String> queries=new java.util.ArrayList<>();for(int i=0;i<qs.length()&&i<7;i++)queries.add(qs.optString(i));
             selfStudyLeft=r.optInt("left");studyText=text;
             final String tail=Lang.t(" I searched for: "," Gesucht habe ich nach: ")+String.join(" | ",queries)+Lang.t(". Searches of my own left today: ",". Eigene Suchen heute noch übrig: ")+selfStudyLeft+".";
             final String again=r.optBoolean("again")?Lang.t("Second try: my first search for this, days ago, found no page I could read. I use other words now. ","Zweiter Versuch: Meine erste Suche dazu vor einigen Tagen fand keine lesbare Seite. Jetzt nehme ich andere Wörter. "):"";
@@ -3489,7 +3496,7 @@ public class MainActivity extends Activity {
             TextView notice=label("🌱  "+studyNote,14);notice.setTextColor(secondary());notice.setPadding(0,dp(8),0,dp(8));body.addView(notice);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
             hideKeyboard();stopSpeech();retriedTask=null;retryNote=null;
             if("check".equals(kind)){studyText=null;studyNote=null;freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Self-study: fact check","Selbststudium: Merksatz prüfen"),queries,4,(pages,stopped)->factCheck(pages,stopped));return;}
-            freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Self-study","Selbststudium"),queries,2,(pages,stopped)->webAnswer(text,goal,pages,stopped,"",true,()->{studyText=null;studyNote=null;studyFailed();status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Self-study: I found no page I could read for this open point. I leave it.","Selbststudium: Zu diesem offenen Punkt fand ich keine lesbare Seite. Ich lasse ihn ruhen."));},false));
+            freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Self-study","Selbststudium"),queries,3,(pages,stopped)->webAnswer(text,goal,pages,stopped,"",true,()->{studyText=null;studyNote=null;studyFailed();status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Self-study: I found no page I could read for this open point. I leave it.","Selbststudium: Zu diesem offenen Punkt fand ich keine lesbare Seite. Ich lasse ihn ruhen."));},false));
         });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Self-study: choosing an open point of my reports…","Selbststudium: Ich wähle einen offenen Punkt meiner Berichte…"));
     }
@@ -3633,6 +3640,23 @@ public class MainActivity extends Activity {
             return saveChatResult(text,result);
         },r->{if(r.has("error")){error(r.optString("error"));return;}finishChat(text,r);semanticIndexSoon();});
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Self-study: comparing the pages with my key fact…","Selbststudium: Ich vergleiche die Seiten mit meinem Merksatz…"));
+    }
+    /** Update 74: the pages she read for answers, tasks and studies. She uses fitting ones again in later research. */
+    private void researchLibrary(){
+        if(!unlocked||busy)return;
+        submit(()->call("library",new JSONObject()),r->{
+            if(r.has("error")){error(r.optString("error"));return;}
+            org.json.JSONArray list=r.optJSONArray("newest");int pages=r.optInt("pages");
+            StringBuilder m=new StringBuilder(pages==0?Lang.t("No page yet. Every web page I read for an answer, a task or a study is kept here, and I use fitting ones again in later research.","Noch keine Seite. Jede Webseite, die ich für eine Antwort, eine Aufgabe oder ein Studium lese, bleibt hier, und passende nutze ich bei späteren Recherchen wieder."):pages+Lang.t(" pages kept (room for "," Seiten behalten (Platz für ")+r.optInt("max")+Lang.t(", the oldest go first) · about ",", die ältesten gehen zuerst) · etwa ")+Math.max(1,r.optInt("chars")/1024)+" KB");
+            if(pages>0)m.append("\n\n").append(Lang.t("Newest:","Neueste:"));
+            for(int i=0;list!=null&&i<list.length();i++){JSONObject o=list.optJSONObject(i);m.append("\n• ").append(o.optString("day")).append(" · ").append(o.optString("title")).append("\n   ").append(PictureSaver.site(o.optString("url")));}
+            TextView text=label(m.toString(),14);text.setLineSpacing(dp(2),1f);text.setPadding(dp(20),dp(8),dp(20),dp(8));ScrollView sc=new ScrollView(this);sc.addView(text);
+            AlertDialog.Builder b=new PrivateDialogBuilder(this).setTitle(Lang.t("Research library","Recherche-Bibliothek")).setView(sc).setPositiveButton(Lang.t("Close","Schließen"),null);
+            if(pages>0)b.setNeutralButton(Lang.t("Clear","Leeren"),(d,w)->{final EditText password=actionPassword();
+                new PrivateDialogBuilder(this).setTitle(Lang.t("Clear the research library?","Recherche-Bibliothek leeren?")).setMessage(Lang.t("All kept pages are deleted. My reports and key facts stay.","Alle behaltenen Seiten werden gelöscht. Meine Berichte und Merksätze bleiben.")).setView(password).setNegativeButton(Lang.t("Cancel","Abbrechen"),(d2,w2)->password.setText(""))
+                    .setPositiveButton(Lang.t("Clear","Leeren"),(d2,w2)->{final String pass=password.getText().toString();password.setText("");submit(()->call("library_clear",new JSONObject().put("password",pass).put("confirmed",true)),x->{if(x.has("error"))error(x.optString("error"));else researchLibrary();});}).show();});
+            b.show();
+        });
     }
     /** Update 74: the owner adds learning goals in his own words: several at once, one per line. Typing them is the approval. */
     private static final java.util.regex.Pattern GOAL_CHAT=java.util.regex.Pattern.compile("(?is)^\\s*(?:(?:new |neues? )?(?:learning goals?|lernziele?|goals?|ziele?)|learn|lerne)\\s*[:：]\\s*(\\S.*)$");
@@ -4115,14 +4139,14 @@ public class MainActivity extends Activity {
             if(r.has("error")){error(r.optString("error"));return;}
             final org.json.JSONArray qs=r.optJSONArray("queries");final String goal=r.optString("goal");if(qs==null||qs.length()==0||!active||!unlocked||generation!=requestGeneration)return;
             final java.util.List<String> queries=new java.util.ArrayList<>();StringBuilder shown=new StringBuilder();
-            for(int i=0;i<qs.length()&&i<3;i++){queries.add(qs.optString(i));shown.append(i+1).append(". ").append(qs.optString(i)).append('\n');}
+            for(int i=0;i<qs.length()&&i<8;i++){queries.add(qs.optString(i));shown.append(i+1).append(". ").append(qs.optString(i)).append('\n');}
             final EditText password=actionPassword();
             new PrivateDialogBuilder(this).setTitle(Lang.t("Work on this task?","Diese Aufgabe bearbeiten?")).setMessage(goal+"\n\n"+(r.optInt("known")>0?Lang.t("I already know something about this from my own notes (","Dazu weiß ich schon etwas aus meinen eigenen Notizen (")+r.optInt("known")+Lang.t(r.optInt("known")==1?" key fact). I search for what is missing.":" key facts). I search for what is missing.",r.optInt("known")==1?" Merksatz). Ich suche nach dem, was fehlt.":" Merksätze). Ich suche nach dem, was fehlt.")+"\n\n":"")+Lang.t("I run these web searches (DuckDuckGo, or Mojeek if that does not answer) and read the best pages for each in my browser view:","Ich starte diese Websuchen (DuckDuckGo, sonst Mojeek) und lese zu jeder die besten Seiten in meiner Browseransicht:")+"\n\n"+shown+"\n"+Lang.t("Only these search words are sent, no notes and no chat history. You can watch and stop at any time. The report is kept as an encrypted note.","Gesendet werden nur diese Suchwörter, keine Notizen und kein Chatverlauf. Du kannst zusehen und jederzeit stoppen. Der Bericht wird als verschlüsselte Notiz behalten."))
                 .setView(password).setNegativeButton(Lang.t("Cancel","Abbrechen"),(d,w)->password.setText(""))
                 .setPositiveButton(Lang.t("Start","Starten"),(d,w)->{
                     final String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
                     hideKeyboard();stopSpeech();
-                    lastTaskQueries=new java.util.ArrayList<>(queries);retriedTask=null;retryNote=null;freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Working on the task","Bearbeite die Aufgabe"),queries,queries.size()==1?4:2,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,false));
+                    lastTaskQueries=new java.util.ArrayList<>(queries);retriedTask=null;retryNote=null;freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Working on the task","Bearbeite die Aufgabe"),queries,queries.size()==1?5:3,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,false));
                 }).show();
         });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Planning the task…","Plane die Aufgabe…"));

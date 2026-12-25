@@ -333,7 +333,10 @@ final class ErrorsGerman {
         m.put("Enter a public topic.", "Gib ein öffentliches Thema ein.");
         m.put("Use a public topic, without links or private information.", "Nutze ein öffentliches Thema, ohne Links und ohne private Angaben.");
         m.put("Describe the task in one or two sentences (8 to 400 characters).", "Beschreibe die Aufgabe in ein oder zwei Sätzen (8 bis 400 Zeichen).");
-        m.put("A task is searched on the public web. Leave out links and private information.", "Eine Aufgabe wird im öffentlichen Web gesucht. Lass Links und private Angaben weg.");
+        m.put("A task is searched on the public web. Leave out private information.", "Eine Aufgabe wird im öffentlichen Web gesucht. Lass private Angaben weg.");
+        m.put("I can open up to three public https links in a task. Sign-in addresses and home-network addresses do not work.", "Ich kann in einer Aufgabe bis zu drei öffentliche https-Links öffnen. Adressen mit Anmeldedaten und Adressen im Heimnetz gehen nicht.");
+        m.put("Say in a few words what I should find out on that page.", "Sag in ein paar Worten, was ich auf dieser Seite herausfinden soll.");
+        m.put("Write at least one learning goal.", "Schreib mindestens ein Lernziel.");
         m.put("Unknown report.", "Unbekannter Bericht.");
         m.put("Unknown fact.", "Unbekannter Merksatz.");
         m.put("Choose 1 to 6 searches a day.", "Wähle 1 bis 6 Suchen am Tag.");

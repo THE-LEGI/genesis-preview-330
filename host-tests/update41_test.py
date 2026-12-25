@@ -29,13 +29,13 @@ with tempfile.TemporaryDirectory() as d:
  ok(call('create',password=pw,confirm=pw)['unlocked'],'owner setup');b.set_language('en')
  gc=b._core
  ok(r.task_goal(gc,'What is a lighthouse?') is None and r.task_goal(gc,'Aufgabe:  Finde heraus, welche Leuchttürme man besuchen kann')=='Finde heraus, welche Leuchttürme man besuchen kann','a task starts with Task: or Aufgabe:')
- for bad in ('Task: short','Task: write to someone@example.org about lighthouses','Task: read https://example.org/a and report'):
+ for bad in ('Task: short','Task: write to someone@example.org about lighthouses','Task: read http://192.168.1.1/a and report'):
   try:r.task_goal(gc,bad);ok(False,'refused: '+bad)
   except ValueError:pass
  ok(True,'too short tasks and tasks with links or addresses are refused')
  goal='Find out which lighthouses in northern Germany can be visited'
  q=r.task_queries(gc,goal,'1. "lighthouses northern Germany visit"\n- lighthouse opening hours tickets\nHere are the queries:\nmail me at a@b.example\nhttps://x.example/y\n3) lighthouse tower climb rules\nfourth query that is too many')
- ok(q==['lighthouses northern Germany visit','lighthouse opening hours tickets','lighthouse tower climb rules'],'the model\'s searches are cleaned; lines with addresses, links or headings are dropped; three at most: '+str(q))
+ ok(q[:3]==['lighthouses northern Germany visit','lighthouse opening hours tickets','lighthouse tower climb rules'] and len(q)<=5,'the model\'s searches are cleaned; lines with addresses, links or headings are dropped; five at most (Update 74): '+str(q))
  ok(r.task_queries(gc,goal,'')==[goal] and r.task_queries(gc,goal,None)==[goal],'without a usable proposal the goal itself is searched')
  gc.put_setting('online','0');ok('error' in call('task_plan',text='Task: '+goal),'web off: no task plan')
  gc.put_setting('online','1')
@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory() as d:
  f=call('task_followup',text='Task: '+goal)
  ok(f['open']=='prices' and 'Still open: prices' in f['prompt'] and 'error' in call('task_followup',text='Task: another one that never ran'),'a second round is only offered for the task that just ran')
  f=call('task_followup',text='Task: '+goal,answer='lighthouse ticket prices 2026\nwrite to a@b.example\nlighthouse entry fee north sea\nthird one too many')
- ok(f['queries']==['lighthouse ticket prices 2026','lighthouse entry fee north sea'] and call('task_followup',text='Task: '+goal,answer='???')['queries']==[],'two follow-up searches at most, checked like the first ones; none when the proposal is unusable')
+ ok(f['queries']==['lighthouse ticket prices 2026','lighthouse entry fee north sea','third one too many'] and len(f['queries'])<=4 and call('task_followup',text='Task: '+goal,answer='???')['queries']==[],'four follow-up searches at most (Update 74), checked like the first ones; none when the proposal is unusable')
  extra=[dict(title='Prices',url='https://d.example/prices',text='A ticket for the lighthouse costs four euros for adults and two euros for children. '*6)]
  w2=call('web_answer',text='Task: '+goal,topic=goal,pages=extra,confirmed=True,password=pw,task=True,more=True)
  ok(w2.get('round')==2 and w2['evidence']==3 and '[1] Prices' in w2['synthesis_prompt'] and '[2] Lighthouse' in w2['synthesis_prompt'] and '1 new pages' in w2['origin'],'the second round puts the new page first and keeps what she read before: '+str(w2.get('error')))

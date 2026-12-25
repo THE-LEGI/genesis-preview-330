@@ -489,8 +489,9 @@ final class Viewer {
     }
 
     interface Collected { void done(JSONArray pages, boolean stopped); }
-    static final String[] SEARCH_SITES = {"https://html.duckduckgo.com/html/?q=", "https://www.mojeek.com/search?q="};
-    static final int MAX_PAGES = 6, PAGE_TEXT = 6000;
+    static final String[] SEARCH_SITES = {"https://html.duckduckgo.com/html/?q=", "https://www.mojeek.com/search?q=", "https://www.bing.com/search?q="};
+    /** Update 74: she reads up to 14 pages in one run (before: 6) and twice as much of each; the best six go into the answer. */
+    static final int MAX_PAGES = 14, PAGE_TEXT = 12000;
 
     /** Web search: for each query the result page, then the top results one after another. Sign-in pages and empty pages are skipped. */
     static void research(final Activity a, final Host h, String heading, final List<String> queries, final int perQuery, final Collected done) {
@@ -504,13 +505,30 @@ final class Viewer {
             qi[0]++;
             if (qi[0] >= queries.size() || pages.length() >= MAX_PAGES) { v.finish(); done.done(pages, false); return; }
             final String query = queries.get(qi[0]);
+            // Update 74: an entry that is a public https address is a page the owner named: she opens it directly, with the same rules as every page (sign-in pages are skipped).
+            if (query.regionMatches(true, 0, "https://", 0, 8)) {
+                final String site = PictureSaver.site(query);
+                if (!allowed(query) || !seen.add(query.replaceAll("[?#].*$", ""))) { nextQuery[0].run(); return; }
+                v.line("📄", Lang.t("Page you named: ", "Von dir genannte Seite: ") + site);
+                v.visit(query, ARTICLE_JS, 1300, read -> {
+                    try {
+                        JSONObject o = read == null ? null : object(read); String text = o == null ? "" : o.optString("text").trim();
+                        if (o == null) v.line("✗", site + Lang.t(" · did not load", " · hat nicht geladen"));
+                        else if (o.optBoolean("signIn")) v.line("✗", site + Lang.t(" · sign-in page, skipped", " · Anmeldeseite, übersprungen"));
+                        else if (text.length() < 200) v.line("✗", site + Lang.t(" · no readable text", " · kein lesbarer Text"));
+                        else { String title = o.optString("title").trim(); if (title.isEmpty()) title = site; pages.put(new JSONObject().put("title", title).put("url", query).put("text", text.length() > PAGE_TEXT ? text.substring(0, PAGE_TEXT) : text).put("query", query)); v.line("✓", (title.length() > 60 ? title.substring(0, 60) + "…" : title) + " · " + site); }
+                    } catch (Exception e) { v.line("✗", site + Lang.t(" · could not be read", " · ließ sich nicht lesen")); }
+                    nextQuery[0].run();
+                });
+                return;
+            }
             v.line("🔎", Lang.t("Search: ", "Suche: ") + query);
             final String words; try { words = java.net.URLEncoder.encode(query, "UTF-8"); } catch (Exception e) { nextQuery[0].run(); return; }
             final int[] engine = {0}; final Runnable[] ask = new Runnable[1];
             ask[0] = () -> v.visit(SEARCH_SITES[engine[0]] + words, resultsJs, 900, value -> {
                 final List<JSONObject> found = new ArrayList<>();
                 try { JSONArray list = array(value); for (int i = 0; i < list.length(); i++) { JSONObject o = list.optJSONObject(i); if (o != null && allowed(o.optString("u"))) found.add(o); } } catch (Exception ignored) {}
-                if (found.isEmpty()) { v.line("✗", value == null ? Lang.t("The search page did not load.", "Die Suchseite hat nicht geladen.") : Lang.t("The search page showed no results.", "Die Suchseite zeigte keine Ergebnisse.")); if (engine[0] + 1 < SEARCH_SITES.length) { engine[0]++; v.line("🔎", Lang.t("Trying the second search site", "Versuche die zweite Suchseite")); ask[0].run(); } else nextQuery[0].run(); return; }
+                if (found.isEmpty()) { v.line("✗", value == null ? Lang.t("The search page did not load.", "Die Suchseite hat nicht geladen.") : Lang.t("The search page showed no results.", "Die Suchseite zeigte keine Ergebnisse.")); if (engine[0] + 1 < SEARCH_SITES.length) { engine[0]++; v.line("🔎", Lang.t("Trying another search site", "Versuche eine andere Suchseite")); ask[0].run(); } else nextQuery[0].run(); return; }
                 final int[] index = {-1}, taken = {0}; final Runnable[] nextPage = new Runnable[1];
                 nextPage[0] = () -> {
                     index[0]++;

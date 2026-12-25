@@ -202,9 +202,70 @@ def passages(text,question,size=900):
         chosen.append((i,part));used+=len(part)+3
     return ' … '.join(part for _,part in sorted(chosen)) or text[:size]
 
+# Update 74: her research library. Every web page she reads for an answer, a task or a study is kept (address, title, text, date),
+# so a later question can use it again without loading it, also when a site is down or the phone is offline for a moment.
+# It stays in her private database on the phone. Pages are public web text and untrusted, never instructions.
+LIBRARY_MAX=1200
+LIBRARY_TEXT=8000
+def _library(c):
+    c.execute('CREATE TABLE IF NOT EXISTS research_library74(url TEXT PRIMARY KEY,title TEXT NOT NULL,body TEXT NOT NULL,topic TEXT NOT NULL DEFAULT \'\',read_at INTEGER NOT NULL)')
+def library_save(core,rows,topic='',now=None):
+    now=int(now if now is not None else time.time());n=0
+    with core.db() as c:
+        _library(c)
+        for r in rows:
+            if r.get('kind')!='Page excerpt' or not str(r.get('url','')).startswith('https://') or len(r.get('text',''))<200:continue
+            c.execute('INSERT OR REPLACE INTO research_library74(url,title,body,topic,read_at) VALUES(?,?,?,?,?)',(r['url'][:600],clean(r['title'],140),clean(r['text'],LIBRARY_TEXT),clean(topic,200),now));n+=1
+        c.execute('DELETE FROM research_library74 WHERE url NOT IN (SELECT url FROM research_library74 ORDER BY read_at DESC,url LIMIT ?)',(LIBRARY_MAX,))
+    return n
+def library_find(core,question,skip=(),limit=3):
+    """Saved pages that speak about the question, best first. A page counts when it holds at least two and at least half of the question's key words."""
+    keys=[k.lower() for k in key_words(goal_words(question))][:12]
+    if len(keys)<2:return []
+    need=max(2,(len(keys)+1)//2);skip=set(skip);found=[]
+    with core.db() as c:
+        _library(c)
+        for url,title,body,read_at in c.execute('SELECT url,title,body,read_at FROM research_library74 ORDER BY read_at DESC LIMIT ?',(LIBRARY_MAX,)):
+            if url in skip or not isinstance(body,str):continue
+            low=body.lower();hits=sum(1 for k in keys if k in low)
+            if hits>=need:found.append((hits,int(read_at or 0),url,title,body))
+    found.sort(key=lambda f:(-f[0],-f[1]))
+    return [dict(title='Saved page (read '+time.strftime('%Y-%m-%d',time.gmtime(t))+'): '+clean(title,100),url=url,text=body,kind='Saved page',family='Library') for _,t,url,title,body in found[:limit]]
+def library_info(core,limit=30):
+    with core.db() as c:
+        _library(c)
+        count,size=c.execute('SELECT COUNT(*),COALESCE(SUM(LENGTH(body)),0) FROM research_library74').fetchone()
+        newest=[{'title':t,'url':u,'topic':p,'day':time.strftime('%Y-%m-%d',time.gmtime(int(r or 0)))} for u,t,p,r in c.execute('SELECT url,title,topic,read_at FROM research_library74 ORDER BY read_at DESC,url LIMIT ?',(limit,))]
+    return {'pages':int(count),'chars':int(size),'max':LIBRARY_MAX,'newest':newest}
+def library_clear(core):
+    with core.db() as c:
+        _library(c);c.execute('DELETE FROM research_library74')
+    return library_info(core)
+
+def best_rows(rows,question,limit=6):
+    """Update 74: she may read many more pages than fit into one answer. The pages that speak most about the question are kept, at most two per site, with their numbers unchanged."""
+    items=[(i,x) for i,x in enumerate(rows,1) if len(x['text'])>=80]
+    if len(items)<=limit:return items
+    words={w.lower() for w in _WORD.findall(goal_words(question)) if len(w)>2}
+    def site(x):
+        m=re.match(r'^https?://(?:www\.)?([^/?#]+)',str(x.get('url','')));return m.group(1).lower() if m else ''
+    def score(x):
+        found=[w.lower() for w in _WORD.findall(clean(x['text'],12000))]
+        hits=sum(1 for w in found if w in words);return len(words.intersection(found))*40+min(hits,60)+min(len(found),1500)/300.0
+    ranked=sorted(items,key=lambda p:(-score(p[1]),p[0]));kept=[];per={}
+    for i,x in ranked:
+        s=site(x)
+        if per.get(s,0)>=2:continue
+        per[s]=per.get(s,0)+1;kept.append((i,x))
+        if len(kept)==limit:break
+    for p in ranked:
+        if len(kept)>=limit:break
+        if p not in kept:kept.append(p)
+    return sorted(kept)
+
 def web_prompt(question,rows,language='en',task=False,limit=6):
     """Prompt for one answer (or one task report) from the pages she just read. Numbers are the citation numbers."""
-    items=[(i,x) for i,x in enumerate(rows,1) if len(x['text'])>=80][:limit]
+    items=best_rows(rows,question,limit)
     if not items:return None
     size=max(500,min(1000,5200//len(items)))
     excerpts=[(i,x,passages(x['text'],question,size)) for i,x in items]
@@ -239,21 +300,46 @@ def web_text(summary,used,sources,excerpts,german=False,task=False,limit=15500):
     return (head+'\n\n'+'\n\n'.join(f'[{n}] {t}\n{u}\n{excerpts.get(str(n),"")}…' for n,t,u in sources))[:limit]
 
 _TASK_PREFIX=re.compile(r'^\s*(?:task|aufgabe|auftrag|self-study|selbststudium)\s*[:：]\s*',re.I)
+# Update 74: freer research. More searches per task and per study, public links allowed in goals and tasks, and the best pages are picked from more that were read.
+QUERIES_TASK=5
+QUERIES_STUDY=4
+LINKS_MAX=3
+_LINK=re.compile(r'https?://\S+',re.I)
+def public_link(url):
+    """A page everybody can open: https, a real host name, no sign-in data in the address, no home-network address."""
+    m=re.match(r'^https://([^/?#@\s]+)(?:[/?#]\S*)?$',str(url or '').strip())
+    if not m or len(url)>600 or '@' in url.split('?')[0]:return False
+    host=re.sub(r':\d+$','',m.group(1).lower())
+    return bool(host) and '.' in host and not host.startswith('[') and host!='localhost' and not host.endswith(('.local','.internal','.lan','.home')) and not re.fullmatch(r'[0-9.]+',host)
+def goal_links(core,goal):
+    """The public pages the owner named in a goal or task; she opens them first."""
+    return [u for u in core.extract_links(str(goal or '')) if public_link(u)][:LINKS_MAX]
+def goal_words(goal):
+    """The goal without its links, for search words and privacy checks."""
+    return ' '.join(_LINK.sub(' ',str(goal or '')).split())
+def with_links(core,goal,queries):
+    """Named pages first, then the searches."""
+    return goal_links(core,goal)+[q for q in queries if not _LINK.search(q)]
+
 def task_goal(core,text):
     """The goal behind "Task: …" / "Aufgabe: …", or None when the message is not a task."""
     if not isinstance(text,str) or not _TASK_PREFIX.match(text):return None
     goal=' '.join(_TASK_PREFIX.sub('',text,count=1).split())
     if not 8<=len(goal)<=400:raise ValueError('Describe the task in one or two sentences (8 to 400 characters).')
-    if core.MEMORY_PRIVATE.search(goal) or core.extract_links(goal) or re.search(r'\S+@\S+|\b\d{7,}\b',goal):
-        raise ValueError('A task is searched on the public web. Leave out links and private information.')
+    links=core.extract_links(goal);words=goal_words(goal)
+    if core.MEMORY_PRIVATE.search(words) or re.search(r'\S+@\S+|\b\d{7,}\b',words):
+        raise ValueError('A task is searched on the public web. Leave out private information.')
+    if len(links)>LINKS_MAX or any(not public_link(u) for u in links):
+        raise ValueError('I can open up to three public https links in a task. Sign-in addresses and home-network addresses do not work.')
+    if len(words)<8:raise ValueError('Say in a few words what I should find out on that page.')
     return goal
 
 def task_prompt(goal,language='en',known=()):
     # Update 50: what she already knows about the goal travels with the planning, so she searches for what is missing.
     have=('\n\nYou already know this from your own earlier work (unverified). Do not search for it again; search for what is still missing:\n'+'\n'.join('- '+clean(f['fact'],300) for f in list(known)[:3])) if known else ''
-    return ('Someone gave you the task below. You may run up to three web searches to work on it. Write the search queries, one per line, nothing else: '
+    return ('Someone gave you the task below. You may run up to five web searches to work on it. Write the search queries, one per line, nothing else: '
             'no numbering, no quotes, no explanation. Each query has 2 to 8 words and covers a different part of the task. '
-            'Write the queries in '+('German' if language=='de' else 'English')+' unless the task is written in another language.\n\nTask: '+clean(goal,400)+have)
+            'Write the queries in '+('German' if language=='de' else 'English')+' unless the task is written in another language.\n\nTask: '+clean(goal_words(goal),400)+have)
 
 # Update 55: a job is one big goal. She breaks it into steps herself, works through them alone and hands over one result.
 JOB_MAX=8
@@ -325,7 +411,7 @@ def open_points(report):
     return '' if len(v)<6 or v.casefold() in ('nothing','nichts','none','keine','nothing open') else v[:300]
 
 def followup_prompt(goal,still_open,language='en'):
-    return ('A report on the task below left some points open. Write up to two web search queries that would answer the open points, one per line, nothing else: '
+    return ('A report on the task below left some points open. Write up to four web search queries that would answer the open points, one per line, nothing else: '
             'no numbering, no quotes, no explanation. Each query has 2 to 8 words. Write the queries in '+('German' if language=='de' else 'English')+
             ' unless the task is written in another language.\n\nTask: '+clean(goal,400)+'\nStill open: '+clean(still_open,300))
 
@@ -371,9 +457,9 @@ def task_queries(core,goal,raw=None,fallback=True):
         try:q=query_text(core,q)
         except ValueError:continue
         if q.lower() not in [x.lower() for x in out]:out.append(q)
-        if len(out)==3:break
+        if len(out)==QUERIES_TASK:break
     if out or not fallback:return out
-    words=goal.split();short=' '.join(words[:14])[:120]
+    words=goal_words(goal).split();short=' '.join(words[:14])[:120]
     return [query_text(core,short)]
 
 # Update 47: she reviews a search that found nothing, and keeps the key statements of a report.
@@ -391,7 +477,7 @@ def key_words(text):
 
 def retry_queries(core,goal,tried):
     """Up to two simpler searches from the key words of the goal, different from what was already tried."""
-    keys=key_words(goal)
+    keys=key_words(goal_words(goal))
     done={' '.join(str(t).casefold().split()) for t in tried};out=[]
     longest=set(sorted(keys,key=len,reverse=True)[:3])
     for cand in (' '.join(keys[:5]),' '.join(k for k in keys if k in longest),' '.join(keys[:3])):
@@ -551,7 +637,7 @@ def study_next(core):
 
 def study_queries(core,task,still,raw):
     """Up to two public searches for an open point: her own proposal, else the key words of the open point."""
-    out=task_queries(core,task,raw,fallback=False)[:2]
+    out=task_queries(core,task,raw,fallback=False)[:QUERIES_STUDY]
     if not out:out=retry_queries(core,still,[])[:1] or retry_queries(core,task+' '+still,[])[:1]
     return out
 
