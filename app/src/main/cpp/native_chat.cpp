@@ -246,6 +246,16 @@ std::string generate(const std::string &path, const std::string &question, const
         bool fits = false;
         try { fits = fit(chat.n_ctx) == 0 && max_new == wanted_new; } catch (const SoftError &) { fits = false; }
         if (fits) n_ctx = chat.n_ctx;
+    } else if (!chat.ctx) {
+        // Update 75: a fresh context is sized to the job, not always to the largest that fits: a short planning question
+        // gets a small one (less memory, faster to set up), a long report the full one. Half as much again stays free,
+        // so a conversation can go on for a while before a larger context is needed.
+        fit(ceiling);
+        if (max_new == wanted_new) {
+            const long long need = static_cast<long long>(tokens.size()) + max_new + 8;
+            const int sized = static_cast<int>(std::min<long long>((need * 3 / 2 / 256 + 1) * 256, ceiling));
+            n_ctx = std::clamp(sized, std::min(2048, ceiling), ceiling);
+        }
     }
     fit(n_ctx);
     ensure_chat_context(n_ctx);

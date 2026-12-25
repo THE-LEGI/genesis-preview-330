@@ -149,7 +149,7 @@ final class GenerationPolicy {
         if(severe)return 0;
         if(saving||hot)return 20000;
         if(constrained)return 45000;
-        return 120000;
+        return 180000;      // Update 75: three idle minutes, the owner's choice (before: two)
     }
     static boolean diagnosticsCommand(String text){
         if(text==null)return false;

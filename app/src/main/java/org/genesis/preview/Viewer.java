@@ -53,6 +53,8 @@ final class Viewer {
         void saved(String answer, Uri uri, String mime, String pageUrl);
         int background(); int surface(); int text(); int secondary(); int accent();
         int dp(int n);
+        /** Update 75: her browser engine is about to start for research (a page could not be read as text only). The app frees the model's memory first. */
+        default void heavy() {}
     }
 
     // Update 58: when the last full-screen window closes by itself, the menu it was opened from can come back.
@@ -299,7 +301,7 @@ final class Viewer {
 
     /** A window with a checklist and a small browser view that loads one page at a time and runs one reading script on it. */
     private static final class Visitor {
-        final Dialog dialog; final WebView web; final TextView steps, now; final android.widget.ScrollView stepScroll;
+        final Dialog dialog; WebView web; final FrameLayout holder; final Activity activity; final Host host; final String agent; final TextView steps, now; final android.widget.ScrollView stepScroll;
         final Handler ui = new Handler(Looper.getMainLooper()); final StringBuilder list = new StringBuilder();
         boolean closed, finished; int token; Runnable pageFinished, pageFailed; Runnable onStopped; String lastHref = "", currentUrl = "", prevUrl = "";
 
@@ -312,40 +314,50 @@ final class Viewer {
             steps = new TextView(a); steps.setTextSize(14); steps.setTextColor(h.text()); steps.setLineSpacing(h.dp(3), 1f); steps.setPadding(h.dp(16), h.dp(10), h.dp(16), h.dp(6));
             stepScroll = new android.widget.ScrollView(a); stepScroll.addView(steps); root.addView(stepScroll, new LinearLayout.LayoutParams(-1, 0, 2f));
             now = new TextView(a); now.setTextSize(12); now.setTextColor(Face.COLOR[Face.SMILE]); now.setSingleLine(true); now.setEllipsize(TextUtils.TruncateAt.MIDDLE); now.setPadding(h.dp(16), h.dp(4), h.dp(16), h.dp(6)); root.addView(now);
-            web = new WebView(a);
-            WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setGeolocationEnabled(false);
-            s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); s.setSupportMultipleWindows(false); s.setJavaScriptCanOpenWindowsAutomatically(false); s.setMediaPlaybackRequiresUserGesture(true); s.setSaveFormData(false);
-            s.setBlockNetworkImage(true); s.setLoadWithOverviewMode(true); s.setUseWideViewPort(true);
-            if (Build.VERSION.SDK_INT >= 26) { s.setSafeBrowsingEnabled(true); web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS); }
-            try { CookieManager.getInstance().setAcceptThirdPartyCookies(web, false); } catch (RuntimeException ignored) {}
-            web.setWebViewClient(new Guard() {
-                @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return !allowed(String.valueOf(request.getUrl())); }
-                @Override public void onPageFinished(WebView view, String target) { if (target != null && !target.equals(currentUrl) && (target.equals(lastHref) || target.equals(prevUrl))) return; /* a late signal of the page before */ if (pageFinished != null) pageFinished.run(); }
-                @Override public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) { if (request.isForMainFrame() && pageFailed != null) pageFailed.run(); }
-            });
-            web.setWebChromeClient(new WebChromeClient() {
-                // A page's own pop-up questions would hold up her reading; they are dismissed.
-                @Override public boolean onJsAlert(WebView view, String u, String m, android.webkit.JsResult r) { r.cancel(); return true; }
-                @Override public boolean onJsConfirm(WebView view, String u, String m, android.webkit.JsResult r) { r.cancel(); return true; }
-                @Override public boolean onJsPrompt(WebView view, String u, String m, String d, android.webkit.JsPromptResult r) { r.cancel(); return true; }
-                @Override public boolean onJsBeforeUnload(WebView view, String u, String m, android.webkit.JsResult r) { r.confirm(); return true; }
-            });
-            final FrameLayout holder = new FrameLayout(a); holder.addView(web, new FrameLayout.LayoutParams(-1, -1)); root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 3f));
+            activity = a; host = h; String ua = ""; try { ua = WebSettings.getDefaultUserAgent(a); } catch (RuntimeException ignored) {} agent = ua;
+            holder = new FrameLayout(a); root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 3f));
             dialog = fullScreen(a, root, h.background());
             if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             stop.setOnClickListener(v -> dialog.dismiss());
             dialog.setOnDismissListener(d -> {
                 OPEN.remove(dialog); boolean stopped = !finished; closed = true; ui.removeCallbacksAndMessages(null);
-                try { web.stopLoading(); web.loadUrl("about:blank"); holder.removeAllViews(); web.destroy(); } catch (RuntimeException ignored) {}
+                try { if (web != null) { web.stopLoading(); web.loadUrl("about:blank"); holder.removeAllViews(); web.destroy(); web = null; } } catch (RuntimeException ignored) {}
                 if (stopped && onStopped != null) onStopped.run();
             });
             dialog.show();
+        }
+        /** Update 75: the browser engine is only started when a page really needs it; most pages are read as text only. */
+        void ensureWeb() {
+            if (web != null || closed) return; final Activity a = activity; host.heavy(); web = new WebView(a);
+                WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setGeolocationEnabled(false);
+                s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); s.setSupportMultipleWindows(false); s.setJavaScriptCanOpenWindowsAutomatically(false); s.setMediaPlaybackRequiresUserGesture(true); s.setSaveFormData(false);
+                s.setBlockNetworkImage(true); s.setLoadWithOverviewMode(true); s.setUseWideViewPort(true);
+                if (Build.VERSION.SDK_INT >= 26) { s.setSafeBrowsingEnabled(true); web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS); }
+                try { CookieManager.getInstance().setAcceptThirdPartyCookies(web, false); } catch (RuntimeException ignored) {}
+                web.setWebViewClient(new Guard() {
+                    @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return !allowed(String.valueOf(request.getUrl())); }
+                    @Override public void onPageFinished(WebView view, String target) { if (target != null && !target.equals(currentUrl) && (target.equals(lastHref) || target.equals(prevUrl))) return; /* a late signal of the page before */ if (pageFinished != null) pageFinished.run(); }
+                    @Override public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) { if (request.isForMainFrame() && pageFailed != null) pageFailed.run(); }
+                });
+                web.setWebChromeClient(new WebChromeClient() {
+                    // A page's own pop-up questions would hold up her reading; they are dismissed.
+                    @Override public boolean onJsAlert(WebView view, String u, String m, android.webkit.JsResult r) { r.cancel(); return true; }
+                    @Override public boolean onJsConfirm(WebView view, String u, String m, android.webkit.JsResult r) { r.cancel(); return true; }
+                    @Override public boolean onJsPrompt(WebView view, String u, String m, String d, android.webkit.JsPromptResult r) { r.cancel(); return true; }
+                    @Override public boolean onJsBeforeUnload(WebView view, String u, String m, android.webkit.JsResult r) { r.confirm(); return true; }
+                });
+                holder.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        }
+        /** Update 75: light reading. Fetches the page's HTML once, off the screen thread, and hands back {address, html} or null (no text page, an error, or a page that wants a real browser). */
+        void light(final String url, final android.webkit.ValueCallback<String[]> then) {
+            if (closed) return; final int mine = ++token; now.setText(url.replaceFirst("^https://", ""));
+            new Thread(() -> { String[] got = null; try { got = lightFetch(url, agent); } catch (Exception | OutOfMemoryError ignored) {} final String[] page = got; ui.post(() -> { if (closed || mine != token) return; then.onReceiveValue(page); }); }, "genesis-light-read").start();
         }
         void line(String mark, String text) { list.append(mark).append("  ").append(text).append('\n'); steps.setText(list.toString().trim()); stepScroll.post(() -> stepScroll.fullScroll(View.FOCUS_DOWN)); }
         void finish() { finished = true; if (!closed) dialog.dismiss(); }
         /** Loads one page, lets it settle, runs the script; `then` gets the script's value, or null when the page did not load in time. */
         void visit(final String url, final String js, final int settle, final android.webkit.ValueCallback<String> then) {
-            if (closed) return;
+            if (closed) return; ensureWeb(); if (web == null) { then.onReceiveValue(null); return; }
             final int mine = ++token; final boolean[] done = {false}; final Runnable[] eval = new Runnable[1];
             now.setText(url.replaceFirst("^https://", ""));
             final Runnable fail = () -> { if (closed || mine != token || done[0]) return; done[0] = true; pageFinished = null; pageFailed = null; try { web.stopLoading(); } catch (RuntimeException ignored) {} then.onReceiveValue(null); };
@@ -488,6 +500,38 @@ final class Viewer {
         }, "genesis-saved-picture").start();
     }
 
+    /** Update 75: one page as HTML text, without the browser engine: no pictures, styles, fonts, scripts or video are loaded. Public https only, also after each redirect; the site's own sign-in cookie travels along as in her browser. */
+    static String[] lightFetch(String url, String agent) throws java.io.IOException {
+        for (int hop = 0; hop < 5; hop++) {
+            if (!allowed(url)) return null;
+            javax.net.ssl.HttpsURLConnection c = (javax.net.ssl.HttpsURLConnection) new java.net.URL(url).openConnection();
+            try {
+                c.setInstanceFollowRedirects(false); c.setConnectTimeout(9000); c.setReadTimeout(12000); c.setRequestMethod("GET");
+                if (agent != null && !agent.isEmpty()) c.setRequestProperty("User-Agent", agent);
+                c.setRequestProperty("Accept", "text/html,application/xhtml+xml;q=0.9,text/plain;q=0.8"); c.setRequestProperty("Accept-Language", java.util.Locale.getDefault().toLanguageTag() + ",en;q=0.8");
+                try { String cookies = CookieManager.getInstance().getCookie(url); if (cookies != null) c.setRequestProperty("Cookie", cookies); } catch (RuntimeException ignored) {}
+                int code = c.getResponseCode();
+                if (code >= 300 && code < 400) { String to = c.getHeaderField("Location"); if (to == null) return null; url = new java.net.URL(new java.net.URL(url), to).toString(); continue; }
+                if (code != 200 || !LightRead.readable(c.getContentType())) return null;
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(65536); byte[] buf = new byte[16384];
+                try (java.io.InputStream in = c.getInputStream()) { int n; while (out.size() < LightRead.MAX_HTML && (n = in.read(buf)) > 0) out.write(buf, 0, Math.min(n, LightRead.MAX_HTML - out.size())); }
+                byte[] raw = out.toByteArray(); String head = new String(raw, 0, Math.min(raw.length, 2048), java.nio.charset.StandardCharsets.ISO_8859_1);
+                return new String[]{url, new String(raw, LightRead.charset(c.getContentType(), head))};
+            } finally { c.disconnect(); }
+        }
+        return null;
+    }
+
+    /** What light reading got from one page, in the same form her browser script gives: title, text, sign-in mark. Null when the text is too short: then her browser opens the page. A sign-in page counts as read, so it is skipped and not opened again. */
+    private static String lightPage(String[] got, int least) {
+        if (got == null) return null;
+        try {
+            boolean signIn = LightRead.signIn(got[1]); String text = signIn ? "" : LightRead.text(got[1]);
+            if (!signIn && text.length() < Math.max(least, 400)) return null;
+            return new JSONObject().put("title", LightRead.title(got[1])).put("text", text).put("signIn", signIn).toString();
+        } catch (Exception | OutOfMemoryError e) { return null; }
+    }
+
     interface Collected { void done(JSONArray pages, boolean stopped); }
     static final String[] SEARCH_SITES = {"https://html.duckduckgo.com/html/?q=", "https://www.mojeek.com/search?q=", "https://www.bing.com/search?q="};
     /** Update 74: she reads up to 14 pages in one run (before: 6) and twice as much of each; the best six go into the answer. */
@@ -510,7 +554,7 @@ final class Viewer {
                 final String site = PictureSaver.site(query);
                 if (!allowed(query) || !seen.add(query.replaceAll("[?#].*$", ""))) { nextQuery[0].run(); return; }
                 v.line("📄", Lang.t("Page you named: ", "Von dir genannte Seite: ") + site);
-                v.visit(query, ARTICLE_JS, 1300, read -> {
+                final android.webkit.ValueCallback<String> namedRead = read -> {
                     try {
                         JSONObject o = read == null ? null : object(read); String text = o == null ? "" : o.optString("text").trim();
                         if (o == null) v.line("✗", site + Lang.t(" · did not load", " · hat nicht geladen"));
@@ -519,13 +563,21 @@ final class Viewer {
                         else { String title = o.optString("title").trim(); if (title.isEmpty()) title = site; pages.put(new JSONObject().put("title", title).put("url", query).put("text", text.length() > PAGE_TEXT ? text.substring(0, PAGE_TEXT) : text).put("query", query)); v.line("✓", (title.length() > 60 ? title.substring(0, 60) + "…" : title) + " · " + site); }
                     } catch (Exception e) { v.line("✗", site + Lang.t(" · could not be read", " · ließ sich nicht lesen")); }
                     nextQuery[0].run();
-                });
+                };
+                v.light(query, got -> { String ready = lightPage(got, 200); if (ready != null) namedRead.onReceiveValue(ready); else v.visit(query, ARTICLE_JS, 1300, namedRead); });
                 return;
             }
             v.line("🔎", Lang.t("Search: ", "Suche: ") + query);
             final String words; try { words = java.net.URLEncoder.encode(query, "UTF-8"); } catch (Exception e) { nextQuery[0].run(); return; }
             final int[] engine = {0}; final Runnable[] ask = new Runnable[1];
-            ask[0] = () -> v.visit(SEARCH_SITES[engine[0]] + words, resultsJs, 900, value -> {
+            final android.webkit.ValueCallback<String>[] results = new android.webkit.ValueCallback[1];
+            ask[0] = () -> { final String search = SEARCH_SITES[engine[0]] + words; v.light(search, got -> {
+                // Light reading first: the result links straight from the search page's HTML. Only when that finds nothing, the page is opened in her browser.
+                String ready = null;
+                try { if (got != null) { JSONArray list = new JSONArray(); for (String[] r : LightRead.results(got[1], search)) list.put(new JSONObject().put("u", r[0]).put("t", r[1])); if (list.length() > 0) ready = list.toString(); } } catch (Exception ignored) {}
+                if (ready != null) results[0].onReceiveValue(ready); else v.visit(search, resultsJs, 900, results[0]);
+            }); };
+            results[0] = value -> {
                 final List<JSONObject> found = new ArrayList<>();
                 try { JSONArray list = array(value); for (int i = 0; i < list.length(); i++) { JSONObject o = list.optJSONObject(i); if (o != null && allowed(o.optString("u"))) found.add(o); } } catch (Exception ignored) {}
                 if (found.isEmpty()) { v.line("✗", value == null ? Lang.t("The search page did not load.", "Die Suchseite hat nicht geladen.") : Lang.t("The search page showed no results.", "Die Suchseite zeigte keine Ergebnisse.")); if (engine[0] + 1 < SEARCH_SITES.length) { engine[0]++; v.line("🔎", Lang.t("Trying another search site", "Versuche eine andere Suchseite")); ask[0].run(); } else nextQuery[0].run(); return; }
@@ -535,7 +587,7 @@ final class Viewer {
                     if (taken[0] >= perQuery || index[0] >= found.size() || index[0] >= perQuery + 3 || pages.length() >= MAX_PAGES) { nextQuery[0].run(); return; }
                     final JSONObject c = found.get(index[0]); final String u = c.optString("u"), site = PictureSaver.site(u);
                     if (!seen.add(u.replaceAll("[?#].*$", ""))) { nextPage[0].run(); return; }
-                    v.visit(u, ARTICLE_JS, 1300, read -> {
+                    final android.webkit.ValueCallback<String> pageRead = read -> {
                         try {
                             if (read == null) v.line("✗", site + Lang.t(" · did not load", " · hat nicht geladen"));
                             else {
@@ -550,10 +602,11 @@ final class Viewer {
                             }
                         } catch (Exception e) { v.line("✗", site + Lang.t(" · could not be read", " · ließ sich nicht lesen")); }
                         nextPage[0].run();
-                    });
+                    };
+                    v.light(u, got -> { String ready = lightPage(got, 400); if (ready != null) pageRead.onReceiveValue(ready); else v.visit(u, ARTICLE_JS, 1300, pageRead); });
                 };
                 nextPage[0].run();
-            });
+            };
             ask[0].run();
         };
         nextQuery[0].run();

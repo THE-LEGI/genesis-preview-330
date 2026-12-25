@@ -165,7 +165,7 @@ public class GenerationPolicyTest {
         check(Reasoning.preview("Hello <thi").equals("Hello ")&&Reasoning.preview("Hello </th").equals("Hello "),"partial tag hidden in preview");
         check(Reasoning.preview("Hello").equals("Hello"),"preview without tags unchanged");
         check(GenerationPolicy.lowBattery(15,false)&&!GenerationPolicy.lowBattery(15,true)&&!GenerationPolicy.lowBattery(-1,false)&&!GenerationPolicy.lowBattery(16,false),"battery capacity and charge status bounded");
-        check(GenerationPolicy.idleMillis(false,false,false,false)==120000,"normal warm cache retained");
+        check(GenerationPolicy.idleMillis(false,false,false,false)==180000,"normal warm cache retained");
         check(GenerationPolicy.idleMillis(true,false,false,false)==20000&&GenerationPolicy.idleMillis(false,true,false,false)==20000,"power and heat release earlier");
         check(GenerationPolicy.idleMillis(false,false,true,false)==45000,"low RAM releases earlier");
         check(GenerationPolicy.idleMillis(false,false,false,true)==0,"severe pressure immediate release");

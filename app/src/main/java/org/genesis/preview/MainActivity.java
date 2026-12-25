@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
 
     private Button stop, retryStartup;
     private TextView liveAnswer, liveQuestion;
-    private final Runnable idleRelease=()->WORK.execute(()->{if(NativeChat.AVAILABLE)NativeChat.release();});
+    private final Runnable idleRelease=()->{if(this.busy){scheduleRelease();return;}/* still working: look again later */DiagLog.add("memory","idle: the model left memory");WORK.execute(()->{if(NativeChat.AVAILABLE)NativeChat.release();});};
     private void scheduleRelease(){
         sessionHandler.removeCallbacks(idleRelease);
         ActivityManager manager=(ActivityManager)getSystemService(ACTIVITY_SERVICE);
@@ -828,7 +828,7 @@ public class MainActivity extends Activity {
         WORK.execute(()->{JSONObject response; jobRunning=true; try{response=job.run();}catch(Throwable e){if(e instanceof Error&&!(e instanceof LinkageError))DiagLog.crash("job",e);response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
             jobRunning=false;
             final JSONObject r=response;
-            runOnUiThread(()->{final AlertDialog waited=waitingParent;if(waited!=null)root.post(()->{jobResult=false;if(waitingParent==waited){waitingParent=null;if(dialogs.contains(waited)){dialogActed.add(waited);waited.dismiss();}}});jobResult=waited!=null;boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if((backgroundJob||WorkService.wanted())&&(taskList==null||taskPaused)){if(studyStandby&&!resumed&&!closed&&standbyAllowed()){if(!studyHidden)WorkService.done(getApplicationContext());WorkService.note(getApplicationContext(),standbyLine());studySoon();}else{backgroundJob=false;WorkService.end(getApplicationContext());if(!resumed&&!closed)WorkService.done(getApplicationContext());}}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
+            runOnUiThread(()->{final AlertDialog waited=waitingParent;if(waited!=null)root.post(()->{jobResult=false;if(waitingParent==waited){waitingParent=null;if(dialogs.contains(waited)){dialogActed.add(waited);waited.dismiss();}}});jobResult=waited!=null;boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if((backgroundJob||WorkService.wanted())&&(taskList==null||taskPaused)){if(studyStandby&&!resumed&&!closed&&standbyAllowed()){if(!studyHidden)WorkService.done(getApplicationContext());WorkService.note(getApplicationContext(),standbyLine());studySoon();}else{backgroundJob=false;WorkService.end(getApplicationContext());if(!resumed&&!closed)WorkService.done(getApplicationContext());}}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(!closed)scheduleRelease();/* Update 75: after every job, not only after a chat answer, the model leaves memory when she stays idle */if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
         });
     }
     private void refresh(){if(hostReady)submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),this::render);else if(startupError!=null)error(startupError+" · Tap to retry.");}
@@ -1765,7 +1765,7 @@ public class MainActivity extends Activity {
             status.setText(Lang.t("Researching public sources…","Recherchiere in öffentlichen Quellen…"));
             };
             // Update 41: an ordinary search runs in her own browser view; the fixed sources stay as the fallback.
-            if(webSearch){hideKeyboard();stopSpeech();freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Searching the web","Suche im Web"),java.util.Collections.singletonList(topic),3,(pages,stopped)->webAnswer(text,topic,pages,stopped,pass,false,classic,false));}
+            if(webSearch){hideKeyboard();stopSpeech();Viewer.research(this,viewerHost(),Lang.t("Searching the web","Suche im Web"),java.util.Collections.singletonList(topic),3,(pages,stopped)->webAnswer(text,topic,pages,stopped,pass,false,classic,false));}
             else classic.run();
         }).show();
     }
@@ -3214,6 +3214,7 @@ public class MainActivity extends Activity {
         final MainActivity self=this;
         return new Viewer.Host(){
             public void read(String title,String url,String text,boolean signIn){browserRead(title,url,text,signIn);}
+            @Override public void heavy(){freeForBrowser();}
             public void saved(String answer,android.net.Uri uri,String mime,String page){browserSaved(answer,uri,mime,page);}
             public int background(){return self.bg();} public int surface(){return self.surface();} public int text(){return textColor();}
             public int secondary(){return self.secondary();} public int accent(){return self.accent();} public int dp(int n){return self.dp(n);}
@@ -3384,7 +3385,7 @@ public class MainActivity extends Activity {
                     if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
                     hideKeyboard();stopSpeech();DiagLog.add("search","second try with simpler words");
                     retryNote=String.join(" | ",queries);
-                    freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Second try","Zweiter Versuch"),queries,4,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,false));
+                    Viewer.research(this,viewerHost(),Lang.t("Second try","Zweiter Versuch"),queries,4,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,false));
                 }).show();
         });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Nothing found. Looking for other search words…","Nichts gefunden. Suche andere Suchwörter…"));
@@ -3419,7 +3420,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton(Lang.t("Start","Starten"),(d,w)->{
                     final String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
                     hideKeyboard();stopSpeech();
-                    freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Second round","Zweite Runde"),queries,2,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,true));
+                    Viewer.research(this,viewerHost(),Lang.t("Second round","Zweite Runde"),queries,2,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,true));
                 }).show();
         });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Planning the second round…","Plane die zweite Runde…"));
@@ -3495,8 +3496,8 @@ public class MainActivity extends Activity {
             DiagLog.add("study","started, "+queries.size()+" searches, "+selfStudyLeft+" left today");
             TextView notice=label("🌱  "+studyNote,14);notice.setTextColor(secondary());notice.setPadding(0,dp(8),0,dp(8));body.addView(notice);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
             hideKeyboard();stopSpeech();retriedTask=null;retryNote=null;
-            if("check".equals(kind)){studyText=null;studyNote=null;freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Self-study: fact check","Selbststudium: Merksatz prüfen"),queries,4,(pages,stopped)->factCheck(pages,stopped));return;}
-            freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Self-study","Selbststudium"),queries,3,(pages,stopped)->webAnswer(text,goal,pages,stopped,"",true,()->{studyText=null;studyNote=null;studyFailed();status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Self-study: I found no page I could read for this open point. I leave it.","Selbststudium: Zu diesem offenen Punkt fand ich keine lesbare Seite. Ich lasse ihn ruhen."));},false));
+            if("check".equals(kind)){studyText=null;studyNote=null;Viewer.research(this,viewerHost(),Lang.t("Self-study: fact check","Selbststudium: Merksatz prüfen"),queries,4,(pages,stopped)->factCheck(pages,stopped));return;}
+            Viewer.research(this,viewerHost(),Lang.t("Self-study","Selbststudium"),queries,3,(pages,stopped)->webAnswer(text,goal,pages,stopped,"",true,()->{studyText=null;studyNote=null;studyFailed();status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Self-study: I found no page I could read for this open point. I leave it.","Selbststudium: Zu diesem offenen Punkt fand ich keine lesbare Seite. Ich lasse ihn ruhen."));},false));
         });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Self-study: choosing an open point of my reports…","Selbststudium: Ich wähle einen offenen Punkt meiner Berichte…"));
     }
@@ -3969,7 +3970,7 @@ public class MainActivity extends Activity {
     /** One search round of a list task. Update 47: when the planned searches find no readable page, the approved second try runs once. */
     private void runListTask(final ListTask t,final String line,final boolean second){
         final java.util.List<String> queries=second?t.retry:t.queries;
-        freeForBrowser();Viewer.research(this,viewerHost(),second?line+Lang.t(" · second try"," · zweiter Versuch"):line,queries,queries.size()==1?4:2,(pages,stopped)->{
+        Viewer.research(this,viewerHost(),second?line+Lang.t(" · second try"," · zweiter Versuch"):line,queries,queries.size()==1?4:2,(pages,stopped)->{
             if(taskList==null)return;
             if(pages.length()==0&&!stopped&&!second&&!t.retry.isEmpty()&&!taskStopped&&unlocked&&!closed){t.retried=true;DiagLog.add("tasks","second try with simpler words");runListTask(t,line,true);return;}
             t.pages=pages.length();
@@ -4146,7 +4147,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton(Lang.t("Start","Starten"),(d,w)->{
                     final String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
                     hideKeyboard();stopSpeech();
-                    lastTaskQueries=new java.util.ArrayList<>(queries);retriedTask=null;retryNote=null;freeForBrowser();Viewer.research(this,viewerHost(),Lang.t("Working on the task","Bearbeite die Aufgabe"),queries,queries.size()==1?5:3,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,false));
+                    lastTaskQueries=new java.util.ArrayList<>(queries);retriedTask=null;retryNote=null;Viewer.research(this,viewerHost(),Lang.t("Working on the task","Bearbeite die Aufgabe"),queries,queries.size()==1?5:3,(pages,stopped)->webAnswer(text,goal,pages,stopped,pass,true,null,false));
                 }).show();
         });
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Planning the task…","Plane die Aufgabe…"));
