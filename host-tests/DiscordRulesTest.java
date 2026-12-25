@@ -41,8 +41,8 @@ public final class DiscordRulesTest {
         ok(DiscordRules.resumable(4000) && DiscordRules.resumable(1006) && !DiscordRules.resumable(4007) && !DiscordRules.resumable(4009) && !DiscordRules.resumable(4004), "when a session can be continued");
         Random r = new Random(1); long last = 0; for (int i = 0; i < 12; i++) { long w = DiscordRules.backoff(i, r); ok(w >= 2000 && w <= 301000 && w + 1000 >= last, "waiting grows and stays under five minutes"); last = w; }
         // The sample is put together here from repeated letters, so no token-shaped text stands in the code. It is not a real token.
-        String p1 = "A".repeat(26), p2 = "B".repeat(6), p3 = "C".repeat(38);
-        ok(DiscordRules.tokenShape(p1 + "." + p2 + "." + p3) && !DiscordRules.tokenShape("hello") && !DiscordRules.tokenShape(null) && !DiscordRules.tokenShape("a.b.c") && !DiscordRules.tokenShape(p1 + "." + p2 + "." + "C".repeat(20) + " " + "C".repeat(17)) && !DiscordRules.tokenShape(p1 + "." + p3), "the shape of a bot token");
+        String k1 = "A".repeat(26), k2 = "B".repeat(6), k3 = "C".repeat(38);
+        ok(DiscordRules.tokenShape(k1 + "." + k2 + "." + k3) && !DiscordRules.tokenShape("hello") && !DiscordRules.tokenShape(null) && !DiscordRules.tokenShape("a.b.c") && !DiscordRules.tokenShape(k1 + "." + k2 + "." + "C".repeat(20) + " " + "C".repeat(17)) && !DiscordRules.tokenShape(k1 + "." + k3), "the shape of a bot token");
         ok(DiscordRules.invite("123").equals("https://discord.com/oauth2/authorize?client_id=123&scope=bot+applications.commands&permissions=18432"), "the invitation asks only for sending messages and links");
         JSONArray c = DiscordRules.commands(); ok(c.length() == 4, "four commands");
         for (int i = 0; i < c.length(); i++) { JSONObject x = c.getJSONObject(i); ok(x.getString("name").matches("[a-z]{1,32}") && x.getString("description").length() <= 100, "name and description fit Discord's limits");
