@@ -261,7 +261,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 76 — collecting (not released)
+## Update 76 — released (Gen76)
 1. Projects of her own: she plans a subject in 3 to 5 questions, studies them as learning goals and writes the result from her step reports.
 2. Up to five topics of her own a day (before: one), and up to 60 searches of her own a day (before: 27).
 3. Ideas for herself: at most one a day, a suggestion the owner can copy; it changes nothing by itself.
