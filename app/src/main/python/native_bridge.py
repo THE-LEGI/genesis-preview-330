@@ -878,6 +878,43 @@ def dispatch(command,payload='{}'):
                     return json.dumps(_status())
                 if command=='creation_prompt':
                     return json.dumps(creations.creation_prompt(data.get('kind'),data.get('request'),'de' if data.get('language')=='de' else 'en'))
+                if command=='workshop':
+                    # Update 77: her programming workshop. Only prompts are built and text is checked here; the code runs in the sealed box of the app, never in this process.
+                    w=importlib.import_module('native_workshop');op=data.get('op');kind=data.get('kind');lang='de' if data.get('language')=='de' else 'en'
+                    if kind not in ('program','app'):raise ValueError('Unknown creation.')
+                    own=w.examples(data.get('examples')) if kind=='program' else []
+                    spec=data.get('spec') if isinstance(data.get('spec'),dict) else None
+                    page=data.get('html') if isinstance(data.get('html'),str) and len(data.get('html'))<=40000 else ''
+                    if spec is not None and (not isinstance(spec.get('code'),str) or len(spec['code'])>12000 or not isinstance(spec.get('tests'),list)):raise ValueError('The tool has no usable code.')
+                    if op=='start':
+                        return json.dumps({'prompt':w.program_prompt(data.get('request'),own,lang) if kind=='program' else w.app_prompt(data.get('request'),lang),'tokens':1200 if kind=='program' else 2048,'seconds':900,'rounds':w.ROUNDS,'examples':len(own)})
+                    if op=='change':
+                        if kind=='program':
+                            if spec is None:raise ValueError('The tool has no usable code.')
+                            return json.dumps({'prompt':w.program_change_prompt(spec,data.get('wish'),lang),'tokens':1200,'seconds':900,'rounds':w.ROUNDS})
+                        return json.dumps({'prompt':w.app_change_prompt(page,data.get('wish'),lang),'tokens':2048,'seconds':900,'rounds':w.ROUNDS})
+                    if op=='build':
+                        draft=data.get('draft')
+                        if not isinstance(draft,str) or len(draft)>200000:raise ValueError('The draft is empty or too long.')
+                        try:
+                            if kind=='program':
+                                made=w.program_parse(draft,own);return json.dumps({'ok':True,'spec':made,'html':w.program_html(made),'title':made['name']})
+                            made=w.app_parse(draft,str(data.get('request') or ''));return json.dumps({'ok':True,'html':made['html'],'title':made['title']})
+                        except ValueError as e:
+                            return json.dumps({'ok':False,'problem':str(e)[:300]})
+                    if op=='judge':
+                        if spec is None:raise ValueError('The tool has no usable code.')
+                        return json.dumps(w.judge(spec,data.get('results')))
+                    if op=='repair':
+                        problem=str(data.get('problem') or '')
+                        if kind=='program':
+                            fails=[f for f in (data.get('failures') or []) if isinstance(f,dict) and all(isinstance(f.get(k),str) for k in ('input','expect','got'))] if isinstance(data.get('failures'),list) else []
+                            return json.dumps({'prompt':w.program_repair_prompt(data.get('request'),spec,fails,problem,own,lang),'tokens':1200,'seconds':900})
+                        errs=[str(e) for e in data.get('errors')] if isinstance(data.get('errors'),list) else []
+                        return json.dumps({'prompt':w.app_repair_prompt(data.get('request'),page,errs,problem,lang),'tokens':2048,'seconds':900})
+                    if op=='source':
+                        return json.dumps({'text':w.app_source(page)})
+                    raise ValueError('Unknown step.')
                 if command=='creation_build':
                     # The model's draft becomes a file here; Java stores it encrypted. Drafts are data, never instructions.
                     kind=data.get('kind');draft=data.get('draft')

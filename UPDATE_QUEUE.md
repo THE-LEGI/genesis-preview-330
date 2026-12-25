@@ -261,6 +261,13 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 77 — collecting (not released)
+1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.
+2. The owner can give his own examples (input => output) as fixed tests.
+3. Mini apps: one HTML page with its own interface, opened once in the sealed box; script errors go back to her for repair.
+4. "Change it…" rewrites a saved program or app by a wish and keeps the old version; "Show the code" with copy.
+5. "Own tool" on the Create tab became "Program"; new tile "Mini app"; chat: "make a program/app …".
+
 ## Update 76 — released (Gen76)
 1. Projects of her own: she plans a subject in 3 to 5 questions, studies them as learning goals and writes the result from her step reports.
 2. Up to five topics of her own a day (before: one), and up to 60 searches of her own a day (before: 27).

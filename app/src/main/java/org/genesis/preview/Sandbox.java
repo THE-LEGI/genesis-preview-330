@@ -119,4 +119,42 @@ final class Sandbox {
         h.postDelayed(timeout[0], 6000);
         w.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
     }
+
+    interface AppResult { void done(List<String> errors, String problem); }
+
+    /**
+     * Update 77: opens an app of hers once in a hidden sealed page and reports its script errors, so she can fix them.
+     * The page carries its own error catcher (window.__genesisErr). Nothing is shown and nothing leaves the phone.
+     */
+    static void checkApp(Activity a, String html, AppResult cb) {
+        WebView w = sealed(a);
+        Handler h = new Handler(Looper.getMainLooper());
+        boolean[] finished = {false}, asked = {false};
+        Runnable timeout = () -> { if (finished[0]) return; finished[0] = true; w.destroy(); cb.done(new ArrayList<>(), Lang.t("The page did not finish loading. A script in it probably runs without end.", "Die Seite wurde nicht fertig geladen. Wahrscheinlich läuft ein Skript darin ohne Ende.")); };
+        w.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", new java.util.HashMap<>(), new ByteArrayInputStream(new byte[0]));
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { DiagLog.add("browser", "Android ended the engine of a creation"); return true; }
+            @Override public void onPageFinished(WebView v, String url) {
+                if (asked[0] || finished[0]) return; asked[0] = true;
+                // A moment for scripts that start after loading; then the collected errors are read.
+                h.postDelayed(() -> { if (finished[0]) return;
+                    w.evaluateJavascript("JSON.stringify({e:window.__genesisErr||[],n:document.body?document.body.children.length:0,t:document.body?document.body.innerText.length:0})", value -> {
+                        if (finished[0]) return; finished[0] = true; h.removeCallbacks(timeout);
+                        List<String> errors = new ArrayList<>(); String problem = null;
+                        try {
+                            JSONObject r = new JSONObject(new JSONArray("[" + value + "]").optString(0, "{}")); JSONArray e = r.optJSONArray("e");
+                            for (int i = 0; e != null && i < e.length() && i < 8; i++) { String line = e.optString(i); errors.add(line.length() > 300 ? line.substring(0, 300) : line); }
+                            if (errors.isEmpty() && r.optInt("n") == 0 && r.optInt("t") == 0) problem = Lang.t("The page stays empty: nothing is shown.", "Die Seite bleibt leer: Es wird nichts angezeigt.");
+                        } catch (org.json.JSONException bad) { problem = Lang.t("The page could not be checked.", "Die Seite ließ sich nicht prüfen."); }
+                        w.destroy(); cb.done(errors, problem);
+                    });
+                }, 1200);
+            }
+        });
+        h.postDelayed(timeout, 8000);
+        w.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+    }
 }

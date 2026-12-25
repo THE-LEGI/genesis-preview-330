@@ -1,67 +1,57 @@
-# Gen76 (GENESIS 76.0.0) — Ihr eigener Antrieb
+# Gen77 (GENESIS 77.0.0) — Ihre Programmier-Werkstatt
 
-Installiert sich direkt über v38 bis v75 (gleiche Signatur). Deine Daten bleiben erhalten.
+Installiert sich direkt über v38 bis v76 (gleiche Signatur). Deine Daten bleiben erhalten.
 Diese Version ist nicht auf einem echten Handy getestet.
 
-Mit eingeschaltetem Selbststudium wartet Gen nicht mehr auf Aufträge.
+**Sie testet, statt zu raten**
+- Gen schreibt ein Programm, lässt es in ihrer abgeschlossenen Box wirklich laufen, liest, was fehlschlug, und repariert es selbst. Bis zu vier Runden.
+- Gespeichert wird ein Programm nur, wenn jeder Test besteht. Am Ende siehst du jede Runde mit allen Tests.
+- Du kannst eigene Beispiele mitgeben (Eingabe => erwartete Ausgabe). Die muss sie genau treffen und darf sie nicht ändern.
 
-**Eigene Projekte**
-- Ist nichts offen, plant sie sich ein Projekt: ein Thema, zerlegt in 3 bis 5 Fragen.
-- Jede Frage wird ein Lernziel. Sie arbeitet sie nacheinander ab und schreibt am Ende ein Ergebnis aus ihren Schrittberichten.
-- Ein neues Projekt pro Tag, immer nur eines gleichzeitig. Du kannst ein Projekt beenden.
+**Mini-Apps**
+- Sie schreibt eine kleine App als eine Seite mit eigenen Knöpfen und eigener Anzeige, zum Beispiel einen Rechner oder eine Stoppuhr.
+- Sie öffnet die App einmal in der Box und repariert Skriptfehler selbst.
+- Ehrlich: Geprüft wird, dass die App ohne Fehler startet. Ob jeder Knopf das Richtige tut, kann sie nicht sehen. Dafür gibt es „Ändern…“.
 
-**Mehr eigene Themen, mehr Suchen**
-- Bis zu fünf eigene Themen am Tag (vorher eines).
-- Die Tageszahl für eigene Suchen geht jetzt bis 60 (vorher 27). Du stellst sie wie bisher unter Selbststudium ein.
+**Ändern und Code ansehen**
+- „Ändern…“: Du sagst, was anders sein soll. Sie schreibt es neu, testet wieder und speichert die neue Fassung neben der alten.
+- „Code zeigen“: Du kannst den Code lesen und kopieren.
 
-**Ideen für sich selbst**
-- Höchstens einmal am Tag schreibt sie eine Idee auf, was sie besser machen würde. Grundlage sind ihre eigenen Zahlen der letzten sieben Tage.
-- Eine Idee ist ein Vorschlag für dich. Sie ändert von selbst nichts, weder Code noch Regeln. Du kannst die Ideen kopieren.
+**Wo**
+- Erstellen → „Programm“ (vorher „Eigenes Werkzeug“) und „Mini-App“.
+- Im Chat: „Schreib ein Programm, das …“ oder „Mach eine App, die …“.
 
-**Tagesbericht**
-- Einmal am Tag: was sie selbst gemacht hat, woran sie arbeitet, was als Nächstes kommt. Er entsteht aus ihrem Protokoll, nicht aus dem Sprachmodell, also ist nichts darin erfunden.
-
-**Arbeiten, während Gen geschlossen ist (Schalter, anfangs aus)**
-- Android weckt sie etwa einmal pro Stunde, nur beim Laden und im WLAN. Pro Lauf eine eigene Studie oder ein Projektschritt.
-- Die ganze Zeit steht ein Hinweis mit Stopp da. Ohne Erlaubnis für Hinweise startet sie nicht.
-- Sie liest dabei nur Text. Mit Passwortschutz startet sie nicht. Gen zu öffnen beendet den Lauf sofort.
-- Android bestimmt die genauen Zeiten und kann Läufe auslassen oder abkürzen.
-
-**Wo:** Einstellungen → Ihre eigene Arbeit.
-
-**Was sie nie von selbst tut:** etwas installieren oder kaufen, sich anmelden, deine Daten senden, ihre eigenen Regeln ändern.
+**Grenzen**
+- Die Box führt nur JavaScript aus. Ohne Internet, ohne Dateien, ohne Zugriff auf Gen oder das Handy.
+- Programme bekommen einen Text und geben einen Text zurück.
+- Ihr Sprachmodell ist klein. Kleine, klar beschriebene Aufgaben gelingen am besten; große Programme wie bei ChatGPT schafft sie so nicht.
 
 ---
 
-# Gen76 (GENESIS 76.0.0) — Her own drive
+# Gen77 (GENESIS 77.0.0) — Her programming workshop
 
-Installs directly over v38 to v75 (same signature). Your data stays.
+Installs directly over v38 to v76 (same signature). Your data stays.
 This version is not tested on a real phone.
 
-With self-study on, Gen no longer waits for tasks.
+**She tests instead of guessing**
+- Gen writes a program, really runs it in her sealed box, reads what failed and fixes it herself. Up to four rounds.
+- A program is saved only when every test passes. At the end you see every round with all tests.
+- You can give your own examples (input => expected output). She must match them exactly and may not change them.
 
-**Projects of her own**
-- With nothing open she plans a project: one subject, split into 3 to 5 questions.
-- Each question becomes a learning goal. She works through them one after another and writes a result from her step reports at the end.
-- One new project a day, only one at a time. You can end a project.
+**Mini apps**
+- She writes a small app as one page with its own buttons and display, for example a calculator or a stopwatch.
+- She opens the app once in the box and fixes script errors herself.
+- Honest: the check is that the app starts without errors. Whether every button does the right thing she cannot see. "Change it…" is for that.
 
-**More topics of her own, more searches**
-- Up to five topics of her own a day (before: one).
-- The daily number of her own searches now goes up to 60 (before: 27). You set it under Self-study as before.
+**Change it and read the code**
+- "Change it…": you say what should be different. She rewrites it, tests again and saves the new version beside the old one.
+- "Show the code": you can read and copy the code.
 
-**Ideas for herself**
-- At most once a day she writes down one idea of what she would do better, based on her own numbers of the last seven days.
-- An idea is a suggestion for you. It changes nothing by itself, neither code nor rules. You can copy the ideas.
+**Where**
+- Create → "Program" (before: "Own tool") and "Mini app".
+- In the chat: "Write a program that …" or "Make an app that …".
 
-**Daily report**
-- Once a day: what she did by herself, what she works on, what comes next. It is put together from her log, not by the language model, so nothing in it is invented.
-
-**Work while Gen is closed (a switch, off at first)**
-- Android wakes her about once an hour, only while charging and on Wi-Fi. One study of her own or one project step per run.
-- A notice with Stop is shown the whole time. Without permission for notices she does not start.
-- She reads text only then. With password protection on she does not start. Opening Gen stops the run at once.
-- Android decides the exact times and may skip runs or cut them short.
-
-**Where:** Settings → Her own work.
-
-**What she never does on her own:** install or buy something, sign in, send your data, change her own rules.
+**Limits**
+- The box runs JavaScript only. No internet, no files, no access to Gen or the phone.
+- Programs take a text and give a text back.
+- Her language model is small. Small, clearly described jobs work best; large programs like ChatGPT writes are out of reach this way.

@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  * count, so questions such as "Was ist ein Bild?" stay normal chat. Pure Java so host tests can check it.
  */
 final class CreationIntent {
-    static final String PICTURE = "picture", GAME = "game", VIDEO = "video", TOOL = "tool";
+    static final String PICTURE = "picture", GAME = "game", VIDEO = "video", TOOL = "tool", APP = "app";
     final String kind, subject;
 
     private CreationIntent(String kind, String subject) { this.kind = kind; this.subject = subject; }
@@ -30,7 +30,8 @@ final class CreationIntent {
         {"docx", "(?:word(?:-dokument|-datei)?|dokument|brief|bericht|aufsatz|lebenslauf|bewerbung|document|letter|report|essay|resume|cv|docx)"},
         {GAME, "(?:spiel|minispiel|game|minigame|quiz)"},
         {VIDEO, "(?:video|erklärvideo|clip|film|movie|explainer video)"},
-        {TOOL, "(?:werkzeug|tool|rechner|umrechner|converter|calculator)"},
+        {APP, "(?:mini-?app|app|web-?app|webseite|web ?page|oberfläche)"},
+        {TOOL, "(?:werkzeug|tool|rechner|umrechner|converter|calculator|programm|program|skript|script|funktion|function)"},
     };
     private static final Pattern[] PATTERNS = new Pattern[NOUNS.length];
     static {
@@ -54,6 +55,13 @@ final class CreationIntent {
 
     /** The creation request in a chat message, or null when it is an ordinary message. */
     static CreationIntent detect(String text) {
+        CreationIntent found = detectAny(text);
+        // Update 77: her workshop runs JavaScript only. A request that names another language stays an ordinary chat message, so she answers with code in that language.
+        if (found != null && (found.kind.equals(TOOL) || found.kind.equals(APP)) && OTHER_LANGUAGE.matcher(text).find()) return null;
+        return found;
+    }
+    private static final Pattern OTHER_LANGUAGE = Pattern.compile("(?<![\\w+#])(?:python|java(?!script)|kotlin|swift|c\\+\\+|c#|rust|golang|php|ruby|bash|shell|powershell|sql|typescript|android|ios|windows|linux|arduino|excel|vba|lua|perl|dart|flutter|react|node(?:\\.js)?|c)(?![\\w+#])", Pattern.CASE_INSENSITIVE);
+    private static CreationIntent detectAny(String text) {
         if (text == null) return null;
         String t = text.trim();
         if (t.length() < 6 || t.length() > 2000) return null;

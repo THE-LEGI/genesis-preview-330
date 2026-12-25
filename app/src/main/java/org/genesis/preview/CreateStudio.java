@@ -24,7 +24,9 @@ final class CreateStudio {
         AlertDialog.Builder dialog();
         EditText input(String hint);
         void problem(String message);
-        void createDocument(); void createGame(); void createVideo(); void createTool();
+        void createDocument(); void createGame(); void createVideo(); void createTool(); void createApp();
+        /** Update 77: change a program or app of hers by a wish, and read its code. */
+        void improve(MediaVault.Item item); void showCode(MediaVault.Item item);
         void export(MediaVault.Item item);
         void openGame(MediaVault.Item item);
         void runTool(MediaVault.Item item);
@@ -53,7 +55,8 @@ final class CreateStudio {
         tile(tiles, "🎮", Lang.t("Game", "Spiel"), Lang.t("Playable HTML5 game", "Spielbares HTML5-Spiel"), v -> h.createGame());
         tile(tiles, "♟", Lang.t("Chess", "Schach"), Lang.t("Play against Gen, offline", "Gegen Gen spielen, offline"), v -> ChessScreen.open(a));
         tile(tiles, "🎬", Lang.t("Video", "Video"), Lang.t("Slides, text, narration", "Folien, Text, Sprecher"), v -> h.createVideo());
-        tile(tiles, "🧰", Lang.t("Own tool", "Eigenes Werkzeug"), Lang.t("Small tested helper", "Kleiner geprüfter Helfer"), v -> h.createTool());
+        tile(tiles, "🛠", Lang.t("Program", "Programm"), Lang.t("She writes, tests and fixes it", "Sie schreibt, testet und repariert es"), v -> h.createTool());
+        tile(tiles, "📱", Lang.t("Mini app", "Mini-App"), Lang.t("A page with its own interface", "Eine Seite mit eigener Oberfläche"), v -> h.createApp());
         tile(tiles, "⬇", Lang.t("Picture models", "Bildmodelle"), Lang.t("Download or import", Veil.text("0b242a203d693c491317490540435b35312720212c3d")), v -> modelsDialog());
         page.addView(tiles);
 
@@ -263,6 +266,10 @@ final class CreateStudio {
         java.util.List<String> actions = new java.util.ArrayList<>(); java.util.List<Runnable> runs = new java.util.ArrayList<>();
         if (MediaVault.GAME.equals(it.kind)) { actions.add(Lang.t("Play", "Spielen")); runs.add(() -> h.openGame(it)); }
         if (MediaVault.TOOL.equals(it.kind)) { actions.add(Lang.t("Use", "Benutzen")); runs.add(() -> h.runTool(it)); }
+        if (MediaVault.TOOL.equals(it.kind) || MediaVault.GAME.equals(it.kind) && it.extra != null && it.extra.optBoolean("app")) {
+            actions.add(Lang.t("Change it…", "Ändern…")); runs.add(() -> h.improve(it));
+            actions.add(Lang.t("Show the code", "Code zeigen")); runs.add(() -> h.showCode(it));
+        }
         actions.add(Lang.t("Save to phone…", "Auf dem Handy speichern…")); runs.add(() -> h.export(it));
         if (MediaVault.PICTURE.equals(it.kind)) {
             actions.add(Lang.t("Upscale 2×", "2× vergrößern")); runs.add(() -> upscale(it, 2));
