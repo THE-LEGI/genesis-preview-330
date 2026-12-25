@@ -14,7 +14,7 @@ Auf einem echten Handy ist diese Version noch nicht getestet.
 - Sie macht ein Website-Bild 2× oder 4× größer und schärfer (bis 4096 Pixel pro Seite). Full HD wird so zu 3840×2160.
 - Dafür nutzt Gen das Modul Real-ESRGAN aus dem Erstellen-Studio. Es wird einmal nach einer Frage geladen.
 - Das dauert einige Minuten. Gespeichert wird wie jeder Download: Bilder → GENESIS → Web.
-- Ehrlich: Das Modul schärft und erfindet feine Details. Was die Website nie hatte, kommt nicht zurück.
+- Das Modul schärft und erfindet feine Details. Was die Website nie hatte, kommt nicht zurück.
 
 **Download-Symbole**
 - Ein Link mit Download-Symbol (Pfeil nach unten in die Schale) zählt jetzt wie das Wort „Download“ und steht in der Dateien-Liste.
@@ -26,9 +26,6 @@ Auf einem echten Handy ist diese Version noch nicht getestet.
 **Aussehen**
 - Browser, Dateien-Liste, Player und Galerie haben sauber gezeichnete Zeichen statt Symbolzeichen und Emoji. Tasten mit Wort stehen auf einem weichen, runden Feld.
 - „Neuer Chat“ hat jetzt den Stift der Schach-Namenstaste.
-
-**Gut zu wissen**
-- „Handy-Ordner“ öffnet die Datei-App deines Handys. Deren Aussehen kann Gen nicht ändern.
 
 ---
 
@@ -48,7 +45,7 @@ This version has not been tested on a real phone yet.
 - It makes a website picture 2× or 4× larger and sharper (up to 4096 pixels a side). Full HD becomes 3840×2160.
 - Gen uses the Real-ESRGAN module of the Create studio for it. It is downloaded once after a question.
 - This takes a few minutes. It is saved like any download: Pictures → GENESIS → Web.
-- Honest: the module sharpens and invents fine detail. What the website never had does not come back.
+- The module sharpens and invents fine detail. What the website never had does not come back.
 
 **Download icons**
 - A link with a download icon (arrow down into a tray) now counts like the word "download" and is listed in Files.
@@ -60,6 +57,3 @@ This version has not been tested on a real phone yet.
 **Look**
 - Browser, files list, players and gallery have cleanly drawn signs instead of symbol characters and emoji. Keys with a word stand on a soft round field.
 - "New chat" now carries the pen of the chess name key.
-
-**Good to know**
-- "Phone folders" opens your phone's own file app. Gen cannot change how that app looks.
