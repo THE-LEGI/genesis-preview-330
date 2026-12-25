@@ -41,6 +41,11 @@ public class MainActivity extends Activity {
     // Update 48: self-study (her own searches into what her reports left open) – only with the owner's switch.
     private boolean selfStudy;private int selfStudyLeft,selfStudyPerDay=3;private String studyText,studyNote;private long studyIdleUntil;
     private final Runnable studyTick=this::maybeStudy;
+    /** Update 73: self-study also runs while Gen is in the background (still in the list of open apps). studyStandby: the visible notice is up and she may study; studyHidden: the running study began while Gen was not on screen. */
+    private boolean studyStandby,studyHidden;
+    private static String standbyLine(){return Lang.t("Self-study is on. I look for things to learn while Gen stays open in the background.","Selbststudium ist an. Ich suche nach Lernstoff, solange Gen im Hintergrund offen bleibt.");}
+    /** Only with password protection off: with it on, Gen locks in the background and nothing runs while she is locked. */
+    private boolean standbyAllowed(){return stayOpen()&&selfStudy&&online&&!closed&&taskList==null;}
     private TextView status;
     private LinearLayout rememberBar;private TextView rememberText;private org.json.JSONArray rememberIds=new org.json.JSONArray();private org.json.JSONArray lessonIds=new org.json.JSONArray();
     // Shared semantic palette: native widgets retain their accessibility semantics.
@@ -88,7 +93,7 @@ public class MainActivity extends Activity {
     private void releaseModel(){sessionHandler.removeCallbacks(idleRelease);WORK.execute(()->{if(NativeChat.AVAILABLE)NativeChat.release();});}
     /** True while an owner-started answer or research job may finish with GENESIS off screen (Update 33). */
     private boolean backgroundJob, deferredCloudOff;
-    private void beginBackgroundJob(){if(busy||closed)return;backgroundJob=WorkService.begin(this,()->{stopSpeech();cancelWork();});}
+    private void beginBackgroundJob(){if(busy||closed)return;if(studyStandby&&backgroundJob)return;/* the standby notice is already up */backgroundJob=WorkService.begin(this,()->{studyStandby=false;stopSpeech();cancelWork();});}
     /** A question whose request ended while GENESIS was off screen without a saved answer; offered again on return. */
     private String askedText, unansweredText, unansweredWhy;
     /** The name Android shows for the app: "Gen" and the update number, e.g. Gen43. */
@@ -96,8 +101,8 @@ public class MainActivity extends Activity {
     private boolean keepWorking(){return backgroundJob&&busy;}
     /** Update 43: with password protection off she behaves like any app: leaving closes nothing, hides nothing and stops nothing. With protection on, the old rules stay. */
     private boolean stayOpen(){return unlocked&&!appPasswordRequired&&hostReady;}
-    private void workInBackground(){if(backgroundJob||closed)return;backgroundJob=WorkService.begin(this,()->{taskStopped=true;stopSpeech();cancelWork();});if(taskList!=null&&taskAt>=0)WorkService.note(getApplicationContext(),taskLine());}
-    private void endBackgroundIfIdle(){if(backgroundJob&&!busy&&!Viewer.showing()&&taskList==null){backgroundJob=false;WorkService.end(getApplicationContext());}}
+    private void workInBackground(){if(backgroundJob||closed)return;backgroundJob=WorkService.begin(this,()->{studyStandby=false;taskStopped=true;stopSpeech();cancelWork();});if(taskList!=null&&taskAt>=0)WorkService.note(getApplicationContext(),taskLine());}
+    private void endBackgroundIfIdle(){studyStandby=false;studyHidden=false;if(backgroundJob&&!busy&&!Viewer.showing()&&taskList==null){backgroundJob=false;WorkService.end(getApplicationContext());}}
     /** A failed or stopped request keeps what is already on screen; only the empty answer placeholder goes. */
     private void keepLive(){if(liveAnswer!=null&&liveAnswer.getText().length()==0)body.removeView(liveAnswer);liveQuestion=null;liveAnswer=null;}
     private void clearLive(){if(liveQuestion!=null)body.removeView(liveQuestion);if(liveAnswer!=null)body.removeView(liveAnswer);liveQuestion=null;liveAnswer=null;}
@@ -820,7 +825,7 @@ public class MainActivity extends Activity {
         WORK.execute(()->{JSONObject response; jobRunning=true; try{response=job.run();}catch(Throwable e){if(e instanceof Error&&!(e instanceof LinkageError))DiagLog.crash("job",e);response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
             jobRunning=false;
             final JSONObject r=response;
-            runOnUiThread(()->{final AlertDialog waited=waitingParent;if(waited!=null)root.post(()->{jobResult=false;if(waitingParent==waited){waitingParent=null;if(dialogs.contains(waited)){dialogActed.add(waited);waited.dismiss();}}});jobResult=waited!=null;boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if((backgroundJob||WorkService.wanted())&&(taskList==null||taskPaused)){backgroundJob=false;WorkService.end(getApplicationContext());if(!resumed&&!closed)WorkService.done(getApplicationContext());}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
+            runOnUiThread(()->{final AlertDialog waited=waitingParent;if(waited!=null)root.post(()->{jobResult=false;if(waitingParent==waited){waitingParent=null;if(dialogs.contains(waited)){dialogActed.add(waited);waited.dismiss();}}});jobResult=waited!=null;boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if((backgroundJob||WorkService.wanted())&&(taskList==null||taskPaused)){if(studyStandby&&!resumed&&!closed&&standbyAllowed()){if(!studyHidden)WorkService.done(getApplicationContext());WorkService.note(getApplicationContext(),standbyLine());studySoon();}else{backgroundJob=false;WorkService.end(getApplicationContext());if(!resumed&&!closed)WorkService.done(getApplicationContext());}}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(wasChat&&!closed)scheduleRelease();if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
         });
     }
     private void refresh(){if(hostReady)submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),this::render);else if(startupError!=null)error(startupError+" · Tap to retry.");}
@@ -2378,7 +2383,10 @@ public class MainActivity extends Activity {
     /** True while GENESIS is on screen; the studio then shows results in the app instead of a notification. */
     static volatile boolean visible;
     @Override protected void onResume(){super.onResume();resumed=true;visible=true;WorkService.clearDone(getApplicationContext());OneNotice.later(getApplicationContext());creatorSessionRequested=false;lifecycle("resume");sessionHandler.removeCallbacks(graceExpiry);boolean expired=sessionGrace.resume(android.os.SystemClock.elapsedRealtime());final boolean stay=stayOpen();boolean locked=deviceLocked();endBackgroundIfIdle();if((expired||locked)&&!stay){if(creatorLocalRunning)cancelWork();lifecycle(expired?"grace-expired":"device-locked");queueLock();}active=true;lockQueued=false;scheduleRelease();try{AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}if(stay&&!busy){status.post(this::refreshStatusCard);root.post(this::nextWaiting);}else if(!busy){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}else if(backgroundJob&&!stay){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Still working on your request… it appears here when it is finished.","Ich arbeite noch an deiner Anfrage … sie erscheint hier, sobald sie fertig ist."));stop.setVisibility(View.VISIBLE);}}
-    @Override protected void onPause(){keepDraft();sessionHandler.removeCallbacks(studyTick);if(stayOpen()&&(busy||Viewer.showing()))workInBackground();resumed=false;visible=false;
+    @Override protected void onPause(){keepDraft();sessionHandler.removeCallbacks(studyTick);if(stayOpen()&&(busy||Viewer.showing()))workInBackground();
+        // Update 73: Gen goes to the background with self-study on: the notice goes up now (Android only allows that while she is still on screen) and she keeps looking for things to learn.
+        if(standbyAllowed()&&!isFinishing()){boolean idle=!backgroundJob;workInBackground();if(backgroundJob){studyStandby=true;if(idle)WorkService.note(getApplicationContext(),standbyLine());sessionHandler.postDelayed(studyTick,90000);}}
+        resumed=false;visible=false;
         // Update 44: with password protection off the session stays as it is (online mode, reading aloud); only the microphone always stops.
         if(stayOpen()){discardCloudRecording();voiceAuto=false;micApproved=false;if(voiceTurns.thinking()||voiceTurns.pending(voiceTurns.epoch()))voiceTurns.cancelAutomatic();super.onPause();return;}
         if(keepWorking())deferredCloudOff=true;else cloudOff();discardCloudRecording();recallNotes=false;WORK.execute(()->{if(hostReady&&bridge!=null)try{call("recall_disable",new JSONObject());bridge.callAttr("cloud_revoke");}catch(Exception ignored){}});voiceAuto=false;micApproved=false;stopSpeech();super.onPause();}
@@ -2386,7 +2394,7 @@ public class MainActivity extends Activity {
         // Update 63: while the camera or the file picker for the chess profile picture is open, the chess window stays. The normal two-minute limit still locks her if the owner does not come back, and a locked phone locks her at once.
         if(ChessScreen.picking()&&!deviceLocked()){sessionGrace.background(android.os.SystemClock.elapsedRealtime());sessionHandler.removeCallbacks(graceExpiry);if(!lockQueued)sessionHandler.postDelayed(graceExpiry,SessionGrace.GRACE_MS);return;}
         active=false;generation++;if(!keepWorking())if(!creatorLocalRunning||!CreatorService.active()||deviceLocked())cancelWork();closeDialogs();hidePrivateUi();sessionGrace.background(android.os.SystemClock.elapsedRealtime());sessionHandler.removeCallbacks(graceExpiry);if(deviceLocked())queueLock();else if(!lockQueued)sessionHandler.postDelayed(graceExpiry,SessionGrace.GRACE_MS);final boolean preserve=exportPicker;if(!preserve)clearMedia();WORK.execute(()->{if(!preserve)cleanMediaCache();});}
-    @Override protected void onDestroy(){StudioService.JOBS.unlisten(statusJobs);cloudOff();discardCloudRecording();stopSpeech();lifecycle("destroy");if(creatorLocalRunning){cancelWork();endCreatorLocal();}if(isFinishing())CreatorService.closeApp();closed=true;sessionHandler.removeCallbacks(graceExpiry);if(screenReceiverRegistered){unregisterReceiver(screenReceiver);screenReceiverRegistered=false;}queueLock();clearMedia();super.onDestroy();}
+    @Override protected void onDestroy(){StudioService.JOBS.unlisten(statusJobs);cloudOff();discardCloudRecording();stopSpeech();lifecycle("destroy");sessionHandler.removeCallbacks(studyTick);if(studyStandby){studyStandby=false;if(studyHidden)cancelWork();backgroundJob=false;WorkService.end(getApplicationContext());}if(creatorLocalRunning){cancelWork();endCreatorLocal();}if(isFinishing())CreatorService.closeApp();closed=true;sessionHandler.removeCallbacks(graceExpiry);if(screenReceiverRegistered){unregisterReceiver(screenReceiver);screenReceiverRegistered=false;}queueLock();clearMedia();super.onDestroy();}
     // ============================================================================================ Update 31 shell
     private CreateStudio studio;
     private LinearLayout memoryPage, settingsPage;
@@ -3408,10 +3416,10 @@ public class MainActivity extends Activity {
     // ---- Update 48: self-study, and the page of what she learned ----
     @Override public void onUserInteraction(){super.onUserInteraction();studySoon();}
     /** She only starts on her own after the owner has left Gen open and untouched for a while. */
-    private void studySoon(){sessionHandler.removeCallbacks(studyTick);if(selfStudy&&unlocked&&resumed)sessionHandler.postDelayed(studyTick,90000);}
+    private void studySoon(){sessionHandler.removeCallbacks(studyTick);if(selfStudy&&unlocked&&(resumed||studyStandby))sessionHandler.postDelayed(studyTick,90000);}
     private boolean studyReady(){return selfStudy&&online&&quietNow()&&android.os.SystemClock.elapsedRealtime()>=studyIdleUntil;}
     /** Update 72: Gen is open, unlocked and the owner is not doing anything in it right now. */
-    private boolean quietNow(){return unlocked&&active&&resumed&&!closed&&!busy&&!Viewer.showing()&&taskList==null&&!taskPaused&&currentTab==0&&waiting.isEmpty()&&question.getText().toString().trim().isEmpty()&&!deviceLocked()&&dialogs.isEmpty()&&!(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()));}
+    private boolean quietNow(){return unlocked&&active&&(resumed||studyStandby)&&!closed&&!busy&&!Viewer.showing()&&taskList==null&&!taskPaused&&currentTab==0&&waiting.isEmpty()&&question.getText().toString().trim().isEmpty()&&(!deviceLocked()||studyStandby&&!resumed)&&dialogs.isEmpty()&&!(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()));}
     /** The switch is the owner's standing approval. Turning it on asks like every other action; nothing runs while Gen is locked or closed. */
     private void selfStudyMenu(){
         if(!unlocked||busy)return;final boolean next=!selfStudy;final EditText password=actionPassword();
@@ -3433,7 +3441,10 @@ public class MainActivity extends Activity {
     }
     /** One open point of her own reports: she plans up to two searches, says what she does, reads and writes a report. */
     private void maybeStudy(){
+        if(!resumed&&studyStandby&&!busy&&currentTab!=0&&dialogs.isEmpty()&&!Viewer.showing())showTab(0);// in the background she writes into the chat, as always
         if(!studyReady()){studySoon();return;}// e.g. a dialog is open or she is reading aloud: look again later
+        if(!resumed&&!(studyStandby&&backgroundJob))return;// never in the background without the visible notice
+        studyHidden=!resumed;
         final int requestGeneration=generation;askedText=null;
         IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
         submit(()->{
@@ -3449,7 +3460,7 @@ public class MainActivity extends Activity {
         },r->{
             if(r.has("error")||r.has("idle")){
                 // Nothing to do, or not allowed right now: she waits half an hour before she looks again.
-                studyIdleUntil=android.os.SystemClock.elapsedRealtime()+30*60000L;DiagLog.add("study","not started: "+(r.has("idle")?r.optString("idle"):r.optString("error")));
+                studyIdleUntil=android.os.SystemClock.elapsedRealtime()+30*60000L;studySoon();DiagLog.add("study","not started: "+(r.has("idle")?r.optString("idle"):r.optString("error")));
                 status.setTextColor(secondary());status.setText(Lang.t("Ready","Bereit"));refreshStatusCard();
                 // Update 49: nothing left to study, but she noticed topics you ask about often. She only suggests; you decide.
                 if(r.optBoolean("suggest")&&resumed&&!goalsSuggested){goalsSuggested=true;
@@ -3461,7 +3472,7 @@ public class MainActivity extends Activity {
             }
             final org.json.JSONArray qs=r.optJSONArray("queries");final String text=r.optString("text"),goal=r.optString("goal");
             // Update 49: a search she has planned also starts and finishes after you left Gen (background work, with the usual notice).
-            if(qs==null||qs.length()==0||!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
+            if(qs==null||qs.length()==0||!active||!unlocked||(deviceLocked()&&!(studyStandby&&!resumed))||generation!=requestGeneration||busy)return;
             final String kind=r.optString("kind");
             final java.util.List<String> queries=new java.util.ArrayList<>();for(int i=0;i<qs.length()&&i<2;i++)queries.add(qs.optString(i));
             selfStudyLeft=r.optInt("left");studyText=text;

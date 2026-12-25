@@ -267,7 +267,8 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 3. /chess: a picture of the board with Gen's own pieces and a control pad (eight arrows, pick, next, cancel, resign) against Gen at a chosen Elo or a friend on the server.
 4. /tictactoe: 3×3 to 5×5 with buttons, against Gen (easy, medium, hard) or a friend on the server.
 5. Self-study: the owner can allow up to 27 searches of her own per day instead of 6.
-6. Later: music into a Discord voice channel, chat with Gen on Discord.
+6. Self-study also runs while Gen is in the background (password protection off), with a notice and Stop; swiping Gen away ends it.
+7. Later: music into a Discord voice channel, chat with Gen on Discord.
 
 ## Update 72 — released (Gen72)
 1. Who I am: her own short page about her interests, opinions and way of working; she rewrites it after she studied something, the owner can read, edit, clear and switch it off; it is character and never a rule or permission.

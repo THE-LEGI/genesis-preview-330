@@ -59,4 +59,13 @@ ok('org.genesis.preview.GenSocketTest' in CI and 'org.genesis.preview.DiscordRul
 RES=src('app','src','main','python','native_research.py');BR=src('app','src','main','python','native_bridge.py')
 ok('STUDY_MAX=27' in RES and 'return n if 1<=n<=STUDY_MAX else STUDY_PER_DAY' in RES and 'not 1<=per<=research.STUDY_MAX' in BR,'the daily limit goes up to 27, still set only by the owner')
 ok('String[] n=new String[27]' in MAIN and 'setSingleChoiceItems(studyNumbers(),selfStudyPerDay-1,' in MAIN,'the choice list shows 1 to 27')
+# Self-study in the background: only with the visible notice, only by the owner's switch, never while locked or after the task was swiped away
+ok('private boolean standbyAllowed(){return stayOpen()&&selfStudy&&online&&!closed&&taskList==null;}' in MAIN,'only with the switch on and password protection off (a locked Gen does nothing)')
+ok('if(standbyAllowed()&&!isFinishing()){boolean idle=!backgroundJob;workInBackground();if(backgroundJob){studyStandby=true;' in MAIN,'the notice goes up when Gen leaves the screen; no notice, no standby')
+ok('if(!resumed&&!(studyStandby&&backgroundJob))return;// never in the background without the visible notice' in MAIN,'no study in the background without the notice')
+ok(MAIN.count('WorkService.begin(this,()->{studyStandby=false;')==2,'Stop in the notice ends the standby too')
+ok('sessionHandler.removeCallbacks(studyTick);if(studyStandby){studyStandby=false;if(studyHidden)cancelWork();backgroundJob=false;WorkService.end(getApplicationContext());}' in MAIN,'swiping Gen away stops her')
+ok('private void endBackgroundIfIdle(){studyStandby=false;studyHidden=false;' in MAIN,'coming back ends the standby')
+ok('unlocked&&active&&(resumed||studyStandby)&&!closed&&!busy' in MAIN and 'if(selfStudy&&unlocked&&(resumed||studyStandby))sessionHandler.postDelayed(studyTick,90000);' in MAIN,'the same quiet-check and the same timer as on screen')
+ok("research.study_limit(_core)" in BR,'the daily limit still counts')
 print('PASS update73',n,'checks')

@@ -18,16 +18,16 @@ Diese Version ist weder auf einem echten Handy noch mit dem echten Discord getes
 - `/chess` startet eine Partie gegen Gen (Farbe und Elo wählbar) oder gegen einen Freund auf dem Server.
 - Das Brett kommt als großes Bild mit deinen Figuren und Farben aus Gen. Darunter liegt ein Steuerfeld: acht Pfeile bewegen den Rahmen, ✔ wählt eine Figur und dann ihr Feld.
 - „Nächste“ springt zur nächsten Figur oder zum nächsten möglichen Feld, ✖ lässt los, 🏳 gibt auf (mit Nachfrage).
-- Rochade: König zwei Felder ziehen. En passant und Umwandlung gehen mit denselben Tasten.
 
 **/tictactoe**
 - Mit Knöpfen, 3×3 bis 5×5, gegen Gen (leicht, mittel, schwer) oder gegen einen Freund auf dem Server.
 
 **Selbststudium**
-- Du kannst jetzt bis zu 27 eigene Suchen pro Tag erlauben (vorher 6).
+- Bis zu 27 eigene Suchen pro Tag (vorher 6).
+- Sie lernt auch weiter, wenn Gen im Hintergrund offen ist (nur ohne Passwortschutz). Eine Benachrichtigung mit „Stopp“ zeigt es. Wischst du Gen weg, hört sie auf.
 
 **Gut zu wissen**
-- Ist Gen beendet oder das Handy aus, ist der Bot offline. Nach einem Neustart des Handys öffnest du Gen einmal.
+- Ist Gen beendet oder das Handy aus, ist der Bot offline.
 
 ---
 
@@ -51,13 +51,13 @@ This version is tested neither on a real phone nor with the real Discord. The ru
 - `/chess` starts a game against Gen (colour and Elo to choose) or against a friend on the server.
 - The board comes as a large picture with your pieces and colours from Gen. Below it is a control pad: eight arrows move the frame, ✔ picks a piece and then its square.
 - "Next" jumps to the next piece or the next possible square, ✖ lets go, 🏳 resigns (it asks first).
-- Castling: move the king two squares. En passant and promotion work with the same keys.
 
 **/tictactoe**
 - With buttons, 3×3 to 5×5, against Gen (easy, medium, hard) or a friend on the server.
 
 **Self-study**
-- You can now allow up to 27 searches of her own per day (before: 6).
+- Up to 27 searches of her own per day (before: 6).
+- She also keeps learning while Gen is open in the background (only with password protection off). A notification with "Stop" shows it. Swipe Gen away and she stops.
 
 **Good to know**
-- When Gen is closed or the phone is off, the bot is offline. After a restart of the phone you open Gen once.
+- When Gen is closed or the phone is off, the bot is offline.
