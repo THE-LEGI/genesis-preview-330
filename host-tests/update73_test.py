@@ -55,4 +55,8 @@ ok('data.remove("_board")' in BOT and 'data.remove("_text")' in BOT and '// no p
 ok('parseMove' not in RULES and 'sub("move"' not in RULES,'no typed moves any more')
 ok('Base64.getEncoder' not in SOCK+BOT and 'import java.util.Base64' not in SOCK+BOT,'works on Android 7 too')
 ok('org.genesis.preview.GenSocketTest' in CI and 'org.genesis.preview.DiscordRulesTest' in CI and 'update73_test.py' in CI,'all three tests run on GitHub')
+# Self-study: up to 27 searches of her own a day
+RES=src('app','src','main','python','native_research.py');BR=src('app','src','main','python','native_bridge.py')
+ok('STUDY_MAX=27' in RES and 'return n if 1<=n<=STUDY_MAX else STUDY_PER_DAY' in RES and 'not 1<=per<=research.STUDY_MAX' in BR,'the daily limit goes up to 27, still set only by the owner')
+ok('String[] n=new String[27]' in MAIN and 'setSingleChoiceItems(studyNumbers(),selfStudyPerDay-1,' in MAIN,'the choice list shows 1 to 27')
 print('PASS update73',n,'checks')

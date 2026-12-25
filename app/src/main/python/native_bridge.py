@@ -1082,7 +1082,7 @@ def dispatch(command,payload='{}'):
                     # Update 48: the owner's standing approval for her own searches into what her reports left open. Off until the owner turns it on.
                     if data.get('confirmed') is not True or type(data.get('enabled')) is not bool:raise ValueError('Confirm the self-study setting.')
                     per=data.get('per_day')
-                    if per is not None and (type(per) is not int or not 1<=per<=6):raise ValueError('Choose 1 to 6 searches a day.')
+                    if per is not None and (type(per) is not int or not 1<=per<=research.STUDY_MAX):raise ValueError('Choose 1 to %d searches a day.'%research.STUDY_MAX)
                     _action_owner_auth(data);_core.put_setting('self_study','1' if data['enabled'] else '0');_study.clear()
                     if per is not None:_core.put_setting('self_study_per_day',str(per))
                     return json.dumps(_status())

@@ -23,9 +23,11 @@ Diese Version ist weder auf einem echten Handy noch mit dem echten Discord getes
 **/tictactoe**
 - Mit Knöpfen, 3×3 bis 5×5, gegen Gen (leicht, mittel, schwer) oder gegen einen Freund auf dem Server.
 
+**Selbststudium**
+- Du kannst jetzt bis zu 27 eigene Suchen pro Tag erlauben (vorher 6).
+
 **Gut zu wissen**
 - Ist Gen beendet oder das Handy aus, ist der Bot offline. Nach einem Neustart des Handys öffnest du Gen einmal.
-- Die Antworten des Bots sind auf Englisch.
 
 ---
 
@@ -54,6 +56,8 @@ This version is tested neither on a real phone nor with the real Discord. The ru
 **/tictactoe**
 - With buttons, 3×3 to 5×5, against Gen (easy, medium, hard) or a friend on the server.
 
+**Self-study**
+- You can now allow up to 27 searches of her own per day (before: 6).
+
 **Good to know**
 - When Gen is closed or the phone is off, the bot is offline. After a restart of the phone you open Gen once.
-- The bot's answers are in English.

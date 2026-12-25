@@ -3419,7 +3419,7 @@ public class MainActivity extends Activity {
             .setMessage(Lang.t("When on, I work on my own, without asking each time: I look into what my task reports left open, work on learning goals you approved, and check my key facts against other pages. I only begin while Gen is open, unlocked and you have not touched it for about a minute and a half. At most ","Wenn an, arbeite ich selbst, ohne jedes Mal zu fragen: Ich gehe dem nach, was meine Aufgabenberichte offen gelassen haben, bearbeite Lernziele, die du freigegeben hast, und prüfe meine Merksätze an anderen Seiten. Ich beginne nur, solange Gen offen und entsperrt ist und du es etwa anderthalb Minuten nicht berührt hast. Höchstens ")+selfStudyPerDay+Lang.t(" searches a day; \"Per day\" below changes that (1 to 6). Only search words I build from my own reports, key facts and approved goals leave the phone (DuckDuckGo, or Mojeek), never your notes or private data. Each time I say in the chat what I searched and why; the learning diary lists it all. Stop ends it at once, and you can turn this off here at any time. Web access must be on."," Suchen am Tag; „Pro Tag“ unten ändert das (1 bis 6). Das Telefon verlassen nur Suchwörter, die ich aus meinen eigenen Berichten, Merksätzen und freigegebenen Zielen bilde (DuckDuckGo, sonst Mojeek), nie deine Notizen oder privaten Daten. Jedes Mal sage ich im Chat, was ich gesucht habe und warum; das Lerntagebuch führt alles auf. Stopp beendet es sofort, und du kannst das hier jederzeit ausschalten. Der Webzugriff muss an sein."))
             .setNeutralButton(Lang.t("Per day: ","Pro Tag: ")+selfStudyPerDay,(d,w)->{final String pass=password.getText().toString();password.setText("");
                 // Update 50: the owner sets how many searches of her own she may run per day.
-                new PrivateDialogBuilder(this).setTitle(Lang.t("Searches of her own per day","Eigene Suchen pro Tag")).setSingleChoiceItems(new String[]{"1","2","3","4","5","6"},selfStudyPerDay-1,(d2,pick)->{d2.dismiss();
+                new PrivateDialogBuilder(this).setTitle(Lang.t("Searches of her own per day","Eigene Suchen pro Tag")).setSingleChoiceItems(studyNumbers(),selfStudyPerDay-1,(d2,pick)->{d2.dismiss();
                     submit(()->call("self_study",new JSONObject().put("enabled",selfStudy).put("per_day",pick+1).put("confirmed",true).put("password",pass)),r->{
                         if(r.has("error")){error(r.optString("error"));return;}
                         selfStudyPerDay=r.optInt("self_study_per_day",pick+1);selfStudyLeft=r.optInt("self_study_left");studyIdleUntil=0;showTab(currentTab);status.setText(Lang.t("Searches of my own per day: ","Eigene Suchen pro Tag: ")+selfStudyPerDay);studySoon();});
@@ -3479,6 +3479,8 @@ public class MainActivity extends Activity {
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Self-study: choosing an open point of my reports…","Selbststudium: Ich wähle einen offenen Punkt meiner Berichte…"));
     }
     private boolean goalsSuggested,morningAsked;
+    /** Update 73: the owner may allow up to 27 searches of her own per day (was 6). */
+    private static String[] studyNumbers(){String[] n=new String[27];for(int i=0;i<27;i++)n[i]=String.valueOf(i+1);return n;}
     /** Update 73: Gen as a Discord bot. The owner's own bot token, sealed in the Android Keystore; on only while this switch is on; always with a notice. */
     private String discordLine(){
         if(!DiscordBot.hasToken(this))return Lang.t("Off · no bot token yet","Aus · noch kein Bot-Token");

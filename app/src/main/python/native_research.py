@@ -514,6 +514,7 @@ def facts_footer(used,german=False):
     return head+'\n'+'\n'.join('• '+f['fact']+' — '+('; '.join(f['sources']) or none)+mark(f) for f in used)
 
 STUDY_PER_DAY=3
+STUDY_MAX=27      # Update 73: the owner raised the highest daily number from 6 to 27
 def study_state(core):
     try:state=json.loads(core.setting('self_study_state','') or '{}')
     except ValueError:state={}
@@ -530,10 +531,10 @@ def study_state(core):
 def study_save(core,state):core.put_setting('self_study_state',json.dumps(state))
 
 def study_limit(core):
-    """How many searches of her own the owner allows per day (1 to 6, 3 unless changed)."""
+    """How many searches of her own the owner allows per day (1 to 27, 3 unless changed)."""
     try:n=int(core.setting('self_study_per_day','') or STUDY_PER_DAY)
     except ValueError:n=STUDY_PER_DAY
-    return n if 1<=n<=6 else STUDY_PER_DAY
+    return n if 1<=n<=STUDY_MAX else STUDY_PER_DAY
 
 def study_left(core):return max(0,study_limit(core)-study_state(core)['count'])
 
