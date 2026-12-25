@@ -261,7 +261,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 74 — collecting (not released)
+## Update 74 — released (Gen74)
 1. Learning goals in the owner's own words: several at once from the chat ("Goal: …"), the plus menu or the goals window; up to 60 open goals.
 2. Freer research: five searches per task and four per study, up to 14 pages read per run, the best six picked for the answer, a third search site.
 3. Public https links are allowed in tasks and learning goals; she opens the named pages first.
