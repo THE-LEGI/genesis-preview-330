@@ -261,6 +261,13 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 73 — collecting (not released)
+1. Discord bot: Gen answers slash commands on the owner's servers with the owner's own bot token (sealed in the Keystore), only while the switch is on, with a notice and Stop.
+2. /music: everybody sees the running song and the queue of Gen's player; play, pause and skip are for the owner after a one-try code from the app.
+3. /chess: a game against Gen at a chosen Elo, moves typed as e4, Nf3, O-O or e2e4, the board as text.
+4. /tictactoe: 3×3 to 5×5 with buttons, against Gen (easy, medium, hard) or a friend on the server.
+5. Later: music into a Discord voice channel, chat with Gen on Discord.
+
 ## Update 72 — released (Gen72)
 1. Who I am: her own short page about her interests, opinions and way of working; she rewrites it after she studied something, the owner can read, edit, clear and switch it off; it is character and never a rule or permission.
 2. Topics of her own: with self-study on and nothing open she sets herself one public learning goal a day (switch), checked like every goal and shown in the diary.

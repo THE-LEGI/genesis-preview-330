@@ -1,51 +1,59 @@
-# Gen72 (GENESIS 72.0.0) — Ihre eigene Seite „Wer ich bin“ und eigene Themen
+# Gen73 (GENESIS 73.0.0) — Gen als Discord-Bot: Musik, Schach, Tic Tac Toe
 
-Installiert sich direkt über v38 bis v71 (gleiche Signatur). Deine Daten bleiben erhalten.
-Auf einem echten Handy ist diese Version noch nicht getestet.
+Installiert sich direkt über v38 bis v72 (gleiche Signatur). Deine Daten bleiben erhalten.
+Diese Version ist weder auf einem echten Handy noch mit dem echten Discord getestet. Die Regeln und die Verbindung sind auf dem Build-Rechner geprüft.
 
-**Neu: „Wer ich bin“** (Einstellungen → Wer ich bin)
-- Gen schreibt eine kurze Seite über sich: worauf sie neugierig ist, was sie zuletzt gelernt hat, was sie davon hält und wie sie arbeitet.
-- Sie schreibt die Seite selbst neu, nachdem sie im Selbststudium etwas gelernt hat, höchstens einmal am Tag. Im Chat steht dann ein Hinweis.
-- Du kannst die Seite lesen, bearbeiten, leeren, frühere Fassungen ansehen und alles abschalten.
-- Die Seite färbt ihre Neugier und ihren Ton. Fakten, Details und Ehrlichkeit einer Antwort bleiben gleich.
-- Die Seite ist Charakter, keine Regel: Ein Text über Regeln, Erlaubnisse, Passwörter oder Anweisungen wird abgelehnt, auch von dir getippt.
-- Sie richtet die Seite nicht danach aus, welche Antworten dir gefallen.
+**Neu: Discord-Bot** (Einstellungen → Discord-Bot)
+- Du erstellst deinen eigenen Bot im Discord-Entwicklerportal und gibst Gen sein Token. „So richtest du es ein“ zeigt die sechs Schritte.
+- Das Token wird mit dem Android-Keystore versiegelt und nur an Discord gesendet.
+- Der Bot läuft, solange der Schalter an ist und das Handy läuft. Eine Benachrichtigung mit „Stopp“ zeigt es immer an.
+- Der Bot ist Teil der App: Eine neue Version von Gen bringt seine neuen Befehle von selbst mit.
+- Er beantwortet nur Slash-Befehle und seine eigenen Knöpfe. Andere Nachrichten liest er nicht.
 
-**Neu: Eigene Themen**
-- Ist das Selbststudium an und nichts mehr offen, setzt sie sich selbst ein Lernziel pro Tag, nur zu öffentlichem Wissen.
-- Es zählt zu deinem Tageslimit an eigenen Suchen und steht unter Lernziele und im Lerntagebuch.
-- Abschalten: Einstellungen → Wer ich bin → Mehr → Eigene Themen.
+**/music**
+- `/music now` und `/music queue` zeigen allen, was in Gens Musik-Player auf dem Handy läuft.
+- `/music play`, `pause`, `resume`, `next`, `previous` steuern den Player. Das darfst nur du: einmal „Besitzer-Code“ in der App holen und auf Discord `/gen claim` tippen.
+- Wichtig: Die Musik spielt auf deinem Handy, nicht in einem Discord-Sprachkanal. Das wäre ein eigener, großer Schritt.
 
-**Neu: Morgenzeile**
-- Einmal am Tag sagt sie im Chat kurz, was sie seit gestern selbst gemacht hat.
+**/chess**
+- `/chess new` startet eine Partie gegen Gen (Farbe und Elo wählbar), `/chess move` zieht, zum Beispiel `e4`, `Nf3`, `O-O` oder `e2e4`.
+- Jeder hat pro Kanal seine eigene Partie. Auf Discord denkt Gen höchstens etwa eine Sekunde pro Zug.
+
+**/tictactoe**
+- Mit Knöpfen, 3×3 bis 5×5, gegen Gen (leicht, mittel, schwer) oder gegen einen Freund auf dem Server.
 
 **Gut zu wissen**
-- Das alles läuft nur, während Gen offen und ruhig ist, und braucht ihr lokales Modell. Die Seite selbst nutzt kein Internet.
-- Ohne eingeschaltetes Selbststudium sucht sie weiterhin nichts von selbst.
+- Ist Gen beendet oder das Handy aus, ist der Bot offline. Nach einem Neustart des Handys öffnest du Gen einmal.
+- Die Antworten des Bots sind auf Englisch.
+- Laufende Partien gehen verloren, wenn der Bot neu startet.
 
 ---
 
-# Gen72 (GENESIS 72.0.0) — Her own page "Who I am" and topics of her own
+# Gen73 (GENESIS 73.0.0) — Gen as a Discord bot: music, chess, Tic Tac Toe
 
-Installs directly over v38 to v71 (same signature). Your data stays.
-This version has not been tested on a real phone yet.
+Installs directly over v38 to v72 (same signature). Your data stays.
+This version is tested neither on a real phone nor with the real Discord. The rules and the connection are checked on the build machine.
 
-**New: "Who I am"** (Settings → Who I am)
-- Gen writes a short page about herself: what she is curious about, what she studied lately, what she thinks of it and how she works.
-- She rewrites the page herself after she learned something in self-study, at most once a day. A note in the chat tells you.
-- You can read, edit and clear the page, look at earlier versions and switch it all off.
-- The page colours her curiosity and her voice. The facts, detail and honesty of an answer stay the same.
-- The page is character, not a rule: a text about rules, permissions, passwords or instructions is refused, even when you type it.
-- She does not shape the page after which answers you like.
+**New: Discord bot** (Settings → Discord bot)
+- You create your own bot in Discord's developer portal and give Gen its token. "How to set it up" shows the six steps.
+- The token is sealed with the Android Keystore and sent only to Discord.
+- The bot runs while the switch is on and the phone is running. A notification with "Stop" always shows it.
+- The bot is part of the app: a new version of Gen brings its new commands by itself.
+- It only answers slash commands and its own buttons. It reads no other messages.
 
-**New: Topics of her own**
-- With self-study on and nothing left open, she sets herself one learning goal a day, about public knowledge only.
-- It counts toward your daily limit of her own searches and shows under Learning goals and in the Learning diary.
-- Switch it off: Settings → Who I am → More → Topics of her own.
+**/music**
+- `/music now` and `/music queue` show everybody what plays in Gen's music player on the phone.
+- `/music play`, `pause`, `resume`, `next`, `previous` control the player. Only you may: get "Owner code" in the app once and type `/gen claim` on Discord.
+- Important: the music plays on your phone, not in a Discord voice channel. That would be a large step of its own.
 
-**New: Morning line**
-- Once a day she says briefly in the chat what she did by herself since yesterday.
+**/chess**
+- `/chess new` starts a game against Gen (colour and Elo to choose), `/chess move` plays, for example `e4`, `Nf3`, `O-O` or `e2e4`.
+- Everybody has their own game per channel. On Discord Gen thinks about one second per move at most.
+
+**/tictactoe**
+- With buttons, 3×3 to 5×5, against Gen (easy, medium, hard) or a friend on the server.
 
 **Good to know**
-- All of this runs only while Gen is open and quiet, and needs her local model. The page itself uses no internet.
-- Without self-study switched on she still searches nothing by herself.
+- When Gen is closed or the phone is off, the bot is offline. After a restart of the phone you open Gen once.
+- The bot's answers are in English.
+- Running games are lost when the bot restarts.

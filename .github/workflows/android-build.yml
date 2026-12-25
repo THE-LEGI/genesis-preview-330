@@ -77,6 +77,9 @@ jobs:
           mkdir -p /tmp/genesis-u52-tests
           javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-u52-tests app/src/main/java/org/genesis/preview/{BodyRules,Lang,UiGerman}.java host-tests/BodyRulesTest.java
           java -cp /tmp/genesis-u52-tests:/tmp/json.jar org.genesis.preview.BodyRulesTest
+          javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-u73-tests app/src/main/java/org/genesis/preview/{DiscordRules,GenSocket,ChessRules,ChessBrain,ChessBook,TicTacRules,Lang,UiGerman}.java host-tests/DiscordRulesTest.java host-tests/GenSocketTest.java
+          java -cp /tmp/genesis-u73-tests:/tmp/json.jar org.genesis.preview.GenSocketTest
+          java -cp /tmp/genesis-u73-tests:/tmp/json.jar org.genesis.preview.DiscordRulesTest
           javac -encoding UTF-8 -d /tmp/genesis-u58-tests app/src/main/java/org/genesis/preview/{ChessRules,ChessBrain}.java host-tests/ChessTest.java
           java -cp /tmp/genesis-u58-tests org.genesis.preview.ChessTest
           javac -encoding UTF-8 -d /tmp/genesis-u58b-tests app/src/main/java/org/genesis/preview/{ChessTint,Lang,UiGerman}.java host-tests/ChessTintTest.java
@@ -163,6 +166,7 @@ jobs:
           python3.11 host-tests/update70_test.py
           python3.11 host-tests/update71_test.py
           python3.11 host-tests/update72_test.py
+          python3.11 host-tests/update73_test.py
           node host-tests/download_icon_test.js
       - name: Test JNI finish and recovery handling (mock engine)
         run: bash scripts/test-native-mock.sh

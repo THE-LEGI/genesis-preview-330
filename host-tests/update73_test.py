@@ -1,0 +1,50 @@
+"""Update 73: Gen as a Discord bot: the owner's own bot token in the Keystore, slash commands only, music control for the owner, chess, tic tac toe."""
+import os,re
+ROOT=os.path.join(os.path.dirname(__file__),'..')
+def src(*p):return open(os.path.join(ROOT,*p),encoding='utf-8').read()
+J=('app','src','main','java','org','genesis','preview')
+BOT=src(*J,'DiscordBot.java');RULES=src(*J,'DiscordRules.java');SOCK=src(*J,'GenSocket.java');MAIN=src(*J,'MainActivity.java');MAN=src('app','src','main','AndroidManifest.xml');CI=src('.github','workflows','android-build.yml')
+n=0
+def ok(c,name):
+    global n
+    assert c,name
+    n+=1
+# The token
+ok('KeyStore.getInstance("AndroidKeyStore")' in BOT and 'Cipher.getInstance("AES/GCM/NoPadding")' in BOT and '.setRandomizedEncryptionRequired(true)' in BOT,'the token is sealed with a Keystore key')
+ok('if (!DiscordRules.tokenShape(t)) throw new IOException(' in BOT,'only something shaped like a bot token is stored')
+ok(not re.search(r'DiagLog\.add\([^;]*token\b(?!\()',BOT.replace('"commands','')) and 'DiagLog.add("discord", "connection: " + e.getClass().getSimpleName())' in BOT,'the token and message texts never reach the log')
+ok('setContentText(line)' in BOT and 'Never contains the token' in BOT,'nor the notification')
+ok('ks.deleteEntry(KEY)' in BOT and 'prefs(c).edit().clear().apply()' in BOT,'forgetting deletes the token and its key')
+ok('TYPE_TEXT_VARIATION_PASSWORD' in MAIN and 'field.setText("");' in MAIN,'the token field is hidden and emptied')
+# Only Discord, only TLS, nothing switched off
+ok('private static final String CHANNEL = "genesis_discord", KEY = "genesis_discord_bot", API = "https://discord.com/api/v10";' in BOT,'REST goes to discord.com')
+ok('again.matches("[a-z0-9.-]{1,80}\\\\.discord\\\\.gg") ? again : "gateway.discord.gg"' in BOT and 'new GenSocket(session == null ? "gateway.discord.gg" : host, 443, "/?v=10&encoding=json", true)' in BOT,'the gateway is always a discord.gg host over TLS')
+ok('p.setEndpointIdentificationAlgorithm("HTTPS")' in SOCK and 'TrustManager' not in SOCK and 'HostnameVerifier' not in SOCK and 'TrustManager' not in BOT and 'HostnameVerifier' not in BOT,'the certificate and host name checks stay on')
+ok('c.setInstanceFollowRedirects(false)' in BOT,'no redirects with the token')
+ok('if (token != null) c.setRequestProperty("Authorization", "Bot " + token);' in BOT and '"/callback", null, body.toString())' in BOT,'the token is sent only where Discord needs it')
+ok('!id.matches("\\\\d{5,25}") || !reply.matches("[A-Za-z0-9_.-]{20,400}")' in BOT,'what goes into an address is checked first')
+# What it may do
+ok('static final int INTENTS = 1;' in RULES,'no message reading is asked for')
+ok('It only answers slash commands and its own buttons' in RULES and 'never run or passed to a model' in RULES,'the rule is written down')
+ok('NativeChat' not in BOT and 'NativeChat' not in RULES and 'bridge' not in BOT.lower() and 'Runtime.getRuntime' not in BOT+RULES and 'ProcessBuilder' not in BOT+RULES,'no model, no memory, no commands on the phone')
+ok('.put("allowed_mentions", new JSONObject().put("parse", new JSONArray()))' in RULES,'the bot pings nobody')
+ok('if (!owner.equals(user)) return say("Only my owner controls the music.' in RULES and 'java.security.MessageDigest.isEqual(' in RULES and 'claimCode = ""; return say("That code is not right.' in RULES,'music control only after the owner proved it with a one-try code from the app')
+ok('new java.security.SecureRandom().nextInt(1000000)' in BOT,'the code is random')
+ok('is_music != 0 AND (title LIKE ? ESCAPE' in BOT and 'new String[]{like, like}' in BOT,'the song search is a bound query, not built from text')
+# A visible, owner-switched service
+ok('<service android:name=".DiscordBot" android:exported="false"' in MAN and 'foregroundServiceType="specialUse"' in MAN.split('.DiscordBot')[1][:200],'a private service with a notice')
+ok('Notification.Builder b = new Notification.Builder(this);OneNotice.join(this,b);' in BOT and 'Lang.t("Stop", "Stopp"), stop)' in BOT,'the notice belongs to Gen\'s bundle and has Stop')
+ok('return START_NOT_STICKY;      // after Android ended the app, the bot stays off until Gen is opened again; nothing restarts in secret' in BOT and MAN.count('DiscordBot')==1,'no hidden restart')
+import glob
+users=sorted(os.path.basename(f) for f in glob.glob(os.path.join(ROOT,*J,'*.java')) if re.search(r'DiscordBot\.(start|resume)\(',open(f,encoding='utf-8').read()))
+ok(users==['MainActivity.java'],'only the open app starts the bot, no job and no receiver: '+str(users))
+ok('if (!hasToken(c)) return false; prefs(c).edit().putBoolean("on", true).apply();' in BOT and 'static void resume(Context c) { if (on(c) && hasToken(c) && live == null) start(c); }' in BOT,'on only by the owner\'s switch')
+ok('if (closed > 0 && DiscordRules.fatal(closed)) {' in BOT and 'prefs(this).edit().putBoolean("on", false).apply();' in BOT,'a refused token stops the bot instead of trying for ever')
+ok('long wait = DiscordRules.backoff(attempt++, random);' in BOT and 'if (!acked[0]) { ws.close(); return; }' in BOT,'reconnects wait longer each time; a dead line is noticed')
+ok('if (!application.matches("\\\\d{5,25}") || version.equals(prefs(this).getString("registered", ""))) return;' in BOT,'commands are registered once per version of Gen')
+# The screen
+ok('p.addView(row("🤖",Lang.t("Discord bot","Discord-Bot"),discordLine(),this::discordMenu));' in MAIN and 'DiscordBot.resume(this);' in MAIN,'settings row; the bot comes back when Gen opens and the switch is on')
+for word in ('Lang.t("Owner code for /gen claim","Besitzer-Code für /gen claim")','Lang.t("Invite the bot to a server","Bot auf einen Server einladen")','Lang.t("Forget the token","Token vergessen")','Lang.t("How to set it up","So richtest du es ein")'):ok(word in MAIN,word)
+ok('Base64.getEncoder' not in SOCK+BOT and 'import java.util.Base64' not in SOCK+BOT,'works on Android 7 too')
+ok('org.genesis.preview.GenSocketTest' in CI and 'org.genesis.preview.DiscordRulesTest' in CI and 'update73_test.py' in CI,'all three tests run on GitHub')
+print('PASS update73',n,'checks')

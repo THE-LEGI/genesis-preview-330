@@ -29,6 +29,9 @@
         <service android:name=".WorkService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Finishes one owner-started on-device answer or public research request while the app is minimized; visible notification with Stop; ends with the request."/>
         </service>
+        <service android:name=".DiscordBot" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Owner-enabled chat bot connection (Discord gateway) with the owner's own bot token; visible notification with Stop; answers slash commands only while the switch is on."/>
+        </service>
         <service android:name=".MusicService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".ScreenLearnService" android:exported="true" android:label="@string/screen_learn_label" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>

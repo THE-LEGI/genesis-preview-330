@@ -1893,7 +1893,7 @@ public class MainActivity extends Activity {
         if(unlocked&&!lastExitProblem.isEmpty()&&!emulator()){final String why=lastExitProblem;lastExitProblem="";root.postDelayed(()->{if(unlocked&&!closed&&!isFinishing())new PrivateDialogBuilder(this).setTitle(Lang.t("I was closed unexpectedly","Ich wurde unerwartet geschlossen")).setMessage(why).setPositiveButton("OK",null).show();},900);}
         if(unlocked&&!busy&&hostReady&&!selfTestAsked&&!emulator()&&!installedVersion().equals(getPreferences(MODE_PRIVATE).getString("selftest_version",""))){selfTestAsked=true;root.postDelayed(()->{if(unlocked&&!busy&&resumed&&waiting.isEmpty())runSelfTest(true);else selfTestAsked=false;},2500);}
         if(unlocked&&hostReady&&!partialAsked){partialAsked=true;root.postDelayed(this::restorePartial,700);}
-        if(unlocked&&hostReady&&!morningAsked){morningAsked=true;root.postDelayed(this::morningNote,4000);}
+        if(unlocked&&hostReady&&!morningAsked){morningAsked=true;root.postDelayed(this::morningNote,4000);DiscordBot.resume(this);}
         if(unlocked){semanticIndexSoon();routePolicy=s.optString("route_policy","online");cloudContext=s.optString("cloud_context","online");autoRemember=s.optBoolean("auto_remember",true);}
         if(s.has("self_study")){selfStudy=s.optBoolean("self_study");selfStudyLeft=s.optInt("self_study_left");selfStudyPerDay=s.optInt("self_study_per_day",3);}if(!unlocked)selfStudy=false;studySoon();if(unlocked){if(!bodyGlanced){bodyGlanced=true;bodyGlance();}autoCard();brainHint();}
         if(unlocked&&s.has("nexus_auto")){
@@ -2647,6 +2647,7 @@ public class MainActivity extends Activity {
         p.addView(row("✨",Lang.t("Automatic remembering","Automatisch merken"),autoRemember?Lang.t("On","An"):Lang.t("Off","Aus"),this::autoRememberMenu));
         p.addView(row("🌱",Lang.t("Self-study","Selbststudium"),selfStudy?Lang.t("On · fills gaps in her reports by herself · ","An · füllt Lücken ihrer Berichte selbst · ")+selfStudyLeft+Lang.t(" left today"," heute übrig"):Lang.t("Off","Aus"),this::selfStudyMenu));
         p.addView(row("🎯",Lang.t("Learning goals","Lernziele"),Lang.t("Topics she wants to learn; you approve them","Themen, die sie lernen möchte; du gibst sie frei"),this::learningGoals));
+        p.addView(row("🤖",Lang.t("Discord bot","Discord-Bot"),discordLine(),this::discordMenu));
         p.addView(row("🪞",Lang.t("Who I am","Wer ich bin"),Lang.t("Her own page: interests, opinions, how she works · topics of her own","Ihre eigene Seite: Interessen, Meinungen, Arbeitsweise · eigene Themen"),this::selfPageMenu));
         p.addView(row("📔",Lang.t("Learning diary","Lerntagebuch"),Lang.t("What she searched by herself, and what comes next","Was sie selbst gesucht hat und was als Nächstes kommt"),this::studyDiary));
         p.addView(row("🎓",Lang.t("What I learned","Was ich gelernt habe"),Lang.t("Key facts from her task reports, with source","Merksätze aus ihren Aufgabenberichten, mit Quelle"),this::myFacts));
@@ -3478,6 +3479,40 @@ public class MainActivity extends Activity {
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Self-study: choosing an open point of my reports…","Selbststudium: Ich wähle einen offenen Punkt meiner Berichte…"));
     }
     private boolean goalsSuggested,morningAsked;
+    /** Update 73: Gen as a Discord bot. The owner's own bot token, sealed in the Android Keystore; on only while this switch is on; always with a notice. */
+    private String discordLine(){
+        if(!DiscordBot.hasToken(this))return Lang.t("Off · no bot token yet","Aus · noch kein Bot-Token");
+        if(!DiscordBot.problem.isEmpty())return DiscordBot.problem;
+        return DiscordBot.live!=null?(DiscordBot.state.isEmpty()?Lang.t("Starting…","Startet…"):DiscordBot.state):Lang.t("Off","Aus");
+    }
+    private void discordMenu(){
+        if(!unlocked||busy)return;
+        final boolean has=DiscordBot.hasToken(this),running=DiscordBot.live!=null;final String app=DiscordBot.application(this);
+        StringBuilder m=new StringBuilder(discordLine()).append("\n\n");
+        m.append(Lang.t("I answer slash commands on your servers while this is on and the phone is running: /music, /chess, /tictactoe, /gen. I read no other messages. The bot is part of this app, so a new version of me brings its new commands by itself.","Ich beantworte Slash-Befehle auf deinen Servern, solange das hier an ist und das Handy läuft: /music, /chess, /tictactoe, /gen. Andere Nachrichten lese ich nicht. Der Bot ist Teil dieser App: Eine neue Version von mir bringt seine neuen Befehle von selbst mit."));
+        if(has)m.append("\n\n").append(DiscordBot.claimed(this)?Lang.t("Music control: you claimed the bot.","Musiksteuerung: Du hast den Bot für dich bestätigt."):Lang.t("Music control: nobody yet. Use \"Owner code\" and type /gen claim on Discord.","Musiksteuerung: noch niemand. Nimm „Besitzer-Code“ und tippe auf Discord /gen claim."));
+        final java.util.List<String> names=new java.util.ArrayList<>();final java.util.List<Runnable> runs=new java.util.ArrayList<>();
+        if(has){names.add(running?Lang.t("Turn the bot off","Bot ausschalten"):Lang.t("Turn the bot on","Bot einschalten"));runs.add(()->{if(running)DiscordBot.stop(this);else if(!DiscordBot.start(this))error(Lang.t("The bot could not start.","Der Bot konnte nicht starten."));root.postDelayed(()->showTab(currentTab),600);});}
+        if(has&&running){names.add(Lang.t("Owner code for /gen claim","Besitzer-Code für /gen claim"));runs.add(()->{String code=DiscordBot.claimCode();
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Owner code","Besitzer-Code")).setMessage(code.isEmpty()?Lang.t("The bot is not running.","Der Bot läuft nicht."):code+"\n\n"+Lang.t("Type on Discord: /gen claim code:"+code+"\nThe code works once. After that only you can control the music.","Tippe auf Discord: /gen claim code:"+code+"\nDer Code gilt einmal. Danach kannst nur du die Musik steuern.")).setPositiveButton(Lang.t("Close","Schließen"),null).show();});}
+        if(has&&!app.isEmpty()){names.add(Lang.t("Invite the bot to a server","Bot auf einen Server einladen"));runs.add(()->{final String link=DiscordRules.invite(app);
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Invite link","Einladungslink")).setMessage(link+"\n\n"+Lang.t("It asks only for: send messages, embed links, slash commands.","Er verlangt nur: Nachrichten senden, Links einbetten, Slash-Befehle.")).setNegativeButton(Lang.t("Copy","Kopieren"),(d,w)->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null)cm.setPrimaryClip(android.content.ClipData.newPlainText("Discord",link));})
+                .setPositiveButton(Lang.t("Open","Öffnen"),(d,w)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){error(Lang.t("No app can open the link.","Keine App kann den Link öffnen."));}}).show();});}
+        names.add(has?Lang.t("Enter a new bot token","Neues Bot-Token eingeben"):Lang.t("Enter the bot token","Bot-Token eingeben"));runs.add(()->{
+            final EditText field=new EditText(this);field.setTextColor(textColor());field.setHint("Bot token");field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);if(android.os.Build.VERSION.SDK_INT>=26)field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            FrameLayout pad=new FrameLayout(this);pad.setPadding(dp(20),dp(8),dp(20),0);pad.addView(field);
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Bot token","Bot-Token")).setMessage(Lang.t("From the Bot page of your application in Discord's developer portal. I seal it with the Android Keystore and send it only to Discord.","Von der Seite „Bot“ deiner Anwendung im Discord-Entwicklerportal. Ich versiegle es mit dem Android-Keystore und sende es nur an Discord.")).setView(pad)
+                .setNegativeButton(Lang.t("Cancel","Abbrechen"),(d,w)->field.setText("")).setPositiveButton(Lang.t("Save and turn on","Speichern und einschalten"),(d,w)->{final String typed=field.getText().toString();field.setText("");
+                    try{DiscordBot.stop(this);DiscordBot.saveToken(this,typed);}catch(Exception e){error(e.getMessage()==null?Lang.t("The token could not be saved.","Das Token konnte nicht gespeichert werden."):e.getMessage());return;}
+                    root.postDelayed(()->{if(!DiscordBot.start(this))error(Lang.t("The bot could not start.","Der Bot konnte nicht starten."));root.postDelayed(()->showTab(currentTab),1500);},700);}).show();});
+        names.add(Lang.t("How to set it up","So richtest du es ein"));runs.add(()->new PrivateDialogBuilder(this).setTitle(Lang.t("Set up the bot","Bot einrichten")).setMessage(Lang.t(
+            "1. Open discord.com/developers/applications in a browser and sign in.\n2. New Application → give it a name.\n3. Left: Bot → Reset Token → copy the token.\n4. Here: Enter the bot token.\n5. Here: Invite the bot to a server.\n6. Here: Owner code, then type /gen claim on Discord.\n\nNo special switches are needed on the Bot page. New commands can take a few minutes to appear the first time.",
+            "1. Öffne discord.com/developers/applications im Browser und melde dich an.\n2. New Application → gib einen Namen ein.\n3. Links: Bot → Reset Token → Token kopieren.\n4. Hier: Bot-Token eingeben.\n5. Hier: Bot auf einen Server einladen.\n6. Hier: Besitzer-Code, dann auf Discord /gen claim tippen.\n\nAuf der Bot-Seite sind keine besonderen Schalter nötig. Neue Befehle brauchen beim ersten Mal ein paar Minuten, bis sie erscheinen.")).setPositiveButton(Lang.t("Close","Schließen"),null).show());
+        if(has){names.add(Lang.t("Forget the token","Token vergessen"));runs.add(()->new PrivateDialogBuilder(this).setTitle(Lang.t("Forget the token?","Token vergessen?")).setMessage(Lang.t("The bot stops. The token and its key are deleted from this phone.","Der Bot stoppt. Das Token und sein Schlüssel werden von diesem Handy gelöscht.")).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Forget","Vergessen"),(d,w)->{DiscordBot.forget(this);showTab(currentTab);}).show());}
+        TextView text=label(m.toString(),15);text.setLineSpacing(dp(3),1f);text.setPadding(dp(20),dp(8),dp(20),dp(8));
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Discord bot","Discord-Bot")).setItems(names.toArray(new String[0]),(d,i)->runs.get(i).run()).setNeutralButton(Lang.t("About","Info"),(d,w)->new PrivateDialogBuilder(this).setTitle(Lang.t("Discord bot","Discord-Bot")).setView(wrapScroll(text)).setPositiveButton(Lang.t("Close","Schließen"),null).show()).setNegativeButton(Lang.t("Close","Schließen"),null).show();
+    }
+    private ScrollView wrapScroll(View v){ScrollView s=new ScrollView(this);s.addView(v);return s;}
     /** Update 72: her own growth step, only with the local model and only while Gen is open and idle. First a topic of her own (when due), otherwise her page. Nothing here uses the network. */
     private void selfGrow(final boolean topic){
         if(!selfStudy||!quietNow())return;
