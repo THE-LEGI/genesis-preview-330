@@ -48,7 +48,7 @@ ok("out['known']=len(known)" in BRIDGE and 'research.task_prompt(goal,native_eng
 # 2. owner sets the daily limit
 ok(R.study_limit(core)==3 and R.study_left(core)==3,'three a day unless changed')
 core.settings['self_study_per_day']='5';ok(R.study_limit(core)==5 and R.study_left(core)==5,'owner value')
-for bad in ('0','28','x','-1'):
+for bad in ('0','61','x','-1'):
     core.settings['self_study_per_day']=bad;ok(R.study_limit(core)==3,'out of range falls back: '+bad)
 del core.settings['self_study_per_day']
 m=re.search(r"if command=='self_study':(.*?)if command=='study_next':",BRIDGE,re.S).group(1)

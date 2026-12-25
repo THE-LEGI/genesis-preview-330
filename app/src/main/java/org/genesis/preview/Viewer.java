@@ -532,6 +532,39 @@ final class Viewer {
         } catch (Exception | OutOfMemoryError e) { return null; }
     }
 
+    /** Update 76: research without a window, for her work while Gen is closed. The same rules as in her reading window (public https pages, sign-in pages skipped),
+     *  but only light reading: a page that gives too little text without a real browser is left out. */
+    static JSONArray lightResearch(android.content.Context c, List<String> queries, int perQuery, java.util.function.BooleanSupplier stop) {
+        String agent = ""; try { agent = WebSettings.getDefaultUserAgent(c); } catch (RuntimeException ignored) {}
+        JSONArray pages = new JSONArray(); java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String query : queries) {
+            if (stop.getAsBoolean() || pages.length() >= MAX_PAGES) break;
+            List<String[]> found = new ArrayList<>();
+            if (query.startsWith("https://")) found.add(new String[]{query, ""});
+            else {
+                String words; try { words = java.net.URLEncoder.encode(query, "UTF-8"); } catch (java.io.UnsupportedEncodingException e) { continue; }
+                for (String site : SEARCH_SITES) {
+                    if (stop.getAsBoolean()) break;
+                    try { String[] got = lightFetch(site + words, agent); if (got != null) found = LightRead.results(got[1], site + words); } catch (Exception | OutOfMemoryError ignored) {}
+                    if (!found.isEmpty()) break;
+                }
+            }
+            int taken = 0, tried = 0;
+            for (String[] r : found) {
+                if (stop.getAsBoolean() || taken >= perQuery || tried >= perQuery + 3 || pages.length() >= MAX_PAGES) break;
+                if (!allowed(r[0]) || !seen.add(r[0].replaceAll("[?#].*$", ""))) continue;
+                tried++;
+                try {
+                    String ready = lightPage(lightFetch(r[0], agent), 400); if (ready == null) continue;
+                    JSONObject o = new JSONObject(ready); String text = o.optString("text").trim(); if (o.optBoolean("signIn") || text.length() < 400) continue;
+                    String title = o.optString("title").trim(); if (title.isEmpty()) title = r[1].isEmpty() ? PictureSaver.site(r[0]) : r[1];
+                    pages.put(new JSONObject().put("title", title).put("url", r[0]).put("text", text.length() > PAGE_TEXT ? text.substring(0, PAGE_TEXT) : text).put("query", query)); taken++;
+                } catch (Exception | OutOfMemoryError ignored) {}
+            }
+        }
+        return pages;
+    }
+
     interface Collected { void done(JSONArray pages, boolean stopped); }
     static final String[] SEARCH_SITES = {"https://html.duckduckgo.com/html/?q=", "https://www.mojeek.com/search?q=", "https://www.bing.com/search?q="};
     /** Update 74: she reads up to 14 pages in one run (before: 6) and twice as much of each; the best six go into the answer. */

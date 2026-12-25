@@ -174,6 +174,12 @@ def _self_context():
     try:return selfpage.context(_core) if _unlocked else ''
     except Exception:return ''
 
+_drive_module=None
+def _drive():
+    global _drive_module
+    if _drive_module is None:_drive_module=importlib.import_module('native_drive')
+    return _drive_module
+
 def _study_subjects():
     return [r['task'] for r in research.report_list(_core,12)]
 
@@ -1094,14 +1100,17 @@ def dispatch(command,payload='{}'):
                     if _action_password_required() and not _session_action:return json.dumps({'idle':'passphrase not entered in this session'})
                     research.check(_core)
                     state=research.study_state(_core)
-                    if state['count']>=research.study_limit(_core):return json.dumps({'idle':'daily limit reached'})
+                    if state['count']>=research.study_limit(_core):return json.dumps({'idle':'daily limit reached','step':_drive().next_step(_core,True,0,False,selfpage.due(_core,state['log']))})
+                    # Update 76: a project of hers whose steps are all through gets its result before she starts something new.
+                    if data.get('answer') is None and _drive().result_due(_core):return json.dumps({'idle':'project result','step':'project_result'})
                     pick=research.study_pick(_core,state)
                     if not pick:
                         # Nothing to do: she may suggest learning goals, which only count after the owner approved them.
                         try:suggest=bool(research.goal_candidates(_core,_owner_questions()))
                         except Exception:suggest=False
                         # Update 72: with nothing open she may set herself one topic a day (switch "Topics of her own").
-                        return json.dumps({'idle':'nothing open','suggest':suggest,'own':selfpage.topic_due(_core,True,research.study_limit(_core)-state['count'])})
+                        left=research.study_limit(_core)-state['count']
+                        return json.dumps({'idle':'nothing open','suggest':suggest,'own':selfpage.topic_due(_core,True,left),'step':_drive().next_step(_core,True,left,True,selfpage.due(_core,state['log']))})
                     kind=pick['kind'];raw=data.get('answer');lang=native_english.language()
                     if raw is None:
                         prompt=(research.followup_prompt(pick['task'],pick['open'],lang) if kind=='gap' else research.task_prompt(pick['goal'],lang) if kind=='goal' else research.check_query_prompt(pick['fact'],lang))
@@ -1230,6 +1239,49 @@ def dispatch(command,payload='{}'):
                     selfpage.topic_mark(_core);topic=selfpage.topic_text(raw)
                     kept=research.goal_save(_core,[topic]) if topic else []
                     return json.dumps({'saved':bool(kept),'goal':topic if kept else ''})
+                if command=='drive':
+                    # Update 76: everything she does on her own, for the window "Her own work".
+                    _auth();return json.dumps(_drive().status(_core,_core.setting('self_study','0')=='1',research.study_left(_core),research.study_limit(_core)))
+                if command=='drive_set':
+                    _auth();_drive().switch(_core,data.get('switch'),data.get('enabled'))
+                    return json.dumps(_drive().status(_core,_core.setting('self_study','0')=='1',research.study_left(_core),research.study_limit(_core)))
+                if command=='drive_step':
+                    # One step of her own that needs only the local model: plan a project, write its result, write down an idea.
+                    # No network. What she writes is checked in native_drive before it is kept.
+                    _auth();drive=_drive();step=data.get('step');raw=data.get('answer');lang=native_english.language()
+                    study_on=_core.setting('self_study','0')=='1'
+                    if not study_on:return json.dumps({'idle':'off'})
+                    if raw is not None and (not isinstance(raw,str) or len(raw)>16000):raise ValueError('Invalid text.')
+                    if step=='project_plan':
+                        if not drive.project_due(_core,True,research.study_left(_core)):return json.dumps({'idle':'not due'})
+                        if raw is None:return json.dumps({'goal':'A project of my own','prompt':drive.project_prompt(_core,_study_subjects(),[g['goal'] for g in research.goal_list(_core)],lang)})
+                        made=drive.project_start(_core,raw)
+                        return json.dumps({'step':step,'saved':bool(made),'title':made['title'] if made else '','steps':made['steps'] if made else []})
+                    if step=='project_result':
+                        project=drive.result_due(_core)
+                        if not project:return json.dumps({'idle':'not due'})
+                        if raw is None:
+                            prompt=drive.result_prompt(_core,project,lang)
+                            if prompt is not None and data.get('no_model') is not True and drive.result_tries(_core,project)<=drive.RESULT_TRIES:return json.dumps({'goal':project['title'],'prompt':prompt})
+                            raw=''
+                        done=drive.project_finish(_core,project,raw,german=lang=='de')
+                        return json.dumps({'step':step,'saved':True,'title':done['title'],'text':done['text'],'id':done['id'],'found':done['found'],'steps':done['steps']})
+                    if step=='idea':
+                        if not drive.idea_due(_core,True):return json.dumps({'idle':'not due'})
+                        if raw is None:return json.dumps({'goal':'An idea for myself','prompt':drive.idea_prompt(_core,lang)})
+                        kept=drive.idea_keep(_core,raw)
+                        return json.dumps({'step':step,'saved':bool(kept),'text':kept['text'] if kept else ''})
+                    raise ValueError('Unknown step.')
+                if command=='drive_note':
+                    _auth();return json.dumps({'text':_drive().note_text(_core,data.get('id'))})
+                if command=='idea_delete':
+                    _action_owner_auth(data);_drive().idea_delete(_core,data.get('id'));return json.dumps({'deleted':True})
+                if command=='project_stop':
+                    _action_owner_auth(data);_drive().project_stop(_core,data.get('id'));return json.dumps({'stopped':True})
+                if command=='daily':
+                    # Once a day: her report on what she did by herself. Put together from her log, not written by the model.
+                    _auth();made=_drive().daily_write(_core,native_english.language()=='de')
+                    return json.dumps(made or {'text':''})
                 if command=='morning':
                     _auth();return json.dumps({'text':selfpage.morning(_core,research.study_state(_core)['log'],native_english.language()=='de')})
                 if command=='facts_used':

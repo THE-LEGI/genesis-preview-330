@@ -57,8 +57,8 @@ ok('Base64.getEncoder' not in SOCK+BOT and 'import java.util.Base64' not in SOCK
 ok('org.genesis.preview.GenSocketTest' in CI and 'org.genesis.preview.DiscordRulesTest' in CI and 'update73_test.py' in CI,'all three tests run on GitHub')
 # Self-study: up to 27 searches of her own a day
 RES=src('app','src','main','python','native_research.py');BR=src('app','src','main','python','native_bridge.py')
-ok('STUDY_MAX=27' in RES and 'return n if 1<=n<=STUDY_MAX else STUDY_PER_DAY' in RES and 'not 1<=per<=research.STUDY_MAX' in BR,'the daily limit goes up to 27, still set only by the owner')
-ok('String[] n=new String[27]' in MAIN and 'setSingleChoiceItems(studyNumbers(),selfStudyPerDay-1,' in MAIN,'the choice list shows 1 to 27')
+ok('STUDY_MAX=60' in RES and 'return n if 1<=n<=STUDY_MAX else STUDY_PER_DAY' in RES and 'not 1<=per<=research.STUDY_MAX' in BR,'the daily limit goes up to 60 (Update 76; Update 73: 27), still set only by the owner')
+ok('String[] n=new String[60]' in MAIN and 'setSingleChoiceItems(studyNumbers(),selfStudyPerDay-1,' in MAIN,'the choice list shows 1 to 60')
 # Self-study in the background: only with the visible notice, only by the owner's switch, never while locked or after the task was swiped away
 ok('private boolean standbyAllowed(){return stayOpen()&&selfStudy&&online&&!closed&&taskList==null;}' in MAIN,'only with the switch on and password protection off (a locked Gen does nothing)')
 ok('if(standbyAllowed()&&!isFinishing()){boolean idle=!backgroundJob;workInBackground();if(backgroundJob){studyStandby=true;' in MAIN,'the notice goes up when Gen leaves the screen; no notice, no standby')

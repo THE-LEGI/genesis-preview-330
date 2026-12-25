@@ -152,7 +152,18 @@ def write_prompt(core, subjects, language='en'):
 def topic_due(core, self_study_on, left):
     if not (self_study_on and topics_enabled(core) and left > 0):
         return False
-    return core.setting(SETTING_TOPIC_DAY, '') != time.strftime('%Y-%m-%d')
+    return topics_today(core) < TOPICS_PER_DAY
+
+
+TOPICS_PER_DAY = 5      # Update 76: up to five topics of her own a day (before: one)
+
+
+def topics_today(core):
+    """How many topics she set herself today. The old form of the setting (only the date) counts as one."""
+    day, _, n = core.setting(SETTING_TOPIC_DAY, '').partition(':')
+    if day != time.strftime('%Y-%m-%d'):
+        return 0
+    return int(n) if n.isdigit() else 1
 
 
 def topic_prompt(core, subjects, goals, language='en'):
@@ -179,7 +190,7 @@ def topic_text(raw):
 
 
 def topic_mark(core):
-    core.put_setting(SETTING_TOPIC_DAY, time.strftime('%Y-%m-%d'))
+    core.put_setting(SETTING_TOPIC_DAY, time.strftime('%Y-%m-%d') + ':' + str(topics_today(core) + 1))
 
 
 def morning(core, study_log, german=False):

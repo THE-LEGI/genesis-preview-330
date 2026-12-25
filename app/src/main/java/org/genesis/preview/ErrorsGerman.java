@@ -341,6 +341,11 @@ final class ErrorsGerman {
         m.put("Unknown fact.", "Unbekannter Merksatz.");
         m.put("Choose 1 to 6 searches a day.", "Wähle 1 bis 6 Suchen am Tag.");
         m.put("Unknown learning goal.", "Unbekanntes Lernziel.");
+        m.put("Unknown step.", "Unbekannter Schritt.");
+        m.put("Invalid text.", "Ungültiger Text.");
+        m.put("Unknown idea.", "Unbekannte Idee.");
+        m.put("Unknown project.", "Unbekanntes Projekt.");
+        m.put("Unknown note.", "Unbekannte Notiz.");
         m.put("Invalid learning goals.", "Ungültige Lernziele.");
         m.put("Confirm the learning goals.", "Bestätige die Lernziele.");
         m.put("No fact check is running.", "Es läuft keine Merksatz-Prüfung.");

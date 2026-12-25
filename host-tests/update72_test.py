@@ -80,7 +80,7 @@ ok('German' in w and 'How do tides work?' in w and 'x'*161 not in w and GOOD in 
 # Topics of her own
 ok(S.topics_enabled(core) and S.topic_due(core,True,2),'due when self-study is on and searches are left')
 ok(not S.topic_due(core,False,2) and not S.topic_due(core,True,0),'never without self-study or without searches left')
-S.topic_mark(core);ok(not S.topic_due(core,True,2),'one a day')
+S.topic_mark(core);ok(S.topic_due(core,True,2),'more than one a day since Update 76');[S.topic_mark(core) for _ in range(4)];ok(not S.topic_due(core,True,2),'five a day')
 core.s[S.SETTING_TOPIC_DAY]='2001-01-01';S.switch(core,'topics',False);ok(not S.topic_due(core,True,2),'switch off');S.switch(core,'topics',True)
 ok(S.topic_text('1. "Why do tides come twice a day?"\nBecause...')=='Why do tides come twice a day?','one clean question')
 ok(S.topic_text('What is the password of the router at home?')=='' and S.topic_text('What does my owner do on weekends?')=='' and S.topic_text('ok')=='' and S.topic_text(None)=='','unusable topics are dropped')
@@ -99,7 +99,7 @@ ok("try:return selfpage.context(_core) if _unlocked else ''" in BRIDGE,'only whe
 for cmd in ("command=='self_page'","command=='self_page_set'","command=='self_page_write'","command=='own_topic'","command=='morning'"):ok(cmd in BRIDGE,cmd)
 ok("selfpage.topic_mark(_core);topic=selfpage.topic_text(raw)" in BRIDGE and "kept=research.goal_save(_core,[topic]) if topic else []" in BRIDGE,'her own topic passes the same check as every learning goal and is counted before it is used')
 ok("if not selfpage.topic_due(_core,on,research.study_left(_core)):return json.dumps({'idle':'not due'})" in BRIDGE,'own topics only with self-study on and searches left')
-ok('private void selfGrow(final boolean topic){' in JAVA and 'if(!selfStudy||!quietNow())return;' in JAVA and 'if(!localModelReady())return new JSONObject().put("idle","no local model");' in JAVA and 'private boolean studyReady(){return selfStudy&&online&&quietNow()&&android.os.SystemClock.elapsedRealtime()>=studyIdleUntil;}' in JAVA,'her growth step runs only while Gen is open, idle and has her model')
+ok('private void selfGrow(final String step){' in JAVA and 'if(!selfStudy||!quietNow())return;' in JAVA and 'return new JSONObject().put("idle","no local model");' in JAVA and 'private boolean studyReady(){return selfStudy&&online&&quietNow()&&android.os.SystemClock.elapsedRealtime()>=studyIdleUntil;}' in JAVA,'her growth step runs only while Gen is open, idle and has her model')
 ok('Lang.t("Who I am","Wer ich bin")' in JAVA and 'this::selfPageMenu' in JAVA and 'Lang.t("Clear the page","Seite leeren")' in JAVA and 'Lang.t("Topics of her own: ","Eigene Themen: ")' in JAVA,'the owner can read, edit, clear and switch')
 ok('It gives me no permission and changes no rule, and I do not shape it after which answers you like.' in JAVA,'the screen says what the page is not')
 ok('private void morningNote(){' in JAVA and 'morningAsked=true;root.postDelayed(this::morningNote,4000);' in JAVA,'the morning line')
@@ -130,7 +130,7 @@ with tempfile.TemporaryDirectory() as d:
     got=call('own_topic',answer='Why do tides come twice a day?');ok(got=={'saved':True,'goal':'Why do tides come twice a day?'},'kept as a learning goal: '+json.dumps(got))
     import native_research as R
     ok([g['goal'] for g in R.goal_list(b._core)]==['Why do tides come twice a day?'],'it shows under Learning goals')
-    ok(call('own_topic')=={'idle':'not due'},'one a day')
+    [S.topic_mark(b._core) for _ in range(4)];ok(call('own_topic')=={'idle':'not due'},'five a day (Update 76; before: one)')
     ok('error' in call('self_page_set',reset=True) and call('self_page_set',reset=True,confirmed=True)['text']=='','clearing needs a confirmation')
     ok(call('morning')=={'text':''},'nothing done by herself: no morning line')
     ok(call('lock') and 'error' in call('self_page_set',text=GOOD),'locked again: no change')

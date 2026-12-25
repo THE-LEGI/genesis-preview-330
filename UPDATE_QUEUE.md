@@ -261,6 +261,14 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 76 — collecting (not released)
+1. Projects of her own: she plans a subject in 3 to 5 questions, studies them as learning goals and writes the result from her step reports.
+2. Up to five topics of her own a day (before: one), and up to 60 searches of her own a day (before: 27).
+3. Ideas for herself: at most one a day, a suggestion the owner can copy; it changes nothing by itself.
+4. Daily report, put together from her log once a day; the morning line opens it.
+5. Window "Her own work" in Settings: switches, current project, finished projects, daily reports, ideas.
+6. Work while Gen is closed: owner switch, about once an hour, only while charging and on Wi-Fi, with a notice and Stop.
+
 ## Update 75 — released (Gen75)
 1. Light reading: research fetches pages as text only (no pictures, styles, scripts, video); her browser engine starts only when a page needs it.
 2. The model stays loaded during light research, leaves memory after three idle minutes after every job, and a fresh context is sized to the job.
