@@ -678,6 +678,7 @@ def check_text(fact,queries,state,row,why,german=False):
 
 GOAL_HEAD='Learning goal (proposed by her from topics of the chats, approved by the owner)'
 GOALS_OPEN=5
+GOALS_OWNER=60      # Update 74: goals the owner writes himself may fill a longer list, enough for many days of 27 studies
 def goal_list(core):
     out=[]
     with core.db() as c:
@@ -713,16 +714,38 @@ def goal_candidates(core,questions,limit=3):
         if len(out)>=limit:break
     return out
 
-def goal_save(core,goals):
-    have=[g for g in goal_list(core) if g['state']=='open'];kept=[]
+def goal_save(core,goals,room=GOALS_OPEN):
+    have=[g for g in goal_list(core) if g['state']=='open'];kept=[];seen=[]
     for g in goals:
-        if len(have)+len(kept)>=GOALS_OPEN:break
+        if len(have)+len(kept)>=room:break
         try:g=task_goal(core,'Task: '+str(g))
         except ValueError:continue
-        if not g or len(g)>200 or g.casefold() in [x['goal'].casefold() for x in have]:continue
-        kept.append(core.save_memory_text(GOAL_HEAD+'\nGoal: '+g+'\nState: open',origin='native_research'))
+        if not g or len(g)>200 or g.casefold() in [x['goal'].casefold() for x in have] or g.casefold() in seen:continue
+        seen.append(g.casefold());kept.append(core.save_memory_text(GOAL_HEAD+'\nGoal: '+g+'\nState: open',origin='native_research'))
     return kept
 
+def goal_lines(text):
+    """Update 74: the owner writes goals in his own words, several at once: one per line, or separated by a semicolon. A leading bullet or number is dropped."""
+    if not isinstance(text,str):return []
+    out=[]
+    for part in re.split(r'[\n;]+',text[:8000]):
+        g=' '.join(re.sub(r'^\s*(?:[-*•]+|\d{1,2}[.)])\s*','',part).split())
+        if g and g not in out:out.append(g)
+    return out[:GOALS_OWNER]
+def goal_add(core,text):
+    """Saves the owner's own goals. Each is checked like a task (8 to 200 characters, no links, nothing private), because she searches the public web for it. Returns what was saved and why the rest was not."""
+    lines=goal_lines(text)
+    if not lines:raise ValueError('Write at least one learning goal.')
+    open_now=[g['goal'].casefold() for g in goal_list(core) if g['state']=='open'];saved=[];skipped=[]
+    for g in lines:
+        if len(open_now)>=GOALS_OWNER:skipped.append({'goal':g[:200],'why':'full'});continue
+        try:checked=task_goal(core,'Task: '+g)
+        except ValueError:skipped.append({'goal':g[:200],'why':'private' if len(g)>=8 and len(g)<=400 else 'length'});continue
+        if not checked or len(checked)>200:skipped.append({'goal':g[:200],'why':'length'});continue
+        if checked.casefold() in open_now:skipped.append({'goal':checked,'why':'double'});continue
+        if goal_save(core,[checked],GOALS_OWNER):saved.append(checked);open_now.append(checked.casefold())
+        else:skipped.append({'goal':checked,'why':'full'})
+    return {'saved':saved,'skipped':skipped}
 def goal_next(core):
     for g in reversed(goal_list(core)):
         if g['state']=='open':return g

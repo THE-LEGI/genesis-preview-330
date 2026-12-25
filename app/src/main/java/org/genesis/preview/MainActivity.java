@@ -1558,6 +1558,7 @@ public class MainActivity extends Activity {
         if(!voiceAutomatic&&text.matches("(?is)^\\s*(?:(?:let'?s |lets |can we |i want to |please )?play (?:a game of |some )?chess(?: with me| against you)?|chess|schach|schach spielen|(?:lass uns |ich will |ich möchte |bitte )?schach spielen|spiel(?:e|en wir)? schach(?: mit mir)?)\\s*[.!?]*\\s*$")){question.setText("");keepDraft();hideKeyboard();stopSpeech();ChessScreen.open(this);return;}
         if(!voiceAutomatic&&BODY_ASK.matcher(text).matches()){question.setText("");hideKeyboard();bodyCheck();return;}
         if(!voiceAutomatic&&phoneChat(text))return;
+        if(!voiceAutomatic&&goalChat(text))return;
         if(!voiceAutomatic&&freshChat(text))return;
         if(!voiceAutomatic&&creationChat(text))return;
         if(!voiceAutomatic&&!"off".equals(nexusChatMode)&&!"auto".equals(nexusChatMode)&&!"free".equals(nexusChatMode)){confirmWorkspaceChat(text,nexusChatMode);return;}
@@ -3633,6 +3634,38 @@ public class MainActivity extends Activity {
         },r->{if(r.has("error")){error(r.optString("error"));return;}finishChat(text,r);semanticIndexSoon();});
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Self-study: comparing the pages with my key fact…","Selbststudium: Ich vergleiche die Seiten mit meinem Merksatz…"));
     }
+    /** Update 74: the owner adds learning goals in his own words: several at once, one per line. Typing them is the approval. */
+    private static final java.util.regex.Pattern GOAL_CHAT=java.util.regex.Pattern.compile("(?is)^\\s*(?:(?:new |neues? )?(?:learning goals?|lernziele?|goals?|ziele?)|learn|lerne)\\s*[:：]\\s*(\\S.*)$");
+    /** "Goal: how heat pumps work; the history of chess" in the chat saves the goals at once. */
+    private boolean goalChat(String text){
+        java.util.regex.Matcher m=GOAL_CHAT.matcher(text);if(!m.matches())return false;
+        final String goals=m.group(1).trim();question.setText("");keepDraft();hideKeyboard();
+        if(actionPasswordRequired&&!actionSessionOk){addGoals(goals);return true;}
+        saveGoals(goals,"");return true;
+    }
+    private void addGoals(String prefill){
+        if(!unlocked||busy)return;
+        final EditText field=new EditText(this);field.setTextColor(textColor());field.setHintTextColor(secondary());field.setHint(Lang.t("One goal per line, for example:\nHow heat pumps work\nThe history of chess openings","Ein Ziel pro Zeile, zum Beispiel:\nWie Wärmepumpen funktionieren\nDie Geschichte der Schacheröffnungen"));
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);field.setMinLines(4);field.setMaxLines(10);field.setGravity(android.view.Gravity.TOP);field.setText(prefill==null?"":prefill.replace(";","\n"));
+        final EditText password=actionPassword();LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(20),dp(8),dp(20),0);box.addView(field);box.addView(password);
+        new PrivateDialogBuilder(this).setTitle(Lang.t("New learning goals","Neue Lernziele")).setMessage(Lang.t("Write what I should learn. I search the public web for each goal in my self-study, so leave out links and private things.","Schreib, was ich lernen soll. Ich suche im Selbststudium für jedes Ziel im öffentlichen Netz, also lass Links und Privates weg.")).setView(box)
+            .setNegativeButton(Lang.t("Cancel","Abbrechen"),(d,w)->password.setText("")).setPositiveButton(Lang.t("Save","Speichern"),(d,w)->{final String pass=password.getText().toString();password.setText("");saveGoals(field.getText().toString(),pass);}).show();
+    }
+    private void saveGoals(final String text,final String pass){
+        if(text.trim().isEmpty()){error(Lang.t("Write at least one learning goal.","Schreib mindestens ein Lernziel."));return;}
+        submit(()->call("goal_add",new JSONObject().put("text",text).put("password",pass).put("confirmed",true)),r->{
+            if(r.has("error")){error(r.optString("error"));return;}
+            org.json.JSONArray saved=r.optJSONArray("saved"),skipped=r.optJSONArray("skipped");int n=saved==null?0:saved.length();
+            StringBuilder m=new StringBuilder("🎯  ").append(n==1?Lang.t("1 learning goal saved.","1 Lernziel gespeichert."):n+Lang.t(" learning goals saved."," Lernziele gespeichert."));
+            for(int i=0;i<n;i++)m.append("\n• ").append(saved.optString(i));
+            for(int i=0;skipped!=null&&i<skipped.length();i++){JSONObject o=skipped.optJSONObject(i);String why=o.optString("why");
+                m.append("\n✖ ").append(o.optString("goal")).append(" — ").append("double".equals(why)?Lang.t("already on the list","steht schon auf der Liste"):"full".equals(why)?Lang.t("the list is full","die Liste ist voll"):"length".equals(why)?Lang.t("needs 8 to 200 characters","braucht 8 bis 200 Zeichen"):Lang.t("no links or private things, please","bitte ohne Links und Privates"));}
+            if(n>0)m.append("\n").append(selfStudy?Lang.t("I work on them in my self-study.","Ich bearbeite sie im Selbststudium."):Lang.t("Turn on self-study so I work on them by myself.","Schalte das Selbststudium ein, damit ich sie selbst bearbeite."));
+            if(currentTab==0){TextView note=label(m.toString(),14);note.setTextColor(secondary());note.setPadding(0,dp(8),0,dp(8));body.addView(note);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));}
+            else new PrivateDialogBuilder(this).setTitle(Lang.t("Learning goals","Lernziele")).setMessage(m.toString()).setPositiveButton(Lang.t("Close","Schließen"),null).show();
+            if(n>0){semanticIndexSoon();studyIdleUntil=0;studySoon();}
+        });
+    }
     /** Learning goals: she suggests topics you asked about several times; nothing counts until you approve it. */
     private void learningGoals(){
         if(!unlocked||busy)return;
@@ -3645,7 +3678,7 @@ public class MainActivity extends Activity {
                 b.setItems(names,(d,i)->{final int id=list.optJSONObject(i).optInt("id");final EditText password=actionPassword();
                     new PrivateDialogBuilder(this).setTitle(Lang.t("Remove this learning goal?","Dieses Lernziel entfernen?")).setMessage(list.optJSONObject(i).optString("goal")).setView(password).setNegativeButton(Lang.t("Cancel","Abbrechen"),(d2,w2)->password.setText(""))
                         .setPositiveButton(Lang.t("Remove","Entfernen"),(d2,w2)->{final String pass=password.getText().toString();password.setText("");submit(()->call("goal_delete",new JSONObject().put("id",id).put("password",pass).put("confirmed",true)),x->{if(x.has("error"))error(x.optString("error"));else{semanticIndexSoon();learningGoals();}});}).show();});}
-            b.setNegativeButton(Lang.t("Close","Schließen"),null).setPositiveButton(Lang.t("Suggest goals","Ziele vorschlagen"),(d,w)->proposeGoals()).show();
+            b.setNegativeButton(Lang.t("Close","Schließen"),null).setNeutralButton(Lang.t("＋ Add my own","＋ Eigene hinzufügen"),(d,w)->addGoals("")).setPositiveButton(Lang.t("Suggest goals","Ziele vorschlagen"),(d,w)->proposeGoals()).show();
         });
     }
     private void proposeGoals(){
@@ -4176,9 +4209,9 @@ public class MainActivity extends Activity {
         if(!unlocked||busy)return;
         new PrivateDialogBuilder(this).setTitle(Lang.t("Add or ask","Hinzufügen oder fragen")).setItems(new CharSequence[]{
             Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge"),
-            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("🎮  Games","🎮  Spiele"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte"),Lang.t("🖼  Gallery","🖼  Galerie"),Lang.t("🎵  Music","🎵  Musik"),Lang.t("📂  Phone folders","📂  Handy-Ordner"),youTubeLabel()},(d,i)->{
+            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("🎮  Games","🎮  Spiele"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte"),Lang.t("🖼  Gallery","🖼  Galerie"),Lang.t("🎵  Music","🎵  Musik"),Lang.t("📂  Phone folders","📂  Handy-Ordner"),youTubeLabel(),Lang.t("🎯  New learning goals","🎯  Neue Lernziele")},(d,i)->{
             // Update 43: creating pictures, documents, games and videos lives on the Create tab only.
-            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTaskList();break;case 5:askJob();break;case 6:gamesMenu();break;case 7:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 8:myReports();break;case 9:openGallery();break;case 10:if(unlocked&&!busy){hideKeyboard();stopSpeech();MusicScreen.open(this);}break;case 11:openPhoneFolders();break;case 12:openYouTube();break;}
+            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTaskList();break;case 5:askJob();break;case 6:gamesMenu();break;case 7:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 8:myReports();break;case 9:openGallery();break;case 10:if(unlocked&&!busy){hideKeyboard();stopSpeech();MusicScreen.open(this);}break;case 11:openPhoneFolders();break;case 12:openYouTube();break;case 13:addGoals("");break;}
         }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
     // Update 67: the gallery shows the pictures and videos of the phone; "Ask Gen" hands one picture to her eyes.

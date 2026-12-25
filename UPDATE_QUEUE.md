@@ -261,6 +261,9 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 74 — collecting (not released)
+1. Learning goals in the owner's own words: several at once from the chat ("Goal: …"), the plus menu or the goals window; up to 60 open goals.
+
 ## Update 73 — released (Gen73)
 1. Discord bot: Gen answers slash commands on the owner's servers with the owner's own bot token (sealed in the Keystore), only while the switch is on, with a notice and Stop.
 2. /music: everybody sees the running song and the queue of Gen's player; play, pause and skip are for the owner after a one-try code from the app.

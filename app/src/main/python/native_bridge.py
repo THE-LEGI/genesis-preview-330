@@ -1183,6 +1183,12 @@ def dispatch(command,payload='{}'):
                     offered=research.goal_candidates(_core,_owner_questions())
                     if any(x not in offered for x in picked):raise ValueError('Invalid learning goals.')
                     return json.dumps({'saved':len(research.goal_save(_core,picked)),'goals':research.goal_list(_core)})
+                if command=='goal_add':
+                    # Update 74: the owner writes goals himself, several at once. Typing them is the approval; nothing is searched here.
+                    _action_owner_auth(data);text=data.get('text')
+                    if not isinstance(text,str) or not text.strip() or len(text)>8000:raise ValueError('Write at least one learning goal.')
+                    out=research.goal_add(_core,text);out['goals']=research.goal_list(_core);out['room']=research.GOALS_OWNER-len([g for g in out['goals'] if g['state']=='open'])
+                    return json.dumps(out)
                 if command=='goal_delete':
                     _action_owner_auth(data);ident=data.get('id')
                     if type(ident) is not int or ident not in [g['id'] for g in research.goal_list(_core)]:raise ValueError('Unknown learning goal.')
