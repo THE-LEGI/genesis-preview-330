@@ -66,7 +66,7 @@ final class Sandbox {
         lp.setMargins(0, 0, size / 4, size / 4);
         box.addView(close, lp);
         close.setOnClickListener(v -> d.dismiss());
-        d.setContentView(box);
+        d.setContentView(box); Viewer.clear(box);      // Update 71: the close key stays clear of the phone's own bars
         d.setOnDismissListener(x -> { w.loadUrl("about:blank"); w.destroy(); });
         d.setTitle(title);
         w.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);

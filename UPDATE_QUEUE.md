@@ -261,6 +261,13 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
+## Update 71 — collecting (not released)
+1. Phone bars: every page of the browser, the files list, the picture view and the video and sound players keeps clear of the navigation keys, the status bar and the camera cut-out, so no key lies behind them.
+2. Look first: a download a website starts offers "Open first" (player or picture view) besides "Save"; nothing is saved without the owner choosing it.
+3. Largest picture: a picture is shown and saved in the largest size the website really has (the likely original address is checked first).
+4. Drawn keys: the browser, the files list, the players and the gallery use drawn signs instead of symbol characters and emoji.
+5. New chat: its key carries the pen of the chess name key.
+
 ## Update 70 — released (Gen70)
 1. Chess with a friend: on the start page the opponent is Gen or a friend on this phone; both sides are moved by hand, White at the bottom, and such games are not counted.
 2. Tic Tac Toe: a new game against Gen (easy, medium, hard) or a friend, on 3×3, 4×4 and 5×5 boards, with a kept score.

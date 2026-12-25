@@ -108,9 +108,25 @@ final class Viewer {
     private static JSONArray array(String evaluated) throws Exception { Object v = new JSONTokener(evaluated).nextValue(); return new JSONArray(String.valueOf(v)); }
 
     private static TextView chip(Activity a, Host h, String text, int color) {
-        TextView v = new TextView(a); v.setText(text); v.setTextSize(15); v.setTextColor(color); v.setGravity(Gravity.CENTER);
-        v.setMinWidth(h.dp(48)); v.setMinHeight(h.dp(48)); v.setPadding(h.dp(10), 0, h.dp(10), 0); v.setFocusable(true);
+        // Update 71: the keys show drawn signs instead of symbol characters and emoji; a key with a word stands on a soft rounded field.
+        GenKey v = new GenKey(a); v.setText(text); v.setTextSize(15); v.setTextColor(color); v.setGravity(Gravity.CENTER);
+        v.setMinWidth(h.dp(48)); v.setMinHeight(h.dp(48)); v.setPadding(h.dp(12), 0, h.dp(12), 0); v.setFocusable(true);
+        if (v.getText().length() > 0) { v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); android.graphics.drawable.GradientDrawable field = new android.graphics.drawable.GradientDrawable(); field.setCornerRadius(h.dp(22)); field.setColor((color & 0x00FFFFFF) | 0x1F000000); field.setStroke(Math.max(1, h.dp(1)), (color & 0x00FFFFFF) | 0x33000000); v.setBackground(new android.graphics.drawable.InsetDrawable(field, h.dp(4), h.dp(7), h.dp(4), h.dp(7))); }
         return v;
+    }
+
+    /**
+     * Update 71: keeps a full-screen page clear of the phone's own bars: the navigation keys at the bottom, the status bar when it shows,
+     * the camera cut-out and the keyboard. Before this the lowest keys of the video player lay behind the navigation keys and could not be pressed.
+     */
+    static void clear(final View content) {
+        final int l0 = content.getPaddingLeft(), t0 = content.getPaddingTop(), r0 = content.getPaddingRight(), b0 = content.getPaddingBottom();
+        content.setOnApplyWindowInsetsListener((v, in) -> {
+            int l, t, r, b;
+            if (Build.VERSION.SDK_INT >= 30) { android.graphics.Insets bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime()); l = bars.left; t = bars.top; r = bars.right; b = bars.bottom; }
+            else { l = in.getSystemWindowInsetLeft(); t = in.getSystemWindowInsetTop(); r = in.getSystemWindowInsetRight(); b = in.getSystemWindowInsetBottom(); }
+            v.setPadding(l0 + l, t0 + t, r0 + r, b0 + b); return in;
+        });
     }
 
     private static Dialog fullScreen(Activity a, View content, int background) {
@@ -119,6 +135,7 @@ final class Viewer {
         Window w = d.getWindow();
         if (w != null) { w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(background)); }
         immerse(w);
+        clear(content);
         // The volume keys change the media volume here, not the ringtone.
         d.setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         OPEN.add(d);
@@ -217,8 +234,8 @@ final class Viewer {
             if (!allowed(fileUrl)) return;
             String m = mime == null ? "" : mime.toLowerCase(java.util.Locale.ROOT);
             boolean media = m.startsWith("video/") || m.startsWith("audio/") || m.startsWith("image/") || !kind(fileUrl).isEmpty();
-            if (media && ViewerRules.fresh(touched[0], android.os.SystemClock.elapsedRealtime())) download(a, h, fileUrl, agent, web.getUrl());
-            else askSave(a, h, fileUrl, m, length, agent, web.getUrl());
+            // Update 71: the owner wants to look first. A tapped download of a video, sound or picture offers "Open first" and "Save".
+            askSave(a, h, fileUrl, m, length, agent, web.getUrl(), media && ViewerRules.fresh(touched[0], android.os.SystemClock.elapsedRealtime()));
         });
         web.setOnLongClickListener(v -> {
             WebView.HitTestResult hit = web.getHitTestResult();
@@ -840,11 +857,11 @@ final class Viewer {
                     // A frame of the video itself, with a small play mark on it.
                     FrameLayout box = new FrameLayout(a); square.setColor(0xFF1C1C22);
                     frame = new android.widget.ImageView(a); frame.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP); frame.setBackground(square); frame.setClipToOutline(true);
-                    TextView mark = new TextView(a); mark.setText("▶"); mark.setTextSize(16); mark.setTextColor(Color.WHITE); mark.setShadowLayer(4f, 0f, 0f, Color.BLACK); mark.setGravity(Gravity.CENTER);
+                    TextView mark = new GenKey(a); mark.setText("▶"); mark.setTextSize(16); mark.setTextColor(Color.WHITE); mark.setShadowLayer(4f, 0f, 0f, Color.BLACK); mark.setGravity(Gravity.CENTER);
                     box.addView(frame, new FrameLayout.LayoutParams(-1, -1)); box.addView(mark, new FrameLayout.LayoutParams(-1, -1));
                     row.addView(box, new LinearLayout.LayoutParams(h.dp(64), h.dp(64)));
                 } else {
-                    TextView icon = new TextView(a); icon.setText("♪"); icon.setTextSize(20); icon.setTextColor(h.background()); icon.setGravity(Gravity.CENTER); icon.setBackground(square);
+                    TextView icon = new GenKey(a); icon.setText("♪"); icon.setTextSize(20); icon.setTextColor(h.background()); icon.setGravity(Gravity.CENTER); icon.setBackground(square);
                     row.addView(icon, new LinearLayout.LayoutParams(h.dp(64), h.dp(64)));
                 }
                 LinearLayout texts = new LinearLayout(a); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(h.dp(14), 0, h.dp(6), 0);
@@ -875,7 +892,7 @@ final class Viewer {
                     final String u = o.optString("u"); String label = o.optString("l"); String file = Uri.parse(u).getLastPathSegment(); if (file == null || file.isEmpty()) file = PictureSaver.site(u);
                     final String shown = label.isEmpty() ? file : label;
                     LinearLayout row = new LinearLayout(a); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(h.dp(4), h.dp(8), h.dp(4), h.dp(8)); row.setMinimumHeight(h.dp(60)); row.setFocusable(true);
-                    TextView icon = new TextView(a); icon.setText("♪"); icon.setTextSize(20); icon.setTextColor(h.background()); icon.setGravity(Gravity.CENTER);
+                    TextView icon = new GenKey(a); icon.setText("♪"); icon.setTextSize(20); icon.setTextColor(h.background()); icon.setGravity(Gravity.CENTER);
                     android.graphics.drawable.GradientDrawable round = new android.graphics.drawable.GradientDrawable(); round.setCornerRadius(h.dp(6)); round.setColor(h.accent()); icon.setBackground(round);
                     row.addView(icon, new LinearLayout.LayoutParams(h.dp(64), h.dp(64)));
                     LinearLayout texts = new LinearLayout(a); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(h.dp(14), 0, h.dp(6), 0);
@@ -919,20 +936,54 @@ final class Viewer {
         final FrameLayout holder = new FrameLayout(a); holder.addView(web, new FrameLayout.LayoutParams(-1, -1)); root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1f));
         final Dialog d = fullScreen(a, root, Color.BLACK);
         close.setOnClickListener(v -> d.dismiss());
-        d.setOnDismissListener(x -> { OPEN.remove(d); try { web.loadUrl("about:blank"); holder.removeAllViews(); web.destroy(); } catch (RuntimeException ignored) {} });
-        d.show(); web.loadUrl(url);
+        final boolean[] shut = {false};
+        d.setOnDismissListener(x -> { shut[0] = true; OPEN.remove(d); try { web.loadUrl("about:blank"); holder.removeAllViews(); web.destroy(); } catch (RuntimeException ignored) {} });
+        d.show();
+        // Update 71: the same picture is often kept in a larger size under a related address. That one is shown when the website really has it.
+        final String agent = web.getSettings().getUserAgentString(); final Handler ui = new Handler(Looper.getMainLooper());
+        new Thread(() -> { final String big = largest(url, agent, null); ui.post(() -> { if (!shut[0]) try { web.loadUrl(big); } catch (RuntimeException ignored) {} }); }, "gen-picture-size").start();
     }
 
-    private static void askSave(final Activity a, final Host h, final String fileUrl, final String mime, long length, final String agent, final String page) {
+    private static void askSave(final Activity a, final Host h, final String fileUrl, final String mime, long length, final String agent, final String page) { askSave(a, h, fileUrl, mime, length, agent, page, false); }
+    private static void askSave(final Activity a, final Host h, final String fileUrl, final String mime, long length, final String agent, final String page, boolean preview) {
         if (gone(a)) return;
         String name = Uri.parse(fileUrl).getLastPathSegment();
-        DialogStyle.builder(a).setTitle(Lang.t("Save this file?", "Diese Datei speichern?"))
+        final String k = mime.startsWith("video/") ? "video" : mime.startsWith("audio/") ? "audio" : mime.startsWith("image/") ? "image" : kind(fileUrl); final String shown = name == null ? PictureSaver.site(fileUrl) : name;
+        AlertDialog.Builder ask = DialogStyle.builder(a);
+        if (preview && !k.isEmpty()) ask.setNeutralButton(Lang.t("Open first", "Erst ansehen"), (d, w) -> { Runnable save = () -> download(a, h, fileUrl, agent, page); if ("image".equals(k)) picture(a, h, fileUrl, shown, save); else watch(a, h, fileUrl, k, shown, page, save); });
+        ask.setTitle(Lang.t("Save this file?", "Diese Datei speichern?"))
             .setMessage((name == null ? fileUrl : name) + (length > 0 ? " · " + PagePictures.size(length) : "") + "\n\n" + Lang.t("It is saved unchanged, sorted by website, on your memory card when one is in the phone.", "Sie wird unverändert gespeichert, nach Website sortiert, auf deiner Speicherkarte, wenn eine im Handy steckt."))
             .setNegativeButton(Lang.t("Cancel", "Abbrechen"), null)
             .setPositiveButton(Lang.t("Save", "Speichern"), (d, w) -> download(a, h, fileUrl, agent, page)).show();
     }
 
     static final long MAX_DOWNLOAD = 4L * 1024 * 1024 * 1024;
+    private static final Map<String, String> LARGEST = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Update 71: the largest version of a picture. Many websites keep a small copy next to the original (…-300x200.jpg, ?w=640, /thumb/…).
+     * The likely address of the original is tried; it is used only when the website answers with a picture that is not smaller. Otherwise the given address stays.
+     * Worker thread. Nothing is saved here.
+     */
+    static String largest(String url, String agent, String page) {
+        if (!"image".equals(kind(url)) && ViewerRules.bigger(url).isEmpty()) return url;
+        String known = LARGEST.get(url); if (known != null) return known;
+        long own = pictureSize(url, agent, page); String best = url;
+        for (String guess : ViewerRules.bigger(url)) { if (!allowed(guess)) continue; long size = pictureSize(guess, agent, page); if (size > 0 && size >= own) { best = guess; break; } }
+        if (LARGEST.size() > 400) LARGEST.clear(); LARGEST.put(url, best); return best;
+    }
+    /** The size in bytes when the address answers with a picture; 1 when it is a picture of unknown size; -1 otherwise. */
+    private static long pictureSize(String url, String agent, String page) {
+        javax.net.ssl.HttpsURLConnection c = null;
+        try {
+            c = (javax.net.ssl.HttpsURLConnection) new java.net.URL(url).openConnection(); c.setRequestMethod("HEAD"); c.setInstanceFollowRedirects(false); c.setConnectTimeout(6000); c.setReadTimeout(6000);
+            if (agent != null) c.setRequestProperty("User-Agent", agent); if (page != null) c.setRequestProperty("Referer", page); c.setRequestProperty("Accept", "image/*");
+            String cookies = null; try { cookies = CookieManager.getInstance().getCookie(url); } catch (RuntimeException ignored) {} if (cookies != null) c.setRequestProperty("Cookie", cookies);
+            if (c.getResponseCode() != 200) return -1; String type = c.getContentType(); if (type == null || !type.toLowerCase(java.util.Locale.ROOT).startsWith("image/")) return -1;
+            long n = c.getContentLengthLong(); return n > 0 ? n : 1;
+        } catch (java.io.IOException | RuntimeException e) { return -1; }
+        finally { if (c != null) try { c.disconnect(); } catch (RuntimeException ignored) {} }
+    }
 
     /** Update 40: one download with a window that shows how far it is, lets the owner stop it, and says plainly why it failed. */
     static void download(final Activity a, final Host h, final String fileUrl, final String agent, final String page) {
@@ -977,7 +1028,7 @@ final class Viewer {
             String problem = null, answer = null; PictureSaver.Pending pending = null; String mime = ""; Uri saved = null;
             javax.net.ssl.HttpsURLConnection c = null;
             try {
-                String at = fileUrl; int hops = 0;
+                String at = largest(fileUrl, agent, page); int hops = 0;      // Update 71: a picture is saved in the largest size the website has
                 while (true) {
                     if (!allowed(at)) { problem = Lang.t("The file moved to an address I do not open.", "Die Datei liegt an einer Adresse, die ich nicht öffne."); break; }
                     c = (javax.net.ssl.HttpsURLConnection) new java.net.URL(at).openConnection(); live.set(c);

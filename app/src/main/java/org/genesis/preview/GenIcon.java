@@ -12,7 +12,7 @@ import android.view.View;
  * so they look the same on every phone and fit the page, instead of the phone's coloured emoji pictures.
  */
 final class GenIcon extends View {
-    static final int PLAY = 0, PAUSE = 1, NEXT = 2, PREV = 3, STOP = 4, SHUFFLE = 5, REPEAT = 6, REPEAT_ONE = 7, STAR = 8, STAR_ON = 9, QUEUE = 10, TIMER = 11, CLOSE = 12, BACK = 13, DOWN = 14, NOTE = 15, SEARCH = 16, MORE = 17, PLUS = 18, LIST = 19, PERSON = 20, DISC = 21;
+    static final int PLAY = 0, PAUSE = 1, NEXT = 2, PREV = 3, STOP = 4, SHUFFLE = 5, REPEAT = 6, REPEAT_ONE = 7, STAR = 8, STAR_ON = 9, QUEUE = 10, TIMER = 11, CLOSE = 12, BACK = 13, DOWN = 14, NOTE = 15, SEARCH = 16, MORE = 17, PLUS = 18, LIST = 19, PERSON = 20, DISC = 21, DOWNLOAD = 22, FOLDER = 23, READ = 24, SHARE = 25, INFO = 26, EYE = 27;
     private int kind, colour; private float inset = 0.18f;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG); private final Path path = new Path(); private final RectF box = new RectF();
 
@@ -67,6 +67,12 @@ final class GenIcon extends View {
             case PLUS: p.setStyle(Paint.Style.STROKE); path.moveTo(12, 5.5f); path.lineTo(12, 18.5f); path.moveTo(5.5f, 12); path.lineTo(18.5f, 12); c.drawPath(path, p); break;
             case PERSON: p.setStyle(Paint.Style.STROKE); c.drawCircle(12, 8.4f, 3.7f, p); path.moveTo(4.8f, 19.6f); path.quadTo(5.4f, 14.4f, 12, 14.4f); path.quadTo(18.6f, 14.4f, 19.2f, 19.6f); c.drawPath(path, p); break;
             case DISC: p.setStyle(Paint.Style.STROKE); c.drawCircle(12, 12, 8.2f, p); c.drawCircle(12, 12, 2.2f, p); break;
+            case DOWNLOAD: p.setStyle(Paint.Style.STROKE); path.moveTo(12, 4); path.lineTo(12, 15); path.moveTo(7.5f, 10.8f); path.lineTo(12, 15.3f); path.lineTo(16.5f, 10.8f); path.moveTo(5, 19.5f); path.lineTo(19, 19.5f); c.drawPath(path, p); break;
+            case FOLDER: p.setStyle(Paint.Style.STROKE); path.moveTo(3.5f, 7); path.lineTo(3.5f, 18); path.quadTo(3.5f, 19, 4.5f, 19); path.lineTo(19.5f, 19); path.quadTo(20.5f, 19, 20.5f, 18); path.lineTo(20.5f, 9.5f); path.quadTo(20.5f, 8.5f, 19.5f, 8.5f); path.lineTo(12, 8.5f); path.lineTo(10, 6); path.lineTo(4.5f, 6); path.quadTo(3.5f, 6, 3.5f, 7); c.drawPath(path, p); break;
+            case READ: p.setStyle(Paint.Style.STROKE); box.set(5, 3.5f, 19, 20.5f); c.drawRoundRect(box, 2, 2, p); path.moveTo(8.5f, 8.5f); path.lineTo(15.5f, 8.5f); path.moveTo(8.5f, 12); path.lineTo(15.5f, 12); path.moveTo(8.5f, 15.5f); path.lineTo(13, 15.5f); c.drawPath(path, p); break;
+            case SHARE: p.setStyle(Paint.Style.STROKE); path.moveTo(8.2f, 10.9f); path.lineTo(15.8f, 7.1f); path.moveTo(8.2f, 13.1f); path.lineTo(15.8f, 16.9f); c.drawPath(path, p); p.setStyle(Paint.Style.FILL); c.drawCircle(6, 12, 2.6f, p); c.drawCircle(18, 6, 2.6f, p); c.drawCircle(18, 18, 2.6f, p); break;
+            case INFO: p.setStyle(Paint.Style.STROKE); c.drawCircle(12, 12, 8.4f, p); path.moveTo(12, 11.2f); path.lineTo(12, 16.4f); c.drawPath(path, p); p.setStyle(Paint.Style.FILL); c.drawCircle(12, 7.8f, 1.25f, p); break;
+            case EYE: p.setStyle(Paint.Style.STROKE); path.moveTo(2.8f, 12); path.quadTo(12, 2.6f, 21.2f, 12); path.quadTo(12, 21.4f, 2.8f, 12); c.drawPath(path, p); c.drawCircle(12, 12, 2.9f, p); break;
             default: break;
         }
         c.restore();

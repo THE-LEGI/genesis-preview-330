@@ -635,7 +635,7 @@ public class MainActivity extends Activity {
         internet=label("Web off",12);internet.setContentDescription("Public research setting, not a live connectivity test");internet.setPadding(dp(8),dp(12),dp(8),dp(12));internet.setOnClickListener(v->{if(unlocked&&!busy)researchMenu(online);});header.addView(internet);
         bell=button("🔔",v->submit(()->call("inbox",new JSONObject()),this::inboxMenu));bell.setContentDescription("Research notifications");header.addView(bell,new LinearLayout.LayoutParams(dp(48),dp(48)));bell.setEnabled(false);
         chats=button("☰",v->conversations());chats.setContentDescription(Lang.t("Conversations","Unterhaltungen"));header.addView(chats,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        fresh=button("✎",v->newChat());fresh.setContentDescription("New chat");header.addView(fresh,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        fresh=button("✒️",v->newChat());fresh.setContentDescription("New chat");header.addView(fresh,new LinearLayout.LayoutParams(dp(48),dp(48)));
         for(Button b:new Button[]{bell,chats,fresh}){b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(0,0,0,0);b.setTextSize(15);b.setBackground(actionBackground(Color.TRANSPARENT));}
         pages=new android.widget.FrameLayout(this);root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
         chatPage=new LinearLayout(this);chatPage.setOrientation(LinearLayout.VERTICAL);pages.addView(chatPage,new android.widget.FrameLayout.LayoutParams(-1,-1));
@@ -2775,7 +2775,7 @@ public class MainActivity extends Activity {
             org.json.JSONArray list=r.optJSONArray("conversations");
             LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(12),dp(4),dp(12),dp(4));
             AlertDialog[] holder=new AlertDialog[1];
-            Button fresh=button(Lang.t("✎  New chat","✎  Neuer Chat"),v->{holder[0].dismiss();newChat();});styleButton(fresh,true);box.addView(fresh);
+            Button fresh=button(Lang.t("✒️  New chat","✒️  Neuer Chat"),v->{holder[0].dismiss();newChat();});styleButton(fresh,true);box.addView(fresh);
             EditText filter=input(Lang.t("Search chats","Chats durchsuchen"),true);filter.setInputType(InputType.TYPE_CLASS_TEXT);box.addView(filter);
             LinearLayout items=new LinearLayout(this);items.setOrientation(LinearLayout.VERTICAL);box.addView(items);
             Runnable fill=()->{items.removeAllViews();String f=filter.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);int shown=0;

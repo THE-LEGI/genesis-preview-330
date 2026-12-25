@@ -101,7 +101,7 @@ final class GalleryScreen {
             GradientDrawable base = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF3A2F7A, 0xFF241D52, 0xFF120F2A}); frame.setBackground(base);
             root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(10), dp(10), dp(10), 0); frame.addView(root);
             LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout words = new LinearLayout(a); words.setOrientation(LinearLayout.VERTICAL); words.addView(label("🖼  " + Lang.t("Gallery", "Galerie"), 22, TEXT, true)); count = label("", 13, SECOND, false); words.addView(count);
+            LinearLayout words = new LinearLayout(a); words.setOrientation(LinearLayout.VERTICAL); words.addView(label(Lang.t("Gallery", "Galerie"), 26, TEXT, true)); count = label("", 13, SECOND, false); words.addView(count);
             top.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             TextView close = chip("✕", v -> dialog.dismiss()); close.setContentDescription(Lang.t("Close", "Schließen")); top.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48))); root.addView(top);
             LinearLayout row = new LinearLayout(a); row.setPadding(0, dp(10), 0, dp(8));
@@ -118,7 +118,8 @@ final class GalleryScreen {
             if (chosen) { GradientDrawable on = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFFCDBFFF, 0xFF9C85FF}); on.setCornerRadius(dp(24)); t.setBackground(on); t.setTextColor(INK); }
             else { t.setBackground(glass(dp(24))); t.setTextColor(0xFFD9D2FF); }
         }
-        TextView chip(String text, View.OnClickListener tap) { TextView t = label(text, 15, ACCENT, true); t.setGravity(Gravity.CENTER); t.setSingleLine(true); t.setMinHeight(dp(44)); t.setPadding(dp(12), 0, dp(12), 0); t.setOnClickListener(tap); paint(t, false); return t; }
+        TextView chip(String text, View.OnClickListener tap) { TextView t = new GenKey(a); t.setText(text); t.setTextSize(15); t.setTextColor(ACCENT); t.setTypeface(Typeface.DEFAULT_BOLD);      // Update 71: drawn signs instead of emoji
+            t.setGravity(Gravity.CENTER); t.setSingleLine(true); t.setMinHeight(dp(44)); t.setPadding(dp(12), 0, dp(12), 0); t.setOnClickListener(tap); paint(t, false); return t; }
         void toast(String text) { try { android.widget.Toast.makeText(a, text, android.widget.Toast.LENGTH_LONG).show(); } catch (RuntimeException ignored) {} }
 
         /** Asks for the permission when it is missing, otherwise reads the list. */
@@ -168,7 +169,7 @@ final class GalleryScreen {
             count.setText((album == null ? "" : album + " · ") + pictures + Lang.t(" pictures · ", " Bilder · ") + (shown.size() - pictures) + Lang.t(" videos", " Videos"));
             if (shown.isEmpty()) { TextView none = label(Lang.t("Nothing here yet.", "Hier ist noch nichts."), 15, SECOND, false); none.setGravity(Gravity.CENTER); body.addView(none); return; }
             LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
-            if (album != null) { TextView back = chip("←  " + Lang.t("Albums", "Alben"), v -> { album = null; show(); }); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)); lp.setMargins(dp(3), 0, 0, dp(8)); box.addView(back, lp); }
+            if (album != null) { TextView back = chip("← " + Lang.t("Albums", "Alben"), v -> { album = null; show(); }); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)); lp.setMargins(dp(3), 0, 0, dp(8)); box.addView(back, lp); }
             GridView grid = new GridView(a); int cols = GalleryRules.columns(Math.round(a.getResources().getDisplayMetrics().widthPixels / a.getResources().getDisplayMetrics().density));
             grid.setNumColumns(cols); grid.setHorizontalSpacing(dp(3)); grid.setVerticalSpacing(dp(3)); grid.setSelector(new android.graphics.drawable.ColorDrawable(0)); grid.setClipToPadding(false); grid.setPadding(0, 0, 0, dp(16));
             final List<Item> list = shown;
@@ -238,7 +239,7 @@ final class GalleryScreen {
             final TextView title = label("", 14, TEXT, false); title.setPadding(dp(10), 0, dp(6), 0); title.setMaxLines(2); title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE); top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             box.addView(top, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
             final LinearLayout bottom = new LinearLayout(a); bottom.setGravity(Gravity.CENTER); bottom.setPadding(dp(6), dp(8), dp(6), dp(8)); bottom.setBackgroundColor(0x99000000);
-            final TextView share = chip("📤  " + Lang.t("Share", "Teilen"), null), details = chip("ℹ️  " + Lang.t("Details", "Details"), null), ask = chip("👁  " + Lang.t("Ask Gen", "Gen fragen"), null);
+            final TextView share = chip("📤 " + Lang.t("Share", "Teilen"), null), details = chip("ℹ️ " + Lang.t("Details", "Details"), null), ask = chip("👁 " + Lang.t("Ask Gen", "Gen fragen"), null);
             for (TextView t : new TextView[]{share, details, ask}) { t.setTextSize(14); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1); lp.setMargins(dp(3), 0, dp(3), 0); bottom.addView(t, lp); }
             box.addView(bottom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
             final java.text.DateFormat day = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);

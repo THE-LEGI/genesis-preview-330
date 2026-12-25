@@ -7,6 +7,28 @@ final class ViewerRules {
     private ViewerRules() {}
 
     /** Only HTTPS, no addresses inside the phone or the home network. Plain rule, checked by a host test. */
+    /**
+     * Update 71: likely addresses of a larger version of the same picture, best guess first, at most four. They are only guesses from how
+     * websites usually name their small copies; each one is checked against the website before it is used.
+     */
+    static java.util.List<String> bigger(String url) {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>(); if (url == null || !url.startsWith("https://")) return new java.util.ArrayList<>();
+        String base = url, query = ""; int q = url.indexOf('?'); if (q >= 0) { base = url.substring(0, q); query = url.substring(q + 1); } String pic = "(?i)\\.(jpe?g|png|webp|gif|avif)$";
+        java.util.regex.Matcher wiki = java.util.regex.Pattern.compile("^(https://upload\\.wikimedia\\.org/.+?)/thumb/(.+?\\.[A-Za-z0-9]+)/[^/]+$").matcher(base); if (wiki.matches()) out.add(wiki.group(1) + "/" + wiki.group(2));
+        if (base.matches("^https://i\\.pinimg\\.com/\\d+x\\d*/.+")) out.add(base.replaceFirst("^(https://i\\.pinimg\\.com)/\\d+x\\d*/", "$1/originals/"));
+        if (base.startsWith("https://preview.redd.it/")) out.add("https://i.redd.it/" + base.substring("https://preview.redd.it/".length()));
+        if (base.startsWith("https://pbs.twimg.com/media/") && query.contains("name=")) out.add(base + "?" + query.replaceAll("name=[a-z0-9]+", "name=orig"));
+        if (base.matches(".*=(s\\d+|w\\d+(-h\\d+)?)(-[a-z0-9-]+)?$") && base.contains("googleusercontent.com")) out.add(base.replaceFirst("=(s\\d+|w\\d+(-h\\d+)?)(-[a-z0-9-]+)?$", "=s0"));
+        String cut = base.replaceFirst("(?i)-\\d{2,4}x\\d{2,4}(?=\\.(jpe?g|png|webp|gif|avif)$)", ""); if (!cut.equals(base)) out.add(cut);                       // WordPress: name-300x200.jpg
+        cut = base.replaceFirst("(?i)_(\\d{2,4}x\\d{0,4}|x\\d{2,4}|pico|icon|thumb|small|compact|medium|large|grande)(?=\\.(jpe?g|png|webp|gif|avif)$)", ""); if (!cut.equals(base)) out.add(cut);   // shops: name_300x300.jpg
+        cut = base.replaceFirst("(?i)[-_.](thumb|thumbnail|small|preview|th)(?=\\.(jpe?g|png|webp|gif|avif)$)", ""); if (!cut.equals(base)) out.add(cut);
+        if (!query.isEmpty() && base.matches(".*" + pic)) {      // size wishes in the address: ?w=640&quality=70
+            StringBuilder keep = new StringBuilder(); boolean dropped = false;
+            for (String part : query.split("&")) { String name = part.split("=")[0].toLowerCase(java.util.Locale.ROOT); if (name.matches("w|h|width|height|resize|fit|crop|quality|q|size|maxwidth|maxheight|dpr|auto|scale|zoom|thumb|thumbnail")) { dropped = true; continue; } if (keep.length() > 0) keep.append('&'); keep.append(part); }
+            if (dropped) out.add(keep.length() == 0 ? base : base + "?" + keep);
+        }
+        out.remove(url); java.util.List<String> list = new java.util.ArrayList<>(out); return list.size() > 4 ? list.subList(0, 4) : list;
+    }
     /** Update 70: a download counts as asked for by the owner when they touched the page within the last eight seconds. */
     static boolean fresh(long touchedAt, long now) { return touchedAt > 0 && now >= touchedAt && now - touchedAt <= 8000; }
     static boolean allowed(String url) {

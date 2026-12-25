@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Update 71: pages stay clear of the phone's bars, drawn keys, look before saving, the largest picture, the pen for a new chat."""
+import os
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def read(*parts): return open(os.path.join(ROOT,*parts),encoding='utf-8').read()
+J=('app','src','main','java','org','genesis','preview')
+VIEW=read(*J,'Viewer.java');VR=read(*J,'ViewerRules.java');MAIN=read(*J,'MainActivity.java');KEY=read(*J,'GenKey.java');ICON=read(*J,'GenIcon.java');GAL=read(*J,'GalleryScreen.java');BOX=read(*J,'Sandbox.java');CI=read('.github','workflows','android-build.yml')
+n=0
+def ok(c,name):
+    global n
+    assert c,name
+    n+=1
+ok('static void clear(final View content) {' in VIEW and 'android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime()' in VIEW,'full-screen pages keep clear of the navigation keys, the status bar, the camera cut-out and the keyboard')
+ok('        immerse(w);\n        clear(content);' in VIEW,'every page of the viewer gets this, the video player included')
+ok('v.setPadding(l0 + l, t0 + t, r0 + r, b0 + b); return in;' in VIEW,'the page keeps its own padding as well')
+ok('Viewer.clear(box);' in BOX,'the game window too')
+ok('GenKey v = new GenKey(a); v.setText(text);' in VIEW and 'case "✕": return GenIcon.CLOSE;' in KEY and 'case "⬇": return GenIcon.DOWNLOAD;' in KEY and 'case "📁": return GenIcon.FOLDER;' in KEY,'the keys of the viewer are drawn signs')
+for word in ('DOWNLOAD = 22','FOLDER = 23','READ = 24','SHARE = 25','INFO = 26','EYE = 27'):
+    ok(word in ICON,'the sign set has: '+word)
+ok('TextView t = new GenKey(a); t.setText(text);' in GAL and '"🖼' not in GAL,'the gallery uses the drawn signs')
+ok('ask.setNeutralButton(Lang.t("Open first", "Erst ansehen")' in VIEW and 'if ("image".equals(k)) picture(a, h, fileUrl, shown, save); else watch(a, h, fileUrl, k, shown, page, save);' in VIEW,'a site download can be looked at before it is saved')
+ok('if (media && ViewerRules.fresh(' not in VIEW,'nothing is saved without the owner choosing Save')
+ok('row.setOnClickListener(v -> {' in VIEW and 'else watch(a, h, u, kind, shown, page, download, listen, sound);' in VIEW,'a listed video or sound opens in the player first; only the arrow saves')
+ok('static String largest(String url, String agent, String page) {' in VIEW and 'if (size > 0 && size >= own) { best = guess; break; }' in VIEW,'a larger version is used only when the website really has it and it is not smaller')
+ok('String at = largest(fileUrl, agent, page); int hops = 0;' in VIEW and 'final String big = largest(url, agent, null);' in VIEW,'the largest version is shown and saved')
+ok('static java.util.List<String> bigger(String url) {' in VR,'the guesses are plain rules that are tested')
+ok('fresh=button("✒️",v->newChat());fresh.setContentDescription("New chat");' in MAIN and '✎' not in MAIN,'the new-chat key carries the pen of the chess name key')
+ok('if (code == 402) problem' in VIEW and 'else if (code == 401 || code == 403) problem' in VIEW,'payment and sign-in walls stay respected')
+ok('update71_test.py' in CI,'this test runs on GitHub')
+print('PASS update71',n,'checks')
