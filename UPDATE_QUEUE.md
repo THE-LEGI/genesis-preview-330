@@ -261,7 +261,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 77 — collecting (not released)
+## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.
 2. The owner can give his own examples (input => output) as fixed tests.
 3. Mini apps: one HTML page with its own interface, opened once in the sealed box; script errors go back to her for repair.
