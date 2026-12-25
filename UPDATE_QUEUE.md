@@ -261,7 +261,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 73 — collecting (not released)
+## Update 73 — released (Gen73)
 1. Discord bot: Gen answers slash commands on the owner's servers with the owner's own bot token (sealed in the Keystore), only while the switch is on, with a notice and Stop.
 2. /music: everybody sees the running song and the queue of Gen's player; play, pause and skip are for the owner after a one-try code from the app.
 3. /chess: a picture of the board with Gen's own pieces and a control pad (eight arrows, pick, next, cancel, resign) against Gen at a chosen Elo or a friend on the server.

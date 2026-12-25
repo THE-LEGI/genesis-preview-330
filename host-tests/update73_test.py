@@ -68,4 +68,7 @@ ok('sessionHandler.removeCallbacks(studyTick);if(studyStandby){studyStandby=fals
 ok('private void endBackgroundIfIdle(){studyStandby=false;studyHidden=false;' in MAIN,'coming back ends the standby')
 ok('unlocked&&active&&(resumed||studyStandby)&&!closed&&!busy' in MAIN and 'if(selfStudy&&unlocked&&(resumed||studyStandby))sessionHandler.postDelayed(studyTick,90000);' in MAIN,'the same quiet-check and the same timer as on screen')
 ok("research.study_limit(_core)" in BR,'the daily limit still counts')
+q=MAIN[MAIN.index('private boolean quietNow(){'):];q=q[:q.index('\n')]
+ok('question.getText()' not in q and '!typingNow()' in q and 'waiting.isEmpty()' in q,'an unsent text does not hold her back; only typing right now does')
+ok('private void sendChat(boolean voiceAutomatic){if(!unlocked)return;if(busy){if(!voiceAutomatic)queueMessage();return;}' in MAIN and 'root.post(this::nextWaiting);' in MAIN,'a message sent during a study waits and is answered right after it')
 print('PASS update73',n,'checks')

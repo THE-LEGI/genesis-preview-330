@@ -100,7 +100,7 @@ ok('_action_owner_auth(data)' in m and "data.get('confirmed') is not True" in m,
 ok("_core.setting('self_study','0')=='1'" in BRIDGE and "'self_study_left'" in BRIDGE,'status tells the app')
 m=re.search(r'private boolean studyReady\(\)\{return (.*?);\}',JAVA).group(1)+' '+re.search(r'private boolean quietNow\(\)\{return (.*?);\}',JAVA).group(1)  # Update 72: the quiet part has its own name
 assert 'quietNow()' in re.search(r'private boolean studyReady\(\)\{return (.*?);\}',JAVA).group(1)
-for need in ('selfStudy','online','unlocked','resumed','!busy','!Viewer.showing()','taskList==null','waiting.isEmpty()','!deviceLocked()','dialogs.isEmpty()','question.getText().toString().trim().isEmpty()'):
+for need in ('selfStudy','online','unlocked','resumed','!busy','!Viewer.showing()','taskList==null','waiting.isEmpty()','!deviceLocked()','dialogs.isEmpty()','!typingNow()'):
     ok(need in m,'she only starts when: '+need)
 ok('postDelayed(studyTick,90000)' in JAVA and 'onPause(){keepDraft();sessionHandler.removeCallbacks(studyTick);' in JAVA,'only after a quiet moment, never after leaving')
 ok('this::selfStudyMenu' in JAVA and 'call("self_study",new JSONObject().put("enabled",next).put("confirmed",true).put("password",pass))' in JAVA,'switch on the Memory tab')

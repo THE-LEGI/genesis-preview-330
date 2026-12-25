@@ -43,6 +43,9 @@ public class MainActivity extends Activity {
     private final Runnable studyTick=this::maybeStudy;
     /** Update 73: self-study also runs while Gen is in the background (still in the list of open apps). studyStandby: the visible notice is up and she may study; studyHidden: the running study began while Gen was not on screen. */
     private boolean studyStandby,studyHidden;
+    /** Update 73: an unsent text in the chat box no longer holds her back. She only waits while the owner is typing right now (last key under a minute ago, Gen on screen), so the keyboard is not taken away mid-word. */
+    private long typedAt;
+    private boolean typingNow(){return resumed&&typedAt>0&&android.os.SystemClock.elapsedRealtime()-typedAt<60000L;}
     private static String standbyLine(){return Lang.t("Self-study is on. I look for things to learn while Gen stays open in the background.","Selbststudium ist an. Ich suche nach Lernstoff, solange Gen im Hintergrund offen bleibt.");}
     /** Only with password protection off: with it on, Gen locks in the background and nothing runs while she is locked. */
     private boolean standbyAllowed(){return stayOpen()&&selfStudy&&online&&!closed&&taskList==null;}
@@ -670,7 +673,7 @@ public class MainActivity extends Activity {
         question.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){if(voiceTurns.pending(voiceTurns.epoch())){voiceTurns.cancelAutomatic();if(voiceReady())voiceState("Draft edited · tap Send when ready.",false);}}
-            public void afterTextChanged(android.text.Editable s){}
+            public void afterTextChanged(android.text.Editable s){typedAt=android.os.SystemClock.elapsedRealtime();}
         });
         Button talk=button("🎤",v->dictation());talk.setContentDescription(Lang.t("Speak instead of typing","Sprechen statt tippen"));talk.setMinWidth(0);talk.setMinimumWidth(0);talk.setPadding(0,0,0,0);talk.setBackground(actionBackground(Color.TRANSPARENT));
         talk.setOnLongClickListener(v->{if(!busy)new PrivateDialogBuilder(this).setTitle("Dictation").setItems(new String[]{"Offline Android recognition","Online Whisper recognition"},(d,i)->{if(i==0)dictation();else cloudDictation();}).setNegativeButton("Cancel",null).show();return true;});
@@ -3419,7 +3422,7 @@ public class MainActivity extends Activity {
     private void studySoon(){sessionHandler.removeCallbacks(studyTick);if(selfStudy&&unlocked&&(resumed||studyStandby))sessionHandler.postDelayed(studyTick,90000);}
     private boolean studyReady(){return selfStudy&&online&&quietNow()&&android.os.SystemClock.elapsedRealtime()>=studyIdleUntil;}
     /** Update 72: Gen is open, unlocked and the owner is not doing anything in it right now. */
-    private boolean quietNow(){return unlocked&&active&&(resumed||studyStandby)&&!closed&&!busy&&!Viewer.showing()&&taskList==null&&!taskPaused&&currentTab==0&&waiting.isEmpty()&&question.getText().toString().trim().isEmpty()&&(!deviceLocked()||studyStandby&&!resumed)&&dialogs.isEmpty()&&!(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()));}
+    private boolean quietNow(){return unlocked&&active&&(resumed||studyStandby)&&!closed&&!busy&&!Viewer.showing()&&taskList==null&&!taskPaused&&currentTab==0&&waiting.isEmpty()&&!typingNow()&&(!deviceLocked()||studyStandby&&!resumed)&&dialogs.isEmpty()&&!(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()));}
     /** The switch is the owner's standing approval. Turning it on asks like every other action; nothing runs while Gen is locked or closed. */
     private void selfStudyMenu(){
         if(!unlocked||busy)return;final boolean next=!selfStudy;final EditText password=actionPassword();
