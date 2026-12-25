@@ -190,6 +190,18 @@ final class DiscordRules {
         return o.toString();
     }
     Chess game(String id) { return chess.get(id); }
+    /** Discord's newer message layout: text, then the picture across the whole message width, then the keys. It shows a picture much larger than the classic form. */
+    static final int LAYOUT_V2 = 1 << 15;
+    static JSONObject large(JSONObject data, String file) throws JSONException {
+        JSONArray parts = new JSONArray().put(new JSONObject().put("type", 10).put("content", data.optString("content")))
+            .put(new JSONObject().put("type", 12).put("items", new JSONArray().put(new JSONObject().put("media", new JSONObject().put("url", "attachment://" + file)))));
+        JSONArray rows = data.optJSONArray("components"); for (int i = 0; rows != null && i < rows.length(); i++) parts.put(rows.get(i));
+        return new JSONObject().put("flags", LAYOUT_V2).put("components", parts).put("attachments", new JSONArray().put(new JSONObject().put("id", 0).put("filename", file))).put("allowed_mentions", new JSONObject().put("parse", new JSONArray()));
+    }
+    /** The classic form, used when Discord refuses the newer one: the picture inside an embed. */
+    static JSONObject classic(JSONObject data, String file) throws JSONException {
+        return new JSONObject(data.toString()).put("attachments", new JSONArray().put(new JSONObject().put("id", 0).put("filename", file))).put("embeds", new JSONArray().put(new JSONObject().put("image", new JSONObject().put("url", "attachment://" + file))));
+    }
     /** Gen's move. She thinks at most about a second here, because Discord wants its answer within three. */
     /** Gen makes her move. The frame of the person stays where it is; her move is marked on the picture. */
     private void genTurn(Chess g) {

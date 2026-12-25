@@ -16,7 +16,7 @@ Diese Version ist weder auf einem echten Handy noch mit dem echten Discord getes
 
 **/chess**
 - `/chess` startet eine Partie gegen Gen (Farbe und Elo wählbar) oder gegen einen Freund auf dem Server.
-- Das Brett kommt als Bild mit deinen Figuren und Farben aus Gen. Darunter liegt ein Steuerfeld: acht Pfeile bewegen den Rahmen, ✔ wählt eine Figur und dann ihr Feld.
+- Das Brett kommt als großes Bild mit deinen Figuren und Farben aus Gen. Darunter liegt ein Steuerfeld: acht Pfeile bewegen den Rahmen, ✔ wählt eine Figur und dann ihr Feld.
 - „Nächste“ springt zur nächsten Figur oder zum nächsten möglichen Feld, ✖ lässt los, 🏳 gibt auf (mit Nachfrage).
 - Rochade: König zwei Felder ziehen. En passant und Umwandlung gehen mit denselben Tasten.
 
@@ -47,7 +47,7 @@ This version is tested neither on a real phone nor with the real Discord. The ru
 
 **/chess**
 - `/chess` starts a game against Gen (colour and Elo to choose) or against a friend on the server.
-- The board comes as a picture with your pieces and colours from Gen. Below it is a control pad: eight arrows move the frame, ✔ picks a piece and then its square.
+- The board comes as a large picture with your pieces and colours from Gen. Below it is a control pad: eight arrows move the frame, ✔ picks a piece and then its square.
 - "Next" jumps to the next piece or the next possible square, ✖ lets go, 🏳 resigns (it asks first).
 - Castling: move the king two squares. En passant and promotion work with the same keys.
 
