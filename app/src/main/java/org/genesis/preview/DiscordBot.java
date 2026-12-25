@@ -212,12 +212,20 @@ public final class DiscordBot extends Service {
         }
     }
 
-    private static JSONObject http(String method, String url, String token, String body) throws IOException {
+    private static JSONObject http(String method, String url, String token, String body) throws IOException { return http(method, url, token, body, null); }
+    /** With a picture the answer goes as two parts: the message as JSON and the PNG as its file 0. */
+    private static JSONObject http(String method, String url, String token, String body, byte[] png) throws IOException {
         HttpsURLConnection c = (HttpsURLConnection) new java.net.URL(url).openConnection();
         try {
             c.setRequestMethod(method); c.setConnectTimeout(10000); c.setReadTimeout(15000); c.setInstanceFollowRedirects(false);
             c.setRequestProperty("User-Agent", "DiscordBot (https://discord.com/developers, 1.0)"); if (token != null) c.setRequestProperty("Authorization", "Bot " + token);
-            if (body != null) { byte[] b = body.getBytes(StandardCharsets.UTF_8); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json"); c.setFixedLengthStreamingMode(b.length); try (OutputStream o = c.getOutputStream()) { o.write(b); } }
+            if (body != null && png != null) {
+                String edge = "gen" + Long.toHexString(new java.security.SecureRandom().nextLong()) + Long.toHexString(System.nanoTime());
+                java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream(png.length + body.length() + 400);
+                all.write(("--" + edge + "\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n").getBytes(StandardCharsets.UTF_8)); all.write(body.getBytes(StandardCharsets.UTF_8));
+                all.write(("\r\n--" + edge + "\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\"board.png\"\r\nContent-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8)); all.write(png); all.write(("\r\n--" + edge + "--\r\n").getBytes(StandardCharsets.UTF_8));
+                c.setDoOutput(true); c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + edge); c.setFixedLengthStreamingMode(all.size()); try (OutputStream o = c.getOutputStream()) { all.writeTo(o); }
+            } else if (body != null) { byte[] b = body.getBytes(StandardCharsets.UTF_8); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json"); c.setFixedLengthStreamingMode(b.length); try (OutputStream o = c.getOutputStream()) { o.write(b); } }
             int code = c.getResponseCode(); JSONObject out = new JSONObject(); try { out.put("code", code); } catch (org.json.JSONException ignored) {}
             try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) { if (in != null) { byte[] buf = new byte[4096]; int n, total = 0; while ((n = in.read(buf)) > 0 && total < 262144) total += n; } }
             return out;
@@ -235,8 +243,53 @@ public final class DiscordBot extends Service {
             String id = interaction.optString("id"), reply = interaction.optString("token"); if (!id.matches("\\d{5,25}") || !reply.matches("[A-Za-z0-9_.-]{20,400}")) return;
             String ownerBefore = rules.owner; JSONObject body = rules.handle(interaction); if (body == null) return;
             if (!rules.owner.equals(ownerBefore)) { prefs(this).edit().putString("owner", rules.owner).apply(); tell(); }
-            int code = http("POST", API + "/interactions/" + id + "/" + reply + "/callback", null, body.toString()).optInt("code"); if (code >= 300) DiagLog.add("discord", "answer refused: " + code);
+            byte[] png = null; JSONObject data = body.optJSONObject("data");
+            if (data != null && data.has("_board")) {
+                JSONObject board = (JSONObject) data.remove("_board"); String plain = String.valueOf(data.remove("_text")); png = picture(board);
+                if (png != null) data.put("attachments", new org.json.JSONArray().put(new JSONObject().put("id", 0).put("filename", "board.png"))).put("embeds", new org.json.JSONArray().put(new JSONObject().put("image", new JSONObject().put("url", "attachment://board.png"))));
+                else data.put("content", data.optString("content") + "\n" + plain).put("attachments", new org.json.JSONArray()).put("embeds", new org.json.JSONArray());      // no picture possible: the board as text
+            }
+            int code = http("POST", API + "/interactions/" + id + "/" + reply + "/callback", null, body.toString(), png).optInt("code"); if (code >= 300) DiagLog.add("discord", "answer refused: " + code);
         } catch (Exception e) { DiagLog.add("discord", "answer failed: " + e.getClass().getSimpleName()); }
+    }
+
+    // ---------------------------------------------------------------- the chess picture, with the board and pieces chosen in Gen
+
+    /** Draws the position with the owner's board colour and piece set: last move, picked piece, its squares and the frame of the control pad. Null when drawing fails. */
+    private byte[] picture(JSONObject b) {
+        android.graphics.Bitmap bmp = null;
+        try {
+            ChessRules pos = new ChessRules(b.getString("fen")); int view = b.optInt("view", 1), cursor = b.optInt("cursor", -1), selected = b.optInt("selected", -1), from = b.optInt("from", -1), to = b.optInt("to", -1);
+            org.json.JSONArray marks = b.optJSONArray("targets"); boolean[] target = new boolean[64]; for (int i = 0; marks != null && i < marks.length(); i++) { int t = marks.optInt(i, -1); if (t >= 0 && t < 64) target[t] = true; }
+            SharedPreferences look = getSharedPreferences(ChessScreen.PREF, MODE_PRIVATE);
+            int board = Math.max(0, Math.min(ChessTint.BOARDS - 1, look.getInt("board", ChessTint.FIRST))), set = Math.max(0, Math.min(ChessTint.SETS.length - 1, look.getInt("set", 3))); boolean original = look.getBoolean("original", false);
+            int[] tones = ChessTint.tones(board); final int cell = 64, edge = 22, size = cell * 8 + edge * 2;
+            bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas c = new android.graphics.Canvas(bmp);
+            android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG); c.drawColor(0xFF1E1D2B);
+            p.setTextSize(15); p.setTextAlign(android.graphics.Paint.Align.CENTER); p.setFakeBoldText(true);
+            for (int row = 0; row < 8; row++) for (int col = 0; col < 8; col++) {
+                int r = view == 1 ? 7 - row : row, f = view == 1 ? col : 7 - col, sq = r * 8 + f, x = edge + col * cell, y = edge + row * cell, v = pos.sq[sq];
+                p.setStyle(android.graphics.Paint.Style.FILL); p.setColor(tones[((r + f) & 1) == 1 ? 0 : 1]); c.drawRect(x, y, x + cell, y + cell, p);
+                if (sq == from || sq == to) { p.setColor(0x66F2C94C); c.drawRect(x, y, x + cell, y + cell, p); }
+                if (sq == selected) { p.setColor(0x8834C759); c.drawRect(x, y, x + cell, y + cell, p); }
+                if (v != 0) { android.graphics.Bitmap art = ChessArt.piece(this, set, original ? ChessArt.ORIGINAL : board, v); if (art != null) c.drawBitmap(art, null, new android.graphics.Rect(x + 3, y + 3, x + cell - 3, y + cell - 3), p); }
+                if (target[sq]) {
+                    if (v == 0) { p.setColor(0xCC34C759); c.drawCircle(x + cell / 2f, y + cell / 2f, cell * 0.17f, p); p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(0xFF10331B); c.drawCircle(x + cell / 2f, y + cell / 2f, cell * 0.17f, p); }
+                    else { p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(6); p.setColor(0xE6FF453A); c.drawCircle(x + cell / 2f, y + cell / 2f, cell * 0.43f, p); }      // a red ring: this piece can be taken
+                }
+            }
+            if (cursor >= 0 && cursor < 64) {
+                int r = cursor >> 3, f = cursor & 7, col = view == 1 ? f : 7 - f, row = view == 1 ? 7 - r : r, x = edge + col * cell, y = edge + row * cell;
+                p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(9); p.setColor(0xFF000000); c.drawRect(x + 4, y + 4, x + cell - 4, y + cell - 4, p); p.setStrokeWidth(5); p.setColor(0xFF00E5FF); c.drawRect(x + 4, y + 4, x + cell - 4, y + cell - 4, p);
+            }
+            p.setStyle(android.graphics.Paint.Style.FILL); p.setColor(0xFFD8D6F0);
+            for (int i = 0; i < 8; i++) {
+                String file = String.valueOf((char) ('a' + (view == 1 ? i : 7 - i))), rank = String.valueOf(view == 1 ? 8 - i : i + 1); float mid = edge + i * cell + cell / 2f;
+                c.drawText(file, mid, size - 6, p); c.drawText(file, mid, 16, p); c.drawText(rank, edge / 2f, mid + 5, p); c.drawText(rank, size - edge / 2f, mid + 5, p);
+            }
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(65536); return bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out) ? out.toByteArray() : null;
+        } catch (Exception | OutOfMemoryError e) { DiagLog.add("discord", "no board picture: " + e.getClass().getSimpleName()); return null; }
+        finally { if (bmp != null) bmp.recycle(); }
     }
 
     // ---------------------------------------------------------------- the phone side: Gen's own music player

@@ -21,7 +21,7 @@ ok('private static final String CHANNEL = "genesis_discord", KEY = "genesis_disc
 ok('again.matches("[a-z0-9.-]{1,80}\\\\.discord\\\\.gg") ? again : "gateway.discord.gg"' in BOT and 'new GenSocket(session == null ? "gateway.discord.gg" : host, 443, "/?v=10&encoding=json", true)' in BOT,'the gateway is always a discord.gg host over TLS')
 ok('p.setEndpointIdentificationAlgorithm("HTTPS")' in SOCK and 'TrustManager' not in SOCK and 'HostnameVerifier' not in SOCK and 'TrustManager' not in BOT and 'HostnameVerifier' not in BOT,'the certificate and host name checks stay on')
 ok('c.setInstanceFollowRedirects(false)' in BOT,'no redirects with the token')
-ok('if (token != null) c.setRequestProperty("Authorization", "Bot " + token);' in BOT and '"/callback", null, body.toString())' in BOT,'the token is sent only where Discord needs it')
+ok('if (token != null) c.setRequestProperty("Authorization", "Bot " + token);' in BOT and '"/callback", null, body.toString(), png)' in BOT,'the token is sent only where Discord needs it')
 ok('!id.matches("\\\\d{5,25}") || !reply.matches("[A-Za-z0-9_.-]{20,400}")' in BOT,'what goes into an address is checked first')
 # What it may do
 ok('static final int INTENTS = 1;' in RULES,'no message reading is asked for')
@@ -45,6 +45,12 @@ ok('if (!application.matches("\\\\d{5,25}") || version.equals(prefs(this).getStr
 # The screen
 ok('p.addView(row("🤖",Lang.t("Discord bot","Discord-Bot"),discordLine(),this::discordMenu));' in MAIN and 'DiscordBot.resume(this);' in MAIN,'settings row; the bot comes back when Gen opens and the switch is on')
 for word in ('Lang.t("Owner code for /gen claim","Besitzer-Code für /gen claim")','Lang.t("Invite the bot to a server","Bot auf einen Server einladen")','Lang.t("Forget the token","Token vergessen")','Lang.t("How to set it up","So richtest du es ein")'):ok(word in MAIN,word)
+# The chess pad: a picture with Gen's own board and pieces, eight directions and a few action keys
+ok('private static final String[] DIRS = {"nw", "n", "ne", "w", "e", "sw", "s", "se"};' in RULES and 'key(id, "ok", "✔", 3, false)' in RULES and '"🏳 Resign", 4, false)' in RULES and 'key(id, "pq", "♛ Queen", 1, false)' in RULES,'eight directions, pick, next, cancel, resign, and the four pieces for a pawn')
+ok('ChessArt.piece(this, set, original ? ChessArt.ORIGINAL : board, v)' in BOT and 'getSharedPreferences(ChessScreen.PREF, MODE_PRIVATE)' in BOT,'the picture uses the board and pieces chosen in Gen')
+ok('name=\\"payload_json\\"' in BOT and 'name=\\"files[0]\\"; filename=\\"board.png\\"' in BOT and '"attachment://board.png"' in BOT,'the picture travels with the answer')
+ok('data.remove("_board")' in BOT and 'data.remove("_text")' in BOT and '// no picture possible: the board as text' in BOT,'inner fields never reach Discord; text board as fallback')
+ok('parseMove' not in RULES and 'sub("move"' not in RULES,'no typed moves any more')
 ok('Base64.getEncoder' not in SOCK+BOT and 'import java.util.Base64' not in SOCK+BOT,'works on Android 7 too')
 ok('org.genesis.preview.GenSocketTest' in CI and 'org.genesis.preview.DiscordRulesTest' in CI and 'update73_test.py' in CI,'all three tests run on GitHub')
 print('PASS update73',n,'checks')

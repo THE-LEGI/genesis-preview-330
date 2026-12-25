@@ -39,7 +39,16 @@ final class DiscordRules {
 
     DiscordRules(Phone phone, Random random) { this.phone = phone; this.random = random; }
 
-    static final class Chess { ChessRules board = new ChessRules(); int human = 1, elo = 800; String last = ""; }
+    /** One chess game on Discord. Players are Discord user ids, "gen" for her, "" for a seat that is still free. */
+    static final class Chess {
+        ChessRules board = new ChessRules(); boolean gen = true; String white = "", black = ""; int elo = 800;
+        int cursor = 12, selected = -1, promoFrom = -1, promoTo = -1, lastFrom = -1, lastTo = -1; List<Integer> targets = new java.util.ArrayList<>();
+        String last = "", resigned = "", asking = "";
+        String seat(int side) { return side == 1 ? white : black; }
+        boolean over() { return !resigned.isEmpty() || board.status() != ChessRules.PLAYING; }
+        /** The side the picture is seen from: against Gen the person's side, with two people the side to move. */
+        int view() { return gen ? ("gen".equals(white) ? -1 : 1) : (over() ? 1 : board.side); }
+    }
     static final class Tic { TicTacRules r; String x = "", o = ""; boolean gen; int level; }
 
     // ---------------------------------------------------------------- gateway messages
@@ -79,12 +88,10 @@ final class DiscordRules {
             sub("now", "The song that is playing"), sub("queue", "What comes next"),
             sub("play", "Owner: play a song from the phone's own music", option(3, "song", "Title or artist", true)),
             sub("pause", "Owner: pause"), sub("resume", "Owner: go on"), sub("next", "Owner: next song"), sub("previous", "Owner: previous song")));
-        all.put(command("chess", "Play chess against Gen",
-            sub("new", "Start a game",
-                option(3, "side", "Your colour", false).put("choices", new JSONArray().put(choice("White", "white")).put(choice("Black", "black")).put(choice("Random", "random"))),
-                option(4, "elo", "Gen's strength, " + ChessBrain.ELO_MIN + " to " + ChessBrain.ELO_MAX, false).put("min_value", ChessBrain.ELO_MIN).put("max_value", ChessBrain.ELO_MAX)),
-            sub("move", "Make your move", option(3, "move", "For example e4, Nf3, O-O or e2e4", true)),
-            sub("board", "Show the board"), sub("resign", "Give up this game")));
+        all.put(command("chess", "Chess with a control pad, against Gen or a friend here",
+            option(3, "opponent", "Against whom", false).put("choices", new JSONArray().put(choice("Gen", "gen")).put(choice("A friend here", "friend"))),
+            option(3, "side", "Your colour", false).put("choices", new JSONArray().put(choice("White", "white")).put(choice("Black", "black")).put(choice("Random", "random"))),
+            option(4, "elo", "Gen's strength, " + ChessBrain.ELO_MIN + " to " + ChessBrain.ELO_MAX, false).put("min_value", ChessBrain.ELO_MIN).put("max_value", ChessBrain.ELO_MAX)));
         all.put(command("tictactoe", "Tic Tac Toe with buttons",
             option(3, "opponent", "Against whom", false).put("choices", new JSONArray().put(choice("Gen", "gen")).put(choice("A friend here", "friend"))),
             option(4, "size", "Board size", false).put("choices", new JSONArray().put(choice("3 x 3", 3)).put(choice("4 x 4", 4)).put(choice("5 x 5", 5))),
@@ -119,7 +126,7 @@ final class DiscordRules {
         if (type == 1) return new JSONObject().put("type", 1);
         if (user.isEmpty()) return null;
         JSONObject data = i.optJSONObject("data"); if (data == null) return null;
-        if (type == 3) return button(user, data.optString("custom_id"));
+        if (type == 3) { String cid = data.optString("custom_id"); return cid.startsWith("ch:") ? chessPress(user, cid) : button(user, cid); }
         if (type != 2) return null;
         String name = data.optString("name"); JSONArray options = data.optJSONArray("options"); JSONObject first = options == null ? null : options.optJSONObject(0);
         boolean hasSub = first != null && first.optInt("type") == 1; String subName = hasSub ? first.optString("name") : ""; Map<String, Object> v = values(hasSub ? first.optJSONArray("options") : options);
@@ -127,7 +134,7 @@ final class DiscordRules {
         switch (name) {
             case "gen": return "claim".equals(subName) ? claim(user, String.valueOf(v.get("code"))) : say(HELP, true);
             case "music": return music(user, subName, v);
-            case "chess": return chessCommand(channel + ":" + user, subName, v);
+            case "chess": return chessStart(user, v);
             case "tictactoe": return ticStart(user, v);
             default: return say("I do not know this command.", true);
         }
@@ -135,7 +142,7 @@ final class DiscordRules {
 
     static final String HELP = "I am **Gen**, an AI that lives on her owner's phone. This bot is part of the app, so I am only here while the phone is on.\n"
         + "• `/music now` and `/music queue` show what plays on the phone. Play, pause and skip are for my owner.\n"
-        + "• `/chess new` starts a game against me, `/chess move` plays, for example `e4` or `Nf3`.\n"
+        + "• `/chess` starts a game against me or a friend here. You play with the control pad under the board: arrows move the frame, ✔ picks a piece and then its square.\n"
         + "• `/tictactoe` starts a round with buttons, against me or a friend here.\n"
         + "I only answer these commands and my own buttons. I read no other messages.";
 
@@ -182,35 +189,11 @@ final class DiscordRules {
         o.append("  ").append(from == 1 ? "a b c d e f g h" : "h g f e d c b a").append("\n```");
         return o.toString();
     }
-    /** The legal move a player means: short notation (e4, Nf3, exd5, O-O, e8=Q) or squares (e2e4, e7e8q). 0 when none or more than one fits. */
-    static int parseMove(ChessRules b, String typed) {
-        if (typed == null) return 0; String t = typed.trim().replace("0", "O").replaceAll("[+#!?\\s]", ""); if (t.isEmpty() || t.length() > 8) return 0;
-        String lower = t.toLowerCase(java.util.Locale.ROOT);
-        if (lower.matches("[a-h][1-8][-x]?[a-h][1-8]=?[qrbn]?")) {
-            String s = lower.replaceAll("[-x=]", ""); int promo = s.length() == 5 ? " nbrq".indexOf(s.charAt(4)) + 1 : 0;
-            int m = b.find(ChessRules.square(s.substring(0, 2)), ChessRules.square(s.substring(2, 4)), promo); if (m != 0) return m;
-        }
-        String want = t.replaceAll("[x=]", ""); int exact = 0, loose = 0, exactCount = 0, looseCount = 0;
-        for (int m : b.legalList()) {
-            String san = b.san(m).replaceAll("[+#x=]", "");
-            if (san.equals(want)) { exact = m; exactCount++; }
-            if (san.equalsIgnoreCase(want)) { loose = m; looseCount++; }
-        }
-        return exactCount == 1 ? exact : exactCount == 0 && looseCount == 1 ? loose : 0;
-    }
-    private static String ending(ChessRules b, int human) {
-        switch (b.status()) {
-            case ChessRules.MATE: return b.side == human ? "Checkmate. I won this one." : "Checkmate. You won!";
-            case ChessRules.STALEMATE: return "Stalemate. A draw.";
-            case ChessRules.DRAW_FIFTY: return "Draw: fifty moves without a capture or a pawn move.";
-            case ChessRules.DRAW_REPEAT: return "Draw: the same position came three times.";
-            case ChessRules.DRAW_MATERIAL: return "Draw: not enough pieces left to mate.";
-            default: return "";
-        }
-    }
+    Chess game(String id) { return chess.get(id); }
     /** Gen's move. She thinks at most about a second here, because Discord wants its answer within three. */
-    private String genMove(Chess g) {
-        if (g.board.status() != ChessRules.PLAYING) return "";
+    /** Gen makes her move. The frame of the person stays where it is; her move is marked on the picture. */
+    private void genTurn(Chess g) {
+        if (g.over()) return;
         int m = g.board.startedNormally() ? ChessBook.move(g.board, random) : 0;
         if (m == 0) {
             ChessRules copy = new ChessRules(g.board.fen()); ChessBrain brain = new ChessBrain(copy, random.nextLong());
@@ -218,32 +201,117 @@ final class DiscordRules {
             else m = brain.choose(ChessBrain.depthFor(g.elo), Math.min(1100, ChessBrain.millisFor(g.elo)), ChessBrain.noiseFor(g.elo));
             if (!g.board.legalList().contains(m)) { List<Integer> all = g.board.legalList(); m = all.get(random.nextInt(all.size())); }
         }
-        String san = g.board.san(m); g.board.make(m); return san;
+        play(g, m);
     }
-    private JSONObject chessCommand(String key, String sub, Map<String, Object> v) throws JSONException {
-        Chess g = chess.get(key);
-        if ("new".equals(sub)) {
-            g = new Chess(); String side = String.valueOf(v.get("side")); g.human = "black".equals(side) ? -1 : "random".equals(side) ? (random.nextBoolean() ? 1 : -1) : 1;
-            Object elo = v.get("elo"); if (elo instanceof Number) g.elo = Math.max(ChessBrain.ELO_MIN, Math.min(ChessBrain.ELO_MAX, ((Number) elo).intValue()));
-            chess.put(key, g); String mine = g.human == -1 ? genMove(g) : "";
-            return say("♟ New game. You play " + (g.human == 1 ? "White" : "Black") + ", I play at about Elo " + g.elo + "." + (mine.isEmpty() ? " Your move: `/chess move`." : " I open with **" + mine + "**. Your move.") + "\n" + draw(g.board, g.human), false);
-        }
-        if (g == null) return say("You have no game here. Start one with `/chess new`.", true);
-        if ("board".equals(sub)) return say((g.board.status() == ChessRules.PLAYING ? (g.board.side == g.human ? "Your move." : "My move.") : ending(g.board, g.human)) + (g.last.isEmpty() ? "" : " Last: " + g.last + ".") + "\n" + draw(g.board, g.human), false);
-        if ("resign".equals(sub)) { chess.remove(key); return say("You resigned. Good game. `/chess new` starts another.", false); }
-        if ("move".equals(sub)) {
-            if (g.board.status() != ChessRules.PLAYING) return say("This game is over. " + ending(g.board, g.human) + " Start another with `/chess new`.", true);
-            if (g.board.side != g.human) { String mine = genMove(g); g.last = mine; }
-            String typed = plain(String.valueOf(v.get("move")), 10); int m = parseMove(g.board, typed);
-            if (m == 0) return say("I cannot play \"" + typed + "\" here. Write it like `e4`, `Nf3`, `exd5`, `O-O` or `e2e4`.", true);
-            String yours = g.board.san(m); g.board.make(m); String mine = genMove(g); g.last = mine.isEmpty() ? yours : yours + ", then " + mine;
-            String end = ending(g.board, g.human);
-            String line = "You: **" + yours + "**" + (mine.isEmpty() ? "" : " · Gen: **" + mine + "**") + (end.isEmpty() ? (g.board.inCheck() ? " · Check!" : "") : " · " + end);
-            return say(line + "\n" + draw(g.board, g.human), false);
-        }
-        return say("I do not know this chess command.", true);
-    }
+    /** The eight directions of the pad as (file, rank) steps on the picture: right and up are positive. */
+    private static final String[] DIRS = {"nw", "n", "ne", "w", "e", "sw", "s", "se"};
+    private static final int[][] STEP = {{-1, 1}, {0, 1}, {1, 1}, {-1, 0}, {1, 0}, {-1, -1}, {0, -1}, {1, -1}};
+    private static final String[] ARROW = {"↖", "↑", "↗", "←", "→", "↙", "↓", "↘"};
+    private int chessCount;
 
+    private JSONObject chessStart(String user, Map<String, Object> v) throws JSONException {
+        Chess g = new Chess(); g.gen = !"friend".equals(String.valueOf(v.get("opponent")));
+        String side = String.valueOf(v.get("side")); int mine = "black".equals(side) ? -1 : "random".equals(side) ? (random.nextBoolean() ? 1 : -1) : 1;
+        Object elo = v.get("elo"); if (elo instanceof Number) g.elo = Math.max(ChessBrain.ELO_MIN, Math.min(ChessBrain.ELO_MAX, ((Number) elo).intValue()));
+        if (mine == 1) { g.white = user; g.black = g.gen ? "gen" : ""; } else { g.black = user; g.white = g.gen ? "gen" : ""; }
+        if (g.gen && mine == -1) genTurn(g);
+        g.cursor = mine == 1 ? ChessRules.square("e2") : ChessRules.square("e7");
+        String id = Integer.toString(++chessCount, 36) + Integer.toString(random.nextInt(1296), 36); chess.put(id, g);
+        return new JSONObject().put("type", FLAG_TEXT).put("data", chessData(id, g));
+    }
+    private boolean play(Chess g, int m) {
+        if (m == 0 || !g.board.legalList().contains(m)) return false;
+        g.last = g.board.san(m); g.lastFrom = ChessRules.from(m); g.lastTo = ChessRules.to(m); g.board.make(m); g.selected = -1; g.targets.clear(); g.promoFrom = g.promoTo = -1; return true;
+    }
+    private static String who(String seat, String colour) { return ("gen".equals(seat) ? "Gen" : seat.isEmpty() ? "free seat, press a button to join" : "<@" + seat + ">") + " (" + colour + ")"; }
+    private static String chessState(Chess g) {
+        if (!g.resigned.isEmpty()) return (g.resigned.equals(g.white) ? "White" : "Black") + " resigned. " + (g.resigned.equals(g.white) ? "Black" : "White") + " wins.";
+        switch (g.board.status()) {
+            case ChessRules.MATE: return "Checkmate. " + (g.board.side == 1 ? "Black" : "White") + " wins" + (g.gen ? ("gen".equals(g.seat(-g.board.side)) ? ". That one is mine." : ". Well played!") : "!");
+            case ChessRules.STALEMATE: return "Stalemate. A draw.";
+            case ChessRules.DRAW_FIFTY: return "Draw: fifty moves without a capture or a pawn move.";
+            case ChessRules.DRAW_REPEAT: return "Draw: the same position came three times.";
+            case ChessRules.DRAW_MATERIAL: return "Draw: not enough pieces left to mate.";
+            default: break;
+        }
+        String turn = (g.board.side == 1 ? "White" : "Black") + " to move" + (g.board.inCheck() ? " · Check!" : "");
+        if (g.promoTo >= 0) return turn + " · choose the new piece for " + ChessRules.name(g.promoTo);
+        return turn + " · frame on " + ChessRules.name(g.cursor) + (g.selected >= 0 ? " · picked " + ChessRules.name(g.selected) + ", move the frame to a marked square and press ✔" : " · press ✔ on a piece to pick it");
+    }
+    private static JSONObject key(String id, String act, String label, int style, boolean off) throws JSONException { return new JSONObject().put("type", 2).put("style", style).put("label", label).put("custom_id", "ch:" + id + ":" + act).put("disabled", off); }
+    private static JSONObject row(JSONObject... keys) throws JSONException { JSONArray a = new JSONArray(); for (JSONObject k : keys) a.put(k); return new JSONObject().put("type", 1).put("components", a); }
+
+    /** The message of a chess game: a status line, the control pad, and what the picture must show ("_board", drawn by the app; "_text" when no picture can be sent). */
+    private JSONObject chessData(String id, Chess g) throws JSONException {
+        JSONArray rows = new JSONArray();
+        if (!g.over()) {
+            if (!g.asking.isEmpty()) rows.put(row(key(id, "ry", "Yes, resign", 4, false), key(id, "rn", "No, play on", 2, false)));
+            else if (g.promoTo >= 0) rows.put(row(key(id, "pq", "♛ Queen", 1, false), key(id, "pr", "♜ Rook", 2, false), key(id, "pb", "♝ Bishop", 2, false), key(id, "pn", "♞ Knight", 2, false), key(id, "cancel", "✖", 2, false)));
+            else {
+                rows.put(row(key(id, "nw", ARROW[0], 2, false), key(id, "n", ARROW[1], 2, false), key(id, "ne", ARROW[2], 2, false), key(id, "next", g.selected >= 0 ? "⏭ Next square" : "⏭ Next piece", 2, false)));
+                rows.put(row(key(id, "w", ARROW[3], 2, false), key(id, "ok", "✔", 3, false), key(id, "e", ARROW[4], 2, false), key(id, "cancel", "✖ Cancel", 2, g.selected < 0)));
+                rows.put(row(key(id, "sw", ARROW[5], 2, false), key(id, "s", ARROW[6], 2, false), key(id, "se", ARROW[7], 2, false), key(id, "resign", "🏳 Resign", 4, false)));
+            }
+        }
+        JSONArray marks = new JSONArray(); for (int t : g.targets) marks.put(t);
+        JSONObject picture = new JSONObject().put("fen", g.board.fen()).put("view", g.view()).put("cursor", g.over() ? -1 : g.cursor).put("selected", g.selected).put("targets", marks).put("from", g.lastFrom).put("to", g.lastTo);
+        String head = "♟ " + who(g.white, "White") + " against " + who(g.black, "Black") + (g.gen ? " · Elo " + g.elo : "") + "\n" + chessState(g) + (g.last.isEmpty() ? "" : " · last move " + g.last);
+        StringBuilder marked = new StringBuilder(); for (int t : g.targets) marked.append(' ').append(ChessRules.name(t));
+        return new JSONObject().put("content", head).put("components", rows).put("allowed_mentions", new JSONObject().put("parse", new JSONArray()))
+            .put("_board", picture).put("_text", draw(g.board, g.view()) + (g.over() ? "" : "\nFrame: " + ChessRules.name(g.cursor) + (g.selected >= 0 ? " · picked: " + ChessRules.name(g.selected) + " · can go to:" + marked : "")));
+    }
+    private List<Integer> movable(Chess g) { List<Integer> out = new java.util.ArrayList<>(); for (int m : g.board.legalList()) if (!out.contains(ChessRules.from(m))) out.add(ChessRules.from(m)); java.util.Collections.sort(out); return out; }
+    private void pick(Chess g, int square) { g.selected = square; g.targets.clear(); for (int m : g.board.legalList()) if (ChessRules.from(m) == square && !g.targets.contains(ChessRules.to(m))) g.targets.add(ChessRules.to(m)); java.util.Collections.sort(g.targets); }
+
+    private JSONObject chessPress(String user, String cid) throws JSONException {
+        String[] p = cid.split(":"); if (p.length != 3) return say("I do not know this button.", true);
+        Chess g = chess.get(p[1]); if (g == null) return say("This game is over or too old. Start a new one with `/chess`.", true);
+        String act = p[2]; JSONObject shown = new JSONObject().put("type", FLAG_UPDATE);
+        if (g.over()) return shown.put("data", chessData(p[1], g));
+        boolean player = user.equals(g.white) || user.equals(g.black);
+        // Giving up: either player, at any time, with one question.
+        if ("resign".equals(act)) { if (!player) return say("Only the two players can resign.", true); g.asking = user; return shown.put("data", chessData(p[1], g)); }
+        if ("ry".equals(act) || "rn".equals(act)) {
+            if (!user.equals(g.asking)) return say("That question is not for you.", true);
+            g.asking = ""; if ("ry".equals(act)) { g.resigned = user; g.selected = -1; g.targets.clear(); g.promoTo = -1; }
+            return shown.put("data", chessData(p[1], g));
+        }
+        if (!g.asking.isEmpty()) return say("Wait a moment: a player is deciding whether to resign.", true);
+        // Whose turn. A free seat is taken by the first other person who presses.
+        String seat = g.seat(g.board.side);
+        if (seat.isEmpty()) { if (player) return say("You already play the other colour. Somebody else takes this seat.", true); if (g.board.side == 1) g.white = user; else g.black = user; seat = user; }
+        if (!seat.equals(user)) return say(player ? "It is not your turn." : "This game belongs to two other players. Start your own with `/chess`.", true);
+        int me = g.board.side;
+        if (g.promoTo >= 0) {
+            if ("cancel".equals(act)) { g.promoFrom = g.promoTo = -1; return shown.put("data", chessData(p[1], g)); }
+            int piece = "pq".equals(act) ? ChessRules.Q : "pr".equals(act) ? ChessRules.R : "pb".equals(act) ? ChessRules.B : "pn".equals(act) ? ChessRules.N : 0;
+            if (piece == 0) return say("Choose the new piece first.", true);
+            if (!play(g, g.board.find(g.promoFrom, g.promoTo, piece))) return say("That is not possible here.", true);
+            if (g.gen) genTurn(g); return shown.put("data", chessData(p[1], g));
+        }
+        for (int d = 0; d < DIRS.length; d++) if (DIRS[d].equals(act)) {
+            int view = g.view(), f = (g.cursor & 7) + STEP[d][0] * view, r = (g.cursor >> 3) + STEP[d][1] * view;      // "up" is up on the picture, whichever side it is seen from
+            g.cursor = Math.max(0, Math.min(7, r)) * 8 + Math.max(0, Math.min(7, f)); return shown.put("data", chessData(p[1], g));
+        }
+        if ("cancel".equals(act)) { g.selected = -1; g.targets.clear(); return shown.put("data", chessData(p[1], g)); }
+        if ("next".equals(act)) {
+            List<Integer> ring = g.selected >= 0 ? g.targets : movable(g); if (ring.isEmpty()) return say("Nothing can move.", true);
+            int at = ring.indexOf(g.cursor); g.cursor = ring.get(at < 0 ? 0 : (at + 1) % ring.size()); return shown.put("data", chessData(p[1], g));
+        }
+        if ("ok".equals(act)) {
+            int here = g.board.sq[g.cursor]; boolean own = here * me > 0;
+            if (g.selected >= 0 && g.targets.contains(g.cursor)) {
+                int options = 0; for (int m : g.board.legalList()) if (ChessRules.from(m) == g.selected && ChessRules.to(m) == g.cursor) options++;
+                if (options > 1) { g.promoFrom = g.selected; g.promoTo = g.cursor; return shown.put("data", chessData(p[1], g)); }      // a pawn reaches the last row: ask for the piece
+                if (!play(g, g.board.find(g.selected, g.cursor, 0))) return say("That is not possible here.", true);
+                if (g.gen) genTurn(g); return shown.put("data", chessData(p[1], g));
+            }
+            if (g.selected == g.cursor) { g.selected = -1; g.targets.clear(); return shown.put("data", chessData(p[1], g)); }
+            if (own) { pick(g, g.cursor); if (g.targets.isEmpty()) { g.selected = -1; return say("This piece cannot move right now. Try ⏭ to jump to one that can.", true); } return shown.put("data", chessData(p[1], g)); }
+            return say(g.selected >= 0 ? "The picked piece cannot go there. The marked squares are possible." : "Put the frame on one of your pieces first.", true);
+        }
+        return say("I do not know this button.", true);
+    }
     // ---------------------------------------------------------------- tic tac toe
 
     private JSONObject ticStart(String user, Map<String, Object> v) throws JSONException {

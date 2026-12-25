@@ -19,6 +19,20 @@ public final class DiscordRulesTest {
         return new JSONObject().put("type", 2).put("channel_id", "777").put("member", new JSONObject().put("user", new JSONObject().put("id", user))).put("data", data);
     }
     static JSONObject press(String user, String id) throws Exception { return new JSONObject().put("type", 3).put("user", new JSONObject().put("id", user)).put("data", new JSONObject().put("custom_id", id)); }
+    static JSONObject pad(JSONObject r, int row, int col) throws Exception { return r.getJSONObject("data").getJSONArray("components").getJSONObject(row).getJSONArray("components").getJSONObject(col); }
+    static JSONObject board(JSONObject r) throws Exception { return r.getJSONObject("data").getJSONObject("_board"); }
+    /** Plays a move with the pad only: walks the frame with the arrows as seen on the picture, ✔ on the piece, walks again, ✔ on the square. */
+    static JSONObject walk(DiscordRules d, String user, String id, JSONObject r, int to) throws Exception {
+        for (int guard = 0; guard < 20; guard++) {
+            int at = board(r).getInt("cursor"), view = board(r).getInt("view"), df = ((to & 7) - (at & 7)) * view, dr = ((to >> 3) - (at >> 3)) * view; if (df == 0 && dr == 0) return r;
+            String key = (dr > 0 ? "n" : dr < 0 ? "s" : "") + (df > 0 ? "e" : df < 0 ? "w" : ""); r = d.handle(press(user, "ch:" + id + ":" + key)); ok(r.getInt("type") == 7, "an arrow redraws the message");
+        }
+        throw new AssertionError("the frame did not arrive");
+    }
+    static JSONObject go(DiscordRules d, String user, String id, JSONObject r, String from, String to) throws Exception {
+        r = walk(d, user, id, r, ChessRules.square(from)); r = d.handle(press(user, "ch:" + id + ":ok")); ok(r.getInt("type") == 7 && board(r).getInt("selected") == ChessRules.square(from), "picked " + from);
+        r = walk(d, user, id, r, ChessRules.square(to)); return d.handle(press(user, "ch:" + id + ":ok"));
+    }
     static String text(JSONObject r) { return r.getJSONObject("data").getString("content"); }
     static boolean onlyYou(JSONObject r) { return r.getJSONObject("data").optInt("flags") == 64; }
     static JSONObject cell(JSONObject r, int size, int at) { return r.getJSONObject("data").getJSONArray("components").getJSONObject(at / size).getJSONArray("components").getJSONObject(at % size); }
@@ -75,46 +89,66 @@ public final class DiscordRulesTest {
         for (String s : new String[]{"pause", "resume", "next", "previous"}) ok(!onlyYou(d.handle(cmd(OWNER, "music", s))) && did.contains(s), "owner: " + s);
         ok(onlyYou(d.handle(cmd(OWNER, "music", "explode"))), "unknown music command");
 
-        // Chess
-        ok(text(d.handle(cmd(GUEST, "chess", "move", "move", "e4"))).contains("no game here"), "no game yet");
-        JSONObject g = d.handle(cmd(GUEST, "chess", "new", "side", "white", "elo", 900)); ok(text(g).contains("You play White") && text(g).contains("Elo 900") && text(g).contains("8 ♜ ♞ ♝ ♛ ♚ ♝ ♞ ♜") && text(g).contains("1 ♖ ♘ ♗ ♕ ♔ ♗ ♘ ♖") && text(g).contains("a b c d e f g h"), "a new game shows the board from White");
-        JSONObject bad = d.handle(cmd(GUEST, "chess", "move", "move", "e5")); ok(onlyYou(bad) && text(bad).contains("cannot play"), "an illegal move is refused");
-        long before = System.nanoTime(); JSONObject mv = d.handle(cmd(GUEST, "chess", "move", "move", "e4")); long took = (System.nanoTime() - before) / 1000000L;
-        ok(text(mv).startsWith("You: **e4** · Gen: **") && took < 2500, "your move, then hers, in time for Discord (" + took + " ms)");
-        ok(text(d.handle(cmd(GUEST, "chess", "board"))).startsWith("Your move. Last: e4, then "), "the board on request");
-        ok(text(d.handle(cmd(THIRD, "chess", "move", "move", "d4"))).contains("no game here"), "games belong to their player");
-        JSONObject blk = d.handle(cmd(THIRD, "chess", "new", "side", "black", "elo", 99999)); ok(text(blk).contains("You play Black") && text(blk).contains("Elo 1500") && text(blk).contains("I open with **") && text(blk).contains("h g f e d c b a"), "as Black she opens, the board is turned, Elo stays in range");
-        ok(text(d.handle(cmd(GUEST, "chess", "resign"))).contains("resigned") && text(d.handle(cmd(GUEST, "chess", "board"))).contains("no game here"), "resign");
-        ChessRules b = new ChessRules();
-        ok(DiscordRules.parseMove(b, "e4") != 0 && DiscordRules.parseMove(b, "e2e4") == DiscordRules.parseMove(b, "e4") && DiscordRules.parseMove(b, "E2-E4") == DiscordRules.parseMove(b, "e4") && DiscordRules.parseMove(b, "Nf3") != 0 && DiscordRules.parseMove(b, "nf3") == DiscordRules.parseMove(b, "Nf3"), "ways to write a move");
-        ok(DiscordRules.parseMove(b, "e5") == 0 && DiscordRules.parseMove(b, "") == 0 && DiscordRules.parseMove(b, null) == 0 && DiscordRules.parseMove(b, "O-O") == 0 && DiscordRules.parseMove(b, "Ke2 and more words") == 0, "what is not a move");
-        ChessRules castle = new ChessRules("r3k2r/pppq1ppp/2n5/3p4/3P4/2N5/PPPQ1PPP/R3K2R w KQkq - 0 1");
-        ok(castle.san(DiscordRules.parseMove(castle, "0-0")).equals("O-O") && castle.san(DiscordRules.parseMove(castle, "o-o-o")).equals("O-O-O") && DiscordRules.parseMove(castle, "e1g1") == DiscordRules.parseMove(castle, "O-O"), "castling, also with zeros");
-        ChessRules pro = new ChessRules("8/4P1k1/8/8/8/8/6K1/8 w - - 0 1");
-        ok(pro.san(DiscordRules.parseMove(pro, "e8=N")).startsWith("e8=N") && pro.san(DiscordRules.parseMove(pro, "e7e8r")).startsWith("e8=R") && pro.san(DiscordRules.parseMove(pro, "e7e8")).startsWith("e8=Q") && pro.san(DiscordRules.parseMove(pro, "e8Q")).startsWith("e8=Q"), "promotion");
-        ChessRules two = new ChessRules("4k3/8/8/8/8/2B5/1P6/4K3 b - - 0 1"); two = new ChessRules("4k3/8/8/8/3p4/2B5/1P6/4K3 w - - 0 1");
-        ok(two.san(DiscordRules.parseMove(two, "Bxd4")).startsWith("Bxd4") && two.san(DiscordRules.parseMove(two, "bd4")).startsWith("Bxd4") && two.san(DiscordRules.parseMove(two, "b4")).equals("b4"), "bishop and b-pawn are told apart");
-        // A whole game: she must always answer with a legal position until it ends.
-        DiscordRules d2 = new DiscordRules(phone, new Random(3)); d2.handle(cmd(GUEST, "chess", "new", "side", "white", "elo", 300)); Random pick = new Random(5); int moves = 0; String lastText = "";
-        ChessRules shadow = new ChessRules();
-        for (; moves < 60; moves++) {
-            JSONObject shown = d2.handle(cmd(GUEST, "chess", "board")); String body = text(shown);
-            if (!body.startsWith("Your move")) { lastText = body; break; }
-            List<Integer> legal = shadow.legalList(); int m = legal.get(pick.nextInt(legal.size())); String coord = ChessRules.name(ChessRules.from(m)) + ChessRules.name(ChessRules.to(m)) + (ChessRules.promo(m) == 0 ? "" : "" + " nbrq".charAt(ChessRules.promo(m) - 1));
-            String yours = shadow.san(m); JSONObject res = d2.handle(cmd(GUEST, "chess", "move", "move", coord)); String t = text(res); ok(t.startsWith("You: **" + yours + "**"), "move " + moves + " accepted: " + coord + " -> " + t.split("\n")[0]);
-            shadow.make(m); int gi = t.indexOf("Gen: **"); if (gi >= 0) { String hers = t.substring(gi + 7, t.indexOf("**", gi + 7)); int hm = DiscordRules.parseMove(shadow, hers); ok(hm != 0, "her move is legal: " + hers); shadow.make(hm); }
-            ok(t.contains(DiscordRules.draw(shadow, 1)), "the shown board is the real position");
+        // Chess: a control pad under a picture of the board
+        JSONObject g = d.handle(cmd(GUEST, "chess", null, "side", "white", "elo", 900)); String cgid = pad(g, 0, 0).getString("custom_id").split(":")[1];
+        ok(text(g).contains("<@" + GUEST + "> (White) against Gen (Black) · Elo 900") && text(g).contains("White to move · frame on e2") && !onlyYou(g), "a game against Gen starts for everyone to see");
+        JSONArray rows = g.getJSONObject("data").getJSONArray("components"); ok(rows.length() == 3 && rows.getJSONObject(0).getJSONArray("components").length() == 4, "three rows of four keys");
+        String[] want = {"↖", "↑", "↗", "⏭ Next piece", "←", "✔", "→", "✖ Cancel", "↙", "↓", "↘", "🏳 Resign"};
+        for (int i = 0; i < 12; i++) ok(pad(g, i / 4, i % 4).getString("label").equals(want[i]), "key " + want[i]);
+        ok(pad(g, 1, 3).getBoolean("disabled") && board(g).getInt("cursor") == ChessRules.square("e2") && board(g).getInt("view") == 1 && board(g).getString("fen").startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w"), "what the picture shows");
+        ok(g.getJSONObject("data").getString("_text").contains("8 ♜ ♞ ♝ ♛ ♚ ♝ ♞ ♜") && g.getJSONObject("data").getString("_text").contains("Frame: e2"), "a text board in case no picture can be sent");
+        JSONObject cr = d.handle(press(GUEST, "ch:" + cgid + ":n")); ok(cr.getInt("type") == 7 && board(cr).getInt("cursor") == ChessRules.square("e3"), "up moves the frame");
+        cr = d.handle(press(GUEST, "ch:" + cgid + ":ok")); ok(onlyYou(cr) && text(cr).contains("one of your pieces"), "an empty square cannot be picked");
+        cr = d.handle(press(GUEST, "ch:" + cgid + ":sw")); ok(board(cr).getInt("cursor") == ChessRules.square("d2"), "diagonal");
+        for (int i = 0; i < 9; i++) cr = d.handle(press(GUEST, "ch:" + cgid + ":w")); ok(board(cr).getInt("cursor") == ChessRules.square("a2"), "the frame stops at the edge");
+        cr = d.handle(press(GUEST, "ch:" + cgid + ":s")); cr = d.handle(press(GUEST, "ch:" + cgid + ":ok")); ok(onlyYou(cr) && text(cr).contains("cannot move right now"), "a blocked rook cannot be picked");
+        cr = d.handle(press(GUEST, "ch:" + cgid + ":next")); ok(board(cr).getInt("cursor") == ChessRules.square("b1"), "Next jumps to a piece that can move");
+        cr = d.handle(press(GUEST, "ch:" + cgid + ":ok")); ok(board(cr).getInt("selected") == ChessRules.square("b1") && board(cr).getJSONArray("targets").toString().equals("[16,18]") && !pad(cr, 1, 3).getBoolean("disabled") && pad(cr, 0, 3).getString("label").equals("⏭ Next square"), "picked: its squares are marked");
+        cr = d.handle(press(GUEST, "ch:" + cgid + ":next")); ok(board(cr).getInt("cursor") == 16, "Next walks the marked squares"); cr = d.handle(press(GUEST, "ch:" + cgid + ":next")); ok(board(cr).getInt("cursor") == 18, "and on"); cr = d.handle(press(GUEST, "ch:" + cgid + ":next")); ok(board(cr).getInt("cursor") == 16, "and around");
+        cr = d.handle(press(GUEST, "ch:" + cgid + ":e")); cr = d.handle(press(GUEST, "ch:" + cgid + ":ok")); ok(onlyYou(cr) && text(cr).contains("cannot go there"), "an unmarked square is refused");
+        cr = d.handle(press(GUEST, "ch:" + cgid + ":cancel")); ok(board(cr).getInt("selected") == -1 && board(cr).getJSONArray("targets").length() == 0, "Cancel lets go");
+        ok(onlyYou(d.handle(press(THIRD, "ch:" + cgid + ":n"))) && text(d.handle(press(THIRD, "ch:" + cgid + ":ok"))).contains("belongs to two other players"), "nobody else moves the frame in a game against Gen");
+        long before = System.nanoTime(); cr = go(d, GUEST, cgid, cr, "e2", "e4"); long took = (System.nanoTime() - before) / 1000000L;
+        ok(board(cr).getString("fen").contains(" w ") && !board(cr).getString("fen").startsWith("rnbqkbnr/pppppppp/8/8/4P3") && board(cr).getInt("from") >= 48 && text(cr).contains("last move ") && took < 2500, "my move, then hers at once, marked on the picture (" + took + " ms)");
+        ok(text(d.handle(press(GUEST, "ch:nope:n"))).contains("over or too old") && text(d.handle(press(GUEST, "ch:" + cgid + ":fly"))).contains("do not know") && text(d.handle(press(GUEST, "ch:" + cgid))).contains("do not know"), "strange buttons");
+        JSONObject blk = d.handle(cmd(THIRD, "chess", null, "side", "black", "elo", 99999)); ok(text(blk).contains("Gen (White) against <@" + THIRD + "> (Black) · Elo " + ChessBrain.ELO_MAX) && board(blk).getInt("view") == -1 && board(blk).getString("fen").contains(" b ") && board(blk).getInt("cursor") == ChessRules.square("e7") && text(blk).contains("last move "), "as Black she opens and the board is turned");
+        String bid = pad(blk, 0, 0).getString("custom_id").split(":")[1]; cr = d.handle(press(THIRD, "ch:" + bid + ":n")); ok(board(cr).getInt("cursor") == ChessRules.square("e6"), "up is up on the turned picture");
+        cr = d.handle(press(THIRD, "ch:" + bid + ":e")); ok(board(cr).getInt("cursor") == ChessRules.square("d6"), "right is right on the turned picture");
+        // Resign: a question first
+        cr = d.handle(press(GUEST, "ch:" + cgid + ":resign")); ok(cr.getJSONObject("data").getJSONArray("components").length() == 1 && pad(cr, 0, 0).getString("label").equals("Yes, resign"), "resign asks first");
+        ok(text(d.handle(press(THIRD, "ch:" + cgid + ":ry"))).contains("not for you"), "only the asker answers"); cr = d.handle(press(GUEST, "ch:" + cgid + ":rn")); ok(cr.getJSONObject("data").getJSONArray("components").length() == 3, "No goes on");
+        d.handle(press(GUEST, "ch:" + cgid + ":resign")); cr = d.handle(press(GUEST, "ch:" + cgid + ":ry")); ok(text(cr).contains("White resigned. Black wins.") && cr.getJSONObject("data").getJSONArray("components").length() == 0 && board(cr).getInt("cursor") == -1, "resigned: the pad is gone");
+        cr = d.handle(press(GUEST, "ch:" + cgid + ":n")); ok(cr.getInt("type") == 7 && cr.getJSONObject("data").getJSONArray("components").length() == 0, "a finished game stays finished");
+        // Two people
+        JSONObject cf = d.handle(cmd(OWNER, "chess", null, "opponent", "friend")); String cfid = pad(cf, 0, 0).getString("custom_id").split(":")[1];
+        ok(text(cf).contains("<@" + OWNER + "> (White) against free seat") && !text(cf).contains("Elo"), "a game for two");
+        cr = go(d, OWNER, cfid, cf, "e2", "e4"); ok(board(cr).getString("fen").startsWith("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b") && board(cr).getInt("view") == -1 && text(cr).contains("Black to move"), "White moved; the picture turns to Black");
+        ok(text(d.handle(press(OWNER, "ch:" + cfid + ":n"))).contains("already play the other colour"), "one person cannot take both seats");
+        cr = d.handle(press(GUEST, "ch:" + cfid + ":n")); ok(text(cr).contains("<@" + GUEST + "> (Black)"), "the first other person takes the free seat");
+        ok(text(d.handle(press(THIRD, "ch:" + cfid + ":n"))).contains("two other players") && text(d.handle(press(OWNER, "ch:" + cfid + ":n"))).contains("not your turn"), "turns and seats are kept");
+        cr = go(d, GUEST, cfid, cr, "d7", "d5"); cr = go(d, OWNER, cfid, cr, "e4", "d5"); ok(board(cr).getString("fen").startsWith("rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b") && text(cr).contains("last move exd5"), "a capture is the same two presses");
+        // Special moves with the same keys
+        DiscordRules.Chess sp = d.game(cfid); sp.board = new ChessRules("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"); cr = d.handle(press(OWNER, "ch:" + cfid + ":cancel")); cr = go(d, OWNER, cfid, cr, "e1", "g1");
+        ok(board(cr).getString("fen").startsWith("r3k2r/8/8/8/8/8/8/R4RK1 b") && text(cr).contains("last move O-O"), "castling: move the king two squares");
+        cr = go(d, GUEST, cfid, cr, "e8", "c8"); ok(board(cr).getString("fen").startsWith("2kr3r/") && text(cr).contains("O-O-O"), "long castling");
+        sp.board = new ChessRules("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"); cr = d.handle(press(OWNER, "ch:" + cfid + ":cancel")); cr = go(d, OWNER, cfid, cr, "e5", "d6"); ok(board(cr).getString("fen").startsWith("4k3/8/3P4/8/8/8/8/4K3 b"), "en passant");
+        sp.board = new ChessRules("3n2k1/4P3/8/8/8/8/6K1/8 w - - 0 1"); cr = d.handle(press(OWNER, "ch:" + cfid + ":cancel")); cr = go(d, OWNER, cfid, cr, "e7", "d8");
+        ok(pad(cr, 0, 0).getString("label").equals("♛ Queen") && cr.getJSONObject("data").getJSONArray("components").getJSONObject(0).getJSONArray("components").length() == 5 && text(cr).contains("choose the new piece for d8") && board(cr).getString("fen").startsWith("3n2k1/4P3"), "a pawn on the last row asks for the piece");
+        ok(text(d.handle(press(OWNER, "ch:" + cfid + ":n"))).contains("Choose the new piece first"), "nothing else until it is chosen");
+        cr = d.handle(press(OWNER, "ch:" + cfid + ":cancel")); ok(cr.getJSONObject("data").getJSONArray("components").length() == 3 && board(cr).getInt("selected") == ChessRules.square("e7"), "or step back");
+        cr = d.handle(press(OWNER, "ch:" + cfid + ":ok")); cr = d.handle(press(OWNER, "ch:" + cfid + ":pn")); ok(board(cr).getString("fen").startsWith("3N2k1/8/") && text(cr).contains("exd8=N"), "promotion to a knight, with a capture");
+        sp.board = new ChessRules("6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1"); cr = d.handle(press(OWNER, "ch:" + cfid + ":cancel")); cr = go(d, OWNER, cfid, cr, "a1", "a8");
+        ok(text(cr).contains("Checkmate. White wins!") && cr.getJSONObject("data").getJSONArray("components").length() == 0 && board(cr).getInt("view") == 1, "mate ends the game");
+        // A whole game against Gen with nothing but the pad
+        DiscordRules d2 = new DiscordRules(phone, new Random(3)); JSONObject cur = d2.handle(cmd(GUEST, "chess", null, "side", "random", "elo", 300)); String id2 = pad(cur, 0, 0).getString("custom_id").split(":")[1]; Random pick = new Random(5); int moves = 0;
+        while (cur.getJSONObject("data").getJSONArray("components").length() > 0 && moves < 400) {
+            ChessRules shadow = new ChessRules(board(cur).getString("fen")); List<Integer> legal = shadow.legalList(); int m = legal.get(pick.nextInt(legal.size()));
+            cur = go(d2, GUEST, id2, cur, ChessRules.name(ChessRules.from(m)), ChessRules.name(ChessRules.to(m)));
+            if (ChessRules.promo(m) != 0) { ok(pad(cur, 0, 0).getString("label").equals("♛ Queen"), "promotion asked in the long game"); cur = d2.handle(press(GUEST, "ch:" + id2 + ":" + new String[]{"", "", "pn", "pb", "pr", "pq"}[ChessRules.promo(m)])); }
+            ok(cur.getInt("type") == 7 && !onlyYou(cur), "move " + moves + " went through the pad"); moves++;
+            if (cur.getJSONObject("data").getJSONArray("components").length() > 0) { ChessRules now = new ChessRules(board(cur).getString("fen")); ok(now.side == shadow.side && now.status() == ChessRules.PLAYING, "she answered and it is my turn again"); }
         }
-        ok(moves > 3, "a game of " + moves + " moves ran" + (lastText.isEmpty() ? "" : " and ended"));
-
-        // Tic Tac Toe with buttons
-        JSONObject t3 = d.handle(cmd(OWNER, "tictactoe", null)); ok(t3.getInt("type") == 4 && t3.getJSONObject("data").getJSONArray("components").length() == 3 && text(t3).contains("against Gen") && text(t3).contains("X to move"), "a 3×3 round against Gen");
-        String cid = cell(t3, 3, 4).getString("custom_id"); String game = cid.split(":")[1]; ok(cid.equals("ttt:" + game + ":4") && cell(t3, 3, 4).getString("label").equals("\u2800") && !cell(t3, 3, 4).getBoolean("disabled"), "empty squares can be pressed");
-        ok(onlyYou(d.handle(press(GUEST, cid))), "a stranger cannot press in somebody's round against Gen");
-        JSONObject p1 = d.handle(press(OWNER, cid)); ok(p1.getInt("type") == 7 && cell(p1, 3, 4).getString("label").equals("X") && cell(p1, 3, 4).getBoolean("disabled"), "X is set and the message is updated");
-        int os = 0; for (int i = 0; i < 9; i++) if (cell(p1, 3, i).getString("label").equals("O")) os++; ok(os == 1 && text(p1).contains("X to move"), "Gen answered with one O");
-        ok(onlyYou(d.handle(press(OWNER, cid))) , "a taken square");
-        ok(onlyYou(d.handle(press(OWNER, "ttt:zzzz:1"))) && onlyYou(d.handle(press(OWNER, "ttt:" + game + ":99"))) && onlyYou(d.handle(press(OWNER, "other"))), "unknown or broken buttons");
+        ok(moves > 5 && new ChessRules(board(cur).getString("fen")).status() != ChessRules.PLAYING, "the game ends by the rules after " + moves + " moves");
         // Gen on Hard never loses a 3×3 round, whatever is pressed.
         for (int seed = 0; seed < 40; seed++) {
             DiscordRules dd = new DiscordRules(phone, new Random(seed)); JSONObject s = dd.handle(cmd(OWNER, "tictactoe", null, "level", "hard")); String gid = cell(s, 3, 0).getString("custom_id").split(":")[1]; Random rr = new Random(seed * 31L);
