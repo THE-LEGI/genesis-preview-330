@@ -42,6 +42,10 @@ Once pending_once; thread_local Once active_once;
 // The fact usually stands in the first sentence; what follows is trimming and always less certain. So that sentence is also counted by itself (head).
 struct Sureness { double sum = 0, first = 0, lowest = 0, lead = 0, head_sum = 0, head_lowest = 0; int n = 0, head = 0; bool head_over = false; };
 Sureness last_sureness;                 // guarded by engine_mutex, like the chat slot
+// What the engine did for its last answer, for the diagnosis and the tests: words copied and words tried for copying, whole-vocabulary checks of the
+// answer form, the kind of conversation memory (see Memory) and the words of the fixed beginning that came from its file.
+struct Work { int copied = 0, guessed = 0, filtered = 0, memory = 0, restored = 0; };
+Work last_work;                         // guarded by engine_mutex
 // Is the first sentence of s (from its byte `from` on) over when a piece beginning with `next` follows? "St. Petersburg", "U.S. state" and "3. Oktober" do not end one.
 bool sentence_over(const std::string &s, size_t from, char next) {
     if (next != ' ' && next != '\n') return false;
@@ -67,6 +71,12 @@ struct SoftError : std::runtime_error { using std::runtime_error::runtime_error;
 void require(bool ok, const char *why) { if (!ok) throw std::runtime_error(why); }
 void soft_require(bool ok, const char *why) { if (!ok) throw SoftError(why); }
 
+// Update 78: how the conversation memory keeps its numbers: two for every word, layer and dimension of a head, a key and a value.
+// WIDE: 16 bits each, for models that cannot do anything else. KEYS: the keys with 8 bits. They are read as quickly as before and a third more words
+// fit into the same bytes, so this is the usual way. BOTH: the values with 8 bits as well, almost twice the words. They must be unpacked for every new
+// word again, which makes writing slower; so only for a job that does not fit otherwise: a whole page, a long document.
+enum Memory { WIDE = 0, KEYS = 1, BOTH = 2 };
+
 using ModelPtr = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
 using ContextPtr = std::unique_ptr<llama_context, decltype(&llama_free)>;
 using BatchPtr = std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)>;
@@ -78,6 +88,8 @@ struct Slot {
     BatchPtr batch{nullptr, llama_batch_ext_free};
     std::vector<llama_token> tokens;   // tokens currently held in KV memory, sequence 0
     int n_ctx = 0;
+    Memory memory = WIDE;
+    bool only_wide = false;            // the engine refused 8 bits for this model
     std::string path;
     struct stat st{};
     // Update 78: the worker threads stay alive between two words instead of being made new for every word. The engine keeps the group it
@@ -86,7 +98,7 @@ struct Slot {
     struct Crew { ggml_threadpool_t pool; int threads; bool gentle; };
     std::vector<Crew> crews;
     void drop_context() { batch.reset(); ctx.reset(); for (auto &c : crews) ggml_threadpool_free(c.pool); crews.clear(); tokens.clear(); n_ctx = 0; }
-    void release() { drop_context(); model.reset(); path.clear(); }
+    void release() { drop_context(); model.reset(); path.clear(); only_wide = false; }
     bool matches(const std::string &p, const struct stat &s) const {
         return model && path == p && st.st_dev == s.st_dev && st.st_ino == s.st_ino && st.st_size == s.st_size && st.st_mtime == s.st_mtime;
     }
@@ -131,8 +143,9 @@ std::string meta(const llama_model *m, const std::string &key) {
     return n > 0 ? std::string(buf, std::min<int>(n, sizeof(buf) - 1)) : std::string();
 }
 
-// Bytes of f16 K+V cache per context token for this model.
-long long kv_bytes_per_token(const llama_model *m) {
+// Bytes of conversation memory for one token of this model, or 0 when it cannot be kept in this way: 8 bits need heads whose size is a
+// multiple of 32, because 32 numbers share one scale (34 bytes together).
+long long kv_bytes_per_token(const llama_model *m, Memory kind) {
     const long long layers = std::max(1, llama_model_n_layer(m));
     const long long heads = std::max(1, llama_model_n_head(m));
     const long long kv_heads = std::max(1, llama_model_n_head_kv(m));
@@ -143,21 +156,23 @@ long long kv_bytes_per_token(const llama_model *m) {
         if (!k.empty()) k_dim = std::max(1LL, std::atoll(k.c_str()));
         if (!v.empty()) v_dim = std::max(1LL, std::atoll(v.c_str()));
     }
-    return layers * kv_heads * (k_dim + v_dim) * 2;
+    if (kind != WIDE && (k_dim % 32 || v_dim % 32)) return 0;
+    return layers * kv_heads * ((kind == WIDE ? k_dim * 2 : k_dim / 32 * 34) + (kind == BOTH ? v_dim / 32 * 34 : v_dim * 2));
 }
 
 // Largest context (multiple of 256) whose KV cache fits the budget, within [1024, min(8192, trained)].
-int choose_context(const llama_model *m, int kv_budget_mb) {
+int choose_context(const llama_model *m, int kv_budget_mb, Memory kind) {
     const int trained = llama_model_n_ctx_train(m) > 0 ? llama_model_n_ctx_train(m) : 4096;
     const int ceiling = std::max(512, std::min(8192, trained));
     const long long budget = static_cast<long long>(std::clamp(kv_budget_mb, 16, 4096)) * 1024 * 1024;
-    long long fit = budget / std::max(1LL, kv_bytes_per_token(m));
+    long long fit = budget / std::max(1LL, kv_bytes_per_token(m, kind));
     int n = static_cast<int>(std::min<long long>(fit, ceiling)) / 256 * 256;
     return std::clamp(n, std::min(1024, ceiling), ceiling);
 }
 
-void ensure_chat_context(int n_ctx) {
-    if (chat.ctx && chat.n_ctx == n_ctx) return;
+// false: the engine cannot keep this model's memory in this way; the caller then plans again with 16 bits.
+bool ensure_chat_context(int n_ctx, Memory kind) {
+    if (chat.ctx && chat.n_ctx == n_ctx && chat.memory == kind) return true;
     chat.drop_context();
     auto cp = llama_context_default_params();
     cp.n_ctx = n_ctx;
@@ -165,14 +180,18 @@ void ensure_chat_context(int n_ctx) {
     cp.n_ubatch = 128;
     cp.n_seq_max = 1;
     cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+    if (kind != WIDE) cp.type_k = GGML_TYPE_Q8_0;
+    if (kind == BOTH) cp.type_v = GGML_TYPE_Q8_0;
     cp.no_perf = true;
     cp.abort_callback = stopped;
     cp.abort_callback_data = &active_deadline;
     ContextPtr ctx(llama_init_from_model(chat.model.get(), cp), llama_free);
+    if (!ctx && kind != WIDE) { chat.only_wide = true; return false; }
     require(bool(ctx), "Context allocation failed. Not enough memory for this model.");
     BatchPtr batch(llama_batch_ext_init(ctx.get()), llama_batch_ext_free);
     require(bool(batch), "Batch allocation failed.");
-    chat.ctx = std::move(ctx); chat.batch = std::move(batch); chat.n_ctx = n_ctx; chat.tokens.clear();
+    chat.ctx = std::move(ctx); chat.batch = std::move(batch); chat.n_ctx = n_ctx; chat.memory = kind; chat.tokens.clear();
+    return true;
 }
 
 // The threads of the chat context. Without a pool the engine would start and end them for every single word.
@@ -253,7 +272,7 @@ std::string generate(const std::string &path, const std::string &question, const
     const bool warm = chat.matches(path, st);
     notify("", 0, 0, elapsed(), warm, 0);
     if (!warm) load_model(chat, path, st, active_once.gentle);
-    last_sureness = {};
+    last_sureness = {}; last_work = {};
     auto *model = chat.model.get();
     auto *vocab = llama_model_get_vocab(model);
     const char *tmpl = llama_model_chat_template(model, nullptr);
@@ -285,27 +304,33 @@ std::string generate(const std::string &path, const std::string &question, const
             }
         }
     };
-    // Keep the existing context (and its cached tokens) while the whole conversation still fits and the
-    // memory budget still allows it; otherwise size a new one from the budget.
-    const int ceiling = choose_context(model, kv_budget_mb);
-    int n_ctx = ceiling;
-    if (chat.ctx && chat.n_ctx < ceiling) {
-        bool fits = false;
-        try { fits = fit(chat.n_ctx) == 0 && max_new == wanted_new; } catch (const SoftError &) { fits = false; }
-        if (fits) n_ctx = chat.n_ctx;
-    } else if (!chat.ctx) {
-        // Update 75: a fresh context is sized to the job, not always to the largest that fits: a short planning question
-        // gets a small one (less memory, faster to set up), a long report the full one. Half as much again stays free,
-        // so a conversation can go on for a while before a larger context is needed.
-        fit(ceiling);
-        if (max_new == wanted_new) {
-            const long long need = static_cast<long long>(tokens.size()) + max_new + 8;
-            const int sized = static_cast<int>(std::min<long long>((need * 3 / 2 / 256 + 1) * 256, ceiling));
-            n_ctx = std::clamp(sized, std::min(2048, ceiling), ceiling);
+    auto whole = [&](int n) { try { return fit(n) == 0 && max_new == wanted_new; } catch (const SoftError &) { return false; } };   // nothing left out, the answer not shortened
+    Memory kind = WIDE; int n_ctx = 0;
+    do {
+        // The quick kind of memory first. When the job does not fit into it, the one with the most room, before anything has to be left out.
+        const bool wide = chat.only_wide || kv_bytes_per_token(model, KEYS) == 0;
+        const Memory quick = wide ? WIDE : KEYS, roomy = wide ? WIDE : BOTH;
+        auto ceiling = [&](Memory k) { return choose_context(model, kv_budget_mb, k); };
+        // So little memory that even the smallest one is too big in the quick way: take the way that needs less.
+        const bool tight = 1024 * kv_bytes_per_token(model, quick) > kv_budget_mb * 1048576LL;
+        // Keep the existing context (and its cached tokens) while the whole conversation still fits and the
+        // memory budget still allows it; otherwise size a new one from the budget.
+        const bool had = bool(chat.ctx);
+        if (had && (chat.memory == WIDE) == wide && chat.n_ctx <= ceiling(chat.memory) && whole(chat.n_ctx)) { kind = chat.memory; n_ctx = chat.n_ctx; }
+        else {
+            kind = !tight && whole(ceiling(quick)) ? quick : roomy; n_ctx = ceiling(kind);
+            if (!had && whole(n_ctx)) {
+                // Update 75: a fresh context is sized to the job, not always to the largest that fits: a short planning question
+                // gets a small one (less memory, faster to set up), a long report the full one. Half as much again stays free,
+                // so a conversation can go on for a while before a larger context is needed.
+                const long long need = static_cast<long long>(tokens.size()) + max_new + 8;
+                const int sized = static_cast<int>(std::min<long long>((need * 3 / 2 / 256 + 1) * 256, n_ctx));
+                n_ctx = std::clamp(sized, std::min(2048, n_ctx), n_ctx);
+            }
         }
-    }
-    fit(n_ctx);
-    ensure_chat_context(n_ctx);
+        fit(n_ctx);
+    } while (!ensure_chat_context(n_ctx, kind));
+    last_work.memory = chat.memory;
     soft_require(!stopped(&active_deadline), cancelled.load() ? "Cancelled." : "Model preparation time limit reached. Try a smaller model.");
     ensure_pools(std::clamp(threads, 1, 8), std::clamp(batch_threads, 1, 8), active_once.gentle);
 
@@ -500,6 +525,11 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_org_genesis_preview_NativeChat_sur
     const jfloat v[8] = {static_cast<jfloat>(s.sum / s.n), static_cast<jfloat>(s.first), static_cast<jfloat>(s.lowest), static_cast<jfloat>(s.lead / s.n), static_cast<jfloat>(s.n),
                          static_cast<jfloat>(head), static_cast<jfloat>(s.head ? s.head_lowest : s.lowest), static_cast<jfloat>(s.head ? s.head : s.n)};
     auto a = env->NewFloatArray(8); if (a) env->SetFloatArrayRegion(a, 0, 8, v); return a;
+}
+extern "C" JNIEXPORT jintArray JNICALL Java_org_genesis_preview_NativeChat_lastWork(JNIEnv *env, jclass) {
+    Work w; { std::lock_guard<std::mutex> serial(engine_mutex); w = last_work; }
+    const jint v[5] = {w.copied, w.guessed, w.filtered, w.memory, w.restored};
+    auto a = env->NewIntArray(5); if (a) env->SetIntArrayRegion(a, 0, 5, v); return a;
 }
 extern "C" JNIEXPORT jint JNICALL Java_org_genesis_preview_NativeChat_grammarRuns(JNIEnv *, jclass) { return grammar_runs.load(); }
 extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_release(JNIEnv *, jclass) {

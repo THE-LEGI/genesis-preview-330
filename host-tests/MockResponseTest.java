@@ -21,11 +21,11 @@ public class MockResponseTest {
             "native finish stage "+stage+" length "+length+" warm "+warm);
     }
     public static void main(String[] args)throws Exception {
-        List<Path> paths=new ArrayList<>();
+        List<Path> paths=new ArrayList<>();Path folder=Files.createTempDirectory("mock-model");
         try {
             check(NativeChat.AVAILABLE,"host JNI library loaded");
             Map<String,String> model=new HashMap<>();
-            for(String type:List.of("normal-","length-","decode-","output-","empty-","think-","thinkopen-","embed-","large-")){Path p=Files.createTempFile(type,".gguf");paths.add(p);model.put(type,p.toString());}
+            for(String type:List.of("normal-","length-","decode-","output-","empty-","think-","thinkopen-","embed-","large-","stiff-","copy-","never-")){Path p=Files.createTempFile(folder,type,".gguf");paths.add(p);model.put(type,p.toString());}
             String normal=model.get("normal-");
             reply(normal,3,3,false);reply(normal,3,3,true);
 
@@ -58,9 +58,25 @@ public class MockResponseTest {
             run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),768);
             check(NativeChat.contextTokens()==2048,"Update 75: generous memory does not make a short job take a long context");
             run(large,"y".repeat(2600),new String[0],"S",GenerationPolicy.forText("Hi",false),768);
-            check(NativeChat.contextTokens()==6912,"a long prompt grows the context to what generous memory allows");
+            check(NativeChat.contextTokens()==8192,"a long prompt grows the context to what generous memory allows (8192, with 16 bits per number 6912)");
             run(normal,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),768);
             check(NativeChat.contextTokens()==2048,"context never exceeds the model's training length");
+
+            // Update 78: the keys of the conversation memory have 8 bits, that gives a third more words in the same bytes. What still does not fit gets a memory with
+            // 8 bits everywhere (almost twice the words, slower to write) before anything has to be left out.
+            NativeChat.release();run(large,"y".repeat(2000),new String[0],"S",GenerationPolicy.forText("Hi",false),256);
+            check(NativeChat.contextTokens()==2816&&NativeChat.lastWork()[3]==1,"256 MB hold 2816 words of a large model (before 2304)");
+            NativeChat.release();run(large,"y".repeat(3000),new String[0],"S",GenerationPolicy.forText("Hi",false),256);
+            check(NativeChat.contextTokens()==4352&&NativeChat.lastWork()[3]==2,"a job of 3,600 words gets the memory with the most room instead of being cut");
+            run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),256);
+            check(NativeChat.contextTokens()==4352&&NativeChat.lastWork()[3]==2,"a short message after it keeps that memory");
+            NativeChat.release();run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),256);
+            check(NativeChat.contextTokens()==2048&&NativeChat.lastWork()[3]==1,"a job that fits uses the quick kind");
+            NativeChat.release();run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),64);
+            check(NativeChat.contextTokens()==1024&&NativeChat.lastWork()[3]==2,"so little memory that even the smallest quick one is too big: 8 bits everywhere");
+            String stiff=model.get("stiff-");NativeChat.release();run(stiff,"y".repeat(2000),new String[0],"S",GenerationPolicy.forText("Hi",false),256);
+            check(NativeChat.contextTokens()==2304&&NativeChat.lastWork()[3]==0,"a model that cannot do that keeps 16 bits");
+            check(run(stiff,"Q",new String[0]).text.equals("ABC")&&NativeChat.cached(stiff),"and goes on answering");
 
             // Long prompts are evaluated in batch-sized chunks; old exchanges are dropped to fit.
             Run big=run(normal,"x".repeat(700),new String[0],"system",GenerationPolicy.forText("briefly",false),KV);
@@ -128,6 +144,6 @@ public class MockResponseTest {
             NativeChat.next(0,true);check(run(normal,"Q",new String[0]).text.equals("ABC")&&NativeChat.cached(normal),"and so do the sleeping threads of background work");
             NativeChat.release();check(!NativeChat.cached(normal)&&NativeChat.cachedTokens()==0&&NativeChat.contextTokens()==0,"explicit release");
             System.out.println(n+" mock JNI checks passed (no real inference)");
-        }finally{NativeChat.release();for(Path p:paths)Files.deleteIfExists(p);}
+        }finally{NativeChat.release();for(Path p:paths)Files.deleteIfExists(p);Files.deleteIfExists(folder);}
     }
 }

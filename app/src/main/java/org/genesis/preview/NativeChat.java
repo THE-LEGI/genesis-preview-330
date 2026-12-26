@@ -33,6 +33,10 @@ final class NativeChat {
      *  lowest word, average lead over the second choice, number of words; then average, lowest word and number of words of the first sentence only.
      *  null without an answer. Read it right after the answer. */
     static native float[] sureness();
+    /** Update 78: what the engine did for its last answer: words copied from the question, words tried for copying, how often the whole vocabulary was
+     *  checked against the answer form, the kind of conversation memory (0 = 16 bits, 1 = keys with 8, 2 = keys and values with 8), words of the fixed
+     *  beginning read from its file. */
+    static native int[] lastWork();
     static native void release();
     /** Frees only the embedding model; the chat model and its conversation cache stay loaded. */
     static native void releaseEmbedding();
