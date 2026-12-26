@@ -6,11 +6,13 @@ text without a gap, with their place, size and look), lines and boxes (for table
 
 A PDF is foreign data: nothing in it is run, no address in it is opened.
 """
+import importlib
 import io
 import math
 import re
 import sys
 import time
+import types
 import unicodedata
 import zlib
 
@@ -18,6 +20,7 @@ PAGE_SECONDS = 20.0      # so long one page may take, on a phone as well; what w
 OPEN_SECONDS = 90.0      # so long opening a file may take
 BITS, RULES, DEPTH, FORMS = 60000, 20000, 12, 4000
 PAGES = 20000
+MEND = 150_000_000              # a torn file up to this size is put into the memory and mended
 _SPACE = b'\x00\t\n\x0c\r '
 
 
@@ -921,6 +924,7 @@ class Drawing:
         tm = lm = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
         args, outer, path, rects, round_ = [], [], [], [], []
         clip_next = False
+        data = data.rstrip(_SPACE)              # otherwise the search would begin again at every single blank of a long empty end
         at, end, token = 0, len(data), _TOKEN
         fonts = _dict(resources.get('/Font'))
         here = None                 # where the pen is, for lines
@@ -1380,20 +1384,45 @@ def _said(x):
 
 
 # ---- the file -----------------------------------------------------------------------------------------------------------------
+def _ciphers():
+    """pypdf looks for one old cipher at a place where the library of the app (cryptography 42) does not have it yet, and without it it could open no file
+    that is protected with AES. So the place is made. This has to happen before pypdf is loaded."""
+    where = 'cryptography.hazmat.decrepit.ciphers.algorithms'
+    try:
+        importlib.import_module(where)
+    except ImportError:
+        try:
+            from cryptography.hazmat.primitives.ciphers.algorithms import ARC4
+        except ImportError:
+            return
+        for name in (where.rsplit('.', 2)[0], where.rsplit('.', 1)[0], where):
+            place = types.ModuleType(name)
+            place.__path__ = []
+            sys.modules[name] = place
+        sys.modules[where].ARC4 = ARC4
+
+
 class Book:
     """An open PDF file."""
 
     def __init__(self, source, password=''):
+        _ciphers()
         import pypdf
         from pypdf import _configuration
         import logging
         logging.getLogger('pypdf').setLevel(logging.CRITICAL)
         self.file = open(source, 'rb') if isinstance(source, str) else source if hasattr(source, 'read') else io.BytesIO(source)
         self.fonts, self.leaves, self.copy, self.limits = {}, [], True, _configuration
-        self.none = None
+        self.none, self.torn = None, False      # torn: the end of the file is missing, so a part of it may be lost
         try:
             with self._bounds(), Clock(OPEN_SECONDS):
-                self._open(pypdf, password)
+                try:
+                    self._open(pypdf, password)
+                except (Slow, Locked, ValueError, MemoryError, RecursionError):
+                    raise
+                except Exception:
+                    self._mend()
+                    self._open(pypdf, password)
         except Slow:
             self.close()
             raise ValueError('This file takes too long to open.')
@@ -1420,7 +1449,17 @@ class Book:
             import contextlib
             return contextlib.nullcontext()
 
+    def _mend(self):
+        """A file that was not loaded completely has no list of places at its end. With an empty one pypdf looks for the objects itself."""
+        self.file.seek(0)
+        data = self.file.read(MEND + 1)
+        if len(data) > MEND:
+            raise ValueError('This PDF is broken and cannot be opened.')
+        self.file.close()
+        self.file, self.leaves, self.torn = io.BytesIO(data + b'\nstartxref\n0\n%%EOF\n'), [], True
+
     def _open(self, pypdf, password):
+        self.file.seek(0)
         head = self.file.read(1100)
         self.file.seek(0, 2)
         size = self.file.tell()
@@ -1440,9 +1479,11 @@ class Book:
                 if not got and password:
                     got = int(r.decrypt(password.strip()))
             except (NotImplementedError, pypdf.errors.DependencyError) as e:
-                raise ValueError('This kind of protection is not known. She cannot open the file.') from e
+                raise ValueError('I do not know this kind of protection, so I cannot open the file.') from e
+            if not got and password:
+                raise Locked('The password is not right.')
             if not got:
-                raise Locked('The password is not right.' if password else 'This file is locked with a password.')
+                raise Locked('This file is locked with a password.')
             # opened with the password for reading only: what the maker does not allow stays as it is (copying is the fifth right)
             if got == 1:
                 p = _number(_dict(r.trailer.get('/Encrypt')).get('/P'), -1)

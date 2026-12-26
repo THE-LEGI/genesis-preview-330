@@ -1473,7 +1473,7 @@ CAPABILITY_PUBLIC = {
  'version': VERSION, 'creator_resources':'Managed local language model temporarily released during native image generation; safe memory threshold checked after release; adaptive resolution and independent sampling quality; local seed, style, negative prompt, ratings and timing history; model restored afterward when not shutting down.', 'models': ['openai/gpt-oss-20b','openai/gpt-oss-120b','optional locally installed compatible GGUF model (default Qwen)'],
  'local_context_config_tokens': '2048 default; owner-selected 3072/4096 optional, restart required; actual launch shown in local inference diagnostics', 'local_prompt_limit_chars':4000, 'local_staged_input':'Explicit numbered tasks or separated summarize/analyze/extract document input, up to 12,000 characters, 18,000 UTF-8 bytes, six stages, 180-second generation budget; partial results retained; context heuristic not exact tokenizer', 'local_context_selection':'Ranked source and note excerpts, relevant current-conversation excerpts, bounded estimated input/output packing; private data remains local',
  'online_input_estimate_budget_tokens':6500, 'editor_limit_chars':500000,
- 'attachment_limit_bytes':50000000, 'attachment_formats':'UTF-8 text sections up to 50 MB; private structured inspection up to 2 MB / 500,000 extracted characters for DOCX, XLSX, CSV/TSV, JSON, text and optional pypdf text extraction (60 pages); no scanned-PDF OCR, neural visual/audio understanding or formula evaluation; separate still-image tools support optional Pillow and Tesseract',
+ 'attachment_limit_bytes':50000000, 'attachment_formats':'UTF-8 text sections up to 50 MB; private structured inspection up to 2 MB / 500,000 extracted characters for DOCX, XLSX, CSV/TSV, JSON, text and PDF (60 pages, with columns, tables and headings); no neural visual/audio understanding or formula evaluation; separate still-image tools support optional Pillow and Tesseract',
  'memory':'AES-256-GCM local notes, paged local library, provenance for new owner and approved research notes, revision-aware edit/delete, direct single recall, bounded concept-aware whole-note passage relevance ranking, bilingual curated aliases, read-only thematic consolidation and possible conflict/redundancy review, one-hop owner-confirmed related-note recall, bounded extractive conversation summaries, explicit note links; optional local neural sentence encoder with RAM-only index for 24 recent notes (three sampled passages per note); lexical fallback',
  'research':'Ranked Wikipedia DE/EN, Crossref metadata/abstracts, Europe PMC abstracts and bounded open full-text excerpts, arXiv preprint abstracts; extractive fallback and local synthesis; source comparison is not independent proof',
  'activity':'FIFO owner model queue; encrypted stage checkpoints; resume eligible interrupted runs under unchanged public permissions, max two retries within 24h; stage timing samples survive restart; optional academic learning with separate consent. Owner requests queue behind an active model step; learning yields at safe boundaries; estimated remaining analysis time only after two measured samples; manual interruption preserves available excerpts; no concurrent model inference. Self-selected approved topics balanced by all prior attempts (including failures) and local follow-up questions.',
@@ -1497,7 +1497,7 @@ CAPABILITY_PUBLIC = {
  'security':'Owner authentication, local encryption, backup, security events, integrity-checked updates with confirmation; no guarantee against all attacks',
  'multimedia':'Offline browser PNG graphic and animated WebM/MP4 where MediaRecorder supports it; optional owner-approved trusted local ComfyUI API workflows for AI images/video, no bundled model, no paid/cloud API nodes; optional local image edits, properties, OCR and reference image generation; no neural vision or video understanding',
  'research_series':'Encrypted owner-approved public topic, resumable paginated Wikipedia/Crossref/arXiv batches; Europe PMC first batch; no fixed total batch count, source/API/device constraints apply; no automatic access expansion',
- 'not_implemented':['general-purpose isolated arbitrary code execution sandbox','PDF layout interpretation, scanned-PDF OCR and neural object recognition', 'Excel formula recalculation and formatted document layout interpretation','bundled image/video models, neural visual understanding and image-to-video generation','bundled neural sentence encoder and full-corpus neural index','native fingerprint','always-on wake word','exact voice cloning','autonomous program modifications'],
+ 'not_implemented':['general-purpose isolated arbitrary code execution sandbox','neural object recognition', 'Excel formula recalculation','bundled image/video models, neural visual understanding and image-to-video generation','bundled neural sentence encoder and full-corpus neural index','native fingerprint','always-on wake word','exact voice cloning','autonomous program modifications'],
  'unified_capabilities':'Trusted capability/action registry; live local inventory includes saved procedures and active tested functions; explicit bilingual natural requests route to local tools or prefilled approval flows; no model-driven arbitrary dispatch',
  'privacy':'Online AI receives only approved current message plus public system instructions, not private notes/history/diagnostics/research excerpts; public research receives only approved public topic.'}
 
@@ -5765,7 +5765,7 @@ register_capability('science','Scientific evidence checks and experiments','Wiss
 register_capability('voice','Speech and reading aloud','Sprache und Vorlesen','Browser-dependent local TTS and speech recognition; no cloned voice.','conditional')
 register_capability('device','Local device diagnostics','Lokale Gerätediagnose','Termux and Android dependent. Wi-Fi scan reports access points only, not people or threats.','conditional')
 register_capability('updates','Updates, backups and recovery','Updates, Sicherungen und Wiederherstellung','Integrity checks, optional pinned Ed25519 signature, rollback and encrypted backups.')
-register_capability('pdf','PDF extraction','PDF-Textauszug','Optional local pypdf runtime; no OCR or page-layout understanding.','conditional','attach_pdf',(r'(?:read|inspect|analy[sz]e|summari[sz]e) (?:this|the|my) (?:attached )?pdf(?: file)?',r'(?:lies|prüfe|analysiere) (?:diese?s? |meine? )?pdf(?:-datei)?'))
+register_capability('pdf','Reading PDF files','PDF-Dateien lesen','Reads the text of a PDF on the phone, page by page, with columns, tables and headings, and answers questions about it.','available','attach_pdf',(r'(?:read|inspect|analy[sz]e|summari[sz]e) (?:this|the|my) (?:attached )?pdf(?: file)?',r'(?:lies|prüfe|analysiere) (?:diese?s? |meine? )?pdf(?:-datei)?'))
 register_capability('vision','Visual inspection and OCR','Bildeigenschaften und Texterkennung','Optional Pillow for measured image properties; optional local Tesseract with English/German data for OCR. No neural object or video understanding; optional video sampling and document OCR tools available.','conditional','open_visual',(r'(?:read|extract|recognize) (?:the )?text (?:from|in) (?:this|an?|my|the) (?:image|picture|photo)',r'(?:lies|erkenne|extrahiere) (?:den )?text (?:aus|in) (?:diesem|dem|einem|meinem) (?:bild|foto)',r'(?:inspect|analy[sz]e) (?:this|my|the) (?:image|picture|photo)'))
 register_capability('image_edit','Local image editing and reference generation','Lokale Bildbearbeitung und Referenzgenerierung','Pillow edits still images; managed local SD.cpp or compatible ComfyUI enables reference generation. No model bundled.','conditional','open_visual',(r'(?:edit|enhance|crop|resize|rotate) (?:this|my|the) (?:image|picture|photo)(?: (?P<subject>.+))?',r'(?:bearbeite|verbessere|drehe) (?:dieses|mein|das) (?:bild|foto)(?: (?P<subject>.+))?'))
 register_capability('visual_document','Document-style OCR and image comparison','Dokument-OCR und Bildvergleich','Local Tesseract layout-aware text recognition and measured aligned image differences; no semantic vision.','conditional','open_multimedia',(r'(?:scan|recognize text in) (?P<subject>(?:this|my|the) (?:document image|photo|scan))',r'(?:compare) (?P<subject>(?:these|two|my) images)',r'(?:vergleiche) (?P<subject>(?:diese|zwei|meine) bilder)',r'(?:scanne) (?P<subject>(?:dieses|mein|das) dokumentfoto)'))
@@ -5795,7 +5795,7 @@ def capability_inventory(probe=False,include_private=True):
         by['visual_document'].update(runtime='Pillow and Tesseract required; OCR language data verified at execution')
         by['vision'].update(runtime='Pillow: '+('installed' if installed('PIL') else 'missing')+'; Tesseract: '+('found; language data unverified' if shutil.which('tesseract') else 'missing'))
         by['image_edit'].update(runtime='Pillow: '+('installed' if installed('PIL') else 'missing')+'; neural checkpoint not verified')
-        by['pdf'].update(state='available' if installed('pypdf') else 'conditional',runtime='pypdf installed' if installed('pypdf') else 'pypdf not installed')
+        by['pdf'].update(state='available' if installed('pypdf') else 'conditional',runtime='reader installed' if installed('pypdf') else 'reader not installed')
         by['learning']['runtime']='Enabled' if learning_config().get('enabled') else 'Disabled; may be started manually'
         by['device']['runtime']='Termux Wi-Fi utility installed' if shutil.which('termux-wifi-scaninfo') else 'Termux Wi-Fi utility not installed'
         native=native_status();by['image']['runtime']=('Native SD.cpp runtime and weights detected; inference not guaranteed' if native['ready'] else 'Native image generator requires one-time setup; offline illustrations available')
@@ -6018,7 +6018,7 @@ def capability_result(intent):
     labels={'available':('verfügbar','available'),'conditional':('abhängig von Voraussetzungen','conditional'),'experimental':('experimentell','experimental'),'missing':('nicht vorhanden','not implemented')}
     if kind=='capability_detail':
         item=next(x for x in items if x['id']==intent['capability'])
-        answer=item['de' if de else 'en']+' — '+labels[item['state']][0 if de else 1]+'.\n\n'+({'image':'Einfache Motive kann ich lokal zeichnen. Für beliebige KI-Bilder nutze ich den eingerichteten lokalen SD.cpp-Generator oder einen passenden ComfyUI-Workflow.','video':'Ich kann Designanimationen erstellen. Generative Videos benötigen einen lokalen ComfyUI-Workflow.','pdf':'Textauszug über pypdf, sofern installiert. Keine OCR oder Layoutanalyse.','document_create':'Ich kann Word- und Excel-Dateien sowie Text und CSV aus bereitgestellten Inhalten exportieren.','workspace':'Ich kann kleine Python-Programme entwerfen und im eingeschränkten Interpreter nach Bestätigung prüfen.','vision':'Bildeigenschaften und lokale Texterkennung mit Pillow und Tesseract (Sprachdaten erforderlich). Keine neuronale Objekt- oder Videoerkennung.','training':'Neuronales Training ist noch nicht implementiert.','research':'Ich kann nach deiner Freigabe öffentliche Quellen suchen und Etappen speichern.','memory':'Ich speichere und verknüpfe Erinnerungen lokal und verschlüsselt.'}.get(item['id'],item['detail']) if de else item['detail'])
+        answer=item['de' if de else 'en']+' — '+labels[item['state']][0 if de else 1]+'.\n\n'+({'image':'Einfache Motive kann ich lokal zeichnen. Für beliebige KI-Bilder nutze ich den eingerichteten lokalen SD.cpp-Generator oder einen passenden ComfyUI-Workflow.','video':'Ich kann Designanimationen erstellen. Generative Videos benötigen einen lokalen ComfyUI-Workflow.','pdf':'Ich lese den Text einer PDF Seite für Seite direkt auf dem Handy, mit Spalten, Tabellen und Überschriften, und beantworte Fragen dazu.','document_create':'Ich kann Word- und Excel-Dateien sowie Text und CSV aus bereitgestellten Inhalten exportieren.','workspace':'Ich kann kleine Python-Programme entwerfen und im eingeschränkten Interpreter nach Bestätigung prüfen.','vision':'Bildeigenschaften und lokale Texterkennung mit Pillow und Tesseract (Sprachdaten erforderlich). Keine neuronale Objekt- oder Videoerkennung.','training':'Neuronales Training ist noch nicht implementiert.','research':'Ich kann nach deiner Freigabe öffentliche Quellen suchen und Etappen speichern.','memory':'Ich speichere und verknüpfe Erinnerungen lokal und verschlüsselt.'}.get(item['id'],item['detail']) if de else item['detail'])
         if item.get('runtime'):answer+='\n\n'+item['runtime']
     else:
         answer=('Ich bin GENESIS '+VERSION+', deine persönliche hybride KI. Ich soll eigenständig lernen, nützliche Aufgaben erledigen und mich anhand von Ergebnissen verbessern. Deine Kontrolle und deine Privatsphäre bleiben erhalten.' if de else 'I’m GENESIS '+VERSION+', a digital AI with my own standing development goals. I learn independently, collaborate with you and improve through evidence, while respecting your authority and privacy.')
@@ -6104,7 +6104,7 @@ register_capability_action('open_research',open_action('open_research','I can st
 register_capability_action('open_workspace',open_action('open_workspace','I can draft and test a small program in my restricted local workspace. Review the exact code before execution.','Ich kann ein kleines Programm lokal entwerfen und prüfen. Bestätige den genauen Code vor der Ausführung.'))
 register_capability_action('open_development',open_action('open_development','My development workspace tracks improvement proposals and tested functions. I can review measured weaknesses there.','In meinem Entwicklungsbereich kann ich gemessene Schwächen und geprüfte Verbesserungen untersuchen.'))
 register_capability_action('attach_document',open_action('attach_document','Attach the document so I can inspect it locally.','Hänge das Dokument an, damit ich es lokal prüfen kann.'))
-register_capability_action('attach_pdf',open_action('attach_document','Attach the PDF. Text extraction requires the optional local pypdf package; scanned pages need OCR, which is not included.','Hänge die PDF an. Für Textauszug benötige ich das optionale lokale Paket pypdf; OCR ist noch nicht enthalten.'))
+register_capability_action('attach_pdf',open_action('attach_document','Open the PDF with the plus sign. I read it here on the phone.','Öffne die PDF über das Pluszeichen. Ich lese sie hier auf dem Handy.'))
 register_capability_action('open_export',open_action('open_export','I can create a local document or spreadsheet from supplied content. Open the export editor to review and save it.','Ich kann aus bereitgestellten Inhalten lokal ein Dokument oder eine Tabelle erstellen. Öffne den Exporteditor zum Prüfen und Speichern.'))
 register_capability_action('open_science',open_action('open_science','I can compare paired measurements against a specific improvement criterion.','Ich kann Messwerte paarweise mit einem konkreten Verbesserungskriterium vergleichen.'))
 
@@ -6161,49 +6161,16 @@ def office_export(fmt,name,value):
     if len(raw)>64000:raise ValueError('Export exceeds 64 KB.')
     return {'name':name+'.'+fmt,'file':base64.b64encode(raw).decode('ascii'),'bytes':len(raw),'escaped_csv_cells':0,'warning':'Local unencrypted export; formula-like strings remain literal text.'}
 
-# Optional local PDF text extraction: trusted parser in a time/resource-limited child.
-# PDF content is data only. No PDF JavaScript, URLs, attachments, passwords or rendering.
-PDF_WORKER=r'''
-import sys,io,json,resource
-# Allow bounded additional virtual memory above the interpreter baseline (important on Android).
-base=0
-try:
-    with open('/proc/self/status') as f:
-        for line in f:
-            if line.startswith('VmSize:'):base=int(line.split()[1])*1024;break
-except (OSError,ValueError,IndexError):pass
-cap=min(768*1024*1024,max(384*1024*1024,base+192*1024*1024))
-soft,hard=resource.getrlimit(resource.RLIMIT_AS)
-if hard!=resource.RLIM_INFINITY:cap=min(cap,hard)
-if soft!=resource.RLIM_INFINITY:cap=min(cap,soft)
-resource.setrlimit(resource.RLIMIT_AS,(cap,cap))
-resource.setrlimit(resource.RLIMIT_CPU,(8,8))
-from pypdf import PdfReader
-raw=sys.stdin.buffer.read(2000001)
-if not raw.startswith(b'%PDF-') or len(raw)>2000000:raise ValueError('Invalid PDF')
-r=PdfReader(io.BytesIO(raw),strict=True)
-if r.is_encrypted:raise ValueError('Encrypted PDF not supported')
-if len(r.pages)>60:raise ValueError('At most 60 pages')
-rows=[];total=0
-for i,p in enumerate(r.pages,1):
-    t=p.extract_text() or ''
-    total+=len(t)
-    if total>500000:raise ValueError('Extracted text too long')
-    rows.append(t)
-sys.stdout.write(json.dumps(rows,ensure_ascii=True))
-'''
+# Update 78: the text of a PDF, page by page, with the app's own reader (native_pdf.py). It has a time limit for every page and never runs or loads anything from a file.
 def pdf_extract_local(raw):
-    import importlib.util,sys
-    if not raw.startswith(b'%PDF-'):raise ValueError('Invalid PDF header.')
-    if importlib.util.find_spec('pypdf') is None:raise ValueError('Optional local PDF parser pypdf is not installed. No data was sent online.')
-    if resource_block():raise ValueError('Not enough device resources for PDF extraction.')
+    import native_layout,native_pdf
+    book=native_pdf.Book(raw)
     try:
-        result=subprocess.run([sys.executable,'-I','-c',PDF_WORKER],input=raw,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12,check=True)
-        if len(result.stdout)>3_100_000:raise ValueError('PDF text exceeds output limit.')
-        pages=json.loads(result.stdout)
-        if not isinstance(pages,list) or len(pages)>60 or any(not isinstance(p,str) for p in pages) or sum(map(len,pages))>500000:raise ValueError('Invalid PDF parser result.')
-        return pages
-    except (subprocess.SubprocessError,OSError,ValueError,TypeError):raise ValueError('PDF extraction failed or exceeded local limits. Encrypted, malformed, complex or scanned PDFs may not be readable.') from None
+        if book.count>60:raise ValueError('This file is too large to read.')
+        pages=[native_layout.text(p) for p in native_layout.settle([native_layout.parts(book.page(n)) for n in range(book.count)])]
+    finally:book.close()
+    if sum(map(len,pages))>500000:raise ValueError('This file is too large to read.')
+    return pages
 
 
 # Local orchestration: only explicit, owner-authored stages can request tools.

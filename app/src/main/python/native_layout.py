@@ -1403,6 +1403,21 @@ def _marks(segs):
     return [s for s in segs if id(s) not in gone]
 
 
+def _labels(segs, prose):
+    """Lines of a form: "Name:" and what was filled in far on its right, a question and its boxes. "prose": the lines of running text, which are left alone."""
+    rows, gone = _rows([s for s in segs if id(s) not in prose]), set()
+    for row in rows:
+        for i in range(len(row) - 1, 0, -1):
+            a, b = row[i - 1], row[i]
+            if 0 < b.x0 - a.x1 < 25 * a.size and (a.text[-1:] == ':' and len(a.text) <= 60 and not b.mark or b.text[:1] in '☐☒☑' and len(b.text) <= 40):
+                text, size, y, bold = a.text + ' ' + b.text, a.size, a.y, a.bold
+                a.bits = a.bits + b.bits
+                a.x1, a.n, a.text = b.x1, min(a.n, b.n), text
+                a.size, a.y, a.bold = size, y, bold
+                gone.add(id(b))
+    return [s for s in segs if id(s) not in gone]
+
+
 def read(page):
     """The blocks of a page in their order."""
     count = {}
@@ -1463,7 +1478,7 @@ def _lay(page, bits, turn):
     for i, b in enumerate(blocks):
         blocks[i] = _more_rows(b, [s for s in segs if id(s) not in inside and id(s) not in taken])
         inside |= {id(s) for s in blocks[i].segs}
-    blocks += [Block(c) for c in chains(_marks([s for s in segs if id(s) not in inside]))]
+    blocks += [Block(c) for c in chains(_labels(_marks([s for s in segs if id(s) not in inside]), taken))]
     return head + ordered(blocks, page.pictures if not turn else ()) + foot
 
 
@@ -1766,9 +1781,12 @@ def _mark_width(seg):
     return 0
 
 
+_CUT = re.compile(r'[^\W\d_]{2}[-\u00ad\u2010]$')
+
+
 def _ends(up, down, right):
-    """Did the upper line end although the next word still had room?"""
-    return up.x1 + _word(down) + 0.45 * up.size < right
+    """Did the upper line end although the next word still had room? A word that is cut there goes on."""
+    return up.x1 + _word(down) + 0.45 * up.size < right and not _CUT.search(up.text)
 
 
 def _run_on(out):

@@ -65,11 +65,14 @@ def kind_of(name, head, names=()):
     return end if end in ('csv', 'md') else 'txt'
 
 
+_SAID = ('This file is too large to read.', 'This file is locked with a password.', 'This file is broken and cannot be opened.')
+
+
 class Flow:
     """A document as pages of parts. unit: what a "page" of it is: page, part, slide, sheet or chapter; names: a name for each page, or ''."""
 
     def __init__(self, source, name='', german=True):
-        self.unit, self.names, self.pages, self.title, self.german, self.cut = 'part', [], [], '', german, False
+        self.unit, self.names, self.pages, self.title, self.german, self.cut, self.torn = 'part', [], [], '', german, False, False
         if isinstance(source, (bytes, bytearray)):
             data = bytes(source)
         else:
@@ -94,14 +97,19 @@ class Flow:
             self._old(data, name)
             return
         if self.kind not in KINDS:
-            raise ValueError('She cannot read this kind of file.')
+            raise ValueError('I cannot read this kind of file.')
         try:
             getattr(self, '_' + self.kind)(data, str(name or ''))
-        except (ET.ParseError, zipfile.BadZipFile, KeyError, IndexError, UnicodeError, OSError, RuntimeError, RecursionError, OverflowError, AttributeError, TypeError, NotImplementedError, EOFError) as e:
-            if e.__class__.__name__ == 'RuntimeError' and 'encrypted' in str(e):
+        except Exception as e:
+            if isinstance(e, ValueError) and str(e) in _SAID:
+                raise
+            if isinstance(e, MemoryError):
+                raise ValueError('This file is too large to read.') from None
+            if isinstance(e, RuntimeError) and 'encrypted' in str(e):
                 raise ValueError('This file is locked with a password.') from None
-            if not self.pages:
+            if not any(self.pages):
                 raise ValueError('This file is broken and cannot be opened.') from None
+            self.torn = True                    # what was read before the broken place is kept
         self.zip = None
         self._limit()
         self.names = (self.names + [''] * len(self.pages))[:len(self.pages)]
@@ -810,7 +818,7 @@ class Flow:
             raise ValueError('This file is locked with a password.')
         text = _old_word(data)
         if text is None:
-            raise ValueError('This is a file of an old Office program. Save it as a new file (.docx, .xlsx, .pptx) or as PDF, then she can read it.')
+            raise ValueError('This is a file of an old Office program. Save it as a new file (.docx, .xlsx, .pptx) or as PDF, then I can read it.')
         self.kind = 'doc'
         self._split(text)
         self._limit()

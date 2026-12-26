@@ -645,6 +645,20 @@ final class ErrorsGerman {
         m.put("There is nothing to change.", "Es gibt nichts zu ändern.");
         m.put("I found no code block. The code must stand between ``` and ```.", "Ich habe keinen Code gefunden. Der Code muss zwischen ``` und ``` stehen.");
         m.put("The answer repeats the example instead of solving the task.", "Die Antwort wiederholt das Beispiel, statt die Aufgabe zu lösen.");
+        // Update 78: documents she reads
+        m.put("This file takes too long to open.", "Es dauert zu lange, diese Datei zu öffnen.");
+        m.put("This PDF is broken and cannot be opened.", "Diese PDF ist kaputt und lässt sich nicht öffnen.");
+        m.put("This file is broken and cannot be opened.", "Diese Datei ist kaputt und lässt sich nicht öffnen.");
+        m.put("This file is too large to read.", "Diese Datei ist zu groß zum Lesen.");
+        m.put("This file is empty.", "Diese Datei ist leer.");
+        m.put("This is not a PDF file.", "Das ist keine PDF-Datei.");
+        m.put("This PDF has no pages.", "Diese PDF hat keine Seiten.");
+        m.put("I do not know this kind of protection, so I cannot open the file.", "Diese Art von Schutz kenne ich nicht, deshalb kann ich die Datei nicht öffnen.");
+        m.put("The password is not right.", "Das Passwort stimmt nicht.");
+        m.put("This file is locked with a password.", "Diese Datei ist mit einem Passwort gesperrt.");
+        m.put("I cannot read this kind of file.", "Diese Art von Datei kann ich nicht lesen.");
+        m.put("There is no text in this file.", "In dieser Datei steht kein Text.");
+        m.put("This is a file of an old Office program. Save it as a new file (.docx, .xlsx, .pptx) or as PDF, then I can read it.", "Das ist eine Datei aus einem alten Office-Programm. Speichere sie als neue Datei (.docx, .xlsx, .pptx) oder als PDF, dann kann ich sie lesen.");
         // Update 78: books on the memory card
         m.put("This page is not in the book.", "Diese Seite steht nicht in dem Buch.");
         m.put("Invalid folder.", "Dieser Ordner ist ungültig.");
