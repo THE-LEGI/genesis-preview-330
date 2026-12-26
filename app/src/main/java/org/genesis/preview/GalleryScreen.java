@@ -80,7 +80,7 @@ final class GalleryScreen {
         Window w = dialog.getWindow();
         if (w != null) { w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF120F2A)); }
         Viewer.immerse(w); Viewer.track(dialog, true);
-        dialog.setOnDismissListener(d -> { p.closed = true; if (live == p) live = null; p.pool.shutdownNow(); p.thumbs.evictAll(); Viewer.track(dialog, false); });
+        dialog.setOnDismissListener(d -> { p.closed = true; if (live == p) live = null; p.pool.shutdownNow(); p.small.close(); p.thumbs.evictAll(); Viewer.track(dialog, false); });
         // The back key leads from an album to the albums first, and only from there out.
         dialog.setOnKeyListener((d, code, e) -> {
             if (code != android.view.KeyEvent.KEYCODE_BACK || p.album == null) return false;
@@ -92,7 +92,9 @@ final class GalleryScreen {
 
     private static final class Page {
         final Activity a; final Dialog dialog; final Host host; final FrameLayout frame; final Handler ui = new Handler(Looper.getMainLooper());
-        final ExecutorService pool = Executors.newFixedThreadPool(3); final LruCache<String, Bitmap> thumbs = new LruCache<>(240);
+        final ExecutorService pool = Executors.newFixedThreadPool(2); final LruCache<String, Bitmap> thumbs = new LruCache<>(240);
+        /** Update 78: the small pictures have their own threads, so the list and the large picture never wait behind them. */
+        final GalleryRules.Reader small = new GalleryRules.Reader(3);
         final List<Item> all = new ArrayList<>(); List<Item> shown = new ArrayList<>(); int tab = GalleryRules.ALL; String album; boolean closed, loaded;
         LinearLayout root; FrameLayout body; TextView count; final TextView[] tabs = new TextView[4];
 
@@ -232,7 +234,7 @@ final class GalleryScreen {
         /** One item at a time: swipe to the next, pinch or double tap to zoom, and share, details or a question to Gen. */
         void look(final List<Item> list, int position) {
             if (closed || list.isEmpty()) return;
-            final Dialog one = new Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar); final int[] at = {GalleryRules.step(position, 0, list.size())}; final int[] token = {0};
+            final Dialog one = new Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar); final int[] at = {GalleryRules.step(position, 0, list.size())}; final java.util.concurrent.atomic.AtomicInteger token = new java.util.concurrent.atomic.AtomicInteger();
             final FrameLayout box = new FrameLayout(a); box.setBackgroundColor(0xFF000000); final ZoomView view = new ZoomView(this); box.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             final LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding(dp(8), dp(8), dp(8), dp(8)); top.setBackgroundColor(0x99000000);
             TextView back = chip("←", v -> one.dismiss()); back.setContentDescription(Lang.t("Back", "Zurück")); top.addView(back, new LinearLayout.LayoutParams(dp(48), dp(44)));
@@ -244,10 +246,10 @@ final class GalleryScreen {
             box.addView(bottom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
             final java.text.DateFormat day = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);
             final Runnable load = () -> {
-                final Item it = list.get(at[0]); final int mine = ++token[0];
+                final Item it = list.get(at[0]); final int mine = token.incrementAndGet();
                 title.setText((at[0] + 1) + " / " + list.size() + " · " + it.name + "\n" + day.format(new java.util.Date(it.date)));
                 ask.setVisibility(it.video ? View.GONE : View.VISIBLE); view.set(thumbs.get(key(it)), it.video);      // the small picture at once, the sharp one when it is read
-                pool.execute(() -> { final Bitmap big = full(it); ui.post(() -> { if (!closed && token[0] == mine && big != null) view.set(big, it.video); }); });
+                pool.execute(() -> { if (token.get() != mine) return; final Bitmap big = full(it); ui.post(() -> { if (!closed && token.get() == mine && big != null) view.set(big, it.video); }); });      // pictures that were swiped past are not read at all
             };
             view.onLeft = () -> { if (at[0] < list.size() - 1) { at[0]++; load.run(); } }; view.onRight = () -> { if (at[0] > 0) { at[0]--; load.run(); } };
             view.onTap = () -> {
@@ -264,7 +266,7 @@ final class GalleryScreen {
             one.setContentView(box);
             box.setOnApplyWindowInsetsListener((v, in) -> { int t, b; if (Build.VERSION.SDK_INT >= 30) { android.graphics.Insets bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout()); t = bars.top; b = bars.bottom; } else { t = in.getSystemWindowInsetTop(); b = in.getSystemWindowInsetBottom(); } v.setPadding(0, t, 0, b); return in; });
             Window w = one.getWindow(); if (w != null) { w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF000000)); }
-            Viewer.immerse(w); Viewer.track(one, true); one.setOnDismissListener(d -> { token[0]++; Viewer.track(one, false); });
+            Viewer.immerse(w); Viewer.track(one, true); one.setOnDismissListener(d -> { token.incrementAndGet(); Viewer.track(one, false); });
             Origin.page(one); one.show(); load.run();
         }
 
@@ -273,7 +275,7 @@ final class GalleryScreen {
 
     /** One square in the grid: the small picture, the length of a video, or the name of an album. */
     private static final class Cell extends FrameLayout {
-        final Page p; final ImageView picture; final TextView badge; String showing = "";
+        final Page p; final ImageView picture; final TextView badge; volatile String showing = "";      // read by the threads too: a picture nobody waits for is not read
         Cell(Page p) {
             super(p.a); this.p = p; picture = new ImageView(p.a); picture.setScaleType(ImageView.ScaleType.CENTER_CROP); picture.setBackgroundColor(0x33000000);
             addView(picture, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -283,10 +285,11 @@ final class GalleryScreen {
         }
         @Override protected void onMeasure(int w, int h) { super.onMeasure(w, w); }      // always a square
         void bind(final Item it, String words) {
-            final String key = Page.key(it); showing = key;
+            final String key = Page.key(it); final boolean same = key.equals(showing); showing = key;
             if (words != null) { badge.setText(words); badge.setVisibility(VISIBLE); } else if (it.video) { badge.setText("▶ " + ViewerRules.clock((int) Math.min(Integer.MAX_VALUE, it.duration))); badge.setVisibility(VISIBLE); } else badge.setVisibility(GONE);
-            Bitmap have = p.thumbs.get(key); picture.setImageBitmap(have); if (have != null || p.closed) return;
-            try { p.pool.execute(() -> { final Bitmap b = p.thumb(it); if (b == null) return; p.ui.post(() -> { if (p.closed) return; p.thumbs.put(key, b); if (key.equals(showing)) picture.setImageBitmap(b); }); }); } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+            if (same || p.closed) return;      // the picture is here already or on its way
+            final Bitmap have = p.thumbs.get(key); picture.setImageBitmap(have); if (have != null) return;
+            p.small.ask(p.body.getDrawingTime(), () -> key.equals(showing), () -> { final Bitmap b = p.thumb(it); p.ui.post(() -> { if (p.closed || b == null) return; p.thumbs.put(key, b); if (key.equals(showing)) picture.setImageBitmap(b); }); });
         }
     }
 

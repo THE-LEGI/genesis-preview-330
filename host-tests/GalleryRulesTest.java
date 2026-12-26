@@ -13,6 +13,18 @@ public final class GalleryRulesTest {
         ok(GalleryRules.sample(4000, 3000, 2048) == 1 && GalleryRules.sample(8000, 6000, 2048) == 2 && GalleryRules.sample(12000, 9000, 2048) == 4 && GalleryRules.sample(800, 600, 2048) == 1, "big pictures are read smaller");
         ok(GalleryRules.hold(500f, 1000f, 400f) == 300f && GalleryRules.hold(-500f, 1000f, 400f) == -300f && GalleryRules.hold(80f, 300f, 400f) == 0f && GalleryRules.hold(100f, 1000f, 400f) == 100f, "a zoomed picture leaves no gap");
         ok(GalleryRules.step(0, -1, 10) == 0 && GalleryRules.step(9, 1, 10) == 9 && GalleryRules.step(4, 1, 10) == 5, "next and previous stay inside the list");
+        order();
         System.out.println("PASS gallery rules " + n + " checks");
+    }
+    /** Update 78: after a quick scroll the pictures in view are read first, in reading order, and those scrolled past are not read at all. */
+    static void order() {
+        GalleryRules.Reader reader = new GalleryRules.Reader(1); java.util.List<String> read = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        java.util.concurrent.CountDownLatch busy = new java.util.concurrent.CountDownLatch(1), done = new java.util.concurrent.CountDownLatch(1);
+        reader.ask(1, () -> true, () -> { try { busy.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } });      // the only thread is busy while the owner scrolls
+        for (int row = 0; row < 40; row++) for (int col = 0; col < 3; col++) { final int r = row, c = col; reader.ask(10 + row, () -> r >= 36, () -> read.add(r + "." + c)); }
+        reader.ask(0, () -> true, done::countDown); busy.countDown();
+        try { ok(done.await(10, java.util.concurrent.TimeUnit.SECONDS), "the queue is worked off"); } catch (InterruptedException e) { throw new AssertionError(e); }
+        ok(read.toString().equals("[39.0, 39.1, 39.2, 38.0, 38.1, 38.2, 37.0, 37.1, 37.2, 36.0, 36.1, 36.2]"), "the newest row comes first, from left to right, nothing that was scrolled past: " + read);
+        reader.close(); reader.ask(99, () -> true, () -> read.add("late")); ok(read.size() == 12, "after closing nothing is read and nothing fails");
     }
 }

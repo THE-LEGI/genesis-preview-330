@@ -22,4 +22,24 @@ final class GalleryRules {
     static float hold(float offset, float drawn, float window) { float free = Math.max(0f, (drawn - window) / 2f); return Math.max(-free, Math.min(free, offset)); }
     /** The next or previous position, staying inside the list. */
     static int step(int at, int by, int count) { return Math.max(0, Math.min(count - 1, at + by)); }
+
+    /**
+     * Update 78: reads small pictures on threads of its own. What came onto the screen last is read first, each screenful in reading order,
+     * and a picture whose place shows something else by now is left out. Before, the pictures in view waited for every one that had been scrolled past.
+     */
+    static final class Reader {
+        interface Wish { boolean still(); }
+        private final java.util.concurrent.ThreadPoolExecutor threads; private long number;
+        Reader(int count) { threads = new java.util.concurrent.ThreadPoolExecutor(count, count, 0L, java.util.concurrent.TimeUnit.MILLISECONDS, new java.util.concurrent.PriorityBlockingQueue<>()); }
+        /** @param round the same number for everything that is asked for in one go, a higher one for what comes later. User-interface thread. */
+        void ask(long round, Wish wish, Runnable work) { try { threads.execute(new Turn(round, number++, wish, work)); } catch (java.util.concurrent.RejectedExecutionException ignored) {} }
+        void close() { threads.shutdownNow(); }
+
+        private static final class Turn implements Runnable, Comparable<Turn> {
+            final long round, number; final Wish wish; final Runnable work;
+            Turn(long round, long number, Wish wish, Runnable work) { this.round = round; this.number = number; this.wish = wish; this.work = work; }
+            @Override public int compareTo(Turn o) { return round == o.round ? Long.compare(number, o.number) : Long.compare(o.round, round); }
+            @Override public void run() { if (wish.still()) work.run(); }
+        }
+    }
 }
