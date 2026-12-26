@@ -454,6 +454,8 @@ def app():
     ok("install 'zstandard==0.15.2'" in gradle, 'the package that unpacks zstd is part of the app')
     source = (ROOT / 'app/src/main/python/native_zim.py').read_text(encoding='utf-8')
     ok('import zstandard' in source and 'lzma' in source, 'both ways of packing')
+    import native_books, native_bridge
+    ok(set(native_bridge._BOOKS) == set(native_books.COMMANDS), 'every command of the books is reachable: ' + str(set(native_books.COMMANDS) ^ set(native_bridge._BOOKS)))
 
 
 if __name__ == '__main__':
