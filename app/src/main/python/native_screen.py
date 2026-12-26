@@ -78,8 +78,7 @@ def import_batch(core,entries):
     return {'entries':len(good),'notes':notes,'dropped':(len(entries)-len(good))}
 
 def _insert(core,c,body,app,day):
-    cur=c.execute('INSERT INTO notes(body) VALUES(?)',(core.compact_text(body),))
-    core.set_note_origin(c,cur.lastrowid,ORIGIN,app=app,day=day)
+    core.set_note_origin(c,core.new_note(c,body),ORIGIN,app=app,day=day)
 
 def summary(core):
     return {'notes':len(core.note_ids_of(ORIGIN))}

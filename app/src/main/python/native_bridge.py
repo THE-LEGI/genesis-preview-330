@@ -710,12 +710,21 @@ def set_language(code):
     """The app tells the bridge which language it runs in, so that core messages match."""
     return native_english.set_language(code)
 
+_callers=set()         # Update 78: threads that wait for the bridge or are in it
+
+def _wanted():
+    """True when somebody waits while this thread does something that can wait."""
+    return any(ident!=threading.get_ident() for ident in list(_callers))
+
 def dispatch(command,payload='{}'):
     """Runs one command of the app and returns its answer as JSON."""
-    with _lock:
-        answer=_command(command,payload)
-        if any(key in answer for key in _TOOL_KEYS):_tool_request(payload,answer)
-        rest=_rest.pop(threading.get_ident(),None)
+    _callers.add(threading.get_ident())
+    try:
+        with _lock:
+            answer=_command(command,payload)
+            if any(key in answer for key in _TOOL_KEYS):_tool_request(payload,answer)
+            rest=_rest.pop(threading.get_ident(),None)
+    finally:_callers.discard(threading.get_ident())
     if rest is None:return answer
     # Update 78: sealing a copy and writing it to a card takes seconds and needs nothing of hers any more, so she can answer meanwhile.
     try:return json.dumps(rest())
@@ -1336,9 +1345,13 @@ def _command(command,payload):
                     elif _request_key(q) in _waiting_notes:result['remembered']=_waiting_notes.pop(_request_key(q))
                     if _request_key(q) in _waiting_rules:result['learned']=_waiting_rules.pop(_request_key(q))
                     return json.dumps(result)
-                if command=='semantic_todo':return json.dumps(semantic.todo(_core,data.get('model'),data.get('limit',16)))
+                if command=='semantic_todo':
+                    # ready: the vectors can be fetched now without waiting for the words of all notes (native_search).
+                    return json.dumps({**semantic.todo(_core,data.get('model'),data.get('limit',16),research.KEY_FACT_HEAD),'ready':finder.index(_core).whole()})
                 if command=='semantic_put':return json.dumps(semantic.put(_core,data.get('model'),data.get('items')))
-                if command=='semantic_vectors':return json.dumps(semantic.vectors(_core,data.get('model'),finder.index(_core).with_head((research.KEY_FACT_HEAD,))))
+                if command=='semantic_vectors':
+                    known=finder.index(_core);facts,own=known.with_head((research.KEY_FACT_HEAD,)),known.of_kind('owner')
+                    return json.dumps(semantic.vectors(_core,data.get('model'),facts,own,data.get('before'),data.get('limit',semantic.MAX_BLOCK)))
                 if command=='semantic_clear':
                     if data.get('confirmed') is not True:raise ValueError('Confirm removing the semantic index.')
                     return json.dumps(semantic.clear(_core,data.get('model')))
@@ -1555,7 +1568,13 @@ def _command(command,payload):
                     return json.dumps(facts)
                 if command in _LIFE:
                     # Update 78: her own work, what she makes, her inner state and how she gets better. She asks for a step, the app does it, she takes the result.
-                    _auth();return json.dumps(_life().run(_core,command,data,_model_name(data)))
+                    _auth()
+                    # A quiet moment: the phone is charging, the window is not open and the owner has asked for nothing. After a large deletion the file gets smaller now.
+                    if command=='work_next' and data.get('plugged') is True and data.get('open') is not True and not data.get('message'):maintenance.tidy(_core,_wanted)
+                    return json.dumps(_life().run(_core,command,data,_model_name(data)))
+                if command=='tidy':
+                    # The same for an owner who has not switched on her own work: the hourly look of the app (BodyJob) asks for it, only while the phone is charging and Gen is not on the screen.
+                    _auth();return json.dumps({'freed':maintenance.tidy(_core,_wanted)})
                 if command=='self_page':
                     _auth();out=selfpage.page(_core);out['due']=selfpage.due(_core,research.study_state(_core)['log']);return json.dumps(out)
                 if command=='self_page_set':
@@ -2002,8 +2021,7 @@ def _command(command,payload):
                             row=c.execute('SELECT body FROM turn_provenance210 WHERE turn_id=?',(item['id'],)).fetchone()
                             meta=json.loads(row[0]) if row else _core.response_meta210('unknown')
                             meta['native_problem']='Owner marked this answer incorrect; exclude it from automatic context.'
-                            cur=c.execute('INSERT INTO notes(body) VALUES(?)',(_core.compact_text(note),))
-                            _core.set_note_origin(c,cur.lastrowid,'owner');_core.save_meta210(c,item['id'],meta)
+                            _core.set_note_origin(c,_core.new_note(c,note),'owner');_core.save_meta210(c,item['id'],meta)
                         _cloud_history.clear()
                         return json.dumps({'answer':'Correction saved in encrypted memory and the previous answer marked for review. It is not independently verified or used to train model weights. Use Recall correction: followed by the original question to retrieve this correction locally.','origin':'GENESIS owner correction'})
                     if re.match(r'(?i)^(?:correct last answer|korrigiere letzte antwort)\s*:',text.strip()):raise ValueError('Enter a non-secret correction (3–1500 characters).')

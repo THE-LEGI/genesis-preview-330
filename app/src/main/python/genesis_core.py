@@ -272,6 +272,10 @@ def db():
             c.execute('CREATE TABLE IF NOT EXISTS learning_checkpoints(run_id INTEGER PRIMARY KEY, policy TEXT NOT NULL, stage TEXT NOT NULL, retries INTEGER NOT NULL DEFAULT 0, updated TEXT DEFAULT CURRENT_TIMESTAMP)')
             c.execute('CREATE TABLE IF NOT EXISTS note_provenance(note_id INTEGER PRIMARY KEY, detail BLOB NOT NULL, revision TEXT NOT NULL)')
             c.execute('CREATE TRIGGER IF NOT EXISTS notes_provenance_delete AFTER DELETE ON notes BEGIN DELETE FROM note_provenance WHERE note_id=OLD.id; END')
+            # Update 78: the number of a deleted note is never given to a new one: undo lists, pinned notes and answers that name their sources would point at the wrong note.
+            c.execute('CREATE TABLE IF NOT EXISTS note_numbers(one INTEGER PRIMARY KEY CHECK(one=1),last INTEGER NOT NULL)')
+            if not c.execute('SELECT 1 FROM note_numbers').fetchone():c.execute('INSERT INTO note_numbers VALUES(1,?)',(numbers_in_use(c),))
+            c.execute('CREATE TRIGGER IF NOT EXISTS note_number_kept AFTER DELETE ON notes WHEN OLD.id>0 BEGIN INSERT OR REPLACE INTO note_numbers(one,last) SELECT 1,MAX(OLD.id,COALESCE((SELECT last FROM note_numbers),0)); END')
             # Update 30 semantic memory: sealed vectors per note revision and embedding model.
             c.execute('CREATE TABLE IF NOT EXISTS note_vectors(note_id INTEGER NOT NULL, model TEXT NOT NULL, revision TEXT NOT NULL, vec BLOB NOT NULL, PRIMARY KEY(note_id, model))')
             c.execute('CREATE TRIGGER IF NOT EXISTS note_vectors_delete AFTER DELETE ON notes BEGIN DELETE FROM note_vectors WHERE note_id=OLD.id; END')
@@ -608,13 +612,29 @@ def update_identity(data):
         c.execute('UPDATE identity SET personality=?,goals=?,interests=? WHERE id=1',tuple(data[k].strip() for k in fields))
     return identity()
 
+def new_note(c,text):
+    """Writes a note and returns its number. No other code gives numbers to notes: one that a deleted note had is never used again."""
+    return c.execute('INSERT INTO notes(id,body) SELECT MAX(COALESCE((SELECT MAX(id) FROM notes),0),COALESCE((SELECT last FROM note_numbers),0))+1,?',(compact_text(text),)).lastrowid
+
+def numbers_in_use(c):
+    """Data from before Update 78: the highest number that her lists still name, also of notes that are gone by now."""
+    top=0
+    for name in ('auto_remember30_ids','remember78_pins'):
+        row=c.execute('SELECT value FROM settings WHERE name=?',(name,)).fetchone()
+        try:named=json.loads(row[0]) if row else []
+        except ValueError:continue
+        for x in named if isinstance(named,list) else []:
+            x=x[-1] if isinstance(x,list) and x else x
+            if type(x) is int and top<x<2**53:top=x
+    return top
+
 def feedback(value,body):
     moods={'positive':'Motiviert','correction':'Nachdenklich','challenge':'Fokussiert','curious':'Neugierig','frustrated':'Frustriert','neutral':'Neutral'}
     if value not in moods or not isinstance(body,str) or len(body)>500000: raise ValueError('Ungültiges Feedback.')
     with db() as c:
         c.execute('UPDATE identity SET mood=? WHERE id=1',(moods[value],))
         c.execute('INSERT INTO journal(body) VALUES(?)',(compact_text('Feedback ('+moods[value]+'): '+body.strip()),))
-        if value=='correction' and body.strip(): c.execute('INSERT INTO notes(body) VALUES(?)',(compact_text(body.strip()),))
+        if value=='correction' and body.strip(): new_note(c,body.strip())
     return identity()
 
 def setting(name, default=''):
@@ -796,9 +816,9 @@ def save_memory_text(text,origin='owner',**extra):
         c.execute('BEGIN IMMEDIATE')
         known=find_note(c,text)
         if known is not None:return known
-        cur=c.execute('INSERT INTO notes(body) VALUES(?)',(compact_text(text),))
-        set_note_origin(c,cur.lastrowid,origin,**extra)
-        return cur.lastrowid
+        ident=new_note(c,text)
+        set_note_origin(c,ident,origin,**extra)
+        return ident
 
 def capture_memory(prompt):
     match=MEMORY_EXPLICIT.match(prompt)
@@ -4788,8 +4808,7 @@ def approve_learning(data):
         if not r or r[1]!='draft': raise ValueError('Nur unbestätigte abgeschlossene Entwürfe übernehmen.')
         normal=' '.join(text.casefold().split())
         if not any(' '.join(body.casefold().split())==normal for (body,) in c.execute('SELECT body FROM notes')):
-            cur=c.execute('INSERT INTO notes(body) VALUES(?)',(compact_text(text.strip()),))
-            set_note_origin(c,cur.lastrowid,'research_approved',run_id=int(data['id']),topic=r[0])
+            set_note_origin(c,new_note(c,text.strip()),'research_approved',run_id=int(data['id']),topic=r[0])
         c.execute("UPDATE learning_runs SET status='approved' WHERE id=?",(int(data['id']),))
         c.execute('INSERT INTO journal(body) VALUES(?)',(compact_text('Lernerkenntnis von dir bestätigt: '+r[0]),))
     return learning_status()
@@ -6364,7 +6383,7 @@ def knowledge_review(data):
             if body==text:
                 origin=c.execute('SELECT detail FROM note_provenance WHERE note_id=?',(ident,)).fetchone()
                 if origin and json.loads(origin[0]).get('sources')==refs:return {'id':ident,'duplicate':True}
-        ident=c.execute('INSERT INTO notes(body) VALUES(?)',(compact_text(text),)).lastrowid
+        ident=new_note(c,text)
         set_note_origin(c,ident,'knowledge_review',sources=refs,review_state=state)
         for ref in refs:
             a,b=sorted((ident,ref['id']));c.execute('INSERT INTO knowledge_edges VALUES(?,?,?)',(a,b,seal_text('Owner-reviewed synthesis; original source preserved.')))

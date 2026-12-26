@@ -316,6 +316,13 @@ def _with(number, unit, german):
     return number if not unit else unit + number if unit in '$£€' and not german else number + (' ' if unit != '°C' or german else '') + unit
 
 
+def measured(v, unit, german):
+    """A value with what stands beside it, and whether that is exact: ('1.234,50 €', True). Money has two places."""
+    v = Fraction(v); money = unit.lower() in _MONEY; round_off = money and (v * 100).denominator != 1
+    text, exact = write(Fraction(round(v * 100), 100) if round_off else v, german)
+    return _with(text + '0' * (money and re.search(r'[.,]\d$', text) is not None), unit, german), exact and not round_off
+
+
 def _said(pieces, mark, german):
     """The calculation as it was understood."""
     out = ''; before = None
@@ -341,14 +348,10 @@ def _answer(pieces, mark, german, unit):
                 return None
     except _No as no:
         return (_said(pieces, mark, german) + ': ' + _WHY[str(no)][german], None, None) if str(no) else None
-    text, exact = write(v, german); exact = exact and not work.rough; more = ''
-    if unit.lower() in _MONEY and (v * 100).denominator != 1:      # money has two places
-        text = write(Fraction(round(v * 100), 100), german)[0]; exact = False
-    elif not exact and not work.rough and v.denominator < 10000 and abs(v.numerator) < 10 ** 7:
+    text, exact = measured(v, unit, german); more = ''
+    if not exact and not work.rough and unit.lower() not in _MONEY and v.denominator < 10000 and abs(v.numerator) < 10 ** 7:
         more = (' (genau ' if german else ' (exactly ') + ('−' if v < 0 else '') + str(abs(v.numerator)) + '/' + str(v.denominator) + ')'
-    if unit.lower() in _MONEY and re.search(r'[.,]\d$', text):
-        text += '0'
-    text = _with(text, unit, german); return _said(pieces, mark, german) + (' = ' if exact else ' ≈ ') + text + more, text, None if work.rough else v
+    return _said(pieces, mark, german) + (' = ' if exact and not work.rough else ' ≈ ') + text + more, text, None if work.rough else v
 
 
 def _doubt(numbers, german, app, sure):

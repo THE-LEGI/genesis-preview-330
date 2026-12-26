@@ -52,7 +52,7 @@ jobs:
       - name: Test update file handling, session timer and streaming text
         run: |
           mkdir -p /tmp/genesis-host-tests
-          javac -encoding UTF-8 -d /tmp/genesis-host-tests app/src/main/java/org/genesis/preview/{UpdateFiles,SessionGrace,NativeChat,GenerationPolicy,ReleasePolicy,ModelStore,MediaFiles,BuildPackage,ModelDownload,ModelCatalog,SemanticIndex,Lang,UiGerman,ChatFormat,SpeechText}.java host-tests/{UpdateFilesTest,SessionGraceTest,NativeChatProgressTest,GenerationPolicyTest,ReleasePolicyTest,ModelStoreTest,MediaFilesTest,BuildPackageTest,ModelDownloadTest,SemanticIndexTest,ChatFormatTest,SpeechTextTest}.java
+          javac -encoding UTF-8 -d /tmp/genesis-host-tests app/src/main/java/org/genesis/preview/{UpdateFiles,SessionGrace,NativeChat,GenerationPolicy,ReleasePolicy,ModelStore,MediaFiles,BuildPackage,ModelDownload,ModelCatalog,Lang,UiGerman,ChatFormat,SpeechText}.java host-tests/{UpdateFilesTest,SessionGraceTest,NativeChatProgressTest,GenerationPolicyTest,ReleasePolicyTest,ModelStoreTest,MediaFilesTest,BuildPackageTest,ModelDownloadTest,ChatFormatTest,SpeechTextTest}.java
           java -cp /tmp/genesis-host-tests org.genesis.preview.UpdateFilesTest
           java -cp /tmp/genesis-host-tests org.genesis.preview.SessionGraceTest
           java -cp /tmp/genesis-host-tests org.genesis.preview.NativeChatProgressTest
@@ -63,7 +63,6 @@ jobs:
           java -cp /tmp/genesis-host-tests org.genesis.preview.BuildPackageTest
           bash host-tests/sign-gupdate-test.sh /tmp/genesis-host-tests
           java -cp /tmp/genesis-host-tests org.genesis.preview.ModelDownloadTest
-          java -cp /tmp/genesis-host-tests org.genesis.preview.SemanticIndexTest
           java -cp /tmp/genesis-host-tests org.genesis.preview.ChatFormatTest
           java -cp /tmp/genesis-host-tests org.genesis.preview.SpeechTextTest
           mkdir -p /tmp/genesis-u34-tests
@@ -74,6 +73,8 @@ jobs:
           echo '3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  /tmp/json.jar' | sha256sum -c -
           javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-u35-tests app/src/main/java/org/genesis/preview/{VisionPolicy,ImageCatalog,ModelDownload,ModelStore,ScreenPolicy,Lang,UiGerman}.java host-tests/Update35Test.java
           java -cp /tmp/genesis-u35-tests:/tmp/json.jar org.genesis.preview.Update35Test
+          javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-u30-tests app/src/main/java/org/genesis/preview/SemanticIndex.java host-tests/SemanticIndexTest.java
+          java -cp /tmp/genesis-u30-tests:/tmp/json.jar org.genesis.preview.SemanticIndexTest
           mkdir -p /tmp/genesis-u52-tests
           javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-u52-tests app/src/main/java/org/genesis/preview/{BodyRules,Lang,UiGerman}.java host-tests/BodyRulesTest.java
           java -cp /tmp/genesis-u52-tests:/tmp/json.jar org.genesis.preview.BodyRulesTest
