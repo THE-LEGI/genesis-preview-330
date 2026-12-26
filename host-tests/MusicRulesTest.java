@@ -21,6 +21,14 @@ public final class MusicRulesTest {
         ok(MusicRules.nextRepeat(0) == 1 && MusicRules.nextRepeat(1) == 2 && MusicRules.nextRepeat(2) == 0, "the repeat key goes through its three states");
         ok(MusicRules.matches("", "a", "b", "c") && MusicRules.matches(null, "a", "b", "c") && MusicRules.matches("night QUEEN", "A Night at the Opera", "Queen", null), "search finds words in title, artist and album");
         ok(!MusicRules.matches("queen jazz", "Bohemian Rhapsody", "Queen", "A Night at the Opera"), "every word must fit");
+        ok(MusicRules.matches("bjork", "Jóga", "Björk", "Homogenic") && MusicRules.matches("BJÖRK joga", "Jóga", "Björk", "Homogenic") && MusicRules.matches("strasse", "Straße nach Süden", null, null) && MusicRules.matches("motorhead", "Ace of Spades", "Motörhead", null) && MusicRules.matches("trentemoller", "Moan", "Trentemøller", null), "a name is found without its marks");
+        ok(MusicRules.asked("  night   QUEEN ").length == 2 && MusicRules.asked(" ").length == 0 && MusicRules.asked(null).length == 0 && MusicRules.finds(new String[0], null) && !MusicRules.finds(new String[]{"a"}, null), "the typed words are taken apart once");
+        String[] names = {"Zoo", "Ärzte", "abba", "Énya", "Übermorgen", "Udo", "'39"}; java.util.Arrays.sort(names, (x, y) -> MusicRules.plain(x).compareTo(MusicRules.plain(y)));
+        ok(java.util.Arrays.equals(names, new String[]{"'39", "abba", "Ärzte", "Énya", "Übermorgen", "Udo", "Zoo"}), "names with marks stand where people look for them");
+        ok(MusicRules.sleepPlace(0) == 0 && MusicRules.sleepPlace(-5) == 0 && MusicRules.sleepPlace(1) == 1 && MusicRules.sleepPlace(600_000) == 1 && MusicRules.sleepPlace(600_001) == 2 && MusicRules.sleepPlace(31 * 60_000L) == 4 && MusicRules.sleepPlace(90 * 60_000L) == 6 && MusicRules.sleepPlace(999 * 60_000L) == 6, "the sleep timer finds its place");
+        int[] art = new int[100]; java.util.Arrays.fill(art, 0xFFF4F4F4); for (int i = 0; i < 40; i++) art[i] = 0xFFC02020; for (int i = 40; i < 55; i++) art[i] = 0xFF20A0C0; int tone = MusicRules.tone(art);
+        ok((tone >> 16 & 255) > 150 && (tone >> 8 & 255) < 80 && (tone & 255) < 80, "a cover gives its strongest colour, not a grey mix"); int[] grey = new int[50]; java.util.Arrays.fill(grey, 0xFF808080);
+        ok(MusicRules.tone(grey) == 0xFF808080 && MusicRules.tone(new int[0]) == 0xFF000000 && MusicRules.tone(new int[]{0xFFFF0000, 0xFFFF0010, 0xFFFF1000}) >>> 16 == 0xFFFF, "grey stays grey, and red at the end of the circle stays red");
         ok(MusicRules.clock(0).equals("0:00") && MusicRules.clock(187000).equals("3:07") && MusicRules.clock(3765000).equals("1:02:45") && MusicRules.clock(-5).equals("0:00"), "times read well");
         ok(MusicRules.shown("<unknown>", "Unknown").equals("Unknown") && MusicRules.shown(" ", "x").equals("x") && MusicRules.shown(" Queen ", "x").equals("Queen"), "missing names get a word");
         int[] q = {0, 1, 2};

@@ -113,11 +113,11 @@ final class GalleryScreen {
         if (way == 0 || Motion.off(room.getContext()) || !room.isShown()) { if (was) room.removeView(old); return; }
         final boolean side = Math.abs(way) == 1; final float far = 30 * room.getResources().getDisplayMetrics().density;
         if (was) {
-            old.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS); old.animate().cancel(); android.view.ViewPropertyAnimator go = old.animate().alpha(0f).setStartDelay(0).setDuration(80).setInterpolator(new android.view.animation.AccelerateInterpolator()).withEndAction(() -> room.removeView(old));
+            old.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS); old.animate().cancel(); android.view.ViewPropertyAnimator go = old.animate().alpha(0f).setStartDelay(0).setDuration(60).setInterpolator(new android.view.animation.AccelerateInterpolator()).withEndAction(() -> room.removeView(old));
             if (side) go.translationX(-way * far * 0.5f); else { old.setPivotX(x); old.setPivotY(y); go.scaleX(way > 0 ? 1.06f : 0.92f).scaleY(way > 0 ? 1.06f : 0.92f); } go.start();
         }
         fresh.setAlpha(0f); if (side) fresh.setTranslationX(way * far); else { fresh.setPivotX(x); fresh.setPivotY(y); fresh.setScaleX(way > 0 ? 0.82f : 1.06f); fresh.setScaleY(way > 0 ? 0.82f : 1.06f); }
-        fresh.animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f).setStartDelay(was ? 50 : 0).setDuration(230).setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+        fresh.animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f).setStartDelay(was ? 60 : 0).setDuration(230).setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
     }
 
     /** Update 78: whoever scrolls or opens something has finished typing: the keyboard makes room, the words stay (music uses this too). */
