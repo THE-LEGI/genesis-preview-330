@@ -89,5 +89,5 @@ ok('taskPaused=true' in restore and 'nextListTask' not in restore and 'resumeTas
 ok('if(job==null||done==0||stoppedByOwner)' in JAVA and 'call("job_result",new JSONObject().put("goal",job).put("reports",reports).put("answer",result))' in JAVA,'result only for a job that was not stopped')
 ok('Give her a big job' in JAVA and 'case 5:askJob();break;' in JAVA,'menu entry')
 ok('question.setText(Lang.t("Job: ","Projekt: ")+typed)' in JAVA,'German menu text is a job, not a task')
-ok('update55_test.py' in CI,'runs in CI')
+ok('scripts/host-tests.sh' in CI,'runs in CI')
 print('update55 ok',n)

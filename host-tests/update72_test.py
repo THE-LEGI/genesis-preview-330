@@ -104,7 +104,7 @@ ok('Lang.t("Who I am","Wer ich bin")' in JAVA and 'this::selfPageMenu' in JAVA a
 ok('It gives me no permission and changes no rule, and I do not shape it after which answers you like.' in JAVA,'the screen says what the page is not')
 ok('private void morningNote(){' in JAVA and 'morningAsked=true;root.postDelayed(this::morningNote,4000);' in JAVA,'the morning line')
 for word in ('feedback','rating','urllib','http','socket','subprocess'):ok(word not in SELF.split('"""',2)[2],'her page module does not touch: '+word)
-ok('update72_test.py' in CI,'runs on GitHub')
+ok('scripts/host-tests.sh' in CI,'runs on GitHub')
 print('PASS update72',n,'checks')
 
 # The real bridge, end to end, on a fresh test installation (no real owner data, no network).

@@ -982,7 +982,7 @@ def _n(n, one, many):
 def daily_text(w):
     """What she did since the last report, put together from her record. Nothing in it is written by a model, so nothing is invented. '' when there is nothing."""
     since = max(int(w.s['days'].get('daily_t', 0)), w.now - 2 * 86400); got = [r for r in record.rows(w.core, limit=1000) if r['t'] > since]
-    did = [r for r in got if r['kind'] in ('search', 'fact', 'program', 'app', 'plan', 'write', 'exam') and r['subject'] != making.WINDOW]      # not what the owner watched
+    did = [r for r in got if r['kind'] in ('search', 'fact', 'program', 'app', 'plan', 'write', 'exam', 'practice') and r['subject'] != making.WINDOW]      # not what the owner watched
     if not did:
         return ''
     w.s['days']['daily_t'] = w.now
@@ -998,6 +998,9 @@ def daily_text(w):
     p = of('program')
     if p:
         lines.append('• ' + w.words('I wrote %s; %d passed every test.', 'Ich habe %s geschrieben; %d davon ohne einen Fehler in den Tests.') % (w.words(_n(len(p), 'program', 'programs'), _n(len(p), 'Programm', 'Programme')), len(of('program', True))))
+    t = of('practice')
+    if t:
+        lines.append('• ' + w.words('I practised on %s; %d were right.', 'Ich habe an %s geübt; %d waren richtig.') % (w.words(_n(len(t), 'task', 'tasks'), _n(len(t), 'Aufgabe', 'Aufgaben')), len(of('practice', True))))
     german = w.de
     for e in [e for e in diary.entries(w.core, since, ('project', 'result', 'app', 'trial', 'exam', 'idea'), 40) if e['what']][:6]:
         lines.append('• ' + diary.line(e, german).split(' · ', 1)[-1])
@@ -1322,10 +1325,16 @@ def judged(j):
     return j['d'].get('kind', 'program') if j['kind'] == 'make' else JUDGED.get(j['kind'], '')
 
 
-JOBS['make'] = {'go': (_make_go, _make_went), 'close': (lambda w, j: making.close(w, j), None)}
-ENDS = {'make': lambda w, j, why: making.ends(w, j, why), 'goal': _study_ends, 'gap': _study_ends, 'check': _study_ends, 'result': _project_ends, 'reply': _reply_ends}
-diary.LIMITED = False           # her work has no daily number any more, so nothing she says speaks of one
-JUDGED = {'goal': 'search', 'gap': 'search', 'check': 'fact', 'project': 'plan', 'result': 'write', 'reply': 'reply'}
-SOURCES = [_parked, _studies, _plans, _makes]
+def _grows(w):
+    return growth.offers(w)
 
-import native_making as making  # noqa: E402  (at the end: it builds on everything above)
+
+JOBS['grow'] = {'go': (lambda w, j: growth.go(w, j), lambda w, j, r: growth.went(w, j, r)), 'advice': (lambda w, j: growth.advice_ask(w, j), lambda w, j, r: growth.advice_asked(w, j, r)), 'close': (lambda w, j: growth.close(w, j), None)}
+JOBS['make'] = {'go': (_make_go, _make_went), 'close': (lambda w, j: making.close(w, j), None)}
+ENDS = {'make': lambda w, j, why: making.ends(w, j, why), 'grow': lambda w, j, why: growth.ends(w, j, why), 'goal': _study_ends, 'gap': _study_ends, 'check': _study_ends, 'result': _project_ends, 'reply': _reply_ends}
+diary.LIMITED = False           # her work has no daily number any more, so nothing she says speaks of one
+JUDGED = {'goal': 'search', 'gap': 'search', 'check': 'fact', 'project': 'plan', 'result': 'write', 'reply': 'reply', 'grow': 'practice'}
+SOURCES = [_parked, _studies, _plans, _makes, _grows]
+
+import native_making as making  # noqa: E402  (at the end: both build on everything above)
+import native_growth as growth  # noqa: E402

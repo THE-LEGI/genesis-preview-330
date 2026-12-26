@@ -454,7 +454,16 @@ def gate():
 
 
 def exam():
-    return _read(EXAM)
+    if 'exam' not in _kept:
+        _kept['exam'] = _read(EXAM)
+    return _kept['exam']
+
+
+def task(name):
+    """One task by its name, whichever of the three pools it belongs to."""
+    if 'names' not in _kept:
+        practice(); _kept['names'] = {t[0]: t for t in _kept['practice'] + exam()}
+    return _kept['names'][name]
 
 
 def same(expected, got, kind='s'):

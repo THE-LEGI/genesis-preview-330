@@ -27,5 +27,5 @@ ok('grid.setNumColumns(' in SCREEN and 'private static final class Card extends 
 ok('back.setColors(new int[]{tone, 0xFF1A1540, 0xFF0B091C})' in SCREEN,'the large player takes on the colour of the cover')
 for bad in ('.delete(','getContentResolver().update(','getContentResolver().insert(','HttpURLConnection','openOutputStream'):
     ok(bad not in SCREEN and bad not in SERVICE,'music files are only played, never changed or sent: '+bad)
-ok('update69_test.py' in CI,'this test runs on GitHub')
+ok('scripts/host-tests.sh' in CI,'this test runs on GitHub')
 print('PASS update69',n,'checks')

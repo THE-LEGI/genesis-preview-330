@@ -84,5 +84,7 @@ ok('if(busy){sessionHandler.postDelayed(go[0],400);return;}' in MAIN,'the check 
 ok('These tests are my own. They show that the program does what I think is right, not that I understood you correctly.' in MAIN and 'a test I corrected after working it out again' in MAIN,'she says honestly what her own tests prove')
 ok('if(s.spec!=null)build.put("spec",s.spec);' in MAIN,'the last program goes along for a tests-only repair')
 ok('.put("again",s.again)' in MAIN and 's.again=code.equals(s.lastCode)' in MAIN,'the app notices a repeated program')
-ok('update78_test.py' in CI,'runs on GitHub')
+ok('scripts/host-tests.sh' in CI,'runs on GitHub')
+RUNNER=src('scripts','host-tests.sh')
+ok('ls host-tests/*_test.py | xargs' in RUNNER and 'test "$good" -eq "$all"' in RUNNER,'GitHub runs every host test, none has to be entered by hand')
 print('PASS update78',n,'checks')

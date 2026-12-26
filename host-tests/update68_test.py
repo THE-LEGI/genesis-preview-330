@@ -26,5 +26,5 @@ for bad in ('.delete(','getContentResolver().update(','getContentResolver().inse
     ok(bad not in SCREEN and bad not in SERVICE,'music files are only played, never changed or sent: '+bad)
 you=MAIN[MAIN.index('private void openYouTube'):MAIN.index('/** Opens the phone')]
 ok(you.index('getLaunchIntentForPackage("com.google.android.youtube")')<you.index('customtabs'),'YouTube opens its own app first')
-ok('MusicRulesTest' in CI and 'update68_test.py' in CI,'these tests run on GitHub')
+ok('MusicRulesTest' in CI and 'scripts/host-tests.sh' in CI,'these tests run on GitHub')
 print('PASS update68',n,'checks')

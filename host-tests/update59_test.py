@@ -45,5 +45,5 @@ ok('if (!old.legalList().contains(m)) break;' in SCREEN,'an old game is replayed
 ok('static String cleanName(String raw)' in SCREEN and 'final int max = 16;' in SCREEN and 'LengthFilter(max)' in SCREEN and 'prefs.edit().putString("name", name).apply()' in SCREEN,'a player name: short, one line, kept on the phone')
 ok('named(takenBottom, two() ? Lang.t("White", "Weiß") : player(), false)' in SCREEN and 'named(takenTop, two() ? Lang.t("Black", "Schwarz") : "Gen", true)' in SCREEN,'the names stand beside the rows of taken pieces')
 ok(SCREEN.count('Lang.t(')>=75,'both languages')
-ok('ChessBookTest' in CI and 'update59_test.py' in CI,'tests run in CI')
+ok('ChessBookTest' in CI and 'scripts/host-tests.sh' in CI,'tests run in CI')
 print('update59 ok',n)

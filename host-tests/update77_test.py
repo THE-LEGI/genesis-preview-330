@@ -97,5 +97,5 @@ ok('private void workshopImprove(MediaVault.Item item){' in MAIN and 'save the n
 ok('Whether every button does the right thing I cannot see' in MAIN,'she says honestly what an app check does not cover')
 ok('APP = "app"' in INTENT and 'case CreationIntent.APP:createApp();break;' in MAIN,'"make an app …" in the chat starts it')
 ok('OTHER_LANGUAGE.matcher(text).find()) return null;' in INTENT and 'python|java(?!script)' in INTENT,'a request that names another language stays a chat message')
-ok('update77_test.py' in CI,'runs on GitHub')
+ok('scripts/host-tests.sh' in CI,'runs on GitHub')
 print('PASS update77',n,'checks')

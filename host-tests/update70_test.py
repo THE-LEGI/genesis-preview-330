@@ -35,5 +35,5 @@ ok('if (code == 402) problem' in VIEW and 'else if (code == 401 || code == 403) 
 low=(VIEW+JS+MAIN).lower()
 for bad in ('youtube-dl','yt-dlp','signaturecipher','googlevideo','innertube'):
     ok(bad not in low,'no YouTube downloader is built: '+bad)
-ok('TicTacRulesTest' in CI and 'update70_test.py' in CI,'these tests run on GitHub')
+ok('TicTacRulesTest' in CI and 'scripts/host-tests.sh' in CI,'these tests run on GitHub')
 print('PASS update70',n,'checks')

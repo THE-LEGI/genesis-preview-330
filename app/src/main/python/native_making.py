@@ -30,11 +30,8 @@ RESTS = (3 * 3600, 12 * 3600, 48 * 3600)
 
 def recipe(core, kind):
     """How she works right now: the way of the app, with what her own development has proven to be better."""
-    try:
-        import native_growth as growth
-        return growth.recipe(core, 'program' if kind == 'program' else 'app')
-    except ImportError:
-        return {}
+    import native_growth as growth
+    return growth.recipe(core, kind)
 
 
 def _load(core):

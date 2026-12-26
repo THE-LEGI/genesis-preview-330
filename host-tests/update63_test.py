@@ -28,5 +28,5 @@ ok('if(ChessScreen.picking()&&!deviceLocked()){' in MAIN and 'sessionHandler.pos
 ok('if(request==ChessScreen.PHOTO||request==ChessScreen.IMAGE){ChessScreen.picture(request,result,data);return;}' in MAIN and 'if (live == g) live = null;' in SCREEN and 'pickStarted = 0; Game g = live;' in SCREEN,'the answer of the camera or picker reaches the open chess window only')
 ok('window.setPositiveButton(Lang.t("Remove", "Entfernen"), (d, w) -> removePicture(d));' in SCREEN and 'if (!faceFile().delete() && faceFile().isFile())' in SCREEN and '{"Remove", "Entfernen", "Hold to remove", "Zum Entfernen halten"' in src('DialogStyle.java'),'the picture can be removed; the window turns this word into a button that is held')
 ok('void volume(float v)' in SOUND and 't.setVolume(volume)' in SOUND and 'prefs.getInt("volume", 100)' in SCREEN and '.putInt("volume", Math.round(sound.volume() * 100))' in SCREEN,'a volume slider that is remembered')
-ok('update63_test.py' in CI and 'ChessReplay' in CI,'CI runs these tests')
+ok('scripts/host-tests.sh' in CI and 'ChessReplay' in CI,'CI runs these tests')
 print('update63 ok',count)

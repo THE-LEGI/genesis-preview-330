@@ -43,5 +43,5 @@ ok('old instanceof AwardRow ? (AwardRow) old : new AwardRow(Game.this)' in SCREE
 ok('ChessGuide.find(w.name() + " " + w.text(), words) != null' in SCREEN and 'ChessGuide.find(title + "\\n" + text, words)' in SCREEN and SCREEN.count('searchPage("')==2 and SCREEN.count('noHit()')==3,'both pages have a search and a friendly line when nothing is found')
 ok('if (g.closeSearch()) return true;' in SCREEN and 'if (search != null) { search.open(false); search = null; } writing(false);' in SCREEN,'back closes the search first; leaving the page closes it too')
 ok('(g.writing ? android.view.WindowInsets.Type.ime() : 0)' in SCREEN and 'SOFT_INPUT_ADJUST_RESIZE : android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING' in SCREEN,'only a page with a search makes room for the keyboard; the board never shrinks behind a window')
-ok('update64_test.py' in CI,'this test runs on GitHub')
+ok('scripts/host-tests.sh' in CI,'this test runs on GitHub')
 print('PASS update64 %d checks'%count)

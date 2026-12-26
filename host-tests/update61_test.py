@@ -32,5 +32,5 @@ ok('dye(); count("spins"); save(); for (Runnable r : recolour) r.run();' in MENU
 ok('new Thread(() -> {' in SCREEN[SCREEN.index('void dress('):SCREEN.index('int kept()')] and 'if (closed || mine != dressing) return; dressed = colours;' in SCREEN,'the piece pictures are coloured beside the screen, and late ones are ignored')
 MAIN=src('MainActivity.java')
 ok('Tic Tac Toe' in MAIN and 'if(i==0)ChessScreen.open(this);else TicTacScreen.open(this);' in MAIN,'Games holds chess and Tic Tac Toe (built in Update 70)')
-ok('update61_test.py' in CI,'CI runs this test')
+ok('scripts/host-tests.sh' in CI,'CI runs this test')
 print('update61 ok',count)

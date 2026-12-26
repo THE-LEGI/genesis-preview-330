@@ -4,7 +4,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app/src/main/python')); sys.dont_write_bytecode = True
 os.environ['TZ'] = 'Europe/Berlin'; time.tzset()
 import native_bridge as b
-import native_work as work, native_mind as mind, native_record as record, native_research as research, native_drive as drive, native_diary as diary, native_conversations as conversations, native_self as selfpage, native_claims as claims
+import native_growth as growth, native_work as work, native_mind as mind, native_record as record, native_research as research, native_drive as drive, native_diary as diary, native_conversations as conversations, native_self as selfpage, native_claims as claims
 SHOW = '-v' in sys.argv
 PW = 'Work-owner-test-7800'
 n = 0
@@ -41,6 +41,7 @@ def own(core, *names):
         drive.switch(core, name, name in names)
     for name in ('topics', 'page'):
         selfpage.switch(core, name, name in names)
+    growth.switch(core, 'growth' in names)
 
 
 BRIDGE = ('The Glen Alder bridge opened in 1931 and is 412 metres long. It carries two railway tracks over the valley. Engineers replaced its steel cables in 1998. ' * 4)

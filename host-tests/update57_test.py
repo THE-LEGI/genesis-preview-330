@@ -68,5 +68,5 @@ for cmd in ("command=='lessons'","command=='lesson_forget'","command=='lessons_s
 ok("result['learned']=lessons.capture(_core,q," in BRIDGE and "taught=lessons.context(_core,query)" in BRIDGE,'kept after a chat, used before an answer')
 ok('showLearned(r.optJSONArray("learned"))' in JAVA and 'call("lesson_forget",new JSONObject().put("id",taught.optInt(i)))' in JAVA,'shown with undo')
 ok('private void lessonsMenu()' in JAVA and 'What I learned from you' in JAVA and '{"lessons","What the owner taught you' in JAVA,'one place to see and forget lessons')
-ok('update57_test.py' in CI,'runs in CI')
+ok('scripts/host-tests.sh' in CI,'runs in CI')
 print('update57 ok',n)

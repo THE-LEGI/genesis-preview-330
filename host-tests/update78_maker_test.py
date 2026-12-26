@@ -4,6 +4,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app/src/main/python')); sys.dont_write_bytecode = True
 os.environ['TZ'] = 'Europe/Berlin'; time.tzset()
 import native_bridge as b
+import native_growth as growth
 import native_creations as C, native_tasks as T, native_workshop as W, native_maker as maker, native_shelf as shelf, native_making as making, native_work as work, native_record as record, native_diary as diary, native_drive as drive, native_self as selfpage
 SHOW = '-v' in sys.argv; PW = 'Maker-owner-test-7800'; n = 0
 
@@ -30,6 +31,7 @@ def fresh(language='en'):
         drive.switch(b._core, name, False)
     for name in ('topics', 'page'):
         selfpage.switch(b._core, name, False)
+    growth.switch(b._core, False)           # her own practice has its own test
     return b._core
 
 

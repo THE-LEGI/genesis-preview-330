@@ -55,7 +55,10 @@ with tempfile.TemporaryDirectory() as d:
   ok('private fixture' not in str(calls) and question not in str(calls),'no raw conversation or notes transmitted')
   ok(call('ask',text=question)['research_topic']==nr.SELF_TOPICS[1][0],'next fresh mission topic selected')
   ok('error' in run(),'old approval cannot silently execute next topic')
-  call('record_chat',text='What are your plans?',answer=generic,kind='model',model='fixture')
+  # Update 78: asked about herself, a generic reply is replaced by her own words from her measured state.
+  said=call('record_chat',text='What are your plans?',answer=generic,kind='model',model='fixture')
+  ok(said.get('answer') and generic not in said['answer'] and not call('status')['history'][-1]['problem'],'a generic reply about herself does not stay')
+  call('record_chat',text='Explain photosynthesis to me.',answer=generic,kind='model',model='fixture')
   ok('generic model opening' in call('status')['history'][-1]['problem'],'generic output flagged in history')
   ok(generic not in call('native_context',text='What are your plans?')['messages'],'generic output excluded from subsequent context')
   ok('Do not start with a generic AI-language-model disclaimer' in call('native_context')['system'],'natural first-person guidance')

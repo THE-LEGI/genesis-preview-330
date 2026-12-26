@@ -25,6 +25,7 @@ KINDS = {
     'fact': ('facts I noted from the web', 'Fakten, die ich aus dem Web notiert habe', False),
     'recall': ('finding my own notes again', 'eigene Notizen wiederfinden', False),
     'exam': ('exam tasks', 'Prüfungsaufgaben', True),
+    'practice': ('practice tasks', 'Übungsaufgaben', True),
     'know': ('questions from my own head', 'Fragen aus dem Kopf', True),
     'answer': ('answers in the chat', 'Antworten im Chat', True),
     'search': ('searches of my own', 'eigene Suchen', False),

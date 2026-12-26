@@ -26,5 +26,5 @@ ok('Lang.t("Previous", "Zurück")' in SCREEN and 'Lang.t("Next", "Weiter") + "  
 ok('void say(String text)' in SCREEN and 'status.setText(out);' in SCREEN and SCREEN.count('status.setText(')==1,'the lines above the board have a strong first line')
 ok('Lang.t("Spin", "Drehen")' not in SCREEN and 'Math.random() * ChessTint.BOARDS' not in SCREEN,'the random spin is gone')
 ok('"✓  " + Lang.t("Selected", "Gewählt") : Lang.t("Select", "Wählen")' in SCREEN and 'if (peek[0] == look) return; look = peek[0];' in SCREEN,'scrolling only shows a board; Select makes it the board, and the chosen one says Selected')
-ok('update62_test.py' in CI,'CI runs this test')
+ok('scripts/host-tests.sh' in CI,'CI runs this test')
 print('update62 ok',count)

@@ -48,7 +48,7 @@ for t in ('What is my goal for today?','Learn about heat pumps','goal','The goal
 ok('if(actionPasswordRequired&&!actionSessionOk){addGoals(goals);return true;}' in MAIN,'with password protection the window asks for it')
 ok('Lang.t("🎯  New learning goals","🎯  Neue Lernziele")' in MAIN and 'case 13:addGoals("");break;' in MAIN and 'setNeutralButton(Lang.t("＋ Add my own","＋ Eigene hinzufügen"),(d,w)->addGoals(""))' in MAIN,'also in the plus menu and in the goals window')
 ok('if(n>0){semanticIndexSoon();studyIdleUntil=0;studySoon();}' in MAIN,'she starts on new goals without the half-hour wait')
-ok('update74_test.py' in CI,'runs on GitHub')
+ok('scripts/host-tests.sh' in CI,'runs on GitHub')
 # Freer research
 VIEW=src('app','src','main','java','org','genesis','preview','Viewer.java')
 ok(R.QUERIES_TASK==5 and R.QUERIES_STUDY==4 and 'static final int MAX_PAGES = 14, PAGE_TEXT = 12000;' in VIEW and '"https://www.bing.com/search?q="' in VIEW,'more searches, more pages, a third search site')

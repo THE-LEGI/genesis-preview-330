@@ -39,7 +39,6 @@ import native_workshop as workshop
 
 SETTING = 'growth78'
 LOG = 'growth_log78'
-PRACTICE = 'practice'             # marks results of practice in her record
 WIN, LOSS = 1.5, 0.5
 KEEP_AT, KEEP_TEXT_AT = 10.0, 20.0
 SCREEN, GATE, WATCH = 10, 60, 40
@@ -136,7 +135,7 @@ def log_sound(core):
 
 class Programs:
     """Small programs. The task's first example is shown to her; the others stay outside the box and are compared here."""
-    key = 'program'; needs = ('ask', 'run'); name = ('programming', 'Programmieren'); base = maker.RECIPE
+    key = 'program'; needs = ('ask', 'run'); judge = 'test'; name = ('programming', 'Programmieren'); base = maker.RECIPE
     things = ('programs', 'Programme')
     menu = (('tries', 4, 'number', 'a fourth fresh try when nothing works', 'ein vierter neuer Versuch, wenn nichts klappt'),
             ('tries', 2, 'number', 'only two fresh tries, but quicker', 'nur zwei neue Versuche, dafür schneller'),
@@ -175,7 +174,7 @@ class Programs:
 
     @staticmethod
     def open(core, name, way, seed, first_day=False, real=False):
-        t = tasks.task(name); near = shelf.find(core, t[1], own=not first_day)
+        t = tasks.task(name); near = shelf.find(core, t[1], mine=not first_day)
         same = bool(near and near['same'])
         return {'name': name, 'ok': None, 'spec': None, 'why': '', 'm': maker.begin('program', t[1], [{'input': t[2][0][0], 'expect': t[2][0][1]}], 'en', way, seed=seed,
                 ready=near['row']['spec'] if same and real else None, known={'task': near['row']['task'], 'code': near['row']['spec']['code']} if near and not same else None)}
@@ -214,7 +213,7 @@ class Programs:
     def solved(core, v, now):
         """A solved practice task goes on her shelf: next time she has it, and similar tasks get it as an example."""
         spec = dict(v['spec']); t = tasks.task(v['name']); spec['tests'] = [{'input': x[0], 'expect': x[1]} for x in t[2]][:8]
-        shelf.keep(core, t[1], spec, PRACTICE, now=now)
+        shelf.keep(core, t[1], spec, 'practice', now=now)
 
     @staticmethod
     def judge_sound():
@@ -233,7 +232,7 @@ def _other(value):
 
 class Reading:
     """Answers from pages she read, the same prompt as for the owner's questions about the web. Every task is new; the figures in it are invented."""
-    key = 'read'; needs = ('ask',); name = ('answering from pages', 'Antworten aus Webseiten'); base = research.WAY
+    key = 'read'; needs = ('ask',); judge = 'key'; name = ('answering from pages', 'Antworten aus Webseiten'); base = research.WAY
     things = ('answers from pages', 'Antworten aus Webseiten')
     menu = (('again', 'flip', 'example', 'reading the question once more at the end', 'die Frage am Ende noch einmal lesen'),
             ('hint', 'First find the one sentence that speaks about exactly the thing asked for; figures of other things are traps.', 'text', 'looking for the one sentence about exactly this thing', 'den einen Satz über genau diese Sache suchen'),
@@ -364,6 +363,10 @@ def mode_of(core, s, f, F, now):
     """What she would do next in this kind of work, or ''."""
     if f['cur']:
         return f['cur']['mode']
+    solved = sum(f['last'][-ENOUGH:]); full = len(f['last']) >= ENOUGH and solved >= CEILING * ENOUGH
+    open_tasks = F is Reading or any(t[0] not in s['solved'] for t in tasks.practice())
+    if (len(f['last']) < 6 or f['turn'] % 3 == 2) and open_tasks and not (full and F is Reading):
+        return 'practice'                             # every third go: while she tests a change she does not stop learning
     if f['trial']:
         return 'trial'
     if f['exam']:
@@ -372,10 +375,6 @@ def mode_of(core, s, f, F, now):
         return 'watch'
     if len(f['last']) >= 6 and now - (f['exams'][-1]['t'] if f['exams'] else 0) >= EXAM_EVERY:
         return 'exam'
-    solved = sum(f['last'][-ENOUGH:]); full = len(f['last']) >= ENOUGH and solved >= CEILING * ENOUGH
-    open_tasks = F is Reading or any(t[0] not in s['solved'] for t in tasks.practice())
-    if (len(f['last']) < 6 or f['turn'] % 2 == 0) and open_tasks and not (full and F is Reading):
-        return 'practice'
     if not full:
         if ideas(core, F, f, now):
             return 'trial'
@@ -391,7 +390,7 @@ def offers(w):
         return []
     out = []
     for key, F in FAMILIES.items():
-        if not all(w.able(n) for n in F.needs) or w.resting('grow:' + key):
+        if not all(w.able(n) for n in F.needs) or w.resting('grow:' + key) or any(p['key'] == 'grow:' + key for p in w.s['parked']):
             continue
         f = family(s, w.model, key); mode = mode_of(w.core, s, f, F, w.now)
         if not mode:
@@ -416,7 +415,7 @@ def _begin(w, s, f, F, mode, name, ways, turn):
     """One task for every way that is to be compared. ways: [(side, recipe, as on the first day?)]"""
     seed = _seed(name, turn)
     f['cur'] = {'mode': mode, 'name': name, 'order': [side for side, _, _ in ways], 'at': 0, 'memo': {}, 'cost': {side: 0 for side, _, _ in ways}, 'wait': '',
-                'sides': {side: F.open(w.core, name, way, seed, first, mode == 'exam' and not first) for side, way, first in ways}}
+                'sides': {side: F.open(w.core, name, way, seed, first, mode == 'exam') for side, way, first in ways}}
 
 
 def _open_next(w, j, s, f, F):
@@ -467,6 +466,9 @@ def _memo(step):
 def go(w, j):
     """The next step of the task that lies open. Where both ways ask exactly the same with the same dice, the answer is used for both."""
     s = load(w.core); s['model'] = w.model; f = family(s, w.model, j['d']['family']); F = FAMILIES[j['d']['family']]
+    if not s['on'] or s['stop']:                      # the owner switched it off, or the judge is broken
+        j['stage'] = 'close'
+        return None
     for _ in range(600):
         cur = f['cur']
         if cur is None:
@@ -513,8 +515,7 @@ def _over(w, j, s, f, F, cur):
     d = j['d']; ok = {side: bool(v['ok']) for side, v in cur['sides'].items()}; mode = cur['mode']
     if mode == 'practice':
         v = cur['sides']['now']; name = cur['name']; f['last'] = (f['last'] + [int(ok['now'])])[-100:]; d['right'] = d.get('right', 0) + ok['now']
-        if F is Programs:
-            record.note(w.core, 'program', ok['now'], 'test', PRACTICE, w.model, tokens=cur['cost']['now'], done=True, text=('solved: ' if ok['now'] else 'not solved: ') + F.about(v)[:180], now=w.now)
+        record.note(w.core, 'practice', ok['now'], F.judge, F.key, w.model, tokens=cur['cost']['now'], done=True, text=('solved: ' if ok['now'] else 'not solved: ') + F.about(v)[:180], now=w.now)
         if ok['now']:
             s['solved'][name] = w.now; s['missed'].pop(name, None); F.solved(w.core, v, w.now)
             if F is Reading:
@@ -567,7 +568,7 @@ def _decide(w, j, s, f, F, t, keep):
     if keep:
         rng = random.Random('watch:%d' % t['id'])
         f['good'] = before; f['now'] = {k: x for k, x in {**before, idea['change'][0]: idea['change'][1]}.items() if F.base.get(k) != x}; f['v'] += 1; f['since'] = w.now
-        real = [r for r in record.rows(w.core, 'program', model=w.model, limit=100, judged=True) if r['subject'] != PRACTICE] if F is Programs else []
+        real = record.rows(w.core, 'program', model=w.model, limit=60, judged=True) if F is Programs else []
         f['rate'] = record.careful(sum(1 for r in real if r['ok']), len(real)) if len(real) >= 10 else 0.0
         f['watch'] = {'id': t['id'], 'idea': idea, 'n': 0, 'wins': 0, 'losses': 0, 'names': F.hidden(s, rng, WATCH, t['names'][:t['n']]), 't': w.now, 'gate': [t['wins'], t['losses'], t['n']]}
     write_log(w.core, {'family': F.key, 'model': w.model, 'idea': idea['name'], 'stage': t['stage'], 'wins': t['wins'], 'losses': t['losses'], 'n': t['n'], 'screen': t.get('screen'), 'decision': 'keep' if keep else 'dear' if t.get('dear') else 'drop', 'before': before, 'after': f['now'], 'cost': t['cost']}, w.now)
@@ -636,7 +637,7 @@ def alarm(core, model, now):
     s = load(core); f = family(s, model, 'program')
     if not f['rate'] or not f['since'] or f['now'] == f['good']:
         return False
-    got = [r for r in record.rows(core, 'program', model=model, limit=60, judged=True) if r['t'] > f['since'] and r['subject'] != PRACTICE][:20]
+    got = [r for r in record.rows(core, 'program', model=model, limit=60, judged=True) if r['t'] > f['since']][:20]
     ok = sum(1 for r in got if r['ok']); p = f['rate']
     if len(got) < 20 or sum(math.comb(20, k) * p ** k * (1 - p) ** (20 - k) for k in range(ok + 1)) >= 0.01:
         return False
@@ -696,7 +697,8 @@ def from_reflection(core, model, now):
 
 def close(w, j):
     d = j['d']; s = load(w.core); F = FAMILIES[d['family']]; f = family(s, w.model, d['family']); f['turn'] += 1; store(w.core, s)
-    if not w.m['sense'].get('plugged') if isinstance(w.m.get('sense'), dict) else True:
+    from_reflection(w.core, w.model, w.now)
+    if not mind.fresh_sense(w.m, w.now).get('plugged'):
         w.rest('grow:' + d['family'], REST)
     if w.model and F is Programs and alarm(w.core, w.model, w.now):
         d['said'] = ['My real programs became worse after a change, so I took it back.', 'Meine echten Programme wurden nach einer Änderung schlechter, darum habe ich sie zurückgenommen.']
@@ -705,7 +707,7 @@ def close(w, j):
         w.finish(j, en=d['said'][0], de=d['said'][1], strong=True, count=False)
         return None
     if d['mode'] == 'practice' and n:
-        w.finish(j, en='I practised %s: %d of %d right.' % (F.name[0], d.get('right', 0), n), de='Ich habe geübt (%s): %d von %d richtig.' % (F.name[1], d.get('right', 0), n), log=PRACTICE if F is Programs else '', count=False)
+        w.finish(j, en='I practised %s: %d of %d right.' % (F.name[0], d.get('right', 0), n), de='Ich habe geübt (%s): %d von %d richtig.' % (F.name[1], d.get('right', 0), n), log='practice', result='done', count=False)
         return None
     t = f['trial'] or f['watch'] or f['exam']
     if n and t:
@@ -727,7 +729,6 @@ def ends(w, j, why):
     return False
 
 
-JOB = {'go': (go, went), 'advice': (advice_ask, advice_asked), 'close': (close, None)}
 
 
 # ---- for the owner --------------------------------------------------------------------------------------------------

@@ -36,5 +36,5 @@ ok('static int effort(String text)' in POLICY and 'never from who asks' in POLIC
 ok('private void brainHint()' in MAIN and 'confirmDownload(best)' in MAIN and 'p.getBoolean("hint56",false)' in MAIN,'bigger brain is offered once and downloaded only after a tap')
 ok('"7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5", 7000, true,' in CAT,'the large model counts as fitting for 8 GB phones')
 ok('Thinking step by step' in MAIN and '.put("thinking",GenerationPolicy.effortName(policy.thinkBudget))' in MAIN,'she shows how long she thinks')
-ok('update56_test.py' in CI,'runs in CI')
+ok('scripts/host-tests.sh' in CI,'runs in CI')
 print('update56 ok',n)

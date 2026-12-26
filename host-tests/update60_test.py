@@ -53,5 +53,5 @@ ok('Math.min(MeasureSpec.getSize(w), g.boardCap)' in SCREEN,'the board never pus
 ok('paint.measureText(title) > w * 0.7f' in SCREEN,'a long name fits on the result card')
 ok('knock(0.10, 520, 0.8)' in SOUND and 'AudioTrack.STATE_INITIALIZED' in SOUND,'move sounds a phone speaker can play')
 ok('final int back = menuY; scroll.post(() -> scroll.scrollTo(0, back));' in SCREEN,'the start page comes back where it was left')
-ok('ChessAwardsTest' in CI and 'ChessPuzzlesTest' in CI and 'update60_test.py' in CI,'tests run in CI')
+ok('ChessAwardsTest' in CI and 'ChessPuzzlesTest' in CI and 'scripts/host-tests.sh' in CI,'tests run in CI')
 print('update60 ok',n)

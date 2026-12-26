@@ -21,5 +21,5 @@ for bad in ('.delete(','getContentResolver().update(','getContentResolver().inse
 assert GAL.count('createDeleteRequest(')==1 and 'a.startIntentSenderForResult(MediaStore.createDeleteRequest(a.getContentResolver(), uris).getIntentSender()' in GAL and 'createTrashRequest' not in GAL and 'createWriteRequest' not in GAL,'Update 78: deleting goes only through the window of Android itself, which asks the owner'
 assert 'setUserAgentString' not in MAIN[MAIN.index('private void openYouTube'):MAIN.index('/** Opens the phone')],'no disguise as another browser to get past the sign-in rule'
 assert 'GalleryRulesTest' in CI,'the gallery rules are tested on GitHub'
-assert 'update67_test.py' in CI,'this test runs on GitHub'
+assert 'scripts/host-tests.sh' in CI,'this test runs on GitHub'
 print('PASS update67 23 checks')

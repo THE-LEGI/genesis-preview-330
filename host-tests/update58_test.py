@@ -59,5 +59,5 @@ ok('dialogParent.put(dialog,from)' in MAIN58 and 'parent.show()' in MAIN58,'a cl
 ok('while(up!=null){AlertDialog next=dialogParent.remove(up);up.dismiss();up=next;}dialog.cancel();' in MAIN58,'the back arrow closes every window')
 ok('static void whenClosed(Runnable back, Runnable home)' in VIEW58 and 'd.setOnCancelListener(x -> cancelled = true)' in VIEW58,'full-screen windows: close goes back, the back arrow goes home')
 ok('dialogParent.clear();for(AlertDialog d' in MAIN58,'locking closes everything without reopening a window')
-ok('ChessTest' in CI and 'update58_test.py' in CI,'runs in CI')
+ok('ChessTest' in CI and 'scripts/host-tests.sh' in CI,'runs in CI')
 print('update58 ok',n)

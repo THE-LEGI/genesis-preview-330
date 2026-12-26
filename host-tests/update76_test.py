@@ -144,5 +144,5 @@ for bad in ('Runtime.getRuntime().exec','ProcessBuilder','PackageInstaller','su 
 ok('head.ask("work_result", result)' in LOOP and 'r.put("failed", stop ? "stopped" : e.why)' in LOOP and 'head.ask("work_saved"' in LOOP,'every step ends cleanly: its result or why it failed is kept before the next one begins')
 ok('NativeChat.release()' in WORK and 'nm.cancel(SelfWorkNotice.ID)' in JOB and 'jobFinished(p, false)' in JOB and 'stopForeground(STOP_FOREGROUND_REMOVE)' in SERVICE,'after a run the model leaves memory and the notice goes')
 ok('My data opens for that time, also while the phone is locked.' in MAIN and 'This is not tested on your phone yet.' in MAIN,'the switch says plainly what happens')
-ok('update76_test.py' in CI,'runs on GitHub')
+ok('scripts/host-tests.sh' in CI,'runs on GitHub')
 print('PASS update76',n,'checks')
