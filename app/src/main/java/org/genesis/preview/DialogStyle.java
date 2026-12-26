@@ -36,7 +36,7 @@ final class DialogStyle {
         @Override public AlertDialog.Builder setSingleChoiceItems(CharSequence[] items, int checked, android.content.DialogInterface.OnClickListener l) { list = true; return super.setSingleChoiceItems(Icons.lead(getContext(), items, Icons.MID), checked, l); }
         @Override public AlertDialog.Builder setMultiChoiceItems(CharSequence[] items, boolean[] checked, android.content.DialogInterface.OnMultiChoiceClickListener l) { list = true; return super.setMultiChoiceItems(Icons.lead(getContext(), items, Icons.MID), checked, l); }
         @Override public AlertDialog.Builder setMessage(CharSequence m) { words = m != null && m.length() > 0; return super.setMessage(m); }
-        @Override public AlertDialog.Builder setView(View v) { body = v; return super.setView(v); }
+        @Override public AlertDialog.Builder setView(View v) { body = v; return super.setView(framed(v)); }
         @Override public AlertDialog.Builder setPositiveButton(CharSequence t, android.content.DialogInterface.OnClickListener l) { yes = t; yesDoes = l; return super.setPositiveButton(t, l); }
         /** The main button reacts to a tap although its word sounds final (for example because another question follows). */
         Builder tap() { tap = true; return this; }
@@ -47,6 +47,18 @@ final class DialogStyle {
         /** True when it only offers a list of choices. */
         boolean menu() { return list && !words && body == null; }
         @Override public AlertDialog create() { return watch(super.create(), this); }
+    }
+
+    /** Update 78: a field never touches the edge of its window. */
+    private static View framed(View v) {
+        if (v == null) return null; final int side = Math.round(20 * v.getResources().getDisplayMetrics().density);
+        if (v instanceof android.widget.EditText) {
+            android.widget.LinearLayout box = new android.widget.LinearLayout(v.getContext()); box.setOrientation(android.widget.LinearLayout.VERTICAL); box.setPadding(side, 0, side, 0);
+            android.widget.LinearLayout.LayoutParams p = new android.widget.LinearLayout.LayoutParams(-1, -2); p.setMargins(0, side / 2, 0, side / 4); box.addView(v, p); return box;
+        }
+        View in = v instanceof android.widget.ScrollView && ((ViewGroup) v).getChildCount() == 1 ? ((ViewGroup) v).getChildAt(0) : v;
+        if (in instanceof android.widget.LinearLayout && in.getPaddingLeft() == 0 && in.getPaddingRight() == 0) for (int i = 0; i < ((ViewGroup) in).getChildCount(); i++) if (((ViewGroup) in).getChildAt(i) instanceof android.widget.EditText) { in.setPadding(side, in.getPaddingTop(), side, in.getPaddingBottom()); break; }
+        return v;
     }
 
     /** Styles the window as soon as it is on screen (its buttons and list only exist from then on). */
@@ -222,7 +234,7 @@ final class DialogStyle {
         final int own = ground(v.getBackground()); if (own != 0) ground = own;
         if (Ink.dark(ground)) {
             if (own == 0 && v instanceof TextView) words((TextView) v, ground);
-            if (own == 0 && v instanceof android.widget.EditText) line((android.widget.EditText) v, ground);
+            if (own == 0 && v instanceof android.widget.EditText) box((android.widget.EditText) v);
             if (DRESSED.put(v, true) == null) { if (v instanceof android.widget.EditText) cursor((android.widget.EditText) v); else if (v instanceof TextView || v instanceof android.widget.ProgressBar) marks(v); }
         }
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) dress(((ViewGroup) v).getChildAt(i), ground);
@@ -233,11 +245,15 @@ final class DialogStyle {
         if (good != now || Ink.on(ground, off) != off) t.setTextColor(new ColorStateList(new int[][]{OFFLINE, {}}, new int[]{0xFF8A8796, good}));
         if (t.getHint() != null) { now = t.getHintTextColors().getDefaultColor(); good = Ink.on(ground, now); if (good != now) t.setHintTextColor(good); }
     }
-    /** The line below a field: violet while one writes in it. A field with a shape of its own keeps it. */
-    private static void line(android.widget.EditText e, int ground) {
+    /** A field that only has the line of Android gets a ground of its own, with a violet edge while one writes in it. A field with a shape of its own keeps it. */
+    private static void box(android.widget.EditText e) {
         android.graphics.drawable.Drawable b = e.getBackground(); while (b instanceof android.graphics.drawable.DrawableWrapper) b = ((android.graphics.drawable.DrawableWrapper) b).getDrawable();
         if (!(b instanceof StateListDrawable) && !(b instanceof android.graphics.drawable.NinePatchDrawable)) return;
-        ColorStateList now = e.getBackgroundTintList(); if (now == null || Ink.on(ground, now.getDefaultColor()) != now.getDefaultColor()) e.setBackgroundTintList(new ColorStateList(new int[][]{ACTIVE, {}}, new int[]{ACCENT, SOFT}));
+        final float d = e.getResources().getDisplayMetrics().density; GradientDrawable calm = new GradientDrawable(), busy = new GradientDrawable();
+        calm.setColor(ROW); calm.setCornerRadius(12 * d); busy.setColor(ROW); busy.setCornerRadius(12 * d); busy.setStroke(Math.max(1, Math.round(1.5f * d)), ACCENT);
+        StateListDrawable states = new StateListDrawable(); states.addState(ACTIVE, busy); states.addState(new int[0], calm);
+        e.setBackgroundTintList(null); e.setBackground(states); int side = Math.round(14 * d), high = Math.round(12 * d); e.setPadding(side, high, side, high); if (e.getMinLines() > 1) e.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        if (e.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) { ViewGroup.MarginLayoutParams p = (ViewGroup.MarginLayoutParams) e.getLayoutParams(); if (p.topMargin == 0 && p.bottomMargin == 0) { p.topMargin = p.bottomMargin = Math.round(4 * d); e.setLayoutParams(p); } }
     }
     /** The cursor, the handles beside chosen words and the light behind them. */
     private static void cursor(android.widget.EditText e) {

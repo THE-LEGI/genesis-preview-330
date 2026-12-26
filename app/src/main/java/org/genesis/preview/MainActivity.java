@@ -601,17 +601,19 @@ public class MainActivity extends Activity {
                 return true;
             });
             final android.widget.ListView list=itemListener==null?null:dialog.getListView();final android.content.DialogInterface.OnClickListener chosen=itemListener;
-            if(list!=null)list.setOnItemClickListener((parentView,view,position,id)->{
-                final boolean viewerBefore=Viewer.showing(),busyBefore=busy;openingFrom=dialog;openingLinked=false;Origin.from(view);
-                try{chosen.onClick(dialog,position);}finally{openingFrom=null;}
-                if(dialogs.contains(dialog))dialog.hide();                      // after the choice, so the next window grows out of this row and the same window again does not flicker
-                if(!dialogs.contains(dialog)||openingLinked)return;             // a window opened from here: this one waits behind it
-                if(!viewerBefore&&Viewer.showing()){Viewer.whenClosed(()->{if(!closed&&dialogs.contains(dialog))dialog.show();},()->closeDialogs());return;}
-                if(!busyBefore&&busy){waitingParent=dialog;return;}             // she loads something first; the window that follows comes back here
-                dialogActed.add(dialog);dialog.dismiss();                       // the choice did its work: this menu and the ones before it are done
-            });
+            if(list!=null)list.setOnItemClickListener((parentView,view,position,id)->chosen(dialog,view,()->chosen.onClick(dialog,position)));
             return dialog;
         }
+    }
+    /** One choice of a window, as a row or as a tile: what it opens leads back to this window; when nothing opens, the window has done its work. */
+    private void chosen(AlertDialog dialog,View view,Runnable act){
+        final boolean viewerBefore=Viewer.showing(),busyBefore=busy;openingFrom=dialog;openingLinked=false;Origin.from(view);
+        try{act.run();}finally{openingFrom=null;}
+        if(dialogs.contains(dialog))dialog.hide();                      // after the choice, so the next window grows out of this row and the same window again does not flicker
+        if(!dialogs.contains(dialog)||openingLinked)return;             // a window opened from here: this one waits behind it
+        if(!viewerBefore&&Viewer.showing()){Viewer.whenClosed(()->{if(!closed&&dialogs.contains(dialog))dialog.show();},()->closeDialogs());return;}
+        if(!busyBefore&&busy){waitingParent=dialog;return;}             // she loads something first; the window that follows comes back here
+        dialogActed.add(dialog);dialog.dismiss();                       // the choice did its work: this menu and the ones before it are done
     }
     private void closeDialogs(){Viewer.closeAll();dialogParent.clear();for(AlertDialog d:new java.util.ArrayList<>(dialogs))d.dismiss();dialogs.clear();dialogTitle.clear();dialogActed.clear();waitingParent=null;jobResult=false;DialogStyle.closeOpen();}
     private boolean busy, closed;
@@ -1464,7 +1466,7 @@ public class MainActivity extends Activity {
         final Uri file=chosenFile;chosenFile=null;
         switch(chosenFor){
             case 3501:pictureQuestion(file);break;case 3504:EarsScreen.open(this,file,null);break;case 3102:importPictureModel(file);break;
-            case StoreWindows.SAVE:store.save(file);break;case StoreWindows.FILE:store.file(file);break;case StoreWindows.FOLDER:store.folder(file,chosenFlags);break;case StoreWindows.ARCHIVE:store.archive(file);break;default:
+            case CAMERA:pictureQuestion(file);break;case StoreWindows.SAVE:store.save(file);break;case StoreWindows.FILE:store.file(file);break;case StoreWindows.FOLDER:store.folder(file,chosenFlags);break;case StoreWindows.ARCHIVE:store.archive(file);break;default:
         }
     }
     private void nextWaiting(){
@@ -2408,6 +2410,7 @@ public class MainActivity extends Activity {
         if(request==ChessScreen.PHOTO||request==ChessScreen.IMAGE){ChessScreen.picture(request,result,data);return;}// Update 63: the profile picture for chess
         if(request==3101){if(result==RESULT_OK&&data!=null&&data.getData()!=null)finishExport(data.getData());else pendingExport=null;return;}
         // Update 78: with password protection on, opening the picker locks her; the choice then waits until the owner has unlocked.
+        if(request==CAMERA){photoTaken(result,data);return;}
         if(request==3501||request==3102||request==3504||request==StoreWindows.SAVE||request==StoreWindows.FILE||request==StoreWindows.FOLDER||request==StoreWindows.ARCHIVE){if(result==RESULT_OK&&data!=null&&data.getData()!=null){chosenFile=data.getData();chosenFor=request;chosenFlags=data.getFlags();root.post(this::openChosen);}return;}
         if(request==91){exportPicker=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportMedia(data.getData());else clearMedia();return;}
         if(request==901){boolean authorized=folderAuthorized;folderAuthorized=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&authorized&&!deviceLocked()&&!actionPasswordRequired){
@@ -3296,6 +3299,7 @@ public class MainActivity extends Activity {
             android.graphics.Bitmap read=null;String problem=null;
             try{read=Eyes.decode(Eyes.read(getApplicationContext(),uri));if(read==null)problem=Lang.t("This file is not a picture GENESIS can read.","Diese Datei ist kein Bild, das GENESIS lesen kann.");}
             catch(IOException|RuntimeException|OutOfMemoryError e){problem=e instanceof IOException&&e.getMessage()!=null?e.getMessage():Lang.t("The picture could not be opened.","Das Bild konnte nicht geöffnet werden.");}
+            if(uri.toString().equals(getPreferences(MODE_PRIVATE).getString(PHOTO,"")))dropPhoto();
             final android.graphics.Bitmap picture=read;final String why=problem;
             runOnUiThread(()->{if(closed||!unlocked){if(picture!=null)picture.recycle();return;}if(!busy)status.setText("");if(picture==null)error(why);else askAbout(picture);});
         },"gen-picture").start();
@@ -4251,6 +4255,7 @@ public class MainActivity extends Activity {
             if(reports.length()==0||!localModelReady())return saveChatResult(jobTitle,out);
             try{
                 JSONObject ask=call("job_result",new JSONObject().put("goal",job).put("reports",reports));
+                if(ask.has("error"))DiagLog.add("tasks","job result not possible: "+ask.optString("error"));
                 if(ask.has("prompt")){
                     JSONObject local=localAnswer(jobTitle,new JSONObject().put("needs_model",true).put("model_prompt",ask.getString("prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());
                     String result=local.has("error")?"":local.optString("answer").trim();
@@ -4276,12 +4281,12 @@ public class MainActivity extends Activity {
                 state=new JSONObject().put("job",jobGoal==null?"":jobGoal).put("fixed",jobFixed).put("next",next).put("tasks",tasks).toString();
             }
         }catch(org.json.JSONException failed){return;}
-        WORK.execute(()->{if(hostReady&&bridge!=null)try{call("job_save",new JSONObject().put("state",state));}catch(Exception ignored){}});
+        WORK.execute(()->{if(hostReady&&bridge!=null)try{JSONObject kept=call("job_save",new JSONObject().put("state",state));if(kept.has("error"))DiagLog.add("tasks","job not kept: "+kept.optString("error"));}catch(Exception ignored){}});
     }
     /** After unlocking: a list or job that was cut off comes back paused. Nothing runs until the owner continues it. */
     private void bringJob(){
         if(!unlocked||jobChecked||taskList!=null)return;jobChecked=true;
-        WORK.execute(()->{try{final String state=call("job_state",new JSONObject()).optString("state");if(!state.isEmpty())runOnUiThread(()->restoreJob(state));}catch(Exception ignored){}});
+        WORK.execute(()->{try{JSONObject had=call("job_state",new JSONObject());if(had.has("error"))DiagLog.add("tasks","job not found again: "+had.optString("error"));final String state=had.optString("state");if(!state.isEmpty())runOnUiThread(()->restoreJob(state));}catch(Exception ignored){}});
     }
     private void restoreJob(final String state){
         if(!unlocked||closed||isFinishing()||taskList!=null)return;
@@ -4307,20 +4312,14 @@ public class MainActivity extends Activity {
     private void askJob(){
         if(!unlocked||busy)return;
         final EditText goal=input(Lang.t("e.g. Find the best way to … and what it costs","z. B. Finde den besten Weg, … und was es kostet"),false);goal.setMinLines(3);goal.setSingleLine(false);
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Give her a big job","Ihr einen großen Auftrag geben")).setMessage(Lang.t("Describe one big goal. I split it into up to 8 steps myself, show you every step and every search once, then work through them alone and write one result at the end.","Beschreibe ein großes Ziel. Ich teile es selbst in bis zu 8 Schritte, zeige dir jeden Schritt und jede Suche einmal, arbeite sie dann allein ab und schreibe am Ende ein Ergebnis."))
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Give me a big job","Gib mir einen großen Auftrag")).setMessage(Lang.t("Describe one big goal. I split it into up to 8 steps myself, show you every step and every search once, then work through them alone and write one result at the end.","Beschreibe ein großes Ziel. Ich teile es selbst in bis zu 8 Schritte, zeige dir jeden Schritt und jede Suche einmal, arbeite sie dann allein ab und schreibe am Ende ein Ergebnis."))
             .setView(goal).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Plan","Planen"),(d,w)->{String typed=goal.getText().toString().replaceAll("\\s+"," ").trim();if(typed.isEmpty()||busy)return;question.setText(Lang.t("Job: ","Projekt: ")+typed);sendChat();}).show();
     }
     private void askTaskList(){
         if(!unlocked||busy)return;
         final EditText goals=input(Lang.t("One task per line, 2 to 5 tasks","Eine Aufgabe pro Zeile, 2 bis 5 Aufgaben"),false);goals.setMinLines(4);goals.setSingleLine(false);
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Give her a task list","Ihr eine Aufgabenliste geben")).setMessage(Lang.t("She plans the web searches for every task and shows them to you once. After your approval she works through the list on her own and writes one report per task.","Sie plant zu jeder Aufgabe die Websuchen und zeigt sie dir einmal. Nach deiner Freigabe arbeitet sie die Liste allein ab und schreibt zu jeder Aufgabe einen Bericht."))
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Give me a task list","Gib mir eine Aufgabenliste")).setMessage(Lang.t("I plan the web searches for every task and show them to you once. After your approval I work through the list on my own and write one report per task.","Ich plane zu jeder Aufgabe die Websuchen und zeige sie dir einmal. Nach deiner Freigabe arbeite ich die Liste allein ab und schreibe zu jeder Aufgabe einen Bericht."))
             .setView(goals).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Plan","Planen"),(d,w)->{String typed=goals.getText().toString().trim();if(typed.isEmpty()||busy)return;question.setText(Lang.t("Tasks:","Aufgaben:")+"\n"+typed);sendChat();}).show();
-    }
-    private void askTask(){
-        if(!unlocked||busy)return;
-        final EditText goal=input(Lang.t("e.g. Find out which … and compare them","z. B. Finde heraus, welche … und vergleiche sie"),false);goal.setMinLines(2);
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Give her a task","Ihr eine Aufgabe geben")).setMessage(Lang.t("Describe one goal. I plan up to three web searches, show them to you first, read the pages and write one report.","Beschreibe ein Ziel. Ich plane bis zu drei Websuchen, zeige sie dir vorher, lese die Seiten und schreibe einen Bericht.")).setView(goal).setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
-            .setPositiveButton(Lang.t("Plan","Planen"),(d,w)->{String typed=goal.getText().toString().trim();if(typed.isEmpty())return;question.setText(Lang.t("Task: ","Aufgabe: ")+typed);sendChat();}).show();
     }
     /** "Task: …" / "Aufgabe: …": she plans the searches, the owner confirms them, then she works through them. */
     private boolean taskChat(final String text){
@@ -4434,13 +4433,52 @@ public class MainActivity extends Activity {
     }
     /** The plus button of the writing bar: attach something to analyse, or create something new. */
     private void plusMenu(){
+        if(!unlocked||busy)return;final AlertDialog[] w={null};
+        AddSheet sheet=new AddSheet(this,Motion.Look.DARK,(what,tile)->{if(w[0]!=null&&!busy)chosen(w[0],tile,()->plus(what));});
+        w[0]=new PrivateDialogBuilder(this).setTitle(Lang.t("Add or ask","Hinzufügen oder fragen")).setView(sheet).setNegativeButton(Lang.t("Close","Schließen"),null).create();
+        if(w[0].getWindow()!=null)w[0].getWindow().setGravity(android.view.Gravity.BOTTOM);w[0].show();// near the thumb and the + it comes out of
+    }
+    private void plus(int what){
+        switch(what){
+            case AddSheet.CAMERA:takePhoto();break;case AddSheet.PICTURE:askAboutPicture();break;case AddSheet.DOCUMENT:documentMenu();break;case AddSheet.RECORDING:pickRecording();break;case AddSheet.WEBSITE:askWebsite();break;case AddSheet.TOOLS:mediaMenu();break;
+            case AddSheet.TASKS:askTaskList();break;case AddSheet.JOB:askJob();break;case AddSheet.GOALS:addGoals("");break;
+            case AddSheet.GALLERY:openGallery();break;case AddSheet.MUSIC:hideKeyboard();stopSpeech();MusicScreen.open(this);break;case AddSheet.YOUTUBE:openYouTube();break;
+            case AddSheet.GAMES:gamesMenu();break;case AddSheet.FILES:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case AddSheet.FOLDERS:openPhoneFolders();break;default:
+        }
+    }
+    /** The place of a photo that is being taken; it is only looked at and does not stay in the gallery. */
+    private static final int CAMERA=3505;private static final String PHOTO="photo_place";
+    /** Update 78: the phone's own camera app takes the photo, so Gen needs no permission for the camera. */
+    private void takePhoto(){
         if(!unlocked||busy)return;
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Add or ask","Hinzufügen oder fragen")).setItems(new CharSequence[]{
-            Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge"),
-            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("👂  What is said in a recording?","👂  Was wird in einer Aufnahme gesagt?"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("🎮  Games","🎮  Spiele"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte"),Lang.t("🖼  Gallery","🖼  Galerie"),Lang.t("🎵  Music","🎵  Musik"),Lang.t("📂  Phone folders","📂  Handy-Ordner"),youTubeLabel(),Lang.t("🎯  New learning goals","🎯  Neue Lernziele")},(d,i)->{
-            // Update 43: creating pictures, documents, games and videos lives on the Create tab only.
-            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:pickRecording();break;case 4:askWebsite();break;case 5:askTaskList();break;case 6:askJob();break;case 7:gamesMenu();break;case 8:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 9:myReports();break;case 10:openGallery();break;case 11:if(unlocked&&!busy){hideKeyboard();stopSpeech();MusicScreen.open(this);}break;case 12:openPhoneFolders();break;case 13:openYouTube();break;case 14:addGoals("");break;}
-        }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
+        if(!Eyes.ready(this)){askAboutPicture();return;}// says what is missing
+        if(creating())return;
+        dropPhoto();Uri place=null;hideKeyboard();
+        try{
+            Intent shot=new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+            if(android.os.Build.VERSION.SDK_INT>=29){
+                android.content.ContentValues v=new android.content.ContentValues();v.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME,"gen-photo-"+System.currentTimeMillis()+".jpg");v.put(android.provider.MediaStore.Images.Media.MIME_TYPE,"image/jpeg");v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,"Pictures/Gen");
+                place=getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,v);
+                if(place!=null){getPreferences(MODE_PRIVATE).edit().putString(PHOTO,place.toString()).apply();shot.putExtra(android.provider.MediaStore.EXTRA_OUTPUT,place).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}
+            }
+            startActivityForResult(shot,CAMERA);
+        }catch(RuntimeException e){dropPhoto();error(Lang.t("No camera app answered.","Keine Kamera-App hat geantwortet."));}
+    }
+    /** The camera app is done: her eyes get the photo, or the small picture that an old camera app hands back. */
+    private void photoTaken(int result,Intent data){
+        String place=getPreferences(MODE_PRIVATE).getString(PHOTO,"");
+        if(result!=RESULT_OK){dropPhoto();return;}
+        if(place.isEmpty()&&data!=null&&data.getExtras()!=null&&data.getExtras().get("data") instanceof android.graphics.Bitmap){
+            File small=new File(getCacheDir(),"gen-photo.png");
+            try(java.io.FileOutputStream out=new java.io.FileOutputStream(small)){((android.graphics.Bitmap)data.getExtras().get("data")).compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}catch(IOException e){error(Lang.t("The picture could not be opened.","Das Bild konnte nicht geöffnet werden."));return;}
+            place=Uri.fromFile(small).toString();getPreferences(MODE_PRIVATE).edit().putString(PHOTO,place).apply();
+        }
+        if(place.isEmpty()){error(Lang.t("The camera app gave me no photo.","Die Kamera-App hat mir kein Foto gegeben."));return;}
+        chosenFile=Uri.parse(place);chosenFor=CAMERA;root.post(this::openChosen);
+    }
+    private void dropPhoto(){
+        String place=getPreferences(MODE_PRIVATE).getString(PHOTO,"");if(place.isEmpty())return;getPreferences(MODE_PRIVATE).edit().remove(PHOTO).apply();Uri photo=Uri.parse(place);
+        try{if("content".equals(photo.getScheme()))getContentResolver().delete(photo,null,null);else new File(getCacheDir(),"gen-photo.png").delete();}catch(RuntimeException e){DiagLog.add("eyes","photo not removed: "+e.getClass().getSimpleName());}
     }
     // Update 67: the gallery shows the pictures and videos of the phone; "Ask Gen" hands one picture to her eyes.
     private void openGallery(){
@@ -4452,22 +4490,6 @@ public class MainActivity extends Activity {
         if(!Eyes.ready(this)){askAboutPicture();return;}// this explains the vision model that is needed first
         if(creating())return;
         pictureQuestion(picture);
-    }
-    /** Update 67: the menu line for YouTube with its red play sign drawn in front of the name. */
-    private CharSequence youTubeLabel(){
-        final int h=dp(20),w=Math.round(h*1.42f);
-        android.graphics.drawable.Drawable sign=new android.graphics.drawable.Drawable(){
-            final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            @Override public void draw(android.graphics.Canvas c){
-                android.graphics.Rect b=getBounds();float bw=b.width(),bh=b.height();paint.setColor(0xFFFF0000);c.drawRoundRect(new android.graphics.RectF(b),bh*0.28f,bh*0.28f,paint);
-                paint.setColor(0xFFFFFFFF);android.graphics.Path play=new android.graphics.Path();play.moveTo(b.left+bw*0.40f,b.top+bh*0.28f);play.lineTo(b.left+bw*0.66f,b.top+bh*0.5f);play.lineTo(b.left+bw*0.40f,b.top+bh*0.72f);play.close();c.drawPath(play,paint);
-            }
-            @Override public void setAlpha(int alpha){}
-            @Override public void setColorFilter(android.graphics.ColorFilter filter){}
-            @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
-        };
-        sign.setBounds(0,0,w,h);
-        android.text.SpannableString text=new android.text.SpannableString("▶  YouTube");text.setSpan(new android.text.style.ImageSpan(sign,android.text.style.ImageSpan.ALIGN_BASELINE),0,1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);return text;
     }
     /**
      * YouTube with the owner's own account. Update 68: the YouTube app itself opens first. It looks as the owner knows it, has no bar of Gen on top,

@@ -1478,7 +1478,7 @@ def _command(command,payload):
                     # Update 48: the owner's standing approval for her own searches into what her reports left open. Off until the owner turns it on.
                     if data.get('confirmed') is not True or type(data.get('enabled')) is not bool:raise ValueError('Confirm the self-study setting.')
                     per=data.get('per_day')
-                    if per is not None and (type(per) is not int or not 1<=per<=research.STUDY_MAX):raise ValueError('Choose 1 to %d searches a day.'%research.STUDY_MAX)
+                    if per is not None and (type(per) is not int or not 1<=per<=research.STUDY_MAX):raise ValueError('Choose 1 to 60 searches a day.')
                     _action_owner_auth(data);_core.put_setting('self_study','1' if data['enabled'] else '0');_study.clear()
                     if per is not None:_core.put_setting('self_study_per_day',str(per))
                     return json.dumps(_status())
@@ -1609,11 +1609,6 @@ def _command(command,payload):
                 if command=='diary':
                     _auth();out=research.diary(_core,_de());out['on']=_core.setting('self_study','0')=='1'
                     out['lines']=diary.lines(_core,_de());out['entries']=diary.shown(_core,_de());return json.dumps(out)       # Update 78: every kind of her work, with the subject as it was called then
-                if command=='work_done':
-                    # Update 78: her programs are tested in the app's own sandbox, so the app tells what came of one: {kind: program or app, what: name, ok, rounds}.
-                    _auth();kind,what,rounds=data.get('kind'),data.get('what'),data.get('rounds',0)
-                    if kind not in ('program','app') or not isinstance(what,str) or not what.strip() or type(data.get('ok')) is not bool or type(rounds) is not int or not 0<=rounds<=99:raise ValueError('Unknown kind of work.')
-                    return json.dumps({'id':diary.add(_core,kind,what,'works' if data['ok'] else 'fails',rounds=rounds)})
                 if command=='own_work_facts':
                     # Update 78: today's real data about her own work, for her inner state and for the app. 'question' gives the finished answer.
                     _auth();since=data.get('since');question=data.get('question')
