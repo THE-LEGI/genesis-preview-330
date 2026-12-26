@@ -308,9 +308,7 @@ final class ChessScreen {
             if (size.outWidth <= 0 || size.outHeight <= 0) return null;
             android.graphics.BitmapFactory.Options read = new android.graphics.BitmapFactory.Options(); read.inSampleSize = ChessReplay.sample(size.outWidth, size.outHeight, 720); Bitmap src;
             try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { src = android.graphics.BitmapFactory.decodeStream(in, null, read); }
-            int turn = 0; try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { int o = new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1); turn = o == 6 ? 90 : o == 3 ? 180 : o == 8 ? 270 : 0; } catch (java.io.IOException | RuntimeException ignored) {}
-            if (src != null && turn != 0) { android.graphics.Matrix m = new android.graphics.Matrix(); m.postRotate(turn); src = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, true); }
-            return src;
+            return Upright.turn(src, Upright.way(() -> a.getContentResolver().openInputStream(uri)));
         }
         /** The camera or the picker answered: read the picture and let the owner cut it. */
         void takePicture(int request, int result, android.content.Intent data) {

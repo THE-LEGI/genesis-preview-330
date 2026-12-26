@@ -98,13 +98,16 @@ ok(m.index('research.study_queries')<m.index("left=research.study_begin(_core,ki
 m=re.search(r"if command=='self_study':(.*?)if command=='study_next':",BRIDGE,re.S).group(1)
 ok('_action_owner_auth(data)' in m and "data.get('confirmed') is not True" in m,'the switch is an owner action')
 ok("_core.setting('self_study','0')=='1'" in BRIDGE and "'self_study_left'" in BRIDGE,'status tells the app')
-m=re.search(r'private boolean studyReady\(\)\{return (.*?);\}',JAVA).group(1)+' '+re.search(r'private boolean quietNow\(\)\{return (.*?);\}',JAVA).group(1)  # Update 72: the quiet part has its own name
-assert 'quietNow()' in re.search(r'private boolean studyReady\(\)\{return (.*?);\}',JAVA).group(1)
-for need in ('selfStudy','online','unlocked','resumed','!busy','!Viewer.showing()','taskList==null','waiting.isEmpty()','!deviceLocked()','dialogs.isEmpty()','!typingNow()'):
+SIDE=open(os.path.join(ROOT,'app','src','main','java','org','genesis','preview','GenSide.java'),encoding='utf-8').read()      # Update 78: one loop for all her own work beside the window
+m=re.search(r'private boolean quietNow\(\)\{return (.*?);\}',JAVA).group(1)
+for need in ('unlocked','hostReady','!closed','resumed','!busy','!jobRunning','!Viewer.showing()','taskList==null','waiting.isEmpty()','!deviceLocked()','!typingNow()','runningCreation()==null','voiceTurns.active()'):
     ok(need in m,'she only starts when: '+need)
-ok('postDelayed(studyTick,90000)' in JAVA and 'onPause(){keepDraft();sessionHandler.removeCallbacks(studyTick);' in JAVA,'only after a quiet moment, never after leaving')
-ok('this::selfStudyMenu' in JAVA and 'call("self_study",new JSONObject().put("enabled",next).put("confirmed",true).put("password",pass))' in JAVA,'switch on the Memory tab')
-ok('started by herself (self-study, your switch is on)' in JAVA and 'body.addView(notice)' in JAVA,'she says what she did')
+ok('@Override public boolean allowed(){return selfStudy;}' in JAVA and '@Override public boolean quiet(){return quietNow();}' in JAVA and '@Override public boolean alive(){return !closed&&hostReady&&unlocked;}' in JAVA,'the window tells her when she may')
+f=SIDE[SIDE.index('private void look() {'):];f=f[:f.index('\n    }\n')]
+ok(f.index('!h.alive()')<f.index('if (!h.allowed()) return;')<f.index('if (!h.quiet())')<f.index('start();') and SIDE.count('start();')-SIDE.count('.start();')==1,'unlocked, the switch and a quiet moment come before every start, and there is one way to start')
+ok('static final long SETTLE = 90_000L;' in SIDE and 'side.soon(GenSide.SETTLE);' in JAVA and 'if(side!=null)side.touched();' in JAVA and 'resumed=false;visible=false;if(!studyStandby)GenSide.stop();' in JAVA,'only after a quiet moment, never after leaving without the notice')
+ok('case GenPage.STUDY:if(actionPasswordRequired&&!actionSessionOk)selfStudyMenu();else setStudy(on,"");break;' in JAVA and 'side.ask("self_study",GenWindows.data("enabled",next,"confirmed",true,"password",pass),' in JAVA,'the switch asks for the passphrase like every other action')
+ok('@Override public void did(JSONObject event){ownEvent(event);}' in JAVA and 'Lang.t("I worked on my own","Ich habe allein gearbeitet")' in JAVA,'she says what she did')
 ok("out['study']=True" in BRIDGE and "state['own'].append(out['note_id'])" in BRIDGE,'her own report is marked')
 ok('her own check: task ' in JAVA and "out['answered']=verdict" in BRIDGE,'judgement reaches the report')
 print('update48_test: '+str(n)+' checks passed')

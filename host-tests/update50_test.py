@@ -54,7 +54,7 @@ del core.settings['self_study_per_day']
 m=re.search(r"if command=='self_study':(.*?)if command=='study_next':",BRIDGE,re.S).group(1)
 ok('not 1<=per<=research.STUDY_MAX' in m and m.index('_action_owner_auth(data)')<m.index("put_setting('self_study_per_day'"),'the limit is an owner action, 1 to 27')
 ok("state['count']>=research.study_limit(_core)" in BRIDGE and 'STUDY_PER_DAY' not in BRIDGE,'the limit is used everywhere')
-ok('.put("per_day",pick+1)' in JAVA and 'selfStudyPerDay=s.optInt("self_study_per_day",3)' in JAVA,'dialog to change it')
+ok('.put("per_day"' not in JAVA and 'selfStudyPerDay' not in JAVA,'Update 78: the owner took the daily number away; her own work beside the window has none')
 
 # 3. a third page for a disputed fact
 ok(R.check_next(core)['id']==fid and not R.check_next(core).get('settle'),'unchecked facts first')
@@ -91,7 +91,8 @@ gone={'t':1,'k':'goal','id':999,'r':'nothing'};st=R.study_state(core);st['log'].
 ok(R.study_pick(core) is None,'a deleted note is skipped')
 m=re.search(r"if command=='study_next':(.*?)if command=='study_failed':",BRIDGE,re.S).group(1)
 ok("left=research.study_begin(_core,kind,pick['id'],pick.get('again') or 0,settle)" in m and 'if again:again_mark(core,again)' in RES and 'study_log(core,kind,ident,bool(again))' in RES and 'research.retry_prompt(_study_subject(pick)' in m and m.index('research.again_queries')<m.index('research.study_begin(')<m.index("'queries':research.with_links"),'second chance is counted and marked before it runs')
-ok('r.optBoolean("again")' in JAVA and 'r.optBoolean("settle")' in JAVA,'she says in the chat that it is a second try or a third page')
+WORK=open(os.path.join(ROOT,'app','src','main','python','native_work.py'),encoding='utf-8').read()
+ok("d.get('again')" in WORK and "'zwei Seiten widersprechen sich darin') if f.get('settle')" in WORK,'her core still tells a second try and a third page apart (Update 78: she says why she chose a step)')
 
 # build robustness
 import hashlib

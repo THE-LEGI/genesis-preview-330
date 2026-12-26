@@ -274,7 +274,7 @@ final class Viewer {
         final long[] touched = {0};
         web.setOnTouchListener((v, e) -> { if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) touched[0] = android.os.SystemClock.elapsedRealtime(); return false; });
         web.setDownloadListener((fileUrl, userAgent, disposition, mime, length) -> {
-            if (!allowed(fileUrl)) return;
+            if (!dialog.isShowing() || !allowed(fileUrl)) return;      // Update 78: what a page still says after its window was closed counts no more (also below)
             String m = mime == null ? "" : mime.toLowerCase(java.util.Locale.ROOT);
             boolean media = m.startsWith("video/") || m.startsWith("audio/") || m.startsWith("image/") || !kind(fileUrl).isEmpty();
             // Update 71: the owner wants to look first. A tapped download of a video, sound or picture opens in the player or the picture view; its download key saves it.
@@ -291,7 +291,7 @@ final class Viewer {
             if ((type == WebView.HitTestResult.IMAGE_TYPE || type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) && allowed(hit.getExtra())) {
                 // Not the small picture that is shown, but the largest one the page offers for it.
                 final String shown = hit.getExtra(), page = web.getUrl();
-                try { web.evaluateJavascript(script(a, "best", shown), value -> { String best = shown; try { best = object(value).optString("u", shown); } catch (Exception ignored) {} askSave(a, h, allowed(best) ? best : shown, "image/*", -1, agent, page); }); }
+                try { web.evaluateJavascript(script(a, "best", shown), value -> { if (!dialog.isShowing()) return; String best = shown; try { best = object(value).optString("u", shown); } catch (Exception ignored) {} askSave(a, h, allowed(best) ? best : shown, "image/*", -1, agent, page); }); }
                 catch (Exception e) { askSave(a, h, shown, "image/*", -1, agent, page); }
                 return true;
             }
@@ -309,6 +309,7 @@ final class Viewer {
             if (!loaded[0]) return;
             final String page = web.getUrl();
             web.evaluateJavascript(READ_JS, value -> {
+                if (!dialog.isShowing()) return;
                 try { JSONObject o = object(value); dialog.dismiss(); h.read(o.optString("title"), page, o.optString("text"), o.optBoolean("signIn")); }
                 catch (Exception e) { say(a, Lang.t("This page could not be read.", "Diese Seite ließ sich nicht lesen.")); }
             });
@@ -317,6 +318,7 @@ final class Viewer {
             if (!loaded[0]) return;
             final String page = web.getUrl();
             try { web.evaluateJavascript(script(a, "files", ""), value -> {
+                if (!dialog.isShowing()) return;
                 try { showFiles(a, h, array(value), agent, page); }
                 catch (Exception e) { say(a, Lang.t("No files found on this page.", "Keine Dateien auf dieser Seite gefunden.")); }
             }); } catch (Exception e) { say(a, Lang.t("No files found on this page.", "Keine Dateien auf dieser Seite gefunden.")); }
@@ -397,9 +399,11 @@ final class Viewer {
             });
             dialog.show();
         }
+        /** Android reports a closed window a moment later. An answer that comes in between must not open anything: the app may be locked already. */
+        private boolean over() { return closed || !dialog.isShowing(); }
         /** Update 75: the browser engine is only started when a page really needs it; most pages are read as text only. */
         void ensureWeb() {
-            if (web != null || closed) return; final Activity a = activity; host.heavy(); web = new WebView(a);
+            if (web != null || over()) return; final Activity a = activity; host.heavy(); web = new WebView(a);
                 WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setGeolocationEnabled(false);
                 s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); s.setSupportMultipleWindows(false); s.setJavaScriptCanOpenWindowsAutomatically(false); s.setMediaPlaybackRequiresUserGesture(true); s.setSaveFormData(false);
                 s.setBlockNetworkImage(true); s.setLoadWithOverviewMode(true); s.setUseWideViewPort(true);
@@ -422,8 +426,8 @@ final class Viewer {
         }
         /** Update 75: light reading. Fetches the page's HTML once, off the screen thread, lets "take" get out of {address, html} what is needed there too, and hands that back; null: no text page, an error, or a page that wants a real browser. */
         void light(final String url, final Take take, final android.webkit.ValueCallback<String> then) {
-            if (closed) return; final int mine = ++token; now.setText(url.replaceFirst("^https://", ""));
-            new Thread(() -> { String got = null; try { got = take.of(lightFetch(url, agent)); } catch (Exception | OutOfMemoryError ignored) {} final String page = got; ui.post(() -> { if (closed || mine != token) return; then.onReceiveValue(page); }); }, "genesis-light-read").start();
+            if (over()) return; final int mine = ++token; now.setText(url.replaceFirst("^https://", ""));
+            new Thread(() -> { String got = null; try { got = take.of(lightFetch(url, agent)); } catch (Exception | OutOfMemoryError ignored) {} final String page = got; ui.post(() -> { if (over() || mine != token) return; then.onReceiveValue(page); }); }, "genesis-light-read").start();
         }
         /** A line of its own: what she looks for now, or a page that gave nothing. */
         void line(String mark, String text) {
@@ -451,26 +455,26 @@ final class Viewer {
         void finish() { finished = true; WORK.remove(this); if (!closed) dialog.dismiss(); }
         /** Loads one page, lets it settle, runs the script; `then` gets the script's value, or null when the page did not load in time. */
         void visit(final String url, final String js, final int settle, final android.webkit.ValueCallback<String> then) {
-            if (closed) return; ensureWeb(); if (web == null) { then.onReceiveValue(null); return; }
+            if (over()) return; ensureWeb(); if (web == null) { then.onReceiveValue(null); return; }
             waits();
             final int mine = ++token; final boolean[] done = {false}; final Runnable[] eval = new Runnable[1];
             now.setText(url.replaceFirst("^https://", ""));
-            final Runnable fail = () -> { if (closed || mine != token || done[0]) return; done[0] = true; pageFinished = null; pageFailed = null; try { web.stopLoading(); } catch (RuntimeException ignored) {} then.onReceiveValue(null); };
+            final Runnable fail = () -> { if (over() || mine != token || done[0]) return; done[0] = true; pageFinished = null; pageFailed = null; try { web.stopLoading(); } catch (RuntimeException ignored) {} then.onReceiveValue(null); };
             eval[0] = () -> {
-                if (closed || mine != token || done[0]) return; done[0] = true; ui.removeCallbacks(eval[0]); pageFinished = null; pageFailed = null; try { web.stopLoading(); } catch (RuntimeException ignored) {}
+                if (over() || mine != token || done[0]) return; done[0] = true; ui.removeCallbacks(eval[0]); pageFinished = null; pageFailed = null; try { web.stopLoading(); } catch (RuntimeException ignored) {}
                 // The page reports its own address too: a visit that never left the previous page (a blocked or failed load) is not read as the new one.
                 String body = js.trim(); while (body.endsWith(";")) body = body.substring(0, body.length() - 1).trim();
                 final boolean[] answered = {false};
                 // A page that hangs in its own script never answers; after six seconds the visit counts as not read.
-                ui.postDelayed(() -> { if (closed || mine != token || answered[0]) return; answered[0] = true; then.onReceiveValue(null); }, 6000);
+                ui.postDelayed(() -> { if (over() || mine != token || answered[0]) return; answered[0] = true; then.onReceiveValue(null); }, 6000);
                 web.evaluateJavascript("(function(){var v=null;try{v=" + body + ";}catch(e){}return JSON.stringify({h:location.href,v:v});})()", value -> {
-                    if (closed || mine != token || answered[0]) return; answered[0] = true;
+                    if (over() || mine != token || answered[0]) return; answered[0] = true;
                     String result = null;
                     try { JSONObject o = object(value); String here = o.optString("h"); if (allowed(here)) { boolean fresh = !here.equals(lastHref); lastHref = here; if (fresh && !o.isNull("v")) result = o.getString("v"); } } catch (Exception ignored) {}
                     then.onReceiveValue(result);
                 });
             };
-            pageFinished = () -> { if (closed || mine != token || done[0]) return; ui.removeCallbacks(eval[0]); ui.postDelayed(eval[0], settle); };
+            pageFinished = () -> { if (over() || mine != token || done[0]) return; ui.removeCallbacks(eval[0]); ui.postDelayed(eval[0], settle); };
             pageFailed = () -> { ui.removeCallbacks(eval[0]); ui.post(fail); };
             if (!allowed(url) || url.equals(lastHref)) { ui.post(fail); return; }
             prevUrl = currentUrl; currentUrl = url;
@@ -581,8 +585,7 @@ final class Viewer {
                 int sample = 1; while (o.outWidth / (sample * 2) >= m.widthPixels || o.outHeight / (sample * 2) >= m.heightPixels) sample *= 2;
                 o = new android.graphics.BitmapFactory.Options(); o.inSampleSize = sample;
                 try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { bitmap = android.graphics.BitmapFactory.decodeStream(in, null, o); }
-                int turn = 0; try (java.io.InputStream in = a.getContentResolver().openInputStream(uri)) { int r = new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1); turn = r == 6 ? 90 : r == 3 ? 180 : r == 8 ? 270 : 0; } catch (Exception ignored) {}
-                if (bitmap != null && turn != 0) { android.graphics.Matrix mx = new android.graphics.Matrix(); mx.postRotate(turn); bitmap = android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), mx, true); }
+                bitmap = Upright.turn(bitmap, Upright.way(() -> a.getContentResolver().openInputStream(uri)));
             } catch (Exception | OutOfMemoryError ignored) {}
             final android.graphics.Bitmap shown = bitmap;
             ui.post(() -> { if (!dialog.isShowing()) return; if (shown != null) { view.setImageBitmap(shown); cover.ready(); } else cover.failed(Lang.t("I could not open this picture.", "Ich konnte dieses Bild nicht öffnen."), null); });
@@ -785,7 +788,7 @@ final class Viewer {
                 android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); o.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o);
                 int sample = 1; while (o.outWidth / (sample * 2) >= px && o.outHeight / (sample * 2) >= px) sample *= 2;
                 o = new android.graphics.BitmapFactory.Options(); o.inSampleSize = sample; o.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
-                final android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o);
+                final android.graphics.Bitmap bitmap = Upright.turn(android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o), Upright.way(data));
                 if (bitmap == null || closed.get()) return;
                 cache.put(url, bitmap); there = true;
                 new Handler(Looper.getMainLooper()).post(() -> { if (!closed.get() && !gone(a)) Shimmer.show(into, bitmap); });
@@ -1087,8 +1090,8 @@ final class Viewer {
             w.run(head(), Lang.t("Fetching the picture…", "Hole das Bild…"), w::close, null);
             new Thread(() -> {
                 final byte[] got = bytes(url, agent, null, 40L * 1024 * 1024); final android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); o.inJustDecodeBounds = true;
-                if (got != null) android.graphics.BitmapFactory.decodeByteArray(got, 0, got.length, o);
-                ui.post(() -> { if (open) fetched(got, o.outWidth, o.outHeight); });
+                if (got != null) android.graphics.BitmapFactory.decodeByteArray(got, 0, got.length, o); final boolean lies = got != null && Upright.lies(Upright.way(got));
+                ui.post(() -> { if (open) fetched(got, lies ? o.outHeight : o.outWidth, lies ? o.outWidth : o.outHeight); });
             }, "gen-sharpen").start();
         }
         private void fetched(byte[] got, int width, int height) {
@@ -1128,7 +1131,7 @@ final class Viewer {
                     : Lang.t("This takes a few minutes. You can close this window; it goes on. The picture is then saved with your other downloads (Pictures → GENESIS → Web).", "Das dauert einige Minuten. Du kannst das Fenster schließen, es läuft weiter. Danach liegt das Bild bei deinen anderen Downloads (Bilder → GENESIS → Web)."));
                 if (first) w.second(Lang.t("Stop", "Stoppen"), null, this::stop); else w.second(Lang.t("Hold to cancel", "Zum Abbrechen halten"), Lang.t("Stopping…", "Stoppe…"), this::stop);
             }
-            boolean ends = j.cancel.get(), waits = j.state == StudioJobs.State.QUEUED; float part = first && !waits && !ends ? j.progress : -1f;       // the sharpener cannot say how far it is
+            boolean ends = j.cancel.get(), waits = j.state == StudioJobs.State.QUEUED; float part = waits || ends || !first && j.progress <= 0f ? -1f : j.progress;       // the sharpener can say how far it is once its first square is done
             w.progress(part, part >= 0 ? Math.round(part * 100) + " %" : "", ends ? Lang.t("Stopping…", "Stoppe…") : waits ? (StudioService.JOBS.running() == null ? Lang.t("Starting…", "Startet…") : Lang.t("Waiting for the job before it…", "Wartet auf den Auftrag davor…")) : first ? j.stage : !size.isEmpty() ? size : j.stage.isEmpty() ? site : j.stage);
         }
         private void stop() { if (load != null) StudioService.cancel(load.id); if (job != null) StudioService.cancel(job.id); }

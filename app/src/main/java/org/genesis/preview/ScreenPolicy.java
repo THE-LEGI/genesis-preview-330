@@ -72,7 +72,8 @@ final class ScreenPolicy {
     static boolean sensitiveScreen(String allText) {
         String t = allText.toLowerCase(Locale.ROOT);
         String[] marks = {"enter your password", "passwort eingeben", "enter password", "enter pin", "pin eingeben", "verification code", "bestätigungscode", "einmalcode", "one-time code", "security code", "sicherheitscode",
-            "recovery phrase", "seed phrase", "wiederherstellungsphrase", "card number", "kartennummer", "cvv", "cvc", "sign in to", "anmelden bei", "log in to your", "two-factor", "zwei-faktor"};
+            "recovery phrase", "seed phrase", "wiederherstellungsphrase", "card number", "kartennummer", "cvv", "cvc", "sign in to", "anmelden bei", "log in to your", "two-factor", "zwei-faktor",
+            "enter your pin", "enter the code", "code eingeben", "gib den code ein", "geben sie den code ein", "tan eingeben", "prüfziffer", "prüfnummer", "forgot password", "forgot your password", "passwort vergessen", "kennwort vergessen"};
         for (String m : marks) if (t.contains(m)) return true;
         return false;
     }

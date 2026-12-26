@@ -252,7 +252,8 @@ final class CreateStudio {
         if (x.has("width")) info.append(x.optInt("width")).append(" × ").append(x.optInt("height")).append(" px");
         if (x.has("seed")) info.append(" · Seed ").append(x.optLong("seed"));
         if (x.has("seconds")) info.append(" · ").append(StudioJobs.duration(x.optLong("seconds")));
-        info.append("\n").append(java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(it.created))).append(" · ").append(size(it.bytes));
+        String speech = LangPacks.name(x.optString("lang"));
+        info.append("\n").append(speech.isEmpty() ? "" : speech + " · ").append(java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(it.created))).append(" · ").append(size(it.bytes));
         return info.toString().trim();
     }
 

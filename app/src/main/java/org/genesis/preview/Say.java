@@ -170,6 +170,12 @@ final class Say {
             nm.notify(NOTICE, b.build()); shown = new ArrayList<>(lines); shownId = id; shownAt = System.currentTimeMillis();
         } catch (RuntimeException e) { DiagLog.add("own", "her message could not be shown: " + e.getClass().getSimpleName()); }
     }
+    /** Android's page for this kind of notice; there the owner can switch it off and on. */
+    static android.content.Intent settings(Context c) {
+        android.content.Intent all = new android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, c.getPackageName());
+        NotificationManager nm = c.getSystemService(NotificationManager.class); if (Build.VERSION.SDK_INT < 26 || nm == null) return all;
+        channel(c, nm); return new android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, c.getPackageName()).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CHANNEL);
+    }
     private static void channel(Context c, NotificationManager nm) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationChannel ch = new NotificationChannel(CHANNEL, Lang.t("Gen writes first", "Gen schreibt von sich aus"), NotificationManager.IMPORTANCE_DEFAULT);

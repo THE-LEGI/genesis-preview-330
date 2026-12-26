@@ -110,13 +110,10 @@ with tempfile.TemporaryDirectory() as d:
 # The app
 J=('app','src','main','java','org','genesis','preview')
 MAIN=src(*J,'MainActivity.java');SOLO=src(*J,'SoloJob.java');VIEW=src(*J,'Viewer.java');BR=src('app','src','main','python','native_bridge.py');MAN=src('app','src','main','AndroidManifest.xml');CI=src('.github','workflows','android-build.yml')
-ok('final String step=r.optString("step");if(!step.isEmpty())root.postDelayed(()->selfGrow(step),1500);' in MAIN and 'private void selfGrow(final String step){' in MAIN,'her idle loop takes the next step from the core')
+ok('"work_next"' in src(*J,'SelfWorkLoop.java') and 'new SelfWorkLoop(c, new QuietHands(c)' in src(*J,'GenSide.java') and 'selfGrow' not in MAIN,'her idle loop takes the next step from the core, beside the window and behind other apps alike')
 ok("if data.get('answer') is None and _drive().result_due(_core):return json.dumps({'idle':'project result','step':'project_result'})" in BR,'a finished project comes before a new search')
-ok('if(step.equals("project_result"))return call("drive_step",new JSONObject().put("step",step).put("no_model",true)).put("was",step);' in MAIN,'without a model a finished project still closes')
-ok('private void ownWork(){' in MAIN and 'this::ownWork));' in MAIN and 'private void driveNote(final int id,final String title){' in MAIN and 'private void soloMenu(){' in MAIN,'the window "Her own work"')
+ok('private void ownWork(){' in MAIN and 'case GenPage.PROJECTS:ownWork();break;' in MAIN and 'private void driveNote(final int id,final String title){' in MAIN and 'private void soloMenu(){' in MAIN,'the window "Her own work"')
 ok('What I never do on my own: install or buy something, sign in anywhere, send your data, or change my own rules.' in MAIN,'the window says what she never does alone')
-ok('new String[60]' in MAIN,'the daily number goes up to 60')
-ok('made=call("daily",new JSONObject()).optInt("id")' in MAIN,'the morning line opens the daily report')
 # Work while Gen is closed. Since update 78 it lives in SelfWork and its helpers; SoloJob is only the door the window of Gen still uses.
 W={k:src(*J,k+'.java') for k in ('SelfWork','SelfWorkLoop','SelfWorkJob','SelfWorkService','SelfWorkNotice','SelfWorkReceiver','QuietHands','QuietBox','Say','WorkRules','SayRules','Heat','Head','Hands','GenTile')}
 WORK,LOOP,JOB,SERVICE,NOTICE,HANDS,BOX=(W[k] for k in ('SelfWork','SelfWorkLoop','SelfWorkJob','SelfWorkService','SelfWorkNotice','QuietHands','QuietBox'));ALL=SOLO+''.join(W.values())

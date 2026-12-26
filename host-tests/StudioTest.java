@@ -330,7 +330,7 @@ public final class StudioTest {
         ok(freed > ImageModels.COMPACT_MIN && !m.compact(ck).exists() && !new File(dir, "test-xl.safetensors.q8.gguf.ok").exists(), "removing the pack removes the 8-bit copy");
     }
 
-    static void intents() {
+    static void intents() throws Exception {
         String[][] yes = {
             {"Mal ein Bild von einer Katze im Regen", "picture", "einer Katze im Regen"},
             {"Male mir bitte ein Bild von einem Sonnenuntergang", "picture", "einem Sonnenuntergang"},
@@ -357,7 +357,20 @@ public final class StudioTest {
                 "Write a short story about cats", "Can you explain photosynthesis?", "Wie spiele ich Schach?", "Das Video gestern war toll", "Bild"})
             ok(CreationIntent.detect(no) == null, "ordinary chat stays chat: " + no);
         ok(CreationIntent.detect("Erstelle eine PDF über Bienen").document() && !CreationIntent.detect("Mach ein Bild").document(), "document kinds");
+        // Update 78: which language is asked for, and what goes to her workshop. native_langs.py reads the same sentences.
+        int n = 0;
+        for (String line : Files.readAllLines(new File("host-tests/langs_requests.txt").toPath())) {
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            String[] c = line.split(" \\| ", 4); CreationIntent i = CreationIntent.detect(c[3]); boolean made = i != null && (i.kind.equals("tool") || i.kind.equals("app")); n++;
+            ok((i == null ? "chat" : i.kind).equals(c[1]) && (made ? i.lang : "-").equals(c[2]) && (i == null || i.lang.equals(made ? c[2] : "js")), "request: " + c[3]);
+            ok(CreationIntent.language(c[3]).equals(c[0].equals("-") || !" js python typescript sql java c cpp csharp go php rust dart lua ".contains(" " + c[0] + " ") ? "js" : c[0]), "language of: " + c[3]);
+        }
+        ok(n > 130, "the list of requests was read");
+        ok(CreationIntent.detect("Write a Python program").subject.isEmpty() && CreationIntent.detect("Schreib ein Python-Programm, das Wörter zählt").subject.equals("Schreib ein Python-Programm, das Wörter zählt"), "her workshop gets the whole request, or asks when nothing is described");
     }
+
+    static ImageCatalog.FileSpec part(String name, long size) { return new ImageCatalog.FileSpec(ImageCatalog.UPSCALER, "o/r", "0".repeat(40), name, size, "0".repeat(64), name); }
+    static boolean near(float a, float b) { return Math.abs(a - b) < 0.0001f; }
 
     static void jobs() {
         StudioJobs q = new StudioJobs();
@@ -369,11 +382,16 @@ public final class StudioTest {
         q.progress(a, "step", 0.5f);
         ok(a.etaSeconds(12000) == 10, "remaining time estimated from progress");
         ok(q.cancel(b.id, 3000) && b.state == StudioJobs.State.CANCELLED, "waiting job cancelled at once");
-        ok(q.cancel(a.id, 3000) && a.state == StudioJobs.State.RUNNING && a.cancel.get(), "running job asked to stop");
+        int told = events[0]; ok(q.cancel(a.id, 3000) && a.state == StudioJobs.State.RUNNING && a.cancel.get() && events[0] == told + 1, "running job asked to stop, and every list is told at once");
         q.fail(a, "", 4000);
         ok(a.state == StudioJobs.State.CANCELLED, "stopped job ends as cancelled, not failed");
         ok(!q.cancel(a.id, 5000), "finished job cannot be cancelled");
         ok(q.start(5000) == null && !q.busy(), "queue empty afterwards");
+        // Update 78: a download that goes on at 60 % has not taken "no time" for those 60 %
+        StudioJobs.Job on = q.add(StudioJobs.DOWNLOAD, "on", null, 5000); q.start(5000); q.progress(on, "checking", 0.6f); q.progressFrom(on, "loading", 0.6f, 35000);
+        ok(on.etaSeconds(36000) == -1, "no guess before anything was loaded"); q.progress(on, "loading", 0.7f); ok(on.etaSeconds(45000) == 30, "10 % took ten seconds, so 30 % take thirty: " + on.etaSeconds(45000)); q.done(on, "", 46000); q.clearFinished();
+        ImageCatalog.Pack three = new ImageCatalog.Pack("t", "T", "sd15", 1, "", "", "", java.util.List.of(part("a", 600), part("b", 300), part("c", 100)), java.util.List.of()); java.util.Set<String> whole = java.util.Set.of("c");
+        ok(near(ImageModels.share(three, whole, 1, 0), 0.1f) && near(ImageModels.share(three, whole, 1, 600), 0.7f) && near(ImageModels.share(three, whole, 2, 0), 0.7f) && near(ImageModels.share(three, whole, 2, 150), 0.85f) && near(ImageModels.share(three, whole, 2, 300), 1f), "a finished file and a part of an earlier download count, no file counts twice");
         for (int i = 0; i < StudioJobs.MAX_WAITING; i++) ok(q.add(StudioJobs.DOWNLOAD, "d", null, 6000) != null, "queue accepts job " + i);
         ok(q.add(StudioJobs.DOWNLOAD, "x", null, 6000) == null, "full queue refuses more");
         StudioJobs.Job c = q.start(7000); q.done(c, "picture-1", 8000);

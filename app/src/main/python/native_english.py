@@ -305,6 +305,7 @@ GERMAN={
     'Notification not found.':'Die Mitteilung wurde nicht gefunden.',
     'Confirm a new chat.':'Bitte bestätige den neuen Chat.',
     'The draft is empty or too long.':'Der Entwurf ist leer oder zu lang.',
+    'Please write every example with both sides: input => result.': 'Bitte schreib jedes Beispiel mit beiden Seiten: Eingabe => Ergebnis.',
     'Unknown creation.':'Diese Kreation kenne ich nicht.',
     'Invalid conversation.':'Ungültige Unterhaltung.',
     'Confirm deleting the conversation.':'Bitte bestätige das Löschen der Unterhaltung.',
@@ -405,6 +406,7 @@ GERMAN={
     'Unknown command.': 'Unbekannter Befehl.',
     'Confirm deleting this.': 'Bestätige bitte, dass das gelöscht werden soll.',
     'Unknown task.': 'Diese Aufgabe kenne ich nicht.',
+    'Unknown program.': 'Dieses Programm gibt es nicht mehr.',
     'Unknown learning goal.':'Unbekanntes Lernziel.',
     'Unknown kind of work.':'Diese Art von Arbeit kenne ich nicht.',
     'Invalid topic.':'Ungültiges Thema.',
@@ -687,6 +689,8 @@ GERMAN={
     'Saved NEXUS configuration could not be decrypted. Reconnect.':'Die gespeicherten NEXUS-Einstellungen lassen sich nicht öffnen. Verbinde neu.',
     'There is no job open.':'Es ist kein Auftrag offen.',
     'There is nothing to change.':'Es gibt nichts zu ändern.',
+    'I found no code block. The code must stand between ``` and ```.':'Ich habe keinen Code gefunden. Der Code muss zwischen ``` und ``` stehen.',
+    'The answer repeats the example instead of solving the task.':'Die Antwort wiederholt das Beispiel, statt die Aufgabe zu lösen.',
 }
 
 def german(message):

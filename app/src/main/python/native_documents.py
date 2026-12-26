@@ -6,8 +6,14 @@ from Markdown that the local model wrote. Pure Python standard library; no netwo
 import datetime
 import io
 import re
+import textwrap
 import zipfile
+import zlib
 from xml.sax.saxutils import escape as _esc
+
+import native_english
+import native_letters
+import native_sheets
 
 MAX_BLOCKS = 2000
 MAX_TEXT = 400000
@@ -61,17 +67,17 @@ def parse_markdown(md):
             flush()
             items = []
             while i < len(lines) and re.match(r'^\s*[-*•]\s+', lines[i]):
-                items.append(re.sub(r'^\s*[-*•]\s+', '', lines[i]).strip())
+                items.append(re.sub(r'^\[( |[xX])\] ', lambda m: '☐ ' if m[1] == ' ' else '☑ ', re.sub(r'^\s*[-*•]\s+', '', lines[i]).strip()))
                 i += 1
             blocks.append({'type': 'bullets', 'items': items})
             continue
         elif re.match(r'^\d+[.)]\s+', s):
             flush()
-            items = []
+            items, start = [], int(re.match(r'\d+', s)[0][:9])
             while i < len(lines) and re.match(r'^\s*\d+[.)]\s+', lines[i]):
                 items.append(re.sub(r'^\s*\d+[.)]\s+', '', lines[i]).strip())
                 i += 1
-            blocks.append({'type': 'numbered', 'items': items})
+            blocks.append({'type': 'numbered', 'items': items, 'start': start})
             continue
         elif s.startswith('|') and s.endswith('|') and s.count('|') >= 2:
             flush()
@@ -144,14 +150,19 @@ def _core_props(title):
             f'<dcterms:created xsi:type="dcterms:W3CDTF">{now}</dcterms:created></cp:coreProperties>')
 
 
+def _language(german):
+    """So the spelling check of the office program does not mark every word."""
+    return 'de-DE' if german else 'en-US'
+
+
 _RELS_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
 _R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 
 
 # ---------------------------------------------------------------- Word
-def docx(blocks, title):
+def docx(blocks, title, german=True):
     W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
-    body = []
+    body, lists = [], []
 
     def run_xml(t, bold=False, italic=False, code=False):
         props = ''
@@ -187,7 +198,8 @@ def docx(blocks, title):
         elif t == 'bullets':
             body.extend(para(i, 'ListParagraph', 1) for i in b['items'])
         elif t == 'numbered':
-            body.extend(para(i, 'ListParagraph', 2) for i in b['items'])
+            lists.append(b.get('start', 1))                                 # every list counts for itself, from the number it was written with
+            body.extend(para(i, 'ListParagraph', len(lists) + 1) for i in b['items'])
         elif t == 'code':
             body.append('<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr>' + run_xml(b['text'], code=True) + '</w:p>')
         elif t == 'pagebreak':
@@ -211,7 +223,7 @@ def docx(blocks, title):
         return (f'<w:style w:type="paragraph" w:styleId="{sid}"><w:name w:val="{name}"/><w:basedOn w:val="{base}"/><w:next w:val="Normal"/><w:qFormat/>'
                 f'<w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/>{extra}</w:pPr><w:rPr>{"<w:b/>" if bold else ""}<w:color w:val="4B2A8C"/><w:sz w:val="{size}"/></w:rPr></w:style>')
     styles = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles {W}>'
-              '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:lang w:val="de-DE"/></w:rPr></w:rPrDefault>'
+              '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:lang w:val="' + _language(german) + '"/></w:rPr></w:rPrDefault>'
               '<w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
               '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>'
               + style('Heading1', 'heading 1', 36, extra='<w:outlineLvl w:val="0"/>') + style('Heading2', 'heading 2', 30, extra='<w:outlineLvl w:val="1"/>')
@@ -225,7 +237,8 @@ def docx(blocks, title):
         return (f'<w:abstractNum w:abstractNumId="{aid}"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/>'
                 f'<w:numFmt w:val="{fmt}"/><w:lvlText w:val="{text}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>')
     numbering = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering {W}>' + abstract(0, 'bullet', '•') + abstract(1, 'decimal', '%1.') +
-                 '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>')
+                 '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+                 + ''.join(f'<w:num w:numId="{k}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="{start}"/></w:lvlOverride></w:num>' for k, start in enumerate(lists, 2)) + '</w:numbering>')
     types = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
              '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
              '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
@@ -249,87 +262,73 @@ def _col(n):
     return s
 
 
-_NUMBER = re.compile(r'^[-+]?(?:\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,]\d+)?%?$')
+def _number(value, mark=','):
+    """German or English number text to float, or None. '1.234,5' -> 1234.5, '12%' -> 0.12. mark: the decimal sign when the writing does not say it."""
+    v = native_sheets.number(value, mark)
+    return None if v is None else float(v)
 
 
-def _number(value):
-    """German or English number text to float, or None. '1.234,5' -> 1234.5, '12%' -> 0.12."""
-    s = str(value).strip().replace('\u00a0', '').replace(' ', '')
-    for sym in ('€', '$', '£'):
-        s = s.replace(sym, '')
-    if not s or not _NUMBER.match(s):
-        return None
-    pct = s.endswith('%')
-    s = s.rstrip('%')
-    if ',' in s and '.' in s:
-        s = s.replace('.', '').replace(',', '.') if s.rfind(',') > s.rfind('.') else s.replace(',', '')
-    elif ',' in s:
-        head, _, tail = s.rpartition(',')
-        s = s.replace(',', '') if len(tail) == 3 and head.replace('-', '').isdigit() and len(head.lstrip('-+')) <= 3 else s.replace(',', '.')
-    elif s.count('.') > 1:
-        s = s.replace('.', '')
-    try:
-        v = float(s)
-    except ValueError:
-        return None
-    return v / 100 if pct else v
+_BUILT_IN = {'': 0, '0': 1, '0.00': 2, '#,##0': 3, '#,##0.00': 4, '0%': 9, '0.00%': 10}      # number formats every spreadsheet knows by number
 
 
-_SAFE_FORMULA = re.compile(r'^=[A-Z0-9_ (),.:;+\-*/<>=&"$%!]{1,500}$')
-_BLOCKED_FUNCS = re.compile(r'(?i)\b(?:WEBSERVICE|FILTERXML|HYPERLINK|IMPORTDATA|IMPORTXML|IMPORTHTML|IMPORTRANGE|IMAGE|CALL|REGISTER|EXEC|DDE)\s*\(')
-
-
-def xlsx(sheets, title):
-    """sheets: [{'name': str, 'rows': [[cell, ...], ...]}]. Numbers become numbers, safe '=…' cells formulas."""
-    sheets = [s for s in sheets if s.get('rows')][:20] or [{'name': 'Tabelle1', 'rows': [['']]}]
-    files, names = [], []
+def xlsx(sheets, title, german=None):
+    """sheets: [{'name': str, 'rows': [[cell, ...], ...]}]. Numbers become numbers with the look they were written with, complete '=…' cells formulas, codes like 01067 stay text.
+    german: the language of the tables; it decides what 1.500 means when nothing else in the sheet says it."""
+    sheets = [s for s in sheets if s.get('rows')][:200] or [{'name': '', 'rows': [['']]}]
+    german = native_english.language() == 'de' if german is None else german
+    files, names, known, looks = [], [], {}, []
     for idx, sh in enumerate(sheets, 1):
         name = re.sub(r'[\[\]:*?/\\]', ' ', str(sh.get('name') or f'Tabelle{idx}')).strip()[:31] or f'Tabelle{idx}'
         while name in names:
             name = (name[:28] + f' {idx}')[:31]
         names.append(name)
-        rows = sh['rows'][:100000]
+        known.setdefault(str(sh.get('name') or '').strip().lower(), name)       # so a formula finds the sheet by its heading, too
+        known[name.lower()] = name
+    for idx, sh in enumerate(sheets, 1):
+        rows = [r[:16384] for r in sh['rows'][:100000]]
         width = max(len(r) for r in rows)
         widths = [10] * width
         data = []
-        for ri, r in enumerate(rows):
-            cells = []
-            for ci, raw in enumerate(r[:16384]):
+        for ri, r in enumerate(native_sheets.read(rows, german, known)):
+            line = []
+            for ci, cell in enumerate(r):
+                if cell is None:
+                    continue
                 ref = f'{_col(ci)}{ri + 1}'
-                value = '' if raw is None else raw
-                text = str(value)
-                widths[ci] = min(60, max(widths[ci], len(text) + 2))
-                style = ' s="1"' if ri == 0 else ''
-                if isinstance(value, (int, float)) and not isinstance(value, bool):
-                    cells.append(f'<c r="{ref}"{style}><v>{value!r}</v></c>')
-                elif text.startswith('=') and _SAFE_FORMULA.match(text.upper()) and not _BLOCKED_FUNCS.search(text):
-                    cells.append(f'<c r="{ref}"{style}><f>{x(text[1:])}</f></c>')
-                elif ri > 0 and _number(text) is not None:
-                    num = _number(text)
-                    pstyle = ' s="2"' if text.strip().endswith('%') else style
-                    cells.append(f'<c r="{ref}"{pstyle}><v>{num!r}</v></c>')
-                elif text:
-                    # Text that merely starts with "=" (or a blocked formula) is stored as text, never evaluated.
-                    cells.append(f'<c r="{ref}" t="inlineStr"{style}><is><t xml:space="preserve">{x(text)}</t></is></c>')
-            data.append(f'<row r="{ri + 1}">' + ''.join(cells) + '</row>')
+                kind, text = cell[:2]
+                widths[ci] = min(60, max(widths[ci], (len(text) if kind == 'text' else 12 if kind == 'formula' else len(str(rows[ri][ci]))) + 2))
+                look = cell[2] if len(cell) > 2 else ''
+                if look and look not in looks:
+                    looks.append(look)
+                style = ' s="1"' if ri == 0 else f' s="{looks.index(look) + 2}"' if look else ''
+                if kind == 'number':
+                    line.append(f'<c r="{ref}"{style}><v>{text}</v></c>')
+                elif kind == 'formula':
+                    line.append(f'<c r="{ref}"{style}><f>{x(text)}</f></c>')
+                else:
+                    # Text that merely starts with "=" (a broken or a blocked formula) is stored as text, never evaluated.
+                    line.append(f'<c r="{ref}" t="inlineStr"{style}><is><t xml:space="preserve">{x(text)}</t></is></c>')
+            data.append(f'<row r="{ri + 1}">' + ''.join(line) + '</row>')
         cols = '<cols>' + ''.join(f'<col min="{i + 1}" max="{i + 1}" width="{w}" customWidth="1"/>' for i, w in enumerate(widths)) + '</cols>'
         files.append((f'xl/worksheets/sheet{idx}.xml',
                       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
                       '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
                       + cols + '<sheetData>' + ''.join(data) + '</sheetData></worksheet>'))
     workbook = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
-                f'xmlns:r="{_R}"><sheets>' + ''.join(f'<sheet name="{x(n)}" sheetId="{i}" r:id="rId{i}"/>' for i, n in enumerate(names, 1)) + '</sheets></workbook>')
+                f'xmlns:r="{_R}"><sheets>' + ''.join(f'<sheet name="{x(n)}" sheetId="{i}" r:id="rId{i}"/>' for i, n in enumerate(names, 1)) + '</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>')
     wb_rels = (_RELS_HEAD + ''.join(f'<Relationship Id="rId{i}" Type="{_R}/worksheet" Target="worksheets/sheet{i}.xml"/>' for i in range(1, len(names) + 1)) +
                f'<Relationship Id="rId{len(names) + 1}" Type="{_R}/styles" Target="styles.xml"/></Relationships>')
+    own = [f for f in looks if f not in _BUILT_IN]
     styles = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+              + (f'<numFmts count="{len(own)}">' + ''.join(f'<numFmt numFmtId="{164 + i}" formatCode="{x(f)}"/>' for i, f in enumerate(own)) + '</numFmts>' if own else '') +
               '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'
               '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
               '<fill><patternFill patternType="solid"><fgColor rgb="FF5B3A9E"/><bgColor indexed="64"/></patternFill></fill></fills>'
               '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
               '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-              '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+              f'<cellXfs count="{len(looks) + 2}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
               '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
-              '<xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
+              + ''.join(f'<xf numFmtId="{_BUILT_IN[f] if f in _BUILT_IN else 164 + own.index(f)}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' for f in looks) + '</cellXfs>'
               '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
     types = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
              '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
@@ -343,17 +342,23 @@ def xlsx(sheets, title):
                  ('xl/_rels/workbook.xml.rels', wb_rels), ('xl/styles.xml', styles)] + files)
 
 
-def sheets_from_blocks(blocks):
+def _cell_text(cell):
+    """The words of a table cell without **bold**; a formula keeps its stars: =B2*(1+C2)*D2."""
+    bare = cell.strip('` ')
+    return bare if bare.startswith('=') else plain(cell)
+
+
+def sheets_from_blocks(blocks, german=True):
     """Every Markdown table becomes a sheet named after the heading above it."""
-    out, heading = [], None
+    out, heading, sheet = [], None, 'Tabelle' if german else 'Sheet'
     for b in blocks:
         if b['type'] == 'heading':
             heading = plain(b['text'])
         elif b['type'] == 'table':
-            out.append({'name': heading or f'Tabelle{len(out) + 1}', 'rows': [[plain(c) for c in r] for r in b['rows']]})
+            out.append({'name': heading or f'{sheet}{len(out) + 1}', 'rows': [[_cell_text(c) for c in r] for r in b['rows']]})
     if not out:
         rows = [[plain(t)] for b in blocks for t in (b.get('items') or [b.get('text', '')]) if t]
-        out.append({'name': 'Tabelle1', 'rows': [['Inhalt']] + rows})
+        out.append({'name': f'{sheet}1', 'rows': [['Inhalt' if german else 'Content']] + rows})
     return out
 
 
@@ -369,13 +374,62 @@ def slides_from_blocks(blocks, title):
         if cur is None:
             cur = {'title': title, 'bullets': []}
             slides.append(cur)
-        if b['type'] in ('bullets', 'numbered'):
+        if b['type'] == 'bullets':
             cur['bullets'].extend(plain(i) for i in b['items'])
+        elif b['type'] == 'numbered':
+            cur['bullets'].extend(f'{k}. {plain(i)}' for k, i in enumerate(b['items'], b.get('start', 1)))
         elif b['type'] in ('paragraph', 'code'):
             cur['bullets'].append(plain(b['text']))
         elif b['type'] == 'table':
             cur['bullets'].extend(' · '.join(plain(c) for c in r) for r in b['rows'])
-    return slides[:200] or [{'title': title, 'bullets': []}]
+    return slides or [{'title': title, 'bullets': []}]
+
+
+_SIZES = ((2400, 12, 62), (2000, 14, 76), (1600, 18, 96))       # letters, how many lines a slide has room for, and letters in a line
+
+
+def _high(point, wide):
+    return sum(len(textwrap.wrap(row, wide)) or 1 for row in point.split('\n'))
+
+
+def _pieces(point, high, wide):
+    """A point that is longer than a slide, cut at the end of a sentence, else at a space."""
+    out = []
+    for part in re.split(r'(?<=[.!?…])\s+|\n', point):
+        for row in [part] if _high(part, wide) <= high else ['\n'.join(rows) for rows in _packs(textwrap.wrap(part, wide), high)]:
+            row = row.replace('\n', ' ')
+            if out and _high(out[-1] + ' ' + row, wide) <= high:
+                out[-1] += ' ' + row
+            else:
+                out.append(row)
+    return out
+
+
+def _packs(items, size):
+    return [items[i:i + size] for i in range(0, len(items), size)]
+
+
+def _filled(points, high, wide):
+    out, used = [[]], 0
+    for p in points:
+        h = _high(p, wide)
+        if out[-1] and used + h > high:
+            out.append([]); used = 0
+        out[-1].append(p); used += h
+    return out
+
+
+def spread(points):
+    """[(letter size, points)]: what stands under one heading on one slide, or evenly on as many as it needs. Nothing is left out and no letter gets too small to read."""
+    points = [p for p in points if p.strip()]
+    for size, high, wide in _SIZES:
+        if sum(_high(p, wide) for p in points) <= high:
+            return [(size, points)]
+    size, high, wide = _SIZES[1]
+    points = [x_ for p in points for x_ in ([p] if _high(p, wide) <= high else _pieces(p, high, wide))]
+    most = len(_filled(points, high, wide))
+    even = next(h for h in range(1, high + 1) if len(_filled(points, h, wide)) == most)
+    return [(size, part) for part in _filled(points, even, wide)]
 
 
 _P = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
@@ -389,23 +443,29 @@ def _sp(ident, name, x0, y0, cx, cy, paras, ph=None):
             f'<p:txBody><a:bodyPr wrap="square" anchor="t"><a:normAutofit/></a:bodyPr><a:lstStyle/>{paras}</p:txBody></p:sp>')
 
 
-def _para(text, size, bold=False, color='FFFFFF', bullet=False):
-    ppr = ('<a:pPr marL="342900" indent="-342900"><a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr>' if bullet else '<a:pPr><a:buNone/></a:pPr>')
-    return (f'<a:p>{ppr}<a:r><a:rPr lang="de-DE" sz="{size}" b="{1 if bold else 0}" dirty="0"><a:solidFill><a:srgbClr val="{color}"/></a:solidFill></a:rPr>'
-            f'<a:t>{x(text)}</a:t></a:r></a:p>')
+def _para(text, size, bold=False, color='FFFFFF', bullet=False, language='de-DE'):
+    number = re.match(r'(\d{1,4})\. (?=\S)', text) if bullet else None
+    mark = f'<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod" startAt="{max(1, int(number[1]))}"/>' if number else '<a:buFont typeface="Arial"/><a:buChar char="•"/>'
+    text = text[number.end():] if number else text
+    ppr = f'<a:pPr marL="342900" indent="-342900">{mark}</a:pPr>' if bullet else '<a:pPr><a:buNone/></a:pPr>'
+    look = f'lang="{language}" sz="{size}" b="{1 if bold else 0}" dirty="0"><a:solidFill><a:srgbClr val="{color}"/></a:solidFill></a:rPr>'
+    return f'<a:p>{ppr}' + f'<a:br><a:rPr {look}</a:br>'.join(f'<a:r><a:rPr {look}<a:t>{x(row)}</a:t></a:r>' for row in str(text).split('\n')) + '</a:p>'
 
 
-def pptx(slides, title):
+def pptx(slides, title, german=True):
     """slides: [{'title': str, 'bullets': [str]}]. Dark GENESIS look: black background, purple accent."""
-    n = len(slides)
+    pages, language = [], _language(german)
+    for s in slides:
+        parts = spread([str(b) for b in s.get('bullets') or []])
+        pages += [(str(s.get('title') or title) + (f' ({k}/{len(parts)})' if len(parts) > 1 else ''), size, points) for k, (size, points) in enumerate(parts, 1)]
+    n = len(pages)
     slide_files = []
-    for i, s in enumerate(slides, 1):
-        bullets = s.get('bullets') or []
-        size = 2400 if len(bullets) <= 5 else 2000 if len(bullets) <= 8 else 1600
-        body = ''.join(_para(b[:400], size, bullet=True, color='EDEAF5') for b in bullets[:14]) or _para('', size)
+    for i, (head, size, bullets) in enumerate(pages, 1):
+        body = ''.join(_para(b, size, bullet=True, color='EDEAF5', language=language) for b in bullets) or _para('', size, language=language)
         first = i == 1 and not bullets
+        big = (4400 if len(head) <= 70 else 3200 if len(head) <= 150 else 2400) if first else 3200 if len(head) <= 95 else 2000
         title_shape = _sp(2, 'Title', 685800, 2400000 if first else 457200, _CX - 1371600, 1500000 if first else 1000000,
-                          _para(s.get('title') or title, 4400 if first else 3200, True, 'B59CFF'), 'title')
+                          _para(head, big, True, 'B59CFF', language=language), 'title')
         accent = (f'<p:sp><p:nvSpPr><p:cNvPr id="4" name="Accent"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="685800" y="{3900000 if first else 1480000}"/>'
                   '<a:ext cx="1600000" cy="60000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="8B5CF6"/></a:solidFill></p:spPr></p:sp>')
         content = '' if first else _sp(3, 'Content', 685800, 1700000, _CX - 1371600, _CY - 2300000, body, 'body')
@@ -462,75 +522,117 @@ def pptx(slides, title):
 
 
 # ---------------------------------------------------------------- PDF
-# Helvetica / Helvetica-Bold advance widths (1/1000 em) for ASCII 32..126 (Adobe AFM).
-_HV = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
-       1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
-       333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584]
-_HB = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611,
-       975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556,
-       333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584]
+BOLD = native_letters.BOLD
+_W, _H, _M = 595.28, 841.89, 56.0                               # A4 and its margin
+_INK, _VIOLET, _DARK, _GREY = (0.12, 0.11, 0.16), (0.29, 0.16, 0.55), (0.2, 0.2, 0.25), (0.5, 0.5, 0.55)
 
 
-def _win(text):
-    """Text in WinAnsi (cp1252) for the standard PDF fonts; unsupported characters become '?'."""
-    t = str(text).replace('\u2011', '-').replace('\u00ad', '')
-    return t.encode('cp1252', 'replace').decode('cp1252')
+_UNIT = re.compile(r'(?<=\d) (?=[€$£%‰°]|(?:EUR|CHF|USD|km|cm|mm|m|kg|mg|g|ml|l|h|min|kWh|GB|MB|Uhr)(?![^\W\d_]))')      # 5 km stays on one line
 
 
-def _width(text, size, bold=False):
-    table = _HB if bold else _HV
-    w = 0
-    for ch in text:
-        o = ord(ch)
-        w += table[o - 32] if 32 <= o <= 126 else 556
-    return w * size / 1000.0
+def _marked(text):
+    """The words with a sign where bold letters begin and end."""
+    return ''.join(f'{BOLD}{t}{BOLD}' if bold else t for t, bold, _, _ in runs(text.replace(BOLD, '')))
 
 
-def _pdf_str(text):
-    b = _win(text).encode('cp1252', 'replace')
-    return '(' + b.replace(b'\\', b'\\\\').replace(b'(', b'\\(').replace(b')', b'\\)').decode('latin-1') + ')'
+def _said(blocks):
+    """Everything a document says."""
+    return '\n'.join(str(t) for b in blocks for t in [b.get('text', ''), *b.get('items', ()), *(c for r in b.get('rows', ()) for c in r)])
 
 
-def pdf(blocks, title):
+def _columns(rows, letters):
+    """How wide the columns of a table are: every one as much as its words need, long texts share what is left."""
+    count, total = max(map(len, rows)), _W - 2 * _M; least, wish = [24.0] * count, [24.0] * count
+    for ri, r in enumerate(rows):
+        for c, cell in enumerate(r):
+            each = [sum(letters.widths(w, ri == 0)) * .0095 for w in _UNIT.sub('\xa0', letters.clean(_marked(cell)).strip()).split(' ')]
+            least[c] = max(least[c], max(each) + 9); wish[c] = max(wish[c], sum(each) + 2.7 * len(each) + 9)
+    if sum(wish) <= total:
+        return [w + (total - sum(wish)) / count for w in wish]
+    out, long = [0.0] * count, sorted(range(count), key=wish.__getitem__)
+    while len(long) > 1 and wish[long[0]] <= total / len(long) and total - wish[long[0]] >= sum(least[c] for c in long[1:]):
+        c = long.pop(0); out[c] = wish[c]; total -= wish[c]             # a short column stays on one line
+    if sum(least[c] for c in long) >= total:                            # no room even for the single words: they are cut
+        least = [min(w, total / len(long)) for w in least]
+    more = sum(wish[c] - least[c] for c in long) or 1; free = total - sum(least[c] for c in long)
+    for c in long:
+        out[c] = least[c] + free * (wish[c] - least[c]) / more
+    return out
+
+
+def pdf(blocks, title, german=True):
     """A4 pages, Helvetica, headings, paragraphs, lists, simple tables, code, page breaks, page numbers."""
-    W, H, M = 595.28, 841.89, 56.0
+    letters = native_letters.Letters(_said(blocks))
     pages, ops = [], []
-    y = [H - M]
+    y = [_H - _M]
 
     def new_page():
         if ops:
             pages.append(list(ops))
         ops.clear()
-        y[0] = H - M
+        y[0] = _H - _M
 
     def need(h):
-        if y[0] - h < M + 20:
+        if y[0] - h < _M + 20:
             new_page()
 
-    def line(text, size, bold=False, indent=0.0, color=(0.12, 0.11, 0.16), font=None):
+    def line(text, size, bold=False, indent=0.0, color=_INK, font=None):
         need(size * 1.45)
         y[0] -= size * 1.45
-        f = font or ('F2' if bold else 'F1')
-        ops.append(f'BT /{f} {size} Tf {color[0]} {color[1]} {color[2]} rg {M + indent:.2f} {y[0]:.2f} Td {_pdf_str(text)} Tj ET')
+        ops.append(letters.show(_M + indent, y[0], text, size, font or ('F2' if bold else 'F1'), color))
 
-    def wrap(text, size, bold=False, width=W - 2 * M):
-        out, cur = [], ''
-        for word in _win(text).split(' '):
-            trial = (cur + ' ' + word) if cur else word
-            if _width(trial, size, bold) <= width or not cur:
-                while _width(trial, size, bold) > width and len(trial) > 1:   # very long word
-                    cut = len(trial)
-                    while cut > 1 and _width(trial[:cut], size, bold) > width:
-                        cut -= 1
-                    out.append(trial[:cut])
-                    trial = trial[cut:]
-                cur = trial
-            else:
+    def wrap(text, size, bold=False, width=_W - 2 * _M):
+        """The lines of a text; only a word that is wider than a line is cut."""
+        room, gap, out, cur, used, strong = width * 1000 / size, 278, [], None, 0, 0
+        for word in _UNIT.sub('\xa0', letters.clean(text).strip()).split(' '):
+            each = letters.widths(BOLD * strong + word, bold)[strong:]
+            strong = (strong + word.count(BOLD)) % 2
+            if cur is not None and used + gap + sum(each) <= room:
+                cur += ' ' + word
+                used += gap + sum(each)
+                continue
+            if cur is not None:
                 out.append(cur)
-                cur = word
-        if cur:
-            out.append(cur)
-        return out or ['']
+            start = used = 0
+            for k, w in enumerate(each):
+                if used + w > room and k > start:
+                    out.append(word[start:k])
+                    start, used = k, 0
+                used += w
+            cur = word[start:]
+        out.append(cur)
+        for k in range(1, len(out)):                                    # bold words go on in the next line
+            out[k] = BOLD * (out[k - 1].count(BOLD) % 2) + out[k]
+        return out
+
+    def row(cells, widths, head):
+        """One row of a table where the page is now."""
+        height, top, left = max(map(len, cells)) * 13 + 6, y[0], _M
+        if head:
+            ops.append(f'0.93 0.91 0.97 rg {_M:.2f} {top - height:.2f} {_W - 2 * _M:.2f} {height:.2f} re f')
+        ops.append(f'0.6 0.6 0.65 RG 0.5 w {_M:.2f} {top - height:.2f} {_W - 2 * _M:.2f} {height:.2f} re S')
+        for lines_, width in zip(cells, widths):
+            for k, ln in enumerate(lines_):
+                if ln:
+                    ops.append(letters.show(left + 4, top - 13 - k * 13, ln, 9.5, 'F2' if head else 'F1'))
+            left += width
+        y[0] = top - height
+
+    def table(rows):
+        widths = _columns(rows, letters)
+        cells = [[wrap(_marked(r[c]) if c < len(r) else '', 9.5, ri == 0, w - 8) for c, w in enumerate(widths)] for ri, r in enumerate(rows)]
+        again = len(max(cells[0], key=len)) <= 4                        # the headings stand on every page, unless they are long texts
+        whole = int((_H - 2 * _M - 26) // 13) - (len(max(cells[0], key=len)) + 1 if again else 0)
+        for ri, rest in enumerate(cells):
+            while rest:
+                high, fits = len(max(rest, key=len)), int((y[0] - _M - 26) // 13)
+                if high > fits and (high <= whole or fits < 3):
+                    new_page()
+                    if ri and again:
+                        row(cells[0], widths, True)
+                    fits = int((y[0] - _M - 26) // 13)
+                row([lines_[:fits] for lines_ in rest], widths, ri == 0)
+                rest = [lines_[fits:] for lines_ in rest] if high > fits else None
 
     for b in blocks:
         t = b['type']
@@ -539,60 +641,55 @@ def pdf(blocks, title):
             y[0] -= 6
             need(size * 3)
             for ln in wrap(plain(b['text']), size, True):
-                line(ln, size, True, color=(0.29, 0.16, 0.55))
+                line(ln, size, True, color=_VIOLET)
             y[0] -= 2
         elif t == 'paragraph':
-            for ln in wrap(plain(b['text']), 11):
+            for ln in wrap(_marked(b['text']), 11):
                 line(ln, 11)
             y[0] -= 6
         elif t in ('bullets', 'numbered'):
-            for k, item in enumerate(b['items'], 1):
-                mark = '\u2022' if t == 'bullets' else f'{k}.'
-                for j, ln in enumerate(wrap(plain(item), 11, width=W - 2 * M - 18)):
+            marks = ['\u2022' if t == 'bullets' else f'{k}.' for k in range(b.get('start', 1), b.get('start', 1) + len(b['items']))]
+            indent = max(18.0, max((sum(letters.widths(m)) for m in marks), default=0) * .011 + 7)
+            for mark, item in zip(marks, b['items']):
+                for j, ln in enumerate(wrap(_marked(item), 11, width=_W - 2 * _M - indent)):
+                    line(ln, 11, indent=indent)
                     if j == 0:
-                        need(16)
-                        ops.append(f'BT /F1 11 Tf 0.29 0.16 0.55 rg {M + 2:.2f} {y[0] - 15.95:.2f} Td {_pdf_str(mark)} Tj ET')
-                    line(ln, 11, indent=18)
+                        ops.append(letters.show(_M + 2, y[0], mark, 11, color=_VIOLET))
             y[0] -= 6
         elif t == 'code':
             for raw in b['text'].split('\n'):
-                for ln in wrap(raw.replace('\t', '    '), 9, width=W - 2 * M - 8) if raw else ['']:
-                    line(ln, 9, indent=6, font='F3', color=(0.2, 0.2, 0.25))
+                raw = letters.clean(raw.replace('\t', '    ')).rstrip()
+                for k in range(0, max(1, len(raw)), 88):                # 88 letters of 5.4 points fill a line
+                    line(raw[k:k + 88], 9, indent=6, font='F3', color=_DARK)
             y[0] -= 6
         elif t == 'table':
-            rows = b['rows']
-            cols = max(len(r) for r in rows)
-            cw = (W - 2 * M) / cols
-            for ri, r in enumerate(rows):
-                cells = [wrap(plain(r[c]) if c < len(r) else '', 9.5, ri == 0, cw - 8) for c in range(cols)]
-                height = max(len(c) for c in cells) * 13 + 6
-                need(height)
-                top = y[0]
-                if ri == 0:
-                    ops.append(f'0.93 0.91 0.97 rg {M:.2f} {top - height:.2f} {W - 2 * M:.2f} {height:.2f} re f')
-                ops.append(f'0.6 0.6 0.65 RG 0.5 w {M:.2f} {top - height:.2f} {W - 2 * M:.2f} {height:.2f} re S')
-                for c, lines_ in enumerate(cells):
-                    for k, ln in enumerate(lines_):
-                        f = 'F2' if ri == 0 else 'F1'
-                        ops.append(f'BT /{f} 9.5 Tf 0.12 0.11 0.16 rg {M + c * cw + 4:.2f} {top - 13 - k * 13:.2f} Td {_pdf_str(ln)} Tj ET')
-                y[0] = top - height
+            y[0] -= 5
+            table(b['rows'])
             y[0] -= 10
         elif t == 'pagebreak':
             new_page()
+    if letters.missing:
+        n = len(letters.missing)
+        note = (f'{n} {"Wort hat" if n == 1 else "Wörter haben"} hier Zeichen, die nur eine Word-Datei zeigen kann.' if german else
+                f'{n} {"word has" if n == 1 else "words have"} letters here that only a Word file can show.')
+        line(note, 8, color=_GREY)
     if ops or not pages:
         pages.append(list(ops))
-    # Assemble objects: 1 catalog, 2 pages, 3-5 fonts, 6 info, then page/content pairs.
-    objs = {1: '<< /Type /Catalog /Pages 2 0 R >>',
+    # Assemble objects: 1 catalog, 2 pages, 3-5 fonts, 6 info, then page/content pairs, then the fonts of other letters.
+    objs = {1: f'<< /Type /Catalog /Pages 2 0 R /Lang ({_language(german)}) >>',
             3: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
             4: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
             5: '<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>',
-            6: f'<< /Title {_pdf_str(title)} /Creator (GENESIS) /Producer (GENESIS) >>'}
-    kids, nxt = [], 7
+            6: f'<< /Title {native_letters.words(title)} /Creator (GENESIS) /Producer (GENESIS) >>'}
     for i, page_ops in enumerate(pages, 1):
-        footer = f'BT /F1 8 Tf 0.5 0.5 0.55 rg {W / 2 - 10:.2f} {M / 2:.2f} Td {_pdf_str(f"{i} / {len(pages)}")} Tj ET'
-        stream = '\n'.join(page_ops + [footer]).encode('latin-1', 'replace')  # _pdf_str already holds cp1252 bytes as latin-1
-        objs[nxt + 1] = ('<< /Length %d >>\nstream\n' % len(stream)).encode('latin-1') + stream + b'\nendstream'
-        objs[nxt] = (f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {W} {H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> '
+        page_ops.append(letters.show(_W / 2 - 10, _M / 2, f'{i} / {len(pages)}', 8, color=_GREY))
+    more, fonts = letters.objects(7 + 2 * len(pages))               # after the last word: only now it is known which letters were used
+    objs.update(more)
+    kids, nxt = [], 7
+    for page_ops in pages:
+        stream = zlib.compress('\n'.join(page_ops).encode('latin-1', 'replace'))       # the letters are cp1252 bytes already
+        objs[nxt + 1] = ('<< /Filter /FlateDecode /Length %d >>\nstream\n' % len(stream)).encode('latin-1') + stream + b'\nendstream'
+        objs[nxt] = (f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {_W} {_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R {fonts} >> >> '
                      f'/Contents {nxt + 1} 0 R >>')
         kids.append(f'{nxt} 0 R')
         nxt += 2
@@ -624,14 +721,15 @@ def build(kind, markdown, title=None):
         raise ValueError('The document is too long.')
     blocks = parse_markdown(markdown)
     name = ' '.join(str(title or '').split())[:120] or title_of(blocks)
+    german = native_sheets.is_german(markdown, native_english.language() == 'de')
     if kind == 'docx':
-        data = docx(blocks, name)
+        data = docx(blocks, name, german)
     elif kind == 'xlsx':
-        data = xlsx(sheets_from_blocks(blocks), name)
+        data = xlsx(sheets_from_blocks(blocks, german), name, german)
     elif kind == 'pptx':
-        data = pptx(slides_from_blocks(blocks, name), name)
+        data = pptx(slides_from_blocks(blocks, name), name, german)
     else:
-        data = pdf(blocks, name)
+        data = pdf(blocks, name, german)
     mime, ext = KINDS[kind]
     return data, mime, ext, name
 

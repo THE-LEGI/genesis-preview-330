@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Go</title>
+<!-- The app must send the same policy as a response header with this page and with runner.js: a worker takes its policy only from the header of its own file. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://pack.invalid 'wasm-unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'">
+<script src="runner.js"></script>
+</head>
+<body></body>
+</html>

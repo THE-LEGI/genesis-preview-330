@@ -1,0 +1,35 @@
+{
+ "id": "dart",
+ "name": "Dart",
+ "engine": "Dart 3.14.0-226.0.dev",
+ "about": {
+  "en": "The language of Flutter apps.",
+  "de": "Die Sprache der Flutter-Apps."
+ },
+ "licence": "MIT · Dart: BSD-3-Clause",
+ "home": "https://github.com/live-codes/browser-dart",
+ "webview": 130,
+ "csp": "default-src 'none'; script-src https://pack.invalid 'unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",
+ "limit_ms": 10000,
+ "memory_mb": 741,
+ "compile": "^main\\.dart:\\d+:\\d+: Error:",
+ "example": {
+  "input": "apple 3\npear 5\n\napple 4\n",
+  "code": "import 'dart:io';\n\nvoid main() {\n  final totals = <String, int>{};\n  var sum = 0;\n  var count = 0;\n  String? line;\n  while ((line = stdin.readLineSync()) != null) {\n    final parts = line!.trim().split(RegExp(r'\\s+'));\n    if (parts.length < 2) continue;\n    final name = parts[0];\n    final amount = int.parse(parts[1]);\n    totals[name] = (totals[name] ?? 0) + amount;\n    sum += amount;\n    count++;\n  }\n  final names = totals.keys.toList()..sort();\n  for (final name in names) {\n    print('$name ${totals[name]}');\n  }\n  print('total $sum, average ${(sum / count).toStringAsFixed(2)}');\n}\n",
+  "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
+ },
+ "downloads": [
+  {
+   "url": "https://registry.npmjs.org/@live-codes/dart-wasm/-/dart-wasm-0.7.0.tgz",
+   "size": 42876225,
+   "sha256": "336da959b122133617b874514e9f5c4d8011cb9993090c88e02181f218a2a3fe",
+   "files": [
+    [1228403, "aa2bd6bf28f36dd64180365c9a2164a88d70c71de897aa6193e090e43f37dfa0", "pack/dart/dart_sdk.js.gz", "package/dist/dart/dart_sdk.js.gz"],
+    [86669, "29285e4108230f1e7f3d11655461a544fe9e01a70a5b65efa7dfb0dc70919715", "pack/dart/ddc_module_loader.js", "package/dist/dart/ddc_module_loader.js"],
+    [2354415, "dca1a5514522ffec27eb2cdcd719bbbbe2426a12e281a04b99bf87cc9c29a304", "pack/dart/sdk.tar.gz", "package/dist/dart/sdk.tar.gz"],
+    [20157, "0cfc3230de5bb66b77f2cd5f09859b4347c1929f884ec9ce409faa21f28d86b5", "pack/dart/worker.mjs", "package/dist/dart/worker.mjs"],
+    [3083228, "f2781c85b48875ec8f07c57c1916cbc246a8acbaf9f9cb6af782e02348388bad", "pack/dart/worker.wasm.gz", "package/dist/dart/worker.wasm.gz"]
+   ]
+  }
+ ]
+}
