@@ -42,6 +42,10 @@ Once pending_once; thread_local Once active_once;
 // The fact usually stands in the first sentence; what follows is trimming and always less certain. So that sentence is also counted by itself (head).
 struct Sureness { double sum = 0, first = 0, lowest = 0, lead = 0, head_sum = 0, head_lowest = 0; int n = 0, head = 0; bool head_over = false; };
 Sureness last_sureness;                 // guarded by engine_mutex, like the chat slot
+// What the engine did for its last answer, for the diagnosis and the tests: words copied and words tried for copying, whole-vocabulary checks of the
+// answer form, the kind of conversation memory (see Memory) and the words of the fixed beginning that came from its file.
+struct Work { int copied = 0, guessed = 0, filtered = 0, memory = 0, restored = 0; };
+Work last_work;                         // guarded by engine_mutex
 // Is the first sentence of s (from its byte `from` on) over when a piece beginning with `next` follows? "St. Petersburg", "U.S. state" and "3. Oktober" do not end one.
 bool sentence_over(const std::string &s, size_t from, char next) {
     if (next != ' ' && next != '\n') return false;
@@ -67,6 +71,12 @@ struct SoftError : std::runtime_error { using std::runtime_error::runtime_error;
 void require(bool ok, const char *why) { if (!ok) throw std::runtime_error(why); }
 void soft_require(bool ok, const char *why) { if (!ok) throw SoftError(why); }
 
+// Update 78: how the conversation memory keeps its numbers: two for every word, layer and dimension of a head, a key and a value.
+// WIDE: 16 bits each, for models that cannot do anything else. KEYS: the keys with 8 bits. They are read as quickly as before and a third more words
+// fit into the same bytes, so this is the usual way. BOTH: the values with 8 bits as well, almost twice the words. They must be unpacked for every new
+// word again, which makes writing slower; so only for a job that does not fit otherwise: a whole page, a long document.
+enum Memory { WIDE = 0, KEYS = 1, BOTH = 2 };
+
 using ModelPtr = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
 using ContextPtr = std::unique_ptr<llama_context, decltype(&llama_free)>;
 using BatchPtr = std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)>;
@@ -78,19 +88,17 @@ struct Slot {
     BatchPtr batch{nullptr, llama_batch_ext_free};
     std::vector<llama_token> tokens;   // tokens currently held in KV memory, sequence 0
     int n_ctx = 0;
+    Memory memory = WIDE;
+    bool only_wide = false;            // the engine refused 8 bits for this model
     std::string path;
     struct stat st{};
-    // Update 78: the worker threads stay alive between two words instead of being made new for every word.
-    ggml_threadpool_t pool = nullptr, pool_batch = nullptr;
-    int pool_threads = 0, pool_batch_threads = 0; bool pool_gentle = false;
-    void drop_pools() {
-        if (ctx && (pool || pool_batch)) llama_detach_threadpool(ctx.get());
-        if (pool_batch && pool_batch != pool) ggml_threadpool_free(pool_batch);
-        if (pool) ggml_threadpool_free(pool);
-        pool = pool_batch = nullptr; pool_threads = pool_batch_threads = 0;
-    }
-    void drop_context() { drop_pools(); batch.reset(); ctx.reset(); tokens.clear(); n_ctx = 0; }
-    void release() { drop_context(); model.reset(); path.clear(); }
+    // Update 78: the worker threads stay alive between two words instead of being made new for every word. The engine keeps the group it
+    // used last in mind and still touches it when the next word is calculated by another one (a warm phone gets fewer threads). So a group
+    // is never freed before its context; until then it sleeps and is used again when its number of threads is wanted.
+    struct Crew { ggml_threadpool_t pool; int threads; bool gentle; };
+    std::vector<Crew> crews;
+    void drop_context() { batch.reset(); ctx.reset(); for (auto &c : crews) ggml_threadpool_free(c.pool); crews.clear(); tokens.clear(); n_ctx = 0; }
+    void release() { drop_context(); model.reset(); path.clear(); only_wide = false; }
     bool matches(const std::string &p, const struct stat &s) const {
         return model && path == p && st.st_dev == s.st_dev && st.st_ino == s.st_ino && st.st_size == s.st_size && st.st_mtime == s.st_mtime;
     }
@@ -129,14 +137,23 @@ void load_model(Slot &slot, const std::string &path, const struct stat &st, bool
     slot.model = std::move(model); slot.path = path; slot.st = st;
 }
 
+// Can this model think before it answers? Some templates know the word <think> only to sort it out of past messages (Qwen3 2507, which always
+// answers directly). What counts is the part for a new answer: it stands after the last add_generation_prompt.
+bool template_thinks(const char *tmpl) {
+    const char *from = tmpl;
+    for (const char *p = tmpl; (p = std::strstr(p, "add_generation_prompt")) != nullptr; ++p) from = p;
+    return std::strstr(from, "<think>") != nullptr;
+}
+
 std::string meta(const llama_model *m, const std::string &key) {
     char buf[256];
     int n = llama_model_meta_val_str(m, key.c_str(), buf, sizeof(buf));
     return n > 0 ? std::string(buf, std::min<int>(n, sizeof(buf) - 1)) : std::string();
 }
 
-// Bytes of f16 K+V cache per context token for this model.
-long long kv_bytes_per_token(const llama_model *m) {
+// Bytes of conversation memory for one token of this model, or 0 when it cannot be kept in this way: 8 bits need heads whose size is a
+// multiple of 32, because 32 numbers share one scale (34 bytes together).
+long long kv_bytes_per_token(const llama_model *m, Memory kind) {
     const long long layers = std::max(1, llama_model_n_layer(m));
     const long long heads = std::max(1, llama_model_n_head(m));
     const long long kv_heads = std::max(1, llama_model_n_head_kv(m));
@@ -147,21 +164,23 @@ long long kv_bytes_per_token(const llama_model *m) {
         if (!k.empty()) k_dim = std::max(1LL, std::atoll(k.c_str()));
         if (!v.empty()) v_dim = std::max(1LL, std::atoll(v.c_str()));
     }
-    return layers * kv_heads * (k_dim + v_dim) * 2;
+    if (kind != WIDE && (k_dim % 32 || v_dim % 32)) return 0;
+    return layers * kv_heads * ((kind == WIDE ? k_dim * 2 : k_dim / 32 * 34) + (kind == BOTH ? v_dim / 32 * 34 : v_dim * 2));
 }
 
 // Largest context (multiple of 256) whose KV cache fits the budget, within [1024, min(8192, trained)].
-int choose_context(const llama_model *m, int kv_budget_mb) {
+int choose_context(const llama_model *m, int kv_budget_mb, Memory kind) {
     const int trained = llama_model_n_ctx_train(m) > 0 ? llama_model_n_ctx_train(m) : 4096;
     const int ceiling = std::max(512, std::min(8192, trained));
     const long long budget = static_cast<long long>(std::clamp(kv_budget_mb, 16, 4096)) * 1024 * 1024;
-    long long fit = budget / std::max(1LL, kv_bytes_per_token(m));
+    long long fit = budget / std::max(1LL, kv_bytes_per_token(m, kind));
     int n = static_cast<int>(std::min<long long>(fit, ceiling)) / 256 * 256;
     return std::clamp(n, std::min(1024, ceiling), ceiling);
 }
 
-void ensure_chat_context(int n_ctx) {
-    if (chat.ctx && chat.n_ctx == n_ctx) return;
+// false: the engine cannot keep this model's memory in this way; the caller then plans again with 16 bits.
+bool ensure_chat_context(int n_ctx, Memory kind) {
+    if (chat.ctx && chat.n_ctx == n_ctx && chat.memory == kind) return true;
     chat.drop_context();
     auto cp = llama_context_default_params();
     cp.n_ctx = n_ctx;
@@ -169,32 +188,34 @@ void ensure_chat_context(int n_ctx) {
     cp.n_ubatch = 128;
     cp.n_seq_max = 1;
     cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+    if (kind != WIDE) cp.type_k = GGML_TYPE_Q8_0;
+    if (kind == BOTH) cp.type_v = GGML_TYPE_Q8_0;
     cp.no_perf = true;
     cp.abort_callback = stopped;
     cp.abort_callback_data = &active_deadline;
     ContextPtr ctx(llama_init_from_model(chat.model.get(), cp), llama_free);
+    if (!ctx && kind != WIDE) { chat.only_wide = true; return false; }
     require(bool(ctx), "Context allocation failed. Not enough memory for this model.");
     BatchPtr batch(llama_batch_ext_init(ctx.get()), llama_batch_ext_free);
     require(bool(batch), "Batch allocation failed.");
-    chat.ctx = std::move(ctx); chat.batch = std::move(batch); chat.n_ctx = n_ctx; chat.tokens.clear();
+    chat.ctx = std::move(ctx); chat.batch = std::move(batch); chat.n_ctx = n_ctx; chat.memory = kind; chat.tokens.clear();
+    return true;
 }
 
 // The threads of the chat context. Without a pool the engine would start and end them for every single word.
 void ensure_pools(int threads, int batch_threads, bool gentle) {
-    llama_set_n_threads(chat.ctx.get(), threads, batch_threads);
-    if (chat.pool && chat.pool_threads == threads && chat.pool_batch_threads == batch_threads && chat.pool_gentle == gentle) return;
-    chat.drop_pools();
-    auto make = [gentle](int n, bool paused) {
+    auto crew = [gentle](int n) {
+        for (const auto &c : chat.crews) if (c.threads == n && c.gentle == gentle) return c.pool;
         auto p = ggml_threadpool_params_default(n);
-        p.poll = gentle ? 0 : 50; p.prio = GGML_SCHED_PRIO_NORMAL; p.paused = paused;
-        return ggml_threadpool_new(&p);
+        p.poll = gentle ? 0 : 50; p.prio = GGML_SCHED_PRIO_NORMAL; p.paused = true;     // it sleeps until its first work
+        auto *pool = ggml_threadpool_new(&p);
+        if (pool) chat.crews.push_back({pool, n, gentle});
+        return pool;
     };
-    const bool two = batch_threads != threads;
-    chat.pool_batch = two ? make(batch_threads, false) : nullptr;
-    chat.pool = make(threads, two);
-    if (!chat.pool || (two && !chat.pool_batch)) { chat.drop_pools(); return; }   // the engine then makes its own threads, as before
-    llama_attach_threadpool(chat.ctx.get(), chat.pool, two ? chat.pool_batch : nullptr);
-    chat.pool_threads = threads; chat.pool_batch_threads = batch_threads; chat.pool_gentle = gentle;
+    llama_set_n_threads(chat.ctx.get(), threads, batch_threads);
+    auto *writing = crew(threads), *reading = crew(batch_threads);
+    if (writing && reading) llama_attach_threadpool(chat.ctx.get(), writing, reading);
+    else llama_detach_threadpool(chat.ctx.get());     // the engine then makes its own threads, as before
 }
 
 // Evaluate tokens [from, to) at positions from..to-1; only the last token of the final chunk outputs logits.
@@ -221,9 +242,15 @@ void evaluate(const std::vector<llama_token> &tokens, size_t from, size_t to) {
     }
 }
 
-std::string format_prompt(const char *tmpl, const std::string &system, const std::vector<std::string> &history, size_t skip, const std::string &question) {
+// before: what stands in front of every past answer. A model that can think got an empty reasoning block there when it answered directly;
+// with the same block in its history the words in its memory stay the same, and its last answer is not read again.
+std::string format_prompt(const char *tmpl, const std::string &system, const std::vector<std::string> &history, size_t skip, const std::string &question, const char *before) {
     std::vector<llama_chat_message> msgs = {{"system", system.c_str()}};
-    for (size_t i = skip; i < history.size(); ++i) msgs.push_back({i % 2 ? "assistant" : "user", history[i].c_str()});
+    std::vector<std::string> said; said.reserve(history.size());      // the messages point into it
+    for (size_t i = skip; i < history.size(); ++i) {
+        said.push_back(i % 2 ? before + history[i] : history[i]);
+        msgs.push_back({i % 2 ? "assistant" : "user", said.back().c_str()});
+    }
     msgs.push_back({"user", question.c_str()});
     std::vector<char> buf(16384);
     int n = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, buf.data(), static_cast<int>(buf.size()));
@@ -244,7 +271,39 @@ std::vector<llama_token> tokenize(const llama_vocab *vocab, const std::string &t
     return out;
 }
 
-// think_budget: < 0 model default, 0 suppress reasoning (where the template supports it), > 0 allow up to N reasoning tokens.
+// Chooses one word after the other. The answer form is checked after the choice: most words fit by themselves, and checking one word is quick.
+// Only when the chosen one leaves the form, the whole vocabulary is filtered (150,000 words, slow) and the choice is made again. So no word
+// outside the form can come out, exactly as if all had been filtered first.
+struct Chooser {
+    SamplerPtr chain{nullptr, llama_sampler_free}, form{nullptr, llama_sampler_free};
+    std::vector<llama_token_data> words;
+    int filtered = 0;      // how often the slow way was needed
+    llama_token from(llama_token_data_array &p) {
+        llama_sampler_apply(chain.get(), &p);
+        require(p.selected >= 0 && static_cast<size_t>(p.selected) < p.size, "Sampling failed.");
+        return p.data[p.selected].id;
+    }
+    llama_token_data_array all(const float *score) {
+        for (size_t i = 0; i < words.size(); ++i) words[i] = {static_cast<llama_token>(i), score[i], 0.0f};
+        return {words.data(), words.size(), -1, false};
+    }
+    llama_token choose(const float *score) {
+        auto p = all(score);
+        llama_token word = from(p);
+        if (form) {
+            llama_token_data one{word, 0.0f, 0.0f};
+            llama_token_data_array alone{&one, 1, -1, false};
+            llama_sampler_apply(form.get(), &alone);
+            if (one.logit < 0.0f) { ++filtered; p = all(score); llama_sampler_apply(form.get(), &p); word = from(p); }   // refused words have the score -infinity
+            llama_sampler_accept(form.get(), word);
+        }
+        llama_sampler_accept(chain.get(), word);
+        return word;
+    }
+};
+
+// think_budget: < 0 this model never thinks (nothing about it is added to the prompt), 0 suppress reasoning (where the template supports it),
+// > 0 allow up to N reasoning tokens.
 std::string generate(const std::string &path, const std::string &question, const std::vector<std::string> &history,
                      const std::string &system, int threads, int batch_threads, int requested_tokens, int generation_seconds,
                      float temperature, int think_budget, int kv_budget_mb, const Notify &notify) {
@@ -259,15 +318,16 @@ std::string generate(const std::string &path, const std::string &question, const
     const bool warm = chat.matches(path, st);
     notify("", 0, 0, elapsed(), warm, 0);
     if (!warm) load_model(chat, path, st, active_once.gentle);
-    last_sureness = {};
+    last_sureness = {}; last_work = {};
     auto *model = chat.model.get();
     auto *vocab = llama_model_get_vocab(model);
     const char *tmpl = llama_model_chat_template(model, nullptr);
     require(vocab && tmpl, "Model has no supported chat template. Use a compatible instruction model.");
-    const bool thinking_template = std::strstr(tmpl, "<think>") != nullptr;
+    const bool can_think = think_budget >= 0 && template_thinks(tmpl);
+    constexpr const char *direct = "<think>\n\n</think>\n\n";
     const int answer_budget = std::clamp(requested_tokens, 32, 2048);
     const int reasoning_budget = think_budget > 0 ? std::min(think_budget, 4096) : 0;
-    int max_new = answer_budget + (thinking_template ? std::max(reasoning_budget, 64) : 0);
+    int max_new = answer_budget + (can_think ? std::max(reasoning_budget, 64) : 0);
 
     // Drop complete oldest exchanges until the real tokenizer result fits with the output allowance.
     std::vector<llama_token> tokens;
@@ -276,11 +336,11 @@ std::string generate(const std::string &path, const std::string &question, const
     auto fit = [&](int n_ctx) -> size_t {   // returns the number of dropped history entries
         max_new = wanted_new;
         for (size_t skip = 0;; skip += 2) {
-            std::string prompt = format_prompt(tmpl, system, history, std::min(skip, history.size()), question);
+            std::string prompt = format_prompt(tmpl, system, history, std::min(skip, history.size()), question, can_think ? direct : "");
             const size_t tail = prompt.find_last_not_of(" \t\r\n");
-            opens_reasoning = thinking_template && tail != std::string::npos && tail >= 6 && prompt.compare(tail - 6, 7, "<think>") == 0;
+            opens_reasoning = can_think && tail != std::string::npos && tail >= 6 && prompt.compare(tail - 6, 7, "<think>") == 0;
             // Qwen3-style templates: an empty reasoning block switches reasoning off for this reply.
-            if (think_budget == 0 && thinking_template) { prompt += opens_reasoning ? "\n</think>\n\n" : "<think>\n\n</think>\n\n"; opens_reasoning = false; }
+            if (think_budget == 0 && can_think) { prompt += opens_reasoning ? "\n</think>\n\n" : direct; opens_reasoning = false; }
             tokens = tokenize(vocab, prompt, true);
             const int nt = static_cast<int>(tokens.size());
             if (nt + max_new + 8 <= n_ctx) return skip;
@@ -291,27 +351,33 @@ std::string generate(const std::string &path, const std::string &question, const
             }
         }
     };
-    // Keep the existing context (and its cached tokens) while the whole conversation still fits and the
-    // memory budget still allows it; otherwise size a new one from the budget.
-    const int ceiling = choose_context(model, kv_budget_mb);
-    int n_ctx = ceiling;
-    if (chat.ctx && chat.n_ctx < ceiling) {
-        bool fits = false;
-        try { fits = fit(chat.n_ctx) == 0 && max_new == wanted_new; } catch (const SoftError &) { fits = false; }
-        if (fits) n_ctx = chat.n_ctx;
-    } else if (!chat.ctx) {
-        // Update 75: a fresh context is sized to the job, not always to the largest that fits: a short planning question
-        // gets a small one (less memory, faster to set up), a long report the full one. Half as much again stays free,
-        // so a conversation can go on for a while before a larger context is needed.
-        fit(ceiling);
-        if (max_new == wanted_new) {
-            const long long need = static_cast<long long>(tokens.size()) + max_new + 8;
-            const int sized = static_cast<int>(std::min<long long>((need * 3 / 2 / 256 + 1) * 256, ceiling));
-            n_ctx = std::clamp(sized, std::min(2048, ceiling), ceiling);
+    auto whole = [&](int n) { try { return fit(n) == 0 && max_new == wanted_new; } catch (const SoftError &) { return false; } };   // nothing left out, the answer not shortened
+    Memory kind = WIDE; int n_ctx = 0;
+    do {
+        // The quick kind of memory first. When the job does not fit into it, the one with the most room, before anything has to be left out.
+        const bool wide = chat.only_wide || kv_bytes_per_token(model, KEYS) == 0;
+        const Memory quick = wide ? WIDE : KEYS, roomy = wide ? WIDE : BOTH;
+        auto ceiling = [&](Memory k) { return choose_context(model, kv_budget_mb, k); };
+        // So little memory that even the smallest one is too big in the quick way: take the way that needs less.
+        const bool tight = 1024 * kv_bytes_per_token(model, quick) > kv_budget_mb * 1048576LL;
+        // Keep the existing context (and its cached tokens) while the whole conversation still fits and the
+        // memory budget still allows it; otherwise size a new one from the budget.
+        const bool had = bool(chat.ctx);
+        if (had && (chat.memory == WIDE) == wide && chat.n_ctx <= ceiling(chat.memory) && whole(chat.n_ctx)) { kind = chat.memory; n_ctx = chat.n_ctx; }
+        else {
+            kind = !tight && whole(ceiling(quick)) ? quick : roomy; n_ctx = ceiling(kind);
+            if (!had && whole(n_ctx)) {
+                // Update 75: a fresh context is sized to the job, not always to the largest that fits: a short planning question
+                // gets a small one (less memory, faster to set up), a long report the full one. Half as much again stays free,
+                // so a conversation can go on for a while before a larger context is needed.
+                const long long need = static_cast<long long>(tokens.size()) + max_new + 8;
+                const int sized = static_cast<int>(std::min<long long>((need * 3 / 2 / 256 + 1) * 256, n_ctx));
+                n_ctx = std::clamp(sized, std::min(2048, n_ctx), n_ctx);
+            }
         }
-    }
-    fit(n_ctx);
-    ensure_chat_context(n_ctx);
+        fit(n_ctx);
+    } while (!ensure_chat_context(n_ctx, kind));
+    last_work.memory = chat.memory;
     soft_require(!stopped(&active_deadline), cancelled.load() ? "Cancelled." : "Model preparation time limit reached. Try a smaller model.");
     ensure_pools(std::clamp(threads, 1, 8), std::clamp(batch_threads, 1, 8), active_once.gentle);
 
@@ -329,19 +395,23 @@ std::string generate(const std::string &path, const std::string &question, const
     active_deadline.end = Clock::now() + std::chrono::seconds(600);
     evaluate(tokens, reuse, tokens.size());
 
-    SamplerPtr sampler(llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
-    require(bool(sampler), "Sampler initialization failed.");
+    Chooser chooser;
+    chooser.words.resize(static_cast<size_t>(llama_vocab_n_tokens(vocab)));
+    chooser.chain.reset(llama_sampler_chain_init(llama_sampler_chain_default_params()));
+    require(bool(chooser.chain), "Sampler initialization failed.");
     const float temp = std::clamp(std::isfinite(temperature) ? temperature : 0.7f, 0.0f, 1.5f);
     if (!active_grammar.empty()) {
-        // The grammar stands first: it removes every token that would leave the answer form. An unusable grammar is skipped; the answer is then free text as before.
-        if (llama_sampler *form = llama_sampler_init_grammar(vocab, active_grammar.c_str(), "root")) { llama_sampler_chain_add(sampler.get(), form); grammar_runs.fetch_add(1); }
+        // An unusable grammar is skipped; the answer is then free text as before.
+        chooser.form.reset(llama_sampler_init_grammar(vocab, active_grammar.c_str(), "root"));
+        if (chooser.form) grammar_runs.fetch_add(1);
     }
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, active_grammar.empty() ? 1.05f : 1.0f, 0.0f, 0.0f));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(40));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(temp <= 0.35f ? 0.9f : 0.95f, 1));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_min_p(0.05f, 1));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(temp));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(active_once.seed ? active_once.seed : LLAMA_DEFAULT_SEED));
+    auto add = [&](llama_sampler *part) { llama_sampler_chain_add(chooser.chain.get(), part); };
+    add(llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, active_grammar.empty() ? 1.05f : 1.0f, 0.0f, 0.0f));
+    add(llama_sampler_init_top_k(40));
+    add(llama_sampler_init_top_p(temp <= 0.35f ? 0.9f : 0.95f, 1));
+    add(llama_sampler_init_min_p(0.05f, 1));
+    add(llama_sampler_init_temp(temp));
+    add(llama_sampler_init_dist(active_once.seed ? active_once.seed : LLAMA_DEFAULT_SEED));
 
     active_deadline.end = Clock::now() + std::chrono::seconds(std::clamp(generation_seconds, 30, 1800));
     // When the template opened the reasoning block, the output starts inside it; mark that in the
@@ -369,12 +439,14 @@ std::string generate(const std::string &path, const std::string &question, const
         soft_require(!cancelled.load(), "Cancelled.");
         if (stopped(&active_deadline)) { finish = 5; break; }
         if (static_cast<int>(pos) + 2 >= n_ctx) { finish = 4; break; }
-        const llama_token token = llama_sampler_sample(sampler.get(), chat.ctx.get(), -1);
+        const float *score = llama_get_logits_ith(chat.ctx.get(), -1);
+        require(score != nullptr, "The engine gave no scores.");
+        const llama_token token = chooser.choose(score);
         if (llama_vocab_is_eog(vocab, token)) { finish = 3; break; }
         char piece[4096];
         const int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
         if (n < 0 || n > static_cast<int>(sizeof(piece))) { finish = 6; break; }
-        if (!in_reasoning) if (const float *score = llama_get_logits_ith(chat.ctx.get(), -1)) {
+        if (!in_reasoning) {
             const int count = llama_vocab_n_tokens(vocab);
             float top = -INFINITY, second = -INFINITY;
             for (int i = 0; i < count; ++i) { const float v = score[i]; if (v > top) { second = top; top = v; } else if (v > second) second = v; }
@@ -408,7 +480,7 @@ std::string generate(const std::string &path, const std::string &question, const
         if (!in_reasoning && answer_tokens >= answer_budget) { finish = 4; break; }
     }
     soft_require(!cancelled.load(), "Cancelled.");
-    last_sureness = sure;
+    last_sureness = sure; last_work.filtered = chooser.filtered;
     // The answer is the text after the reasoning block; an unfinished block means there is no answer yet.
     const size_t close_at = reasoning_seen ? out.find("</think>") : std::string::npos;
     const std::string answer = !reasoning_seen ? out : close_at == std::string::npos ? std::string() : out.substr(close_at + 8);
@@ -506,6 +578,11 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_org_genesis_preview_NativeChat_sur
     const jfloat v[8] = {static_cast<jfloat>(s.sum / s.n), static_cast<jfloat>(s.first), static_cast<jfloat>(s.lowest), static_cast<jfloat>(s.lead / s.n), static_cast<jfloat>(s.n),
                          static_cast<jfloat>(head), static_cast<jfloat>(s.head ? s.head_lowest : s.lowest), static_cast<jfloat>(s.head ? s.head : s.n)};
     auto a = env->NewFloatArray(8); if (a) env->SetFloatArrayRegion(a, 0, 8, v); return a;
+}
+extern "C" JNIEXPORT jintArray JNICALL Java_org_genesis_preview_NativeChat_lastWork(JNIEnv *env, jclass) {
+    Work w; { std::lock_guard<std::mutex> serial(engine_mutex); w = last_work; }
+    const jint v[5] = {w.copied, w.guessed, w.filtered, w.memory, w.restored};
+    auto a = env->NewIntArray(5); if (a) env->SetIntArrayRegion(a, 0, 5, v); return a;
 }
 extern "C" JNIEXPORT jint JNICALL Java_org_genesis_preview_NativeChat_grammarRuns(JNIEnv *, jclass) { return grammar_runs.load(); }
 extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_release(JNIEnv *, jclass) {
