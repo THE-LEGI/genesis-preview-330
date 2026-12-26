@@ -1,0 +1,403 @@
+"""Update 78: offline knowledge. The reader of the book format, the search in a book, the text of a page, the way from a question to the
+right part, the answer in the chat and her own work without a network. The two books come from books78_make.py.
+Run one part: python3.11 host-tests/update78_books_test.py questions"""
+import json, lzma, os, pathlib, random, re, resource, struct, sys, tempfile, time, zipfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / 'app/src/main/python'))
+import native_bookfind as find
+import native_books as books
+import native_booktext as booktext
+import native_zim as zim
+import native_zimfind as zimfind
+
+try:
+    import zstandard
+except ImportError:
+    zstandard = None                    # the parts with zstd say so and are left out
+passed = 0
+FOLDER = pathlib.Path(tempfile.mkdtemp(prefix='books78-'))
+with zipfile.ZipFile(ROOT / 'host-tests/books78.zip') as z:
+    z.extractall(FOLDER)
+DE, EN = FOLDER / 'wikipedia_de_all_nopic_2025-08.zim', FOLDER / 'wikipedia_en_all_nopic_2025-08.zim'
+
+
+def ok(value, label):
+    global passed
+    assert value, label
+    passed += 1
+
+
+def section(name):
+    print('---', name)
+
+
+# ---- a small writer for books of our own -----------------------------------------------------------------------------
+
+def write(path, entries, packing='none', minor=1, wide=False, listing=True, notes=None):
+    """entries: [(namespace, path, title, text or None, target index or None)]. Writes them in the order of the format."""
+    entries = sorted(entries + [('M', n, '', t, None) for n, t in (notes or {'Title': 'Test', 'Language': 'deu', 'Date': '2024-01-15'}).items()], key=lambda e: (e[0] + e[1]).encode())
+    names = {e[0] + e[1]: i for i, e in enumerate(entries)}
+    order = sorted((i for i, e in enumerate(entries) if e[0] in 'CA'), key=lambda i: (entries[i][0] + (entries[i][2] or entries[i][1])).encode())
+    if listing and minor:
+        entries.append(('X', 'listing/titleOrdered/v1', '', '', None))
+    blobs, records, lists = [], [], []
+    for ns, name, title, text, target in entries:
+        if target is not None:
+            records.append(struct.pack('<HBcII', 0xffff, 0, ns.encode(), 0, names[target] if isinstance(target, str) else target) + name.encode() + b'\0' + title.encode() + b'\0')
+        else:
+            data = text.encode() if isinstance(text, str) else text
+            own = name == 'listing/titleOrdered/v1'            # the list of titles lies in a block of its own that is never packed
+            into = lists if own else blobs
+            records.append(struct.pack('<HBcIII', 0 if ns in 'CA' else 1, 0, ns.encode(), 0, 1 if own else 0, len(into)) + name.encode() + b'\0' + title.encode() + b'\0')
+            into.append(struct.pack('<%dI' % len(order), *order) if own else data)
+    form, size = ('<Q', 8) if wide else ('<I', 4)
+
+    def block(parts, way):
+        table, at = b'', size * (len(parts) + 1)
+        for b in parts:
+            table += struct.pack(form, at)
+            at += len(b)
+        raw = table + struct.pack(form, at) + b''.join(parts)
+        return bytes([{'none': 1, 'xz': 4, 'zstd': 5}[way] | (0x10 if wide else 0)]) + (raw if way == 'none' else lzma.compress(raw) if way == 'xz' else zstandard.ZstdCompressor().compress(raw))
+    packed = [block(blobs, packing)] + ([block(lists, 'none')] if lists else [])
+    kinds = b'text/html\0text/plain\0\0'
+    start = 80 + len(kinds)
+    places, here = [], start
+    for r in records:
+        places.append(here)
+        here += len(r)
+    paths = here
+    titles = paths + 8 * len(records)
+    old = [] if minor and listing else sorted(range(len(entries)), key=lambda i: (entries[i][0] + (entries[i][2] or entries[i][1])).encode())
+    clusters = titles + 4 * len(old)
+    first = clusters + 8 * len(packed)
+    end = first + sum(map(len, packed))
+    head = struct.pack('<IHH16sIIQQQQIIQ', 0x044D495A, 6 if minor else 5, minor, b'u' * 16, len(records), len(packed), paths, titles if old else 0xffffffffffffffff, clusters, 80, 0xffffffff, 0xffffffff, end)
+    path.write_bytes(head + kinds + b''.join(records) + struct.pack('<%dQ' % len(places), *places) + struct.pack('<%dI' % len(old), *old) + b''.join(struct.pack('<Q', first + sum(map(len, packed[:i]))) for i in range(len(packed))) + b''.join(packed) + b'\0' * 16)
+    return path
+
+
+PAGE = '<html><body><h1>%s</h1><p>%s</p></body></html>'
+
+
+def reader():
+    section('The reader of the format: every way of packing, old and new books, both lists of titles')
+    pages = [('C', 'Apfel', 'Apfel', PAGE % ('Apfel', 'Ein Apfel ist eine Frucht.'), None), ('C', 'Birne', 'Birne', PAGE % ('Birne', 'Eine Birne auch.'), None), ('C', 'Äpfel', 'Äpfel', None, 'CApfel'),
+             ('C', 'Kreis_1', 'Kreis 1', None, 'CKreis_2'), ('C', 'Kreis_2', 'Kreis 2', None, 'CKreis_1')]
+    for packing in ('none', 'xz') + (('zstd',) if zstandard else ()):
+        for wide in (False, True):
+            for listing in (True, False):
+                b = zim.Book(str(write(FOLDER / 'small.zim_', pages, packing, wide=wide, listing=listing)))
+                e = b.find('Apfel')
+                ok('eine Frucht' in b.data(e).decode() and b.mime(e) == 'text/html' and b.note('Title') == 'Test', packing + ' is read')
+                ok(b.follow(b.find('Äpfel')).path == 'Apfel' and b.follow(b.find('Kreis_1')) is None, 'a redirect leads on, a circle ends')
+                ok(b.find('Pflaume') is None and [t.title for t in b.titled('Bi', 5)] == ['Birne'], 'what is not there is not found; titles by their beginning')
+                b.close()
+    old = [('A',) + p[1:4] + (p[4] and 'A' + p[4][1:],) for p in pages]
+    b = zim.Book(str(write(FOLDER / 'old.zim_', old, minor=0)))
+    ok(b.kind == 'A' and b.follow(b.find('Äpfel')).title == 'Apfel' and [t.title for t in b.titled('Ap', 5)] == ['Apfel'], 'a book in the older form')
+    b.close()
+    for path in (DE,) + ((EN,) if zstandard else ()):
+        b = zim.Book(str(path))
+        n = sum(1 for i in range(b.count) if (e := b.entry(i)) and (e := b.follow(e)) and len(b.data(e)) >= 0)
+        ok(n == b.count, 'every one of %d entries of a book of the official writer' % n)
+        b.close()
+    if not zstandard:
+        print('    (the package zstandard is not here: books packed with zstd are left out)')
+        try:
+            b = zim.Book(str(EN)); b.data(b.find('Bee')); ok(False, 'needs zstandard')
+        except zim.Broken as e:
+            ok('packed in a way' in str(e), 'without the package she says so')
+
+
+def broken():
+    section('Broken and manipulated books end in a clear message: no crash, no endless loop, no huge memory')
+    random.seed(78)
+    good = {'none': DE.read_bytes(), 'xz': write(FOLDER / 'x.zim_', [('C', 'A%d' % i, 'A%d' % i, PAGE % ('A%d' % i, 'Text %d. ' % i * 20), None) for i in range(30)], 'xz').read_bytes()}
+    if zstandard:
+        good['zstd'] = EN.read_bytes()
+    target, worst, ends = FOLDER / 'bad.zim', 0.0, {}
+    known = {'This book is damaged.', 'This book is packed in a way I do not know.', 'A page in this book is too large.', 'This file is not a book in the ZIM format.', 'This book is not complete. Load it again.', 'I do not know the search index of this book.', 'This search takes too long.'}
+    folder = FOLDER / 'fuzz'
+    folder.mkdir()
+    bad = folder / 'bad.zim'
+    memory = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
+    before = memory()
+    for name, whole in good.items():
+        for n in range(260):
+            data = bytearray(whole)
+            if n % 5 == 0:                                   # cut off somewhere
+                data = data[:random.randrange(len(data))]
+            else:                                            # wrong bytes: in the header, in the lists, anywhere
+                span = (80, 4096, len(data), len(data))[n % 4]
+                for _ in range(random.choice((1, 1, 2, 8, 40))):
+                    at = random.randrange(min(span, len(data)))
+                    data[at] = random.choice((0, 255, 127, random.randrange(256)))
+                if n % 7 == 0:                               # and whole numbers that lie
+                    at = random.randrange(8, 72)
+                    data[at:at + 8] = random.choice((b'\xff' * 8, b'\0' * 8, struct.pack('<Q', len(data) - 1), struct.pack('<Q', 1 << 40)))
+            bad.write_bytes(data)
+            start, one = time.monotonic(), None
+            try:
+                one = books.Shelved(str(bad))
+                for which in ('title', 'fulltext'):
+                    index = one.index(which)
+                    if index:
+                        index.search(['berg', 'turm', 'tower'], 5, 1)
+                question = find.Question('Wie hoch ist der Eiffelturm?' if name != 'zstd' else 'How tall is the Eiffel Tower?')
+                find.pages(one, question)
+                list(one.book.titled('E', 5))
+                ends['read'] = ends.get('read', 0) + 1
+            except zim.Broken as e:
+                ok(str(e) in known, 'a clear message: %s' % e)
+                ends['message'] = ends.get('message', 0) + 1
+            finally:
+                if one:
+                    one.book.close()
+            worst = max(worst, time.monotonic() - start)
+    more = memory() - before
+    print('   ', ends, 'slowest %.2f s, %d MB more memory' % (worst, more))
+    ok(ends.get('message', 0) > 200 and ends.get('read', 0) > 100, 'both ends happen')
+    ok(worst < 12 and more < 150, 'time and memory stay small: %.1f s, %d MB' % (worst, more))
+    books._state['folder'] = str(folder)
+    bad.write_bytes(good['none'][:50000])
+    row = books.book_list(None)[0]
+    ok(row['problem'] == 'This book is not complete. Load it again.' and not books.shelf(), 'the list of books names a book that is not complete')
+    books._close()
+
+
+def index():
+    section('The search index in a book is read in place')
+    b = books.Shelved(str(DE))
+    text, title = b.index('fulltext'), b.index('title')
+    address = lambda i, rows: [i.address(p).split('/', 1)[1] for p, _, _ in rows]
+    ok(address(title, title.search(['turm'], 5, 1)) == ['Eiffel-Turm'] and address(title, title.search(['eiffelturm'], 5, 1))[0] in ('Eiffelturm', 'Eiffel-Turm'), 'words of titles')
+    ok(address(text, text.search(['weltausstellung'], 5, 1)) == ['Eiffelturm'], 'a word that stands on one page')
+    ok(address(text, text.search(['weltausstellungen'], 5, 1)) == ['Eiffelturm'], 'the same word with another ending')
+    ok(address(text, text.search(['nobelpreis', 'physik'], 5, 2))[0] == 'Albert_Einstein', 'two words')
+    ok(text.search(['quarlingen'], 5, 1) == [], 'an unknown word')
+    whole = text.pages('')
+    ok(len(whole) == text.count and all(text.pages('', some) == {p: whole[p] for p in some} for some in ([1], [2, 5], sorted(whole)[::3], sorted(whole))), 'the length of every page, asked in any way')
+    ok(title.near('eifelturm') == 'eiffelturm' and title.near('einstien') == 'einstein' and title.near('zugspize') == 'zugspitze' and title.near('schnurpsel') == '', 'one slip is put right')
+    b.book.close()
+
+
+def text():
+    section('A page becomes clean text')
+    b = books.Shelved(str(DE))
+    page = lambda name: booktext.read(b.book.data(b.book.find(name)).decode(), name)
+    p = page('Eiffelturm')
+    plain, facts = booktext.plain(p), {x[1]: x[2] for x in p.blocks if x[0] == 'f'}
+    ok(p.title == 'Eiffelturm' and facts['Höhe'] == '330 m' and facts['Architekt'] == 'Stephen Sauvestre', 'the facts box')
+    ok(('h', 2, 'Geschichte') in [tuple(x) for x in p.blocks] and 'Zuerst sollte der Turm nach 20 Jahren wieder abgebaut werden.' in plain, 'headings and paragraphs')
+    ok('330 Meter hoher Turm' in plain and '[1]' not in plain and 'Never read' not in plain and 'issued from' not in plain and 'Navigation' not in plain, 'no references, no navigation, no hidden parts')
+    lines = booktext.lines(page('Berlin'))
+    ok(any(k == 't' and 'Jahr: 1950' in x and '3.336.026' in x for _, k, x in lines), 'a row of a table carries the names of its columns: ' + str([x for x in lines if x[1] == 't'][:2]))
+    ok('Never read' not in booktext.plain(page('Gleis_(Beispiel)')) and '1435 Millimeter' in booktext.plain(page('Gleis_(Beispiel)')), 'text that a browser would hide')
+    ok('a^2+b^2=c^2' in booktext.plain(page('Satz_des_Pythagoras')).replace('{', '').replace('}', '').replace(' ', ''), 'a formula stays readable: ' + booktext.plain(page('Satz_des_Pythagoras')))
+    odd = '<p>a' + '<div>' * 30000 + 'b' + '<table><tr><td>' * 5000 + 'c'
+    start = time.monotonic()
+    booktext.read(odd, 'x')
+    booktext.read('<' * 200000, 'x')
+    booktext.read('<!--' * 50000 + '<p>' * 50000, 'x')
+    ok(time.monotonic() - start < 6, 'strange pages take no long time')
+    b.book.close()
+
+
+YES = '''Wie hoch ist der Eiffelturm?|Wer hat das Telefon erfunden?|Was ist Photosynthese?|wann starb mozart|How tall is the Eiffel Tower?|who wrote romeo and juliet|Photosynthese|Battle of Hastings|Kannst du mir sagen, wie hoch der Kölner Dom ist?
+Tell me about black holes|Wie lange lebt eine Schildkröte?|How do I treat a burn?|Wie wechsle ich den Akku eines iPhone 12?|was ist der unterschied zwischen wetter und klima|When did World War I start?|Is a tomato a fruit?|Welche Länder grenzen an die Schweiz?'''
+NO = '''Hallo|Danke!|Wie geht es dir?|Wer bist du?|Was machst du gerade?|Wie wird das Wetter morgen?|Was gibt es Neues?|Bitcoin Kurs|Wie spät ist es?|Schreib mir ein Gedicht über den Mond|Rechne 5 mal 7|Übersetze "Haus" ins Englische
+Wie heißt meine Katze?|Was habe ich dir gestern erzählt?|Was denkst du über Katzen?|Soll ich heute joggen gehen?|What is my name?|How are you?|What's the weather like today?|Write a poem|Who won the game yesterday?|Can you open the camera?|def f(x): return x|Kannst du das wiederholen?|lol|Erzähl mir einen Witz'''
+
+
+def wanted():
+    section('When she looks into a book, and when not')
+    for q in YES.replace('\n', '|').split('|'):
+        ok(books.wanted(q), 'a question for a book: ' + q)
+    for q in NO.replace('\n', '|').split('|'):
+        ok(not books.wanted(q), 'no question for a book: ' + q)
+
+
+FINDS = (('Wie hoch ist der Eiffelturm?', 'Eiffelturm', '330 m'), ('wie hoch ist der eiffelturm', 'Eiffelturm', '330 m'), ('Wie schwer ist der Eiffelturm?', 'Eiffelturm', '10.100 Tonnen'), ('Wer war der Architekt des Eiffelturms?', 'Eiffelturm', 'Stephen Sauvestre'),
+         ('Kannst du mir bitte sagen, wie hoch der Kölner Dom ist?', 'Kölner Dom', '157'), ('Was ist der höchste Berg Deutschlands?', 'Zugspitze', '2962'), ('Was ist der höchste Berg der Welt?', 'Mount Everest', '8849'), ('Wie weit ist der Mond von der Erde entfernt?', 'Mond', '384.400'),
+         ('Wann wurde Einstein geboren?', 'Albert Einstein', '14. März 1879'), ('Wo ist Goethe gestorben?', 'Johann Wolfgang von Goethe', 'Weimar'), ('Wer schrieb Faust?', 'Faust. Eine Tragödie.', 'Goethe'), ('Wer entdeckte Radium?', 'Marie Curie', 'Radium'),
+         ('Welche Währung hat die Schweiz?', 'Schweiz', 'Schweizer Franken'), ('Welche Länder grenzen an die Schweiz?', 'Schweiz', 'Liechtenstein'), ('Wie viele Planeten hat das Sonnensystem?', 'Sonnensystem', 'acht Planeten'), ('Was fressen Blauwale?', 'Blauwal', 'Krill'),
+         ('Warum ist der Himmel blau?', 'Rayleigh-Streuung', 'Blaues Licht'), ('Was ist der längste Fluss der Welt?', 'Nil', '6650'), ('Wie viele Einwohner hatte Berlin 1950?', 'Berlin', '3.336.026'), ('Wie lange lebt eine Honigbiene?', 'Westliche Honigbiene', 'sechs Wochen'),
+         ('Wie hoch ist der Eifelturm?', 'Eiffelturm', '330 m'), ('wann wurde einstien geboren', 'Albert Einstein', '1879'), ('Mt. Everest Höhe', 'Mount Everest', '8849'))
+FINDS_EN = (('How tall is the Eiffel Tower?', 'Eiffel Tower', '330 m'), ('What is the smallest country in the world?', 'Vatican City', 'smallest country'), ('Who was the first president of the United States?', 'George Washington', '1789'), ('who invented the light bulb', 'Light bulb', 'Edison'),
+            ('How many eyes does a bee have?', 'Bee', 'five eyes'), ('How fast can a zebra run?', 'Zebra', '65 km/h'))
+NEVER = ('Wie hoch ist der Turm von Quarlingen?', 'Wer erfand den Zwirbelmotor?', 'Wie funktioniert ein Gravitationsschneebesen?', 'Wer ist Hannelore Pfiffendahl?', 'Wann wurde die Firma Knorzel gegründet?')
+
+
+def questions():
+    section('From a question to the page and the part that answers it')
+    folder = FOLDER / 'one'
+    folder.mkdir(exist_ok=True)
+    (folder / DE.name).write_bytes(DE.read_bytes())
+    books._state['folder'] = str(folder)
+    for q, title, answer in FINDS:
+        r = books.look_up(None, q)
+        first = r['rows'][0] if r['rows'] else {'title': '', 'text': ''}
+        ok(any(x['title'].startswith(title) and answer in x['text'] for x in r['rows'][:2]), '%s → %s, %s: %s' % (q, title, answer, [(x['title'], x['text'][:80]) for x in r['rows']]))
+        ok(all(len(x['text']) >= 80 or len(r['rows']) == 1 for x in r['rows']) and sum(len(x['text']) for x in r['rows']) <= books.ROOM, 'few and full parts')
+    for q in NEVER:
+        ok(books.look_up(None, q)['rows'] == [], 'nothing about things that do not exist: ' + q)
+    r = books.look_up(None, 'Was ist höher, der Eiffelturm oder der Kölner Dom?')['rows']
+    ok({'Eiffelturm', 'Kölner Dom'} <= {x['title'].split(' (')[0].split(' – ')[0] for x in r}, 'a comparison brings a page for each of the two')
+    x = books.look_up(None, 'Wie hoch ist der Eiffelturm?')['rows'][0]
+    ok(x['kind'] == 'Offline page' and x['family'] == 'Wikipedia' and x['url'] == 'https://de.wikipedia.org/wiki/Eiffelturm' and x['title'] == 'Eiffelturm – Daten (Wikipedia offline, August 2025)', 'a part looks like a web page with its real address: ' + str(x))
+    ok(re.search(r'#Geschichte$', next(y['url'] for y in books.look_up(None, 'Warum blieb der Eiffelturm als Sendemast stehen?')['rows'] if 'Sendemast' in y['text'])), 'and leads to the chapter')
+    ok(books.look_up(None, 'Welcher Turm ist aus Eisen?', names=('Eiffelturm',))['rows'][0]['title'].startswith('Eiffelturm'), 'a title that the model proposed')
+    ok('Weimar' not in str(books.look_up(None, 'Wie hoch ist der Eiffelturm?', names=('Goethe',))['rows'][:1]), 'a wrong proposal does not win')
+    ok(books.titles_parse('<think>Hm.</think>1. Eiffelturm\n- Paris\nThe largest planet in the solar system is Jupiter.\nhere are more') == ['Eiffelturm', 'Paris', 'Jupiter'], 'her proposals: ' + str(books.titles_parse('1. Eiffelturm\n- Paris\nThe largest planet in the solar system is Jupiter.')))
+    ok(books.titles_parse('{"a":1}\n<b>x</b>\n' + 'x' * 200) == [], 'and nothing that is no title')
+    if zstandard:
+        (folder / EN.name).write_bytes(EN.read_bytes())
+        books._close()
+        for q, title, answer in FINDS_EN:
+            r = books.look_up(None, q)['rows']
+            ok(r and any(x['title'].startswith(title) and answer in x['text'] for x in r[:2]), '%s → %s: %s' % (q, title, [(x['title'], x['text'][:80]) for x in r]))
+            ok('en.wikipedia.org' in r[0]['url'], 'an English question asks the English book first')
+        ok('de.wikipedia.org' in books.look_up(None, 'Wie hoch ist der Eiffelturm?')['rows'][0]['url'], 'a German one the German book')
+        ok('en.wikipedia.org' in books.look_up(None, 'Wie schnell ist ein Zebra?')['rows'][0]['url'], 'and the other book when the own one does not have it')
+    books._close()
+
+
+def reading():
+    section('The reading window: a list, a search, a page')
+    folder = FOLDER / 'one'
+    books._state['folder'] = str(folder)
+    row = next(r for r in books.book_list(None) if r['language'] == 'de')
+    ok(row['family'] == 'Wikipedia' and row['day'] == '2025-08-15' and row['search'] and row['pages'] > 25, 'the list of books: ' + str(row))
+    titles = lambda q: [r['title'] for r in books.book_search(None, q)]
+    ok(titles('eiffel')[0].startswith('Eiffel'), 'a title that begins like this')
+    ok('Albert Einstein' in titles('einstein')[:2] and 'Albert Einstein' in titles('nobelpreis'), 'a redirect and a word in the text')
+    ok(titles('') == [] and titles('zzzz qqqq') == [], 'nothing found')
+    page = books.book_page(None, DE.name, 'Eiffelturm')
+    ok(page['title'] == 'Eiffelturm' and page['whole'] and page['url'].endswith('/wiki/Eiffelturm') and page['blocks'][0][0] in 'fp' and ['h', 2, 'Aufbau'] in page['blocks'], 'a page in its parts')
+    json.dumps(page)
+    for file, path, say in ((DE.name, 'Nirgendwo', 'This page is not in the book.'), ('../../etc/passwd', 'x', 'This book is not there any more.'), (DE.name, 'style.css', 'This page is not in the book.')):
+        try:
+            books.book_page(None, file, path)
+            ok(False, say)
+        except ValueError as e:
+            ok(str(e) == say, say)
+    books._close()
+
+
+def chat():
+    section('An answer in the chat: the parts of the book, her answer, the check, the source')
+    import native_bridge as b
+    pw = 'Books78-owner-test'
+    folder = FOLDER / 'one'
+    books._close()
+    books._state['folder'] = ''            # as after a start of the app
+    b.configure(FOLDER / 'app')
+
+    def call(command, **d):
+        return json.loads(b.dispatch(command, json.dumps(d)))
+    ok(call('book_answer', text='Wie hoch ist der Eiffelturm?').get('error'), 'nothing before the owner has unlocked her')
+    ok('error' not in call('create', password=pw, confirm=pw), 'a new installation')
+    b.set_language('de')
+    ok(call('book_answer', text='Wie hoch ist der Eiffelturm?') == {'wanted': False}, 'no book, no answer')
+    ok(call('books_folder', folder=str(folder))['books'] >= 1 and 'error' in call('books_folder', folder='relative/x'), 'the app says where the books are')
+    b._core.put_setting('online', '0')
+    ok(not b._core.online_enabled(), 'she has no web access here: the books do not need it')
+    ok(call('book_answer', text='Wie geht es dir?') == {'wanted': False}, 'small talk stays with her')
+    r = call('book_answer', text='Wie hoch ist der Eiffelturm?')
+    ok(r['wanted'] and '330 m' in r['synthesis_prompt'] and 'Wie hoch ist der Eiffelturm?' in r['synthesis_prompt'] and len(r['synthesis_prompt']) < 7000, 'the question with the parts of the book')
+    ok(r['origin'] == 'GENESIS offline knowledge · Wikipedia, Stand August 2025 · 1 page · without internet', r['origin'])
+    out = call('research_synthesis', text='Wie hoch ist der Eiffelturm?', topic=r['topic'], answer='Der Eiffelturm ist 330 Meter hoch [1].')
+    ok('330 Meter hoch' in out['answer'] and 'https://de.wikipedia.org/wiki/Eiffelturm' in out['answer'] and out['cited'] == [1], 'her answer with its source: ' + str(out))
+    ok(out['answer'].count('https://') == 1, 'one page of the book is named once: ' + out['answer'])
+    r = call('book_answer', text='Wie hoch ist der Eiffelturm?')
+    out = call('research_synthesis', text='Wie hoch ist der Eiffelturm?', topic=r['topic'], answer='Der Eiffelturm ist 512 Meter hoch [1].')
+    ok('512' not in out.get('answer', '') and (out.get('again') or out.get('nothing')), 'a figure that stands nowhere never reaches the owner: ' + str(out)[:200])
+    r = call('book_answer', text='Wie hoch ist der Eiffelturm?')
+    ok(call('research_synthesis', text='Wie hoch ist der Eiffelturm?', topic=r['topic'], answer='Die Seiten beantworten die Frage nicht.') == {'nothing': True}, 'when the book does not say it, the app goes on without the book')
+    ok(call('book_answer', text='Wer erfand den Zwirbelmotor?') == {'wanted': True}, 'an unknown thing: no page, and she is not asked for titles')
+    r = call('book_answer', text='Welches Tier hat schwarze Streifen und gehört zu den Pferden?')
+    if 'titles_prompt' in r:
+        again = call('book_answer', text='Welches Tier hat schwarze Streifen und gehört zu den Pferden?', titles='Zebra\nPferd')
+        ok('titles_prompt' not in again, 'the titles are asked for once')
+    b.set_language('en')
+    r = call('book_answer', text='Was ist höher, der Eiffelturm oder der Kölner Dom?')
+    ok('330 m' in r['synthesis_prompt'] and '157' in r['synthesis_prompt'], 'both pages of a comparison in one prompt')
+    ok(call('book_page', file='x.zim', path='y')['error'] == 'This book is not there any more.', 'an error in English')
+    b.set_language('de')
+    ok(call('book_page', file='x.zim', path='y')['error'] == 'Dieses Buch ist nicht mehr da.', 'and in German')
+    ok(call('book_search', query='eiffel')['pages'][0]['title'].startswith('Eiffel') and call('books_list')['books'] and call('books_close') == {'closed': True}, 'the reading window through the bridge')
+    return b, call
+
+
+def work():
+    section('Her own work reads the books first: she studies without a network')
+    import native_work as W, native_research as R, native_evidence
+    b, call = chat() if 'native_bridge' not in sys.modules else (sys.modules['native_bridge'], None)
+    core = b._core
+    call = lambda command, **d: json.loads(b.dispatch(command, json.dumps(d)))
+    call('books_folder', folder=str(FOLDER / 'one'))
+    rows, points = books.work_rows(core, ['Eiffelturm Höhe', 'Eiffelturm Geschichte'])
+    ok(points >= books.CLEAR and len(rows) == 1 and rows[0]['kind'] == 'Offline page' and '330 m' in rows[0]['text'] and 'Sendemast' in rows[0]['text'] and '#' not in rows[0]['url'], 'the parts of one page come together: ' + str([(r['title'], len(r['text'])) for r in rows]))
+    core.put_setting('self_study', '1')
+    core.put_setting('online', '0')
+    R.goal_save(core, ['Wie hoch ist der Eiffelturm und wann wurde er gebaut?', 'Wer erfand den Zwirbelmotor von Knorzelheim?'])
+    can = {'can': {'ask': True, 'web': False, 'run': False}}
+    step = W.next_step(core, can, now=2000000000, model='test')
+    seen = []
+    for n in range(12):
+        seen.append(step['op'])
+        if step['op'] != 'ask':
+            break
+        prompt = step['prompt']
+        text = 'Eiffelturm Höhe Bauzeit\nEiffelturm Geschichte' if '330' not in prompt else 'Der Eiffelturm ist 330 Meter hoch [1]. Er wurde von 1887 bis 1889 gebaut [1].\nAnswered: yes'
+        W.result(core, {'id': step['id'], 'text': text, 'millis': 10, 'tokens': 5}, now=2000000000 + n, model='test')
+        if R.report_list(core, 5):
+            break
+        step = W.next_step(core, can, now=2000000001 + n, model='test')
+    report = R.report_list(core, 5)
+    ok(report and 'web' not in seen, 'a report from the book, and no step asked for the web: ' + str(seen))
+    whole = core.note_by_id(report[0]['id'])['text'] if hasattr(core, 'note_by_id') else str(report[0])
+    ok('Eiffelturm' in whole, 'and it is about the goal')
+    x = W.Work(core, 2000000050, can['can'], 'test')
+    left = [g['goal'] for g in R.goal_list(core) if g['state'] == 'open']
+    ok(left == ['Wer erfand den Zwirbelmotor von Knorzelheim?'] and not x.s['parked'] and W._studies(x) == [], 'a goal that no book can answer waits: it is not started, not put aside half done and not lost: ' + str((left, x.s['parked'])))
+    core.put_setting('online', '1')
+    x = W.Work(core, 2000000060, {'ask': True, 'web': True, 'run': False}, 'test')
+    ok([o['key'] for o in W._studies(x)][:1] == ['goal:2'], 'with a network it is offered again')
+    x.s['job'] = j = {'n': 9, 'kind': 'goal', 'key': 'goal:2', 'stage': 'read', 'step': 0, 't': 0, 'ms': 0, 'tokens': 0, 'tries': 0, 'p': .6, 'en': '', 'de': '', 'd': {'id': 2, 'goal': 'Wer erfand den Zwirbelmotor?', 'queries': ['Zwirbelmotor Erfinder'], 'for': 'owner'}}
+    step = W.study_read(x, j)
+    ok(step['op'] == 'web' and step['queries'] == ['Zwirbelmotor Erfinder'], 'what the books do not have she looks up in the web')
+    core.put_setting('online', '0')
+    x = W.Work(core, 2000000100, can['can'], 'test')
+    x.s['job'] = j = {'n': 1, 'kind': 'reply', 'key': 'reply', 'stage': 'think', 'step': 0, 't': 0, 'ms': 0, 'tokens': 0, 'tries': 0, 'p': .6, 'en': '', 'de': '', 'd': {'text': 'Wie schwer ist der Eiffelturm?', 'id': 0, 'tool': {}}}
+    ok(W.reply_think(x, j) is None and j['stage'] == 'write' and '10.100 Tonnen' in W.reply_write(x, j)['prompt'], 'an answer in a notice comes from the book as well')
+    W.reply_written(x, j, {'text': 'Die Seiten nennen das nicht.'})
+    ok(j['stage'] == 'think' and 'rows' not in j['d'], 'when the book does not say it she answers as before')
+    call('books_folder', folder=str(FOLDER / 'none'))
+    ok(W._studies(W.Work(core, 2000000200, can['can'], 'test')) == [], 'without a book and without a network she does not study')
+    call('books_folder', folder='')
+
+
+def app():
+    section('What the app needs for it')
+    gradle = (ROOT / 'app/build.gradle').read_text(encoding='utf-8')
+    ok("install 'zstandard==0.15.2'" in gradle, 'the package that unpacks zstd is part of the app')
+    source = (ROOT / 'app/src/main/python/native_zim.py').read_text(encoding='utf-8')
+    ok('import zstandard' in source and 'lzma' in source, 'both ways of packing')
+
+
+if __name__ == '__main__':
+    parts = (reader, broken, index, text, wanted, questions, reading, chat, work, app)
+    chosen = sys.argv[1:]
+    for part in parts:
+        if not chosen or part.__name__ in chosen:
+            if part in (reading, chat, work) and not (FOLDER / 'one').exists():
+                (FOLDER / 'one').mkdir()
+                (FOLDER / 'one' / DE.name).write_bytes(DE.read_bytes())
+            part()
+    print(passed, 'checks of the offline books passed' + ('' if zstandard else ' (without zstandard: no zstd book)'))
+    sys.stdout.flush()
+    os._exit(0)                         # the timer that closes books must not hold the test

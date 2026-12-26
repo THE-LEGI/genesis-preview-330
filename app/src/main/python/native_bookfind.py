@@ -2,7 +2,7 @@
 
 First the words: which of them name the thing, which say what is asked about it. Then the pages: titles written like a part of the
 question, titles with the same words, and pages that speak about them. The best of these are read, and every part of them gets points."""
-import collections, math, re, time, urllib.parse
+import collections, itertools, math, re, time, urllib.parse
 
 import native_booktext as booktext
 import native_evidence as evidence
@@ -99,6 +99,7 @@ _KIND = re.compile(r"(?i)\b(?:welche[nrsm]?|which|what|how many|wie ?viele?|was 
 _NUMBERS = frozenset('zwei drei vier fünf funf sechs sieben acht neun zehn elf zwölf zwolf dreizehn vierzehn fünfzehn sechzehn zwanzig dreißig hundert tausend two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen twenty thirty hundred thousand'.split())
 _PEOPLE = frozenset('person man woman human people men women mensch mann frau menschen männer frauen'.split())
 _GLOBE = frozenset('welt erde world earth global globe'.split())
+_SAME = {'welt': 'erde', 'erde': 'welt', 'world': 'earth', 'earth': 'world'}
 _WHEN = re.compile(r'(?i)\b(?:wann|when|in welchem jahr|welches jahr|what year|which year|seit wann|datum|date)\b')
 _WHO = re.compile(r'(?i)\b(?:wer|wem|wen|who|whom|whose|wessen)\b')
 _COUNT = re.compile(r'(?i)\b(?:wie ?viele?|wie (?:hoch|lang|groß|alt|schwer|tief|breit|weit|schnell|teuer|heiß|kalt|warm)|how (?:many|much|high|tall|long|old|big|large|heavy|deep|wide|far|fast|hot|cold))\b')
@@ -310,7 +311,9 @@ class Search:
         if not self.text or not words:
             return
         globe, best, until = {w.lower() for w in self.q.words} & _GLOBE, [], time.monotonic() + seconds
-        for place, (page, _, _) in enumerate(self.text.search(words, look, len({self.text.form(w)[0] for w in words}))):
+        ways = [words] + [[_SAME.get(w.lower(), w) for w in words]] * any(w.lower() in _SAME for w in words)      # "of the world" or "on Earth"
+        rows = [[p for p, _, _ in self.text.search(way, look, len({self.text.form(w)[0] for w in way}))] for way in ways]
+        for place, page in enumerate(dict.fromkeys(p for some in itertools.zip_longest(*rows) for p in some if p is not None)):
             kind, _, path = self.text.address(page).partition('/')
             entry = self.book.follow(self.book.find(path, kind) if len(kind) == 1 else None)
             if entry is None or not self.book.mime(entry).startswith('text/html'):
@@ -375,7 +378,9 @@ class Search:
         """All pages that may answer the question, the most likely first. names: titles that somebody else proposed; what the pages say decides."""
         for name in list(names)[:3]:
             if not self.exact([name]):
-                self.by_title([w for w in zimfind.words(name) if w not in LIGHT], 2)
+                for part in name.split(', ')[:3]:                # "Mount Everest, K2" are two titles, "Washington, D.C." is one
+                    if not self.exact([part]):
+                        self.by_title([w for w in zimfind.words(part) if w not in LIGHT], 2)
         named, q = set(self.found), self.q
         self.exact(q.spans)
         words = [w for s in q.subject for w in zimfind.words(s)]
@@ -386,13 +391,18 @@ class Search:
                 self.by_title(part, 6)
         about = [w for s in q.about for w in zimfind.words(s)]
         self.by_text(list(dict.fromkeys(words + about))[:12])
-        if q.top and not names:
+        if q.top:
             self.by_lead(words + about)
         for number, hit in self.found.items():
             self.judge(hit)
             if number in named:
                 hit.fit, hit.rank = max(hit.fit, 0.6), 1.0
             hit.fit = max(hit.fit, hit.said)
+        if said := max((h.said for h in self.found.values()), default=0):       # the page about mountains stands behind the mountain that calls itself the highest
+            general = self.core | {k for w in q.top_of for k in _keys(w, self.german)}
+            for hit in self.found.values():
+                if not hit.said and all({k for w in WORD.findall(name.partition(' (')[0]) if w.lower() not in LIGHT for k in _keys(w, self.german)} <= general for name in hit.names):
+                    hit.fit = min(hit.fit, said - 0.1)
         return sorted(self.found.values(), key=lambda h: -(h.fit * 3 + h.rank + min(h.exact, 4) * 0.15))
 
 
@@ -577,6 +587,9 @@ class Reader:
             for p in sorted((p for p in hit.parts if p.kind != 'f' and p.place not in used), key=lambda p: -p.points)[:3]:
                 if p.points > 0.9 and p.place not in used:
                     own.append(self._around(hit, p, size, used) if p.place or p.chapter else self._lead(hit, size, used))
+                    if own[-1] and len(own[-1][1]) < 80 and len(own) > 1 and own[-2]:         # too short to stand alone: it joins the part before
+                        part, own[-1:] = own[-1], []
+                        own[-1] = (max(own[-1][0], part[0]), own[-1][1] + ' ' + part[1]) + own[-1][2:]
             for part in own:
                 if part and len(part[1]) >= 80 and not (sure and hit is not top and part[0] < top.best + 0.3):
                     all_of.append((part[0] + 0.6 * hit.fit - 0.05 * n, n, hit, part))
@@ -592,6 +605,25 @@ class Reader:
             long += len(x[3][1])
         order = list(dict.fromkeys(x[2] for x in taken))
         return [(hit, [x[3] for x in sorted(taken, key=lambda x: x[3][2] != 'facts' and 1 + bool(x[3][2])) if x[2] is hit]) for hit in order]
+
+
+def known(one, question):
+    """The question with mistyped names put right, or None when its main word stands on no page of this book: then the book cannot answer."""
+    index, titles, text = one.index('fulltext') or one.index('title'), one.index('title'), question.text
+    if index is None:
+        return question
+    titled = {w.lower() for span in question.spans if any(one.book.find(path) for path in spellings(span)) for w in WORD.findall(span)}
+    for word in question.subject:
+        if word.lower() in question.kinds or word.lower() in titled or any(one.book.find(path) for path in spellings(word)):
+            continue
+        for part in zimfind.words(word):
+            if index.often(index.form(part)[0]):
+                continue
+            better = titles.near(part) if titles and len(part) > 4 and part.isalpha() else ''
+            if not better:
+                return None
+            text = re.sub(r'(?<!\w)' + re.escape(word) + r'(?!\w)', better[:1].upper() + better[1:] if word[:1].isupper() else better, text)
+    return question if text == question.text else Question(text, 'de' if question.german else 'en')
 
 
 def second(reader, search, hit):
@@ -611,6 +643,8 @@ def second(reader, search, hit):
 
 def pages(one, question, names=(), read=8):
     """The pages of one book that answer the question, the best first, already read. names: titles somebody else proposed."""
+    if not names and question.subject and (question := known(one, question)) is None:
+        return None, []
     search = Search(one, question)
     reader, done, queue = Reader(search), [], search.run(names)[:read]
     while queue and len(done) < read * 2:

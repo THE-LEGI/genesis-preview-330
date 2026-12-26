@@ -270,6 +270,19 @@ class Index:
             self._forms[word] = known
         return known
 
+    def near(self, word):
+        """The word of this index that is one slip away from a mistyped one: a letter too many, too few, wrong, or two that changed places.
+        The one that stands in most pages wins; '' when there is none."""
+        letters, n = 'abcdefghijklmnopqrstuvwxyz', len(word)
+        slips = [word[:i] + word[i + 1] + word[i] + word[i + 2:] for i in range(n - 1)] + [word[:i] + word[i + 1:] for i in range(n)]
+        slips += [word[:i] + c + word[i:] for i in range(1, n + 1) for c in (letters if n < 14 else word[i - 1:i + 1])]
+        slips += [word[:i] + c + word[i + 1:] for i in range(1, n) for c in letters]
+        best, often = '', 0
+        for slip in dict.fromkeys(slips):
+            if slip != word and (found := self.often(slip)) > often:
+                best, often = slip, found
+        return best
+
     def words(self, start, limit=40):
         """The words in the index that begin like this."""
         out, key = [], self._word(start)

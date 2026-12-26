@@ -1541,7 +1541,7 @@ def _command(command,payload):
                     if 'rows' not in plan:return json.dumps(plan)
                     _last_research.clear();_last_read.clear()
                     _last_research.update(topic=plan['topic'],question=data['text'],numbers=plan['numbers'],sources=plan['sources'],report='',problem=None,page=None,web=plan['excerpts'],task=None,rows=plan['rows'],asked=data['text'],book=True)
-                    return json.dumps({k:plan[k] for k in ('answer','synthesis_prompt','grammar','topic','origin','sources_read')})
+                    return json.dumps({k:plan[k] for k in ('wanted','answer','synthesis_prompt','grammar','topic','origin','sources_read')})
                 if command=='self_page':
                     _auth();out=selfpage.page(_core);out['due']=selfpage.due(_core,research.study_state(_core)['log']);return json.dumps(out)
                 if command=='self_page_set':

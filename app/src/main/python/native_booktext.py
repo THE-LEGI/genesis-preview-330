@@ -11,7 +11,7 @@ _ATTR = re.compile(r'''(?:^|\s)(class|id|style|role|alttext|alt|align|hidden)(?:
 # Parts that belong to the web site and not to what it tells.
 _AWAY = re.compile(r'(?i)(?:^|\s)(?:navbox|navframe|navbar|nav|navigation|navigation-not-searchable|vertical-navbox|sidebar|sidebar-\S+|toc|toctitle|mw-editsection\S*|editsection|reference|references|reflist|mw-references\S*|mw-ref|refbegin|noprint|metadata|ambox|tmbox|ombox|hatnote|dablink|'
                    r'sistersitebox|side-box|portal\S*|catlinks|printfooter|zim-footer|mw-empty-elt|authority-control|gallery|thumb|thumbinner|thumbcaption|IPA|IPA-label|rt-commentedText|ext-phonos|haudio|audiolink|unicode audiolink|noexcerpt|geo-nondefault|geo-multi-punct|'
-                   r'mw-jump-link|mw-indicators|normdaten|vorlage_normdaten|editoronly|locmap|legend|mwe-math-fallback\S*|error|breadcrumb\S*|_attribution|_attribution-link|_attribution-p|share-\S+|mw-kartographer\S*|infobox-image|infobox-caption|infobox-below|infobox-navbar|penicon|sortkey|smwttcontent)(?=\s|$)')
+                   r'mw-jump-link|mw-indicators|normdaten|vorlage_normdaten|editoronly|locmap|legend|error|breadcrumb\S*|_attribution|_attribution-link|_attribution-p|share-\S+|mw-kartographer\S*|infobox-image|infobox-caption|infobox-below|infobox-navbar|penicon|sortkey|smwttcontent)(?=\s|$)')
 _AWAY_ID = re.compile(r'(?i)^(?:toc|catlinks|normdaten|navframe\S*|siteSub|jump-to-nav|coordinates|vorlage_(?:begriffskl|normdaten|navigationsleiste|exzellent|lesenswert|commonscat|hinweis)\S*)$')
 _HIDDEN = re.compile(r'(?i)(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)')
 _FACTS = re.compile(r'(?i)infobox|taxobox|(?:^|\s)(?:vcard|quickfacts|qf)(?=\s|$)')
@@ -136,6 +136,9 @@ def read(source, title=''):
             continue
         if not close:
             cls = ident = style = role = ''
+            if tag == 'img' and 'math-fallback' in attrs:                # a formula is a picture; its text stands beside it
+                buf.append(next((' ' + _formula(html.unescape(a.group(2) or a.group(3) or '')) + ' ' for a in _ATTR.finditer(attrs) if a.group(1) == 'alt'), ''))
+                continue
             if attrs and ('=' in attrs or 'hidden' in attrs):
                 for a in _ATTR.finditer(attrs):
                     name, value = a.group(1), a.group(2) or a.group(3) or a.group(4) or ''

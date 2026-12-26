@@ -50,6 +50,7 @@ chaquopy {
             install 'mpmath==1.3.0'
             install 'networkx==3.6.1'
             install 'packaging==25.0'
+            install 'zstandard==0.15.2'   // Update 78: the books on the memory card are packed with zstd; Chaquopy has this version ready for Python 3.11
         }
     }
 }

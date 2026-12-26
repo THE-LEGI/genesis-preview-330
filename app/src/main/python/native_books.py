@@ -201,7 +201,7 @@ def wanted(text):
 
 ENOUGH = 3.3                       # so many points a page needs before she trusts that it is about the question
 SURE = 4.6                         # and with so many she looks no further
-CLEAR = 6.8                        # below this a question for a name is worth a look at what the model proposes
+CLEAR = 4.2                        # below this a question for a name is worth a look at what the model proposes
 
 
 def _order(books, question):
@@ -248,7 +248,7 @@ def _rows(one, question, chosen):
 def look_up(core, text, language='', room=ROOM, names=()):
     """{'rows': parts of pages for the prompt, 'points': how sure she is, 'books': is there any book}. No rows: no page fits."""
     question = find.Question(text, language)
-    books, best = _order(shelf(core), question), None
+    books, best, known = _order(shelf(core), question), None, False
     for one in books[:6]:
         try:
             if question.compare and not names:
@@ -258,12 +258,13 @@ def look_up(core, text, language='', room=ROOM, names=()):
             reader, hits = find.pages(one, question, names)
         except zim.Broken:
             continue
+        known = known or reader is not None
         if hits and (best is None or hits[0].points > best[1][0].points + 0.8):
             best = reader, hits, one
         if best and best[1][0].points >= SURE:
             break                                # no other book is needed
     if best is None or best[1][0].points < ENOUGH:
-        return {'rows': [], 'points': round(best[1][0].points, 2) if best else 0.0, 'books': bool(books)}
+        return {'rows': [], 'points': round(best[1][0].points, 2) if best else 0.0, 'books': bool(books), 'known': known}
     reader, hits, one = best
     return {'rows': _rows(one, question, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name}
 
@@ -284,13 +285,14 @@ def _compared(one, question, room):
 # ---- when no title fits: the model may name some ---------------------------------------------------------------------
 
 def titles_prompt(text, language='de'):
-    """A short question to the model: which articles would answer this? The examples show a small model the form better than any rule."""
-    german = language == 'de'
-    return ('Which articles of the ' + ('German' if german else 'English') + ' Wikipedia answer the question? Write up to three article titles, one in each line, and nothing else. '
-            'When the question asks for a name, the first title is the name you think is right.\n\n'
-            + ('Question: Was ist der höchste Berg Österreichs?\nGroßglockner\nHohe Tauern\n\nQuestion: Warum ist das Meer salzig?\nMeerwasser\nSalinität\n\n' if german else
-               'Question: What is the highest mountain in Austria?\nGrossglockner\nHigh Tauern\n\nQuestion: Why is the sea salty?\nSeawater\nSalinity\n\n')
-            + 'Question: ' + ' '.join(find.core_of(text).split())[:300])
+    """A short question to the model: which articles would answer this? What she proposes is only a hint; the pages prove it."""
+    where = 'German' if language == 'de' else 'English'
+    return ('Question: ' + ' '.join(find.core_of(text).split())[:300] + '\n\nWhich articles of the ' + where + ' Wikipedia hold the answer? Write two or three article titles in ' + where + ', one in each line, and nothing else. '
+            'A title is a name or a noun, never a sentence. When the question asks who, which or what something is, begin with the name that you think is the answer.')
+
+
+_AROUND = ' \t"„“”\'`*.:;,'
+_NO_TITLE = re.compile(r'(?i)[<>{}|\\]|^(?:titles?|titel|articles?|artikel|answer|antwort|question|frage|here|hier)\b|\bwikipedia articles?\b|\bwikipedia-artikel\b')
 
 
 def titles_parse(raw):
@@ -298,11 +300,18 @@ def titles_parse(raw):
     out = []
     for line in re.sub(r'(?s)<think>.*?</think>', '', str(raw or ''))[:2000].split('\n'):
         line = re.sub(r'^\s*(?:[-*•–]|\d{1,2}[.)])\s*', '', line)
-        line = re.sub(r'\s*[(\[–-]*\s*(?:https?://\S*)$', '', line).strip(' \t"„“”\'`*.:;,')
-        if m := re.search(r"(?i)\s(?:is|was|are|were|ist|war|sind|waren)\s+(?:called |named |the |a |an |der |die |das |ein |eine )?([^\W\da-zäöüß].{1,60})$", line):
-            line = m[1].strip(' "„“”\'`*.')
-        if 2 <= len(line) <= 80 and len(line.split()) <= 9 and not re.search(r'[<>{}|\\]|(?i:^(?:titles?|titel|articles?|artikel|answer|antwort|question|frage|here|hier)\b)', line):
-            out.append(line)
+        line = re.sub(r'\s*[(\[–-]*\s*(?:https?://\S*)$', '', line).strip(_AROUND)
+        if m := re.search(r'\s(?:is|was|are|were|ist|war|sind|waren)\s+(?:called |named |the |a |an |der |die |das |ein |eine )?([A-ZÄÖÜ].{1,60})$', line):
+            line = m[1]
+        before, colon, after = line.partition(': ')
+        names = [line]
+        if colon and re.search(r'(?i)\b(?:articles?|artikel|wikipedia|titles?|titel|answer|antwort)\b', before):      # "English Wikipedia articles: Iron, Mercury"
+            names = after.split(', ')
+        elif colon and len(before.split()) > 2:
+            names = [after]
+        for name in (n.strip(_AROUND) for n in names):
+            if 2 <= len(name) <= 80 and len(name.split()) <= 9 and not _NO_TITLE.search(name):
+                out.append(name)
     return list(dict.fromkeys(out))[:3]
 
 
@@ -333,7 +342,7 @@ def chat_plan(core, data, language):
     asked = data.get('titles')
     names = titles_parse(asked) if isinstance(asked, str) else ()
     found = look_up(core, text, language, names=names)
-    if asked is None and (not found['rows'] or found['points'] < CLEAR and _NAME_ASKED.search(text)):
+    if asked is None and (found.get('known', True) if not found['rows'] else found['points'] < CLEAR and _NAME_ASKED.search(text)):
         return {'wanted': True, 'titles_prompt': titles_prompt(text, 'de' if any(b.language() == 'de' for b in shelf(core)) else 'en')}
     if not found['rows']:
         return {'wanted': True}
@@ -394,7 +403,8 @@ def book_search(core, query, file='', limit=30):
             entry = book.follow(entry)
             if entry and entry.kind == book.kind and book.mime(entry).startswith('text/html') and (one.path, entry.number) not in seen:
                 seen.add((one.path, entry.number))
-                rows.append({'file': os.path.basename(one.path), 'path': entry.path, 'title': title[:160], 'book': one.family(), 'how': how})
+                real = entry.title or entry.path.replace('_', ' ')          # "Goethe" leads to "Johann Wolfgang von Goethe": both are shown
+                rows.append({'file': os.path.basename(one.path), 'path': entry.path, 'title': real[:160], 'also': title[:160] if title != real else '', 'book': one.family(), 'how': how})
         try:
             for path in find.spellings(query):
                 if entry := book.find(path):
@@ -444,17 +454,19 @@ def book_page(core, file, path, limit=400000):
 # ---- her own work ----------------------------------------------------------------------------------------------------
 
 def work_rows(core, queries, most=4, room=8000):
-    """Pages for a job of her own, in the same form as pages from the web: the parts that fit the search words, page by page."""
-    out = {}
+    """Pages for a job of her own, in the same form as pages from the web: the parts that fit the search words, page by page. And how sure the best of them is."""
+    out, sure = {}, 0.0
     for text in list(queries)[:5]:
-        for row in look_up(core, text, room=2 * ROOM)['rows']:
+        found = look_up(core, text, room=2 * ROOM)
+        sure = max(sure, found['points'] if found['rows'] else 0.0)
+        for row in found['rows']:
             link = row['url'].split('#')[0]
             page = out.get(link)
             if page is None and len(out) < most:
                 out[link] = dict(row, url=link, title=re.sub(r' – [^()]*(?= \()', '', row['title']))
             elif page and row['text'] not in page['text'] and len(page['text']) + len(row['text']) < room:
                 page['text'] += ' ' + row['text']
-    return list(out.values())
+    return list(out.values()), sure
 
 
 def run(core, command, data):
