@@ -14,6 +14,11 @@ public class MockResponseTest {
         });
         return r;
     }
+    /** Does the file hold these letters as words of the engine (four bytes each)? */
+    private static boolean holds(byte[] file,String text){
+        java.nio.ByteBuffer b=java.nio.ByteBuffer.allocate(text.length()*4).order(java.nio.ByteOrder.LITTLE_ENDIAN);for(char c:text.toCharArray())b.putInt(1000+c);
+        byte[] w=b.array();for(int i=0;i+w.length<=file.length;i++){int k=0;while(k<w.length&&file[i+k]==w[k])k++;if(k==w.length)return true;}return false;
+    }
     private static Run run(String path,String prompt,String[] history){return run(path,prompt,history,"S",GenerationPolicy.forText("One short sentence",false),KV);}
     private static void reply(String path,int stage,int length,boolean warm){
         Run r=run(path,"One short sentence",new String[0]);
@@ -103,7 +108,9 @@ public class MockResponseTest {
             // Update 78: her last answer is not read again, also after a direct answer of a model that can think.
             Run first=run(think,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);int held=NativeChat.cachedTokens();
             Run next=run(think,"Thanks",new String[]{"Hello",first.text},"S",GenerationPolicy.forText("Thanks",false),KV);
-            check(held==first.promptTokens+2&&next.cached==held&&next.text.equals("OK"),"the second turn reads only the new message ("+(next.promptTokens-next.cached)+" of "+next.promptTokens+" words)");
+            check(held==first.promptTokens+2-6,"after a direct answer the empty think block (6 words here) leaves the memory again: "+first.promptTokens+" + 2 - "+held);
+            check(next.cached==held&&next.text.equals("OK"),"the next history has no block and still finds the whole answer there");
+            check(next.promptTokens-next.cached=="Thanks".length()+6,"the second turn reads only the new message and the block of its own answer ("+(next.promptTokens-next.cached)+" of "+next.promptTokens+" words)");
             // A model that never thinks: nothing about thinking is added, and the words for thinking belong to the answer.
             String never=model.get("never-");
             Run plainWay=run(never,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);
@@ -112,6 +119,38 @@ public class MockResponseTest {
             check(run(think,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false).direct(),KV).promptTokens==6,"nor any model when the catalogue says that it never thinks");
             GenerationPolicy hard=GenerationPolicy.forText("Solve 2+2",false);
             check(hard.thinkBudget==512&&hard.direct().thinkBudget==-1&&hard.direct().tokens==hard.tokens+512&&hard.direct().direct().tokens==hard.tokens+512,"without thinking the answer gets the room of both");
+
+            // Update 78: words that already stand in the question are copied several at a time; the text is the same as word by word.
+            String copy=model.get("copy-"),page="<html><body><h1>One</h1><p class=\"a\">First # part</p><p class=\"a\">Second # part</p><p class=\"b\">Third part</p></body></html>";
+            Run copied=run(copy,"Change it: {"+page+"}",new String[0],"S",GenerationPolicy.creation(1024,300),KV);int[] work=NativeChat.lastWork();
+            check(copied.text.equals(page.replace('#','*')),"a page written again with two changes comes out exactly");
+            check(work[0]>page.length()/2&&work[1]>=work[0],"most of it was copied ("+work[0]+" of "+page.length()+" words, "+work[1]+" tried)");
+            check(NativeChat.cachedTokens()==copied.promptTokens+page.length(),"guesses that did not come true leave no trace in the memory");
+            Run after=run(copy,"{x}",new String[]{"Change it: {"+page+"}",copied.text},"S",GenerationPolicy.creation(1024,300),KV);
+            check(after.cached==copied.promptTokens+page.length(),"so the next message still finds the whole conversation there");
+            check(run(normal,"ABCABCABCABC",new String[0]).text.equals("ABC")&&NativeChat.cachedTokens()==16,"guesses beyond the end of the answer are taken back");
+
+            // Update 78: the fixed beginning of the chat is read once; later starts take it from a file, which holds nothing else.
+            String fixed=NativeChat.CHAT_SYSTEM+". "+"Rule. ".repeat(60),notes=NativeChat.OWN_NOTES+": curious about tides.";Path start=folder.resolve("start-keys.state");
+            int begin=fixed.length();GenerationPolicy brief=GenerationPolicy.forText("One short sentence",false);
+            check(NativeChat.fixedBytes(fixed+notes)==begin&&NativeChat.fixedBytes(fixed)==begin&&NativeChat.fixedBytes(NativeChat.DEFAULT_SYSTEM+notes)==0,"the fixed beginning ends before her own notes; other texts have none");
+            NativeChat.release();Run cold=run(normal,"My secret",new String[0],fixed+notes,brief,KV);
+            check(cold.cached==0&&NativeChat.lastWork()[4]==0&&Files.isRegularFile(start)&&cold.text.equals("ABC"),"the first start reads everything and writes the file");
+            byte[] kept=Files.readAllBytes(start);
+            check(!holds(kept,"secret")&&!holds(kept,"tides")&&holds(kept,"Rule. Rule."),"no word of the message and none of her notes is in it");
+            NativeChat.release();Run quick=run(normal,"My secret",new String[0],fixed+notes,brief,KV);
+            check(quick.cached==begin&&NativeChat.lastWork()[4]==begin&&quick.text.equals("ABC")&&quick.promptTokens==cold.promptTokens,"the next start takes the beginning from the file ("+begin+" words not read again)");
+            run(normal,"Something else",new String[0],"Other work",brief,KV);
+            check(run(normal,"Hello",new String[0],fixed+notes,brief,KV).cached==begin,"so does the chat after other work");
+            check(run(normal,"Bye",new String[]{"Hello","ABC"},fixed+notes,brief,KV).cached==begin+notes.length()+8&&NativeChat.lastWork()[4]==0,"a running conversation stays in the memory");
+            kept[kept.length/2]^=1;Files.write(start,kept);NativeChat.release();
+            check(run(normal,"Hello",new String[0],fixed+notes,brief,KV).cached==0&&!Arrays.equals(kept,Files.readAllBytes(start)),"a damaged file is thrown away and written anew");
+            NativeChat.release();check(run(normal,"Hello",new String[0],fixed+notes,brief,KV).cached==begin,"and helps again at the next start");
+            NativeChat.release();check(run(normal,"Hello",new String[0],fixed.replace("Rule","Law ")+notes,brief,KV).cached==0,"another text never uses the old file");
+            NativeChat.release();check(run(normal,"Hello",new String[0],fixed+notes,brief,KV).cached==0,"and replaces it: only one text is kept");
+            NativeChat.release();run(stiff,"Hello",new String[0],fixed+notes,brief,KV);
+            check(NativeChat.lastWork()[4]==0,"nor does another model");
+            try(java.util.stream.Stream<Path> all=Files.list(folder)){check(all.noneMatch(x->x.toString().endsWith(".part")),"no half-written file stays behind");}
 
             // Finish reasons and failure handling.
             reply(model.get("length-"),4,96,false);
@@ -158,6 +197,6 @@ public class MockResponseTest {
             NativeChat.next(0,true);check(run(normal,"Q",new String[0]).text.equals("ABC")&&NativeChat.cached(normal),"and so do the sleeping threads of background work");
             NativeChat.release();check(!NativeChat.cached(normal)&&NativeChat.cachedTokens()==0&&NativeChat.contextTokens()==0,"explicit release");
             System.out.println(n+" mock JNI checks passed (no real inference)");
-        }finally{NativeChat.release();for(Path p:paths)Files.deleteIfExists(p);Files.deleteIfExists(folder);}
+        }finally{NativeChat.release();for(Path p:paths)Files.deleteIfExists(p);for(String f:ModelStore.STARTS)Files.deleteIfExists(folder.resolve(f));Files.deleteIfExists(folder);}
     }
 }

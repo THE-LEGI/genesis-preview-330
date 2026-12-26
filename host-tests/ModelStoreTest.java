@@ -37,6 +37,11 @@ public class ModelStoreTest {
       String next=ModelStore.install(d,new ByteArrayInputStream(replacement),replacement.length,()->false,f->{check(Arrays.equals(valid,Files.readAllBytes(ModelStore.slot(d).toPath())),"old model remains during validation");},true);
       check(next.equals(ModelStore.hex(MessageDigest.getInstance("SHA-256").digest(replacement))),"replacement digest matches");
       check(Arrays.equals(replacement,Files.readAllBytes(ModelStore.slot(d).toPath()))&&d.list().length==1,"validated replacement published; no partial files");
+      for(String s:ModelStore.STARTS)Files.write(d.toPath().resolve(s),new byte[9]);
+      ModelStore.install(d,new ByteArrayInputStream(valid),valid.length,()->false,f->{},true);
+      check(d.list().length==1&&Arrays.equals(valid,Files.readAllBytes(ModelStore.slot(d).toPath())),"Update 78: what the engine kept for the old model goes with it");
+      for(String s:ModelStore.STARTS)Files.write(d.toPath().resolve(s),new byte[9]);
+      check(ModelStore.remove(d)&&d.list().length==0&&!ModelStore.remove(d),"removing the model removes it as well");
       check(ModelStore.fitsRam(1024,ModelStore.RAM_RESERVE+1024)&&!ModelStore.fitsRam(1025,ModelStore.RAM_RESERVE+1024),"RAM threshold boundary");
       check(!ModelStore.fitsRam(0,Long.MAX_VALUE)&&!ModelStore.fitsRam(1,0),"invalid RAM/model sizes rejected");
       check(!NativeChat.AVAILABLE&&fails(()->NativeChat.ask("local.gguf","Hello",2)),"missing native library fails cleanly on host");
