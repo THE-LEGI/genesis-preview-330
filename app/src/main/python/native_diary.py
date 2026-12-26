@@ -36,6 +36,7 @@ KINDS = {                      # (English, German)
     'exam': ('Took my exam', 'Prüfung abgelegt'),
     'reflect': ('Looked back at my work', 'Auf meine Arbeit zurückgeblickt'),
     'reply': ('Answered you', 'Dir geantwortet'),
+    'look': ('Looked up whether my answer was right', 'Nachgesehen, ob meine Antwort stimmt'),
 }
 SAYS_IT = ('topic', 'project', 'result', 'idea', 'page', 'exam', 'reflect', 'reply')      # "done" adds nothing to these
 RESULTS = {                    # (English, German, 1 = something came of it, 0 = neither, -1 = it did not work)
@@ -54,6 +55,8 @@ RESULTS = {                    # (English, German, 1 = something came of it, 0 =
     'agree': ('both give the same results', 'beide liefern dasselbe', 1),
     'corrected': ('found a mistake and corrected it', 'einen Fehler gefunden und verbessert', 1),
     'better': ('better, I keep it', 'besser, ich behalte es', 1),
+    'right': ('I was right', 'ich hatte recht', 1),
+    'wrong': ('I was wrong; now I know it', 'ich lag falsch; jetzt weiß ich es', 1),
     'worse': ('not better, dropped', 'nicht besser, verworfen', 0),
 }
 

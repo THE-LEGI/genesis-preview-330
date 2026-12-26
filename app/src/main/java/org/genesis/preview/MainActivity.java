@@ -556,7 +556,7 @@ public class MainActivity extends Activity {
     private File modelDir(){return new File(new File(getFilesDir(),"genesis-preview"),"native-model");}
     /** How often something was stopped, see submit(). */
     private volatile int stopCount;
-    private void cancelWork(){stopCount++;GenSide.stop();IMPORT_CANCELLED.set(true);if(workshop!=null)workshop.halt();if(NativeChat.AVAILABLE){NativeChat.cancel();NativeVision.cancel();}if(bridge!=null)try{bridge.callAttr("cancel_research");}catch(Exception ignored){}}
+    private void cancelWork(){stopCount++;GenSide.stop();IMPORT_CANCELLED.set(true);if(workshop!=null)workshop.halt();letLookGo();if(NativeChat.AVAILABLE){NativeChat.cancel();NativeVision.cancel();}if(bridge!=null)try{bridge.callAttr("cancel_research");}catch(Exception ignored){}}
     private final java.util.ArrayList<AlertDialog> dialogs=new java.util.ArrayList<>();
     // Update 58: windows remember the window they were opened from. A button inside a window (Back, Close, Cancel)
     // or a tap beside it goes back one step; the phone's back arrow closes everything and returns to the chat.
@@ -687,7 +687,7 @@ public class MainActivity extends Activity {
         android.widget.ImageView noReply=Icons.view(this,R.drawable.ic_x,secondary(),Icons.MID);noReply.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);noReply.setFocusable(true);noReply.setContentDescription(Lang.t("Do not answer her message","Ihre Nachricht nicht beantworten"));noReply.setBackground(actionBackground(Color.TRANSPARENT,24));noReply.setOnClickListener(v->answerTo(null));replyBar.addView(noReply,new LinearLayout.LayoutParams(dp(48),dp(48)));chatPage.addView(replyBar);
         composer=new LinearLayout(this);composer.setGravity(android.view.Gravity.BOTTOM);composer.setPadding(dp(4),dp(4),dp(4),dp(4));composer.setBackground(shape(surface(),Cards.BIG));chatPage.addView(composer);composer.setVisibility(View.GONE);
         Button plus=button("＋",v->plusMenu());plus.setContentDescription(Lang.t("Attach or create","Anhängen oder erstellen"));plus.setMinWidth(0);plus.setMinimumWidth(0);plus.setPadding(0,0,0,0);plus.setText(Icons.sign(this,R.drawable.ic_plus,Icons.BIG));plus.setBackground(actionBackground(Color.TRANSPARENT,24));composer.addView(plus,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        question=input("Ask GENESIS",false);question.setTextColor(textColor());question.setHintTextColor(secondary());question.setMaxLines(4);composer.addView(question,new LinearLayout.LayoutParams(0,-2,1));
+        question=input("Ask GENESIS",false);question.setBackground(null);/* the bar around it is the field */question.setTextColor(textColor());question.setHintTextColor(secondary());question.setMaxLines(4);composer.addView(question,new LinearLayout.LayoutParams(0,-2,1));
         question.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){if(voiceTurns.pending(voiceTurns.epoch())){voiceTurns.cancelAutomatic();if(voiceReady())voiceState("Draft edited · tap Send when ready.",false);}}
@@ -1538,7 +1538,7 @@ public class MainActivity extends Activity {
         if(text.isEmpty())return;
         if(text.length()>2000){android.widget.Toast.makeText(this,Lang.t("This message is too long (at most 2000 characters). It stays in the bar.","Diese Nachricht ist zu lang (höchstens 2000 Zeichen). Sie bleibt in der Leiste."),android.widget.Toast.LENGTH_LONG).show();return;}
         if(waiting.size()>=WAITING_MAX){status.setVisibility(View.VISIBLE);status.setTextColor(problemColor());status.setText(Lang.t("Five messages are already waiting. Please let me finish first.","Es warten schon fünf Nachrichten. Bitte lass mich erst fertig werden."));return;}
-        waiting.add(text);question.setText("");keepDraft();showWaiting();
+        waiting.add(text);question.setText("");keepDraft();showWaiting();letLookGo();
     }
     /** Waiting messages as dim bubbles at the end of the chat; tap one to take it back. */
     private void showWaiting(){
@@ -1713,7 +1713,7 @@ public class MainActivity extends Activity {
         while(!IMPORT_CANCELLED.get()&&android.os.SystemClock.elapsedRealtime()<until)try{Thread.sleep(150);}catch(InterruptedException stop){Thread.currentThread().interrupt();return;}
     }
     private void giveBack(String text){if(text!=null&&question.getText().toString().trim().isEmpty()){question.setText(text);question.setSelection(question.getText().length());}}
-    private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");if(r.has("error"))giveBack(text);clearLive();clearHers();render(r);showLive(text,r);offerWebInstead(text,r);offerOpenInstead(text,r);quickReplies(text,r);offerFresh(text,r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));showLearned(r.optJSONArray("learned"));semanticIndexSoon();
+    private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");if(r.has("error"))giveBack(text);clearLive();clearHers();render(r);showLive(text,r);offerWebInstead(text,r);offerOpenInstead(text,r);quickReplies(text,r);offerFresh(text,r);checkMyself(r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));showLearned(r.optJSONArray("learned"));semanticIndexSoon();
         org.json.JSONArray history=r.optJSONArray("history");JSONObject latest=history==null||history.length()==0?null:history.optJSONObject(history.length()-1);
         String answer=latest==null?"":latest.optString("answer"),lang=outputLanguage(answer);
         boolean turn=voiceTurns.thinking();boolean allowed=latest!=null&&text.equals(latest.optString("question"))&&VoicePolicy.canAutoRead(turn||automaticVoice(),voiceReady(),latest.optBoolean("incomplete"),latest.optBoolean("excerpt"),latest.optString("problem"),answer);
@@ -1766,10 +1766,9 @@ public class MainActivity extends Activity {
                     // The local model writes a short answer from the fetched sources; citations are checked by the host.
                     runOnUiThread(()->{if(resumed&&requestGeneration==generation)status.setText("Writing an answer from the sources…");});
                     JSONObject local;
-                    try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
-                    catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
+                    local=fromPages(text,result,requestGeneration);
                     if(!local.has("error")){
-                        JSONObject merged=PageAnswer.checked(pages(text,requestGeneration,false,inputLanguage(),android.os.SystemClock.elapsedRealtime()),text,topic,result.getString("synthesis_prompt"),result.optString("grammar"),local);
+                        JSONObject merged=PageAnswer.checked(pages(text,requestGeneration,false,inputLanguage(),android.os.SystemClock.elapsedRealtime(),result),text,topic,result.getString("synthesis_prompt"),result.optString("grammar"),local);
                         if(!merged.has("error")){
                             result.put("answer",merged.getString("answer")).put("origin",result.optString("origin")+" · local model summary, citations checked");
                             if(merged.has("problem"))result.put("problem",merged.getString("problem"));
@@ -1809,6 +1808,7 @@ public class MainActivity extends Activity {
         if(mathFlag){TextView reason=label(problem,14);reason.setTextColor(problemColor());body.addView(reason);body.addView(label("Original model response · review required",12));}
         formattedAnswer(said+(t.optBoolean("excerpt")?"\n[Excerpt]":""));
         if(t.has("unrun")){TextView own=label(t.optString("unrun"),13);own.setTextColor(secondary());body.addView(own);}
+        if(t.optInt("unsure")>0)sureness(t);
         if(!mathFlag&&!problem.isEmpty()){TextView reason=label(problem,13);reason.setTextColor(problemColor());body.addView(reason);}
         if(t.optBoolean("incomplete")){
             boolean stoppedTurn="stopped".equals(t.optString("finish"));
@@ -1819,10 +1819,57 @@ public class MainActivity extends Activity {
         // Preserve the stable details action used by accessibility and emulator smoke tests.
         String provenance=t.optString("origin");
         String provenanceLabel=provenance.startsWith("OpenAI API")?"OpenAI API · review evidence in Answer details":provenance.startsWith("Public research · Groq")?"Online research · review provider evidence":provenance.startsWith("Public research")?"Sources retrieved · not independently verified":provenance.startsWith("Online Groq")?"Advanced online AI · not web-verified":provenance.startsWith("Local llama.cpp")?"Local AI · not web-verified":provenance.contains("Exact local integer verification")?"Exact local calculation":"";
-        if(!provenanceLabel.isEmpty()){TextView sourceLabel=label(provenanceLabel,12);sourceLabel.setTextColor(secondary());body.addView(sourceLabel);}
-        TextView origin=label(Lang.ui("Answer details"),12);origin.setTextColor(secondary());origin.setMinHeight(dp(48));origin.setGravity(android.view.Gravity.CENTER_VERTICAL);origin.setFocusable(true);origin.setBackground(actionBackground(Color.TRANSPARENT));origin.setOnClickListener(v->new PrivateDialogBuilder(this).setTitle("Answer details").setMessage(t.optString("origin")+"\n"+t.optString("created")).setPositiveButton("Close",null).show());body.addView(origin);
+        // Update 78: where it came from and the way to its details stand in one line.
+        LinearLayout foot=new LinearLayout(this);foot.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        if(!provenanceLabel.isEmpty()){TextView sourceLabel=label(provenanceLabel,12);sourceLabel.setTextColor(secondary());foot.addView(sourceLabel,new LinearLayout.LayoutParams(0,-2,1));}
+        TextView origin=label(Lang.ui("Answer details"),12);origin.setTextColor(secondary());origin.setMinHeight(dp(48));origin.setGravity(android.view.Gravity.CENTER_VERTICAL);origin.setFocusable(true);origin.setBackground(actionBackground(Color.TRANSPARENT));origin.setOnClickListener(v->new PrivateDialogBuilder(this).setTitle("Answer details").setMessage(t.optString("origin")+"\n"+t.optString("created")).setPositiveButton("Close",null).show());foot.addView(origin);body.addView(foot);
         body.addView(answerActions(t));
     }
+    /** Update 78: how sure she was of a fact from her own head, and what came out when she looked it up. A tap shows the pages. */
+    private void sureness(final JSONObject t){
+        final JSONObject seen=t.optJSONObject("checked");final String r=seen==null?"":seen.optString("r");final int ten=t.optInt("unsure");final boolean fits=r.equals("fits"),wrong=r.equals("wrong");
+        String words=fits?Lang.t("I looked it up: this is right.","Ich habe nachgesehen: Das stimmt."):wrong?Lang.t("I looked it up: this was wrong. What is right stands below.","Ich habe nachgesehen: Das war falsch. Unten steht, was stimmt.")
+            :r.equals("open")?Lang.t("I looked it up. What I found stands below.","Ich habe nachgesehen. Was ich fand, steht unten."):r.equals("nothing")?Lang.t("I looked it up, but no page says it clearly. Do not rely on this answer.","Ich habe nachgesehen, aber keine Seite sagt es klar. Verlass dich nicht auf diese Antwort.")
+            :Lang.t("I am not sure. About "+ten+" in 10 such answers of mine are right.","Ich bin nicht sicher. Von 10 solchen Antworten stimmen bei mir etwa "+ten+".")+(online?"":Lang.t(" With web access on I look such things up."," Mit eingeschaltetem Web sehe ich so etwas nach."));
+        TextView v=label("",14);v.setText(Icons.line(this,fits?R.drawable.ic_seal_check:wrong?R.drawable.ic_warning_circle:r.isEmpty()?R.drawable.ic_question:R.drawable.ic_magnifying_glass,0f,words));
+        v.setTextColor(fits?accent():wrong?problemColor():secondary());v.setPadding(0,dp(4),0,dp(4));body.addView(v);
+        final org.json.JSONArray pages=seen==null?null:seen.optJSONArray("s");
+        if(fits&&pages!=null&&pages.length()>0){
+            final String[] names=new String[pages.length()];for(int i=0;i<names.length;i++){org.json.JSONArray p=pages.optJSONArray(i);names[i]=p==null?"":p.optString(0)+"\n"+PictureSaver.site(p.optString(1));}
+            touchLine(v,x->new PrivateDialogBuilder(this).setTitle(Lang.t("The pages I read","Die Seiten, die ich gelesen habe")).setItems(names,(d,i)->openBrowser(pages.optJSONArray(i).optString(1))).setNegativeButton(Lang.t("Close","Schließen"),null).show());
+        }
+        if(!r.isEmpty()||!online)return;
+        TextView look=label("",15);look.setText(Icons.line(this,R.drawable.ic_magnifying_glass,0f,Lang.t("Look it up","Nachsehen")));look.setTextColor(accent());look.setTag("look"+t.optInt("id"));
+        touchLine(look,x->{if(stillWorking())return;if(SelfWork.web(this)){lookUp(t.optInt("id"));return;}
+            // On mobile data she reads only when the owner says so each time: the usual search with its question.
+            if(question.getText().toString().trim().isEmpty()){question.setText("Search the web for "+t.optString("question").replaceAll("[?!.]+$",""));sendChat();}});
+        body.addView(look);
+    }
+    private void touchLine(TextView v,View.OnClickListener tap){v.setMinHeight(dp(48));v.setGravity(android.view.Gravity.CENTER_VERTICAL);v.setFocusable(true);v.setBackground(actionBackground(Color.TRANSPARENT));v.setOnClickListener(tap);}
+    /** Update 78: her hands while she looks something up; tests put others in here. */
+    java.util.function.Supplier<Hands> lookHands=()->new QuietHands(this){@Override public boolean windowOpen(){return true;}};
+    private volatile Hands looking;
+    /** She was not sure. With web access on she looks it up by herself, without a window; a message of the owner comes first. */
+    private void checkMyself(JSONObject r){
+        final JSONObject d=r.optJSONObject("doubt");if(d==null)return;gen.show(FaceView.UNSURE);
+        if(!d.optBoolean("alone")||emulator()||voiceTurns.active()||!SelfWork.web(this))return;
+        sessionHandler.postDelayed(()->{if(waiting.isEmpty()&&resumed)lookUp(d.optInt("turn"));},600);
+    }
+    private void lookUp(final int turn){
+        if(busy||closed||!unlocked||!online||turn<1)return;
+        IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
+        final Hands hands=lookHands.get();looking=hands;final View line0=body.findViewWithTag("look"+turn);if(line0!=null)line0.setVisibility(View.GONE);// she is at it; when nothing comes of it the line is back
+        submit(()->{
+            try{return Steps.run(this::call,"look",new JSONObject().put("op","begin").put("turn",turn),hands,()->IMPORT_CANCELLED.get()||looking!=hands,line->runOnUiThread(()->{if(busy&&resumed&&!closed&&looking==hands)status.setText(line);}));}
+            finally{if(looking==hands)looking=null;}
+        },r->{
+            final String end=r.optString("end");DiagLog.add("look",end+" "+r.optString("detail"));
+            if(!r.has("history")){if(line0!=null)line0.setVisibility(View.VISIBLE);refreshStatusCard();return;}
+            render(r);gen.show(end.equals("fits")?FaceView.SURE:end.equals("wrong")?FaceView.SURPRISED:FaceView.READY);
+        });stop.setVisibility(View.VISIBLE);
+    }
+    /** The owner wrote or pressed Stop: the first answer stays as it is, marked as not sure. */
+    private void letLookGo(){final Hands h=looking;if(h!=null){looking=null;h.stop();}}
     private void ownerBubble(String text){TextView q=label(text,16);q.setTextIsSelectable(true);q.setPadding(dp(12),dp(10),dp(12),dp(10));q.setBackground(shape(bubble(),16));LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-2,-2);qp.gravity=android.view.Gravity.END;qp.setMargins(dp(24),dp(12),0,0);body.addView(q,qp);}
     /** Update 78: the small line above something she wrote without being asked. */
     private TextView sheBegan(String title){TextView v=label("",13);v.setText(Icons.line(this,R.drawable.ic_chat_circle_text,0f,title));v.setTextColor(accent());v.setTypeface(Cards.medium());v.setPadding(0,dp(18),0,0);return v;}
@@ -2033,10 +2080,20 @@ public class MainActivity extends Activity {
         return localAnswer(text,tool,requestGeneration,voiceAutomatic,spokenLanguage,localOnly,requestStarted);
     }
     /** Update 78: the chat as PageAnswer needs it: the Python core, the local model (with a fixed form when the prompt has one), a few quick words, and Stop. */
-    private PageAnswer.Host pages(final String text,final int requestGeneration,final boolean voiceAutomatic,final String spokenLanguage,final long requestStarted){
+    /** Update 78: her answer to a prompt with pages, in the form her check needs and with the temperature and reasoning that measured best (plan). Worker thread. */
+    private JSONObject fromPages(String text,JSONObject plan,int requestGeneration)throws Exception{
+        try{return localAnswer(text,asked(plan.getString("synthesis_prompt"),plan.optString("grammar"),plan),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
+        catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;return new JSONObject().put("error",String.valueOf(failed.getMessage()));}
+    }
+    private static JSONObject asked(String prompt,String form,JSONObject way)throws org.json.JSONException{
+        JSONObject ask=new JSONObject().put("needs_model",true).put("model_prompt",prompt).put("grammar",form);
+        return way!=null&&way.has("temperature")?ask.put("temperature",way.optDouble("temperature")).put("think",way.optInt("think")):ask;
+    }
+    private PageAnswer.Host pages(final String text,final int requestGeneration,final boolean voiceAutomatic,final String spokenLanguage,final long requestStarted){return pages(text,requestGeneration,voiceAutomatic,spokenLanguage,requestStarted,null);}
+    private PageAnswer.Host pages(final String text,final int requestGeneration,final boolean voiceAutomatic,final String spokenLanguage,final long requestStarted,final JSONObject way){
         return new PageAnswer.Host(){
             @Override public JSONObject call(String command,JSONObject data)throws Exception{return MainActivity.this.call(command,data);}
-            @Override public JSONObject write(String prompt,String form)throws Exception{return localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",prompt).put("grammar",form),requestGeneration,voiceAutomatic,spokenLanguage,false,requestStarted);}
+            @Override public JSONObject write(String prompt,String form)throws Exception{return localAnswer(text,asked(prompt,form,way),requestGeneration,voiceAutomatic,spokenLanguage,false,requestStarted);}
             @Override public String words(String prompt)throws Exception{return creationText(prompt,40,60,null,null);}
             @Override public boolean stopped(){return IMPORT_CANCELLED.get();}
         };
@@ -2126,6 +2183,7 @@ public class MainActivity extends Activity {
         GenerationPolicy policy=GenerationPolicy.forProfile(text,tool.optBoolean("continuation"),preference,hot||constrained||savePower);
         // Voice replies must start quickly: no private reasoning phase.
         if(voiceAutomatic&&policy.thinkBudget>0)policy=GenerationPolicy.forProfile(text,tool.optBoolean("continuation"),"compact",true);
+        if(tool.has("temperature"))policy=policy.way(tool.optDouble("temperature"),hot||constrained||savePower?0:tool.optInt("think"));
         if(!ModelCatalog.thinks(file.length()))policy=policy.direct();
         final int thinkShown=policy.thinkBudget;
         final int kvMb=GenerationPolicy.kvBudgetMb(memory.availMem,file.length(),warm,constrained||hot||savePower);
@@ -2170,6 +2228,7 @@ public class MainActivity extends Activity {
             if(kept.isEmpty())throw ex;
             return new JSONObject().put("answer",kept).put("stopped",true).put("native_model",true).put("model_name",model.optString("name",model.optString("architecture"))).put("origin","Local llama.cpp").put("runtime",new JSONObject().put("millis",(int)Math.min(900000,elapsed[0])).put("tokens",Math.min(8192,count[0])).put("reused",reused[0]).put("finish","stopped"));
         }
+        final org.json.JSONArray sure=Steps.numbers(NativeChat.sureness());// Update 78: how certain she was of every word; her head turns it into "right about 7 times out of 10"
         // Only the answer is shown and saved; the private reasoning is discarded.
         Reasoning split=Reasoning.split(result);
         String answer=split.answer.trim();
@@ -2181,7 +2240,7 @@ public class MainActivity extends Activity {
             JSONObject u=call("facts_used",ask);
             if(!u.has("error")&&!u.optString("footer").isEmpty()&&answer.length()+u.optString("footer").length()<15900){factsUsed=u.optInt("used");reportUsed=u.optBoolean("report");answer=answer+"\n\n"+u.optString("footer");}
         }
-        return new JSONObject().put("answer",answer).put("native_model",true).put("model_name",model.optString("name",model.optString("architecture"))).put("origin","Local llama.cpp").put("runtime",new JSONObject().put("millis",elapsed[0]).put("tokens",count[0]).put("reused",reused[0]).put("finish",finish[0]).put("first_ms",first[0]).put("prepare_ms",prepare[0]).put("history_turns",historyTurns).put("budget_tokens",policy.tokens).put("prompt_tokens",promptCount[0]).put("preflight_ms",preflightMs).put("cached_tokens",cachedCount[0]).put("think_budget",policy.thinkBudget).put("thinking",GenerationPolicy.effortName(policy.thinkBudget)).put("reasoned",!split.thinking.isEmpty()).put("key_facts",factsUsed).put("own_report",reportUsed).put("task",policy.task.name().toLowerCase(java.util.Locale.ROOT)));
+        return new JSONObject().put("answer",answer).put("native_model",true).put("model_name",model.optString("name",model.optString("architecture"))).put("origin","Local llama.cpp").put("runtime",new JSONObject().put("millis",elapsed[0]).put("tokens",count[0]).put("reused",reused[0]).put("finish",finish[0]).put("first_ms",first[0]).put("prepare_ms",prepare[0]).put("history_turns",historyTurns).put("budget_tokens",policy.tokens).put("prompt_tokens",promptCount[0]).put("preflight_ms",preflightMs).put("cached_tokens",cachedCount[0]).put("think_budget",policy.thinkBudget).put("thinking",GenerationPolicy.effortName(policy.thinkBudget)).put("reasoned",!split.thinking.isEmpty()).put("key_facts",factsUsed).put("own_report",reportUsed).put("task",policy.task.name().toLowerCase(java.util.Locale.ROOT)).put("sure",sure));
     }
 
     private android.content.SharedPreferences modelPrefs(){return getSharedPreferences("genesis_models",MODE_PRIVATE);}
@@ -3481,10 +3540,9 @@ public class MainActivity extends Activity {
             if(result.has("synthesis_prompt")&&!IMPORT_CANCELLED.get()&&localModelReady()){
                 runOnUiThread(()->{if(resumed&&requestGeneration==generation)status.setText(Lang.t("Writing a summary of the page…","Schreibe eine Zusammenfassung der Seite…"));});
                 JSONObject local;
-                try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
-                catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
+                local=fromPages(text,result,requestGeneration);
                 if(!local.has("error")){
-                    JSONObject merged=PageAnswer.checked(pages(text,requestGeneration,false,inputLanguage(),android.os.SystemClock.elapsedRealtime()),text,result.optString("topic"),result.getString("synthesis_prompt"),result.optString("grammar"),local);
+                    JSONObject merged=PageAnswer.checked(pages(text,requestGeneration,false,inputLanguage(),android.os.SystemClock.elapsedRealtime(),result),text,result.optString("topic"),result.getString("synthesis_prompt"),result.optString("grammar"),local);
                     if(!merged.has("error"))result.put("answer",merged.getString("answer")).put("origin",result.optString("origin")+" · local model summary");
                 }
             }
@@ -3514,23 +3572,20 @@ public class MainActivity extends Activity {
             if(result.has("synthesis_prompt")&&!IMPORT_CANCELLED.get()&&localModelReady()){
                 runOnUiThread(()->{if(resumed&&requestGeneration==generation)status.setText(task?Lang.t("Writing the report…","Schreibe den Bericht…"):Lang.t("Writing the answer from the pages…","Schreibe die Antwort aus den Seiten…"));});
                 JSONObject local;
-                try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
-                catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
+                local=fromPages(text,result,requestGeneration);
                 // Update 43: the browser view has just given its memory back; a short wait and one more try usually is enough.
                 if(local.optString("error").contains("RAM")&&!IMPORT_CANCELLED.get()){
                     DiagLog.add("memory","summary: first try had too little memory, trying once more");System.gc();pause(3500);
-                    try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
-                    catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
+                    local=fromPages(text,result,requestGeneration);
                 }
                 // Update 74: she reads more pages now, so the browser needs longer to give its memory back: one more try after a longer wait, with the model fully unloaded first.
                 if(local.optString("error").contains("RAM")&&!IMPORT_CANCELLED.get()){
                     DiagLog.add("memory","summary: second try had too little memory, waiting longer");if(NativeChat.AVAILABLE)NativeChat.release();System.gc();pause(9000);
-                    try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
-                    catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
+                    local=fromPages(text,result,requestGeneration);
                 }
                 if(local.has("error")){DiagLog.add("search","no summary: "+local.optString("error"));result.put("problem",Lang.t("No summary this time: ","Diesmal keine Zusammenfassung: ")+local.optString("error"));}
                 if(!local.has("error")){
-                    JSONObject merged=PageAnswer.checked(pages(text,requestGeneration,false,inputLanguage(),android.os.SystemClock.elapsedRealtime()),text,topic,result.getString("synthesis_prompt"),result.optString("grammar"),local);
+                    JSONObject merged=PageAnswer.checked(pages(text,requestGeneration,false,inputLanguage(),android.os.SystemClock.elapsedRealtime(),result),text,topic,result.getString("synthesis_prompt"),result.optString("grammar"),local);
                     if(!merged.has("error")){
                         result.put("answer",merged.getString("answer")).put("origin",result.optString("origin")+" · written by the local model, citations checked");
                         if(merged.has("problem"))result.put("problem",merged.getString("problem"));
