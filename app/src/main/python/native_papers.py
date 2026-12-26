@@ -165,9 +165,10 @@ def language(text):
 _LIGHT = frozenset('''der die das den dem des ein eine einen einem einer eines und oder aber auch nur noch schon sehr mehr dass daß ist sind war waren bin bist hat habe haben hast hatte wird werden wurde kann können kannst muss müssen musst soll sollen ich du er sie es wir ihr
  mich mir dich dir ihn ihm ihnen uns euch mein meine meinen meinem meiner dein deine deinen deinem deiner sein seine ihre ihren ihrem ihrer unser unsere wie was wer wen wem wann warum wieso wo welche welcher welches welchen welchem ob wenn als mit von vom zum zur bei beim aus auf für über unter nach vor bitte
  mal doch denn dann hier dort in im an am zu um so sich man gibt steht stehen dokument seite viel viele etwas alle alles dieser diese dieses diesem diesen eigentlich genau darf dürfen
- beträgt betragen betrug lautet lauten beläuft belaufen ganz ganze ganzen ganzer ganzes bis ab seit je pro
+ beträgt betragen betrug lautet lauten beläuft belaufen ganz ganze ganzen ganzer ganzes bis ab seit je pro ja nein nicht nichts kein keine keinen keinem keiner keines sowie
  the that this these those with from what which where when how who whom why are was were has have had does did do not you your yours can could would should will for into about our ours its his her their they them she him out please there here than then and or a an of to in on is it be at by as if my me i we
- document page much many any all some per'''.split())
+ document page much many any all some per yes no until
+'''.split())
 # Words of letters, contracts and manuals that ask for the same thing. Written as they are said; their common part counts.
 _SAME = [line.split() for line in '''zahlen bezahlen überweisen fällig betrag abgebucht nachzahlung nachforderung zahlbar
 schulden forderung nachzahlung betrag offen
@@ -178,6 +179,7 @@ säumniszuschlag verspätungszuschlag mahngebühr verzugszinsen
 prämie beitrag
 eigenanteil selbstbehalt selbstbeteiligung zuzahlung
 kosten preis betrag gebühr beitrag teuer summe entgelt tarif
+insgesamt gesamt gesamtpreis gesamtbetrag summe zusammen
 kündigen kündigung beenden laufzeit widerruf
 laufzeit vertragsdauer dauer
 frist spätestens fällig termin datum
@@ -233,6 +235,8 @@ adresse anschrift
 geburtstag geburtsdatum
 medikament arzneimittel tablette medizin
 krank krankheit erkrankung krankmeldung arbeitsunfähigkeit
+ordnung unauffällig normal
+okay normal fine
 urlaub erholungsurlaub ferien
 rabatt skonto nachlass ermäßigung
 strafe bußgeld verwarnungsgeld
@@ -264,6 +268,7 @@ clothes clothing jacket shoes
 trip excursion journey visit
 electricity power energy
 cost price fee charge
+total altogether sum overall
 cancel cancellation terminate termination notice
 phone call number hotline contact
 warranty guarantee
@@ -288,6 +293,9 @@ meeting appointment
 end finish'''.split('\n')]
 
 
+_JOINED = re.compile(r'\b(wi|[estux])[-‑](?=[^\W\d_])')      # "Wi-Fi" is "wifi", "E-Mail" is "email"
+
+
 class Tongue:
     """How words of a language are compared: "Kündigungsfrist" has to do with "kündigen" and with "Frist"."""
 
@@ -301,7 +309,7 @@ class Tongue:
 
     def words(self, text):
         """The stems of the words that mean something, and names such as "E18" or "HbA1c". Plain numbers are compared elsewhere."""
-        return [self.stem(w) if w.isalpha() else w for w in re.findall(r'[^\W_]+', text.casefold()) if len(w) >= 2 and w not in _LIGHT and not w.isdigit()]
+        return [self.stem(w) if w.isalpha() else w for w in re.findall(r'[^\W_]+', _JOINED.sub(r'\1', text.casefold())) if len(w) >= 2 and w not in _LIGHT and not w.isdigit()]
 
     @staticmethod
     def like(a, b):
@@ -328,7 +336,7 @@ class Tongue:
         out = set()
         for row in self.same:
             for w in row:
-                if self.like(w, stem) >= 0.9 or self.like(stem, w) >= 0.9 or (stem.endswith(w) and len(w) >= 4 if strict else self.like(w, stem) >= 0.8 or self.like(stem, w) >= 0.8):
+                if self.like(w, stem) >= 0.9 or self.like(stem, w) >= 0.9 or stem.startswith(w) and len(w) >= 4 and len(stem) - len(w) <= 2 or (stem.endswith(w) and len(w) >= 4 if strict else self.like(w, stem) >= 0.8 or self.like(stem, w) >= 0.8):
                     out.update(row)
                     if len(stem) - len(w) >= 3 and stem.endswith(w):
                         out.update(stem[:-len(w)] + o for o in row)
@@ -362,6 +370,7 @@ class Paper:
             for w in p.words | {'#' + n for n in re.findall(r'(?<![\w])\d+(?!\w)', p.text)}:
                 self.where.setdefault(w, []).append(i)
         self.over, tops = [set(self.tongue.words(h)) for h in self.heads], {}
+        self.about = set(self.tongue.words(self.heads[1])) if len(self.heads) > 1 and len(self.pages) <= 12 else set()      # what a short document is about: every place of it speaks of this
         for i, p in enumerate(self.pieces):
             if p.over:
                 tops.setdefault((p.page, p.part, p.over), []).append(i)
@@ -407,6 +416,13 @@ class Paper:
         """A rare word tells more about a place than one that stands everywhere; a word that is nowhere weighs as much as a rare one."""
         n = len(self.where.get(stem, ()))
         return math.log(1 + (len(self.pieces) - n + 0.5) / (n + 0.5)) if n else math.log(1 + (len(self.pieces) + 0.5) / 1.5)
+
+    def above(self, i):
+        """The sentence or heading a list hangs on: "Not insured are:" belongs to every point below it."""
+        p, k = self.pieces[i], i
+        while k and self.pieces[k].kind == 'i' and self.pieces[k].head == p.head:
+            k -= 1
+        return k if k != i and self.pieces[k].kind in 'ph' and self.pieces[k].head == p.head else None
 
     def label(self, i):
         """What a row of a table is about: the words of its first cell."""
@@ -569,6 +585,18 @@ def _around(paper, i):
         return rows if sum(len(pieces[k].text) for k in rows) <= 700 else rows[:3]
     if p.kind == 'h':
         return [i] + [k for k in range(i + 1, min(i + 5, len(pieces))) if pieces[k].head == p.head]
+    if p.kind == 'i':
+        above, b = paper.above(i), i
+        while b + 1 < len(pieces) and pieces[b + 1].kind == 'i' and pieces[b + 1].head == p.head:
+            b += 1
+        points = sorted((k for k in range((above if above is not None else max(0, i - 9)) + 1, b + 1) if k != i and pieces[k].kind == 'i'), key=lambda k: abs(k - i))
+        out, used = [k for k in (above, i) if k is not None], 0
+        for k in points:                                 # the points around it, as long as the list is short
+            used += len(pieces[k].text)
+            if used > 700:
+                break
+            out.append(k)
+        return out
     return [i] + [k for k in (i + 1, i - 1) if 0 <= k < len(pieces) and pieces[k].head == p.head and pieces[k].kind not in 'eh']
 
 
@@ -595,12 +623,14 @@ class Place:
     def __init__(self, paper, i, picked):
         p = paper.pieces[i]
         self.i, self.near = i, [k for k in (i - 1, i + 1) if k in picked and paper.pieces[k].head == p.head and (paper.pieces[k].kind == 'p' or p.kind == 'p' and paper.pieces[k].kind in 'il')]
+        above = paper.above(i)
+        self.near += [above] if above is not None and above not in self.near else []
         self.goes_on = [k for k in self.near if p.kind == paper.pieces[k].kind == 'p']
         self.words = {w: 1.0 for w in p.words}
         for k in self.near:
             for w in paper.pieces[k].words:
                 self.words.setdefault(w, 0.7)
-        for w in list(paper.over[p.head]) + (paper.tongue.words(p.over) if p.over else []):
+        for w in list(paper.over[p.head]) + (paper.tongue.words(p.over) if p.over else []) + list(paper.about):
             self.words.setdefault(w, 0.6)
         self.paper = paper
 
@@ -636,6 +666,15 @@ _CLAUSES = re.compile(ears._CLAUSE.pattern + r'|\s\|\s|\s+(?:(?:oder|und|or|and)
                       r'|\s+und\s+(?=[a-zäöüß]+\s+(?:\w+\s+){0,2}(?:nicht|kein\w*)\b)|\s+and\s+(?=(?:do|does|did|is|are|was|were|will|would|can|cannot|could|may|must|should|has|have|had)\b)')
 
 
+_BAN = re.compile(r'(?i)\b(?:verboten|untersagt|ausgeschlossen|ausgenommen|unzulässig|unmöglich|forbidden|prohibited|excluded|banned|impossible)\b')
+_LET = re.compile(r'(?i)\b(?:erlaubt|erlaubnis|gestattet|zustimmung|verboten|untersagt|darf|dürfen|darfst|may|allowed|permitted|permission|consent|forbidden|prohibited|must\s+not)\b')
+
+
+def _negative(text):
+    """Does it say no? "Forbidden" says it without a "not", and "not forbidden" does not."""
+    return bool(ears._NOT.search(text)) != bool(_BAN.search(text))
+
+
 def _beside(sentence, a, b):
     """The part of a sentence between commas and "and" that holds the number from a to b."""
     cuts = [0] + [m.end() for m in re.finditer(r'[,;:]\s|\s(?:und|and|sowie|aber|but|während|while)\s', sentence)] + [len(sentence)]
@@ -649,7 +688,7 @@ class Proof:
         self.paper, self.picked = paper, picked
         inside = set(picked)
         self.places = [Place(paper, i, inside) for i in picked if paper.pieces[i].kind != 'h' or len(picked) == 1]
-        self.asked, self.question = self._weights(question), amounts.Known(question)
+        self.asked, self.question, self.asks = self._weights(question), amounts.Known(question), question.casefold()
 
     def _weights(self, text):
         paper, new = self.paper, 0.5 * math.log(1 + (len(self.paper.pieces) + 0.5) / 1.5)
@@ -665,6 +704,13 @@ class Proof:
         marks, words = amounts.marks(sentence), self._weights(amounts.without(sentence))
         need = [(a, b, o, u) for a, b, o, u in marks if not self.question.has(o, u) and (re.search(r'\d', sentence[a:b]) or not all(t in ('n1', 'n2') for tags in o for t in tags))]
         numbers, rows = [(o, u) for _, _, o, u in need], []
+        made = [] if foreign else [w for w in absent(self.paper, sentence) if w.casefold() not in self.asks]
+        if len(made) > 1:                                # things that stand nowhere in the document are made up
+            return []
+        words.update({w: 2 * words[w] for w in self.paper.tongue.words(' '.join(made)) if w in words})
+        together = self._together(words) if not numbers and not foreign else None
+        if together is not None:
+            return together
         for p in self.places:
             share, asked, held = p.share(words), p.share(self.asked), [p.holds(o, u) for o, u in numbers]
             more = sum(1 for w in self.paper.label(p.i) if not any(self.paper.tongue.like(w, x) >= 0.8 for x in words))      # "Baumwolle" is the row "Baumwolle" and not "Baumwolle Eco"
@@ -684,6 +730,55 @@ class Proof:
             found.append(best)
         out = {p.i: share for _, share, _, p in found}
         return list(out) if len(out) <= 3 and sum(out.values()) >= 0.5 and (foreign or self._in_order(sentence, [r[3] for r in found])) else []
+
+    def _together(self, words):
+        """The places of a sentence that sums up several points of one list or rows of one table: "Bring your card, a list of your medicines and flat shoes." None when it is no such sentence,
+        [] when it says something of a row that does not stand in it: "Raised are glucose and creatinine" when creatinine is not."""
+        paper, groups = self.paper, {}
+        within = lambda w, some: any(paper.tongue.like(w, o) >= 0.8 for o in some)
+        for p in self.places:
+            piece = paper.pieces[p.i]
+            if piece.kind in 'ir':
+                groups.setdefault((piece.kind, piece.head, piece.page, piece.part) if piece.kind == 'r' else (piece.kind, piece.head, paper.above(p.i)), []).append(p)
+        for (kind, *_), group in groups.items():
+            own = {p.i: {w for w in words if within(w, paper.pieces[p.i].words)} for p in group}
+            share = sum(v * max(p.says(w) for p in group) for w, v in words.items()) / (sum(words.values()) or 1)
+            if share < 0.6 or max(p.share(words) for p in group) >= 0.8 * share:      # one of them says it alone
+                continue
+            use = [p for p in group if own[p.i]]
+            if kind == 'r':
+                names = {w for p in group for w in paper.label(p.i)}
+                use = [p for p in use if paper.label(p.i) and all(within(w, words) for w in paper.label(p.i))]
+                more = {w for w in words if not within(w, names) and any(w in s for s in own.values())}
+                if len(use) >= 2 and not all(w in own[p.i] for w in more for p in use):
+                    return []
+            if len(use) >= 2:
+                return [p.i for p in use]
+        return None
+
+    def only_repeats(self, sentence, i):
+        """Is it just the question once more, with a word in it that the place does not say? "Yes, we have to pack towels." proves nothing when the place only says that there are towels."""
+        paper, like, words = self.paper, self.paper.tongue.like, self._weights(amounts.without(sentence))
+        if _LET.search(sentence) and _LET.search(paper.pieces[i].text):      # "may we bring our dog?" and "pets are not allowed": what the document never says does not count
+            words = {w: v for w, v in words.items() if _matches(paper, w) or _alike(paper, w)}
+        return bool(words) and all(any(like(w, a) >= 0.8 or like(a, w) >= 0.8 for a in self.asked) for w in words) and all(self.question.has(o, u) for _, _, o, u in amounts.marks(sentence)) \
+            and next(p for p in self.places if p.i == i).share(words) < 0.68
+
+    def beside_the_point(self, rows):
+        """Has the answer nothing at all to do with the question, although another place has? A small model likes to copy a sentence that is near."""
+        paper, like = self.paper, self.paper.tongue.like
+        said = set(paper.tongue.words(' '.join(s for s, _ in rows)))
+        for s, places in rows:
+            for i in places:
+                p, mine = paper.pieces[i], self._weights(amounts.without(s))
+                parts = [p.text] if p.kind != 'p' else [p.text[a:b] for a, b in phrases.sentences(p.text)]
+                best = max(parts, key=lambda x: sum(v for w, v in mine.items() if any(like(w, o) >= 0.8 for o in paper.tongue.words(x))))
+                above = paper.above(i)
+                said |= set(paper.tongue.words(' '.join((best, paper.heads[p.head], p.over, paper.pieces[above].text if above is not None else ''))))
+        if not self.asked or any(like(w, o) >= 0.6 or o in _alike(paper, w) for w in self.asked for o in said):
+            return False
+        whole = sum(self.asked.values())
+        return any(sum(v for w, v in self.asked.items() if any(like(w, o) >= 0.8 for o in p.words)) >= 0.6 * whole for p in self.places)
 
     def _in_order(self, sentence, places):
         """Do the names stand in the same order as their numbers? "The basic price is 894.21 €, the energy price 154.80 €" has them the wrong way round."""
@@ -730,16 +825,23 @@ class Proof:
         return bool(place) and all(self.question.has(o, u) or place.holds(o, u) for a, b, o, u in amounts.marks(sentence) if re.search(r'\d', sentence[a:b]))
 
     def turned(self, sentence, i):
-        """True when the sentence says "not" and the place does not, or the other way round."""
-        paper, p = self.paper, next(p for p in self.places if p.i == i)
-        words, no = set(paper.tongue.words(sentence)), bool(ears._NOT.search(sentence))
-        most, said = {True: 0.0, False: 0.0}, {True: set(), False: set()}
-        for k in [i] + p.near:
+        """True when a part of the sentence says "not" and the place does not, or the other way round."""
+        place = next(p for p in self.places if p.i == i)
+        return any(self._turned(part, place) for part in _CLAUSES.split(sentence))
+
+    def _turned(self, part, p):
+        paper, like = self.paper, self.paper.tongue.like
+        words, no = set(paper.tongue.words(part)), _negative(part)
+        most, said, above = {True: 0.0, False: 0.0}, {True: set(), False: set()}, paper.above(p.i)
+        rules = paper.pieces[above].text if above is not None else paper.heads[paper.pieces[p.i].head]
+        for k in [p.i] + p.near:
             for clause in _CLAUSES.split(paper.pieces[k].text):
-                same, here = bool(ears._NOT.search(clause)) == no, set(paper.tongue.words(clause))
-                weight = sum(paper.worth(w) for w in words if any(paper.tongue.like(w, o) >= 0.6 for o in here))
+                same, here = (_negative(clause) != (k == p.i and above is not None and _negative(rules))) == no, set(paper.tongue.words(clause))      # a point of a list below "Do not take it:"
+                weight = sum(paper.worth(w) for w in words if any(like(w, o) >= 0.6 for o in here))
                 if weight > most[same]:
                     most[same], said[same] = weight, here
+        if _negative(rules) and any(like(w, o) >= 0.6 for w in words for o in paper.tongue.words(rules)):
+            return not no                                # "Not insured:" stands above it, and the sentence says "is insured"
         if most[True] >= 0.6 * most[False]:
             return False
         return no or not (said[False] - words and words & said[True] - said[False])
@@ -815,7 +917,7 @@ _COUNTS = (r'\d|\b(?:zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf
 _FITS = [(re.compile(r'(?i)' + ask), re.compile(r'(?i)' + sign)) for ask, sign in (
     (r'\bwie\s?viel\w*|\bwie\s+(?:hoch|teuer|alt|schwer|groß|weit|lange?|breit|tief|heiß|warm|kalt|schnell|oft|häufig)\b|\bwas\s+kostet|\bhow\s+(?:much|many|high|old|heavy|large|big|wide|deep|tall|far|long|often|fast|hot|expensive)\b|\bwhat\s+does\b.*\bcost', _COUNTS),
     (r'\bwann\b|\bwhen\b|\bwelche[nmrs]?\s+(?:tag|datum|monat|jahr|uhrzeit)|\bwhat\s+(?:day|date|time|month|year)', _COUNTS + r'|\b(?:\w+tags?|mittwochs?|\w+days?|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december|heute|morgen|gestern|today|tomorrow|now|jetzt|'
-     r'nach|vor|während|sobald|wenn|falls|bei|beginn|anfang|ende|frühjahr|frühling|sommer|herbst|winter|after|before|during|when|if|until|beginning|end|spring|summer|autumn|' + _SPAN_OF + r'\w*)\b'))]
+     r'nach|vor|während|sobald|wenn|falls|bei|beginn|anfang|ende|schluss|zuerst|zuletzt|danach|vorher|erst|später|frühjahr|frühling|sommer|herbst|winter|after|before|during|when|if|until|beginning|end|first|last|later|then|spring|summer|autumn|' + _SPAN_OF + r'\w*)\b'))]
 _FITS += [(re.compile(r'(?i)' + ask), re.compile(r'(?i)' + sign)) for ask, sign in (
     (r'\bwie\s+alt\b|\bhow\s+old\b', r'\b(?:\w*' + _SPAN_OF + r'\w*|alt|old|\w+jährig\w*|geb\w*|born|\d{4})\b'),
     (r'\bwie\s+schwer\b|\bhow\s+heavy\b', r'\d\s?(?:kg|g|t|lbs?)\b|\b(?:\w*kilo\w*|\w*gramm\w*|\w*grams?|tonnen?|tons?|pfund|pounds?)\b'),
@@ -869,10 +971,16 @@ def _there_task(paper, picked, question):
     return _source(paper, picked) + 'Question: ' + question + '\nIs the answer to this question in the text? Write only "in the text" or "not in the text".'
 
 
+_ASKING = r'(?:wann|wo|wer|wie|was|wohin|woher|warum|welche\w*|when|where|who|how|what|which|why)'
+_TWO = re.compile(r'(?i)\b' + _ASKING + r'\b[^?]*,?\s(?:und|and)\s(?:\w+\s)?' + _ASKING + r'\b|^(?!\W*' + _ASKING + r'\b)[^?]+,?\s(?:und|and)\s(?:(?:bis|ab|seit|until|by|from|since)\s)?' + _ASKING + r'\b')
+
+
 def _question_task(paper, picked, question, foreign):
     if foreign:
         return _source(paper, picked) + ('Frage: ' + question + '\nSchreib zuerst den Satz aus dem Text ab, der diese Frage beantwortet. Schreib dahinter in einer neuen Zeile „Antwort:“ und die Antwort auf Deutsch in einem oder zwei kurzen Sätzen, nur mit dem, was im Text steht.' if _de()
                                          else 'Question: ' + question + '\nFirst copy the sentence of the text that answers this question. Then write in a new line "Answer:" and the answer in English in one or two short sentences, only with what the text says.')
+    if _TWO.search(question):                            # "when and where?": otherwise she forgets the second half
+        return _source(paper, picked) + ('Diese Frage hat zwei Teile. Beantworte beide auf Deutsch in zwei kurzen Sätzen, nur mit dem, was im Text steht: ' if _de() else 'This question has two parts. Answer both in English in two short sentences, only with what the text says: ') + question
     return _source(paper, picked) + ('Beantworte diese Frage auf Deutsch in einem oder zwei kurzen Sätzen, nur mit dem, was im Text steht: ' if _de() else 'Answer this question in English in one or two short sentences, only with what the text says: ') + question
 
 
@@ -883,6 +991,15 @@ def _said(draft):
     return re.sub(r'(?m)^\s*(?:[-–•*]|\|)\s*', '', text).replace(' | ', ', ').strip()
 
 
+def _days(text):
+    """Days the way her language writes them: "5 March" is "5. März" in a German answer."""
+    for a, b, day in reversed(amounts.dates(text)):
+        if re.search(r'[^\W\d_]', text[a:b]) and len(re.findall(r'\d+', text[a:b])) == 1 + bool(day[0] and day[2]):
+            end = text[b - 1] if text[b - 1] == ',' or text[b - 1] == '.' and b == len(text) else ''
+            text = text[:a] + amounts.day_name(day, _de()) + end + text[b:]
+    return text
+
+
 def answer(paper, draft, picked, question, foreign=False):
     """The checked answer: every sentence stands in the document, with the page that says it."""
     text, quote, out, yes, nothing = _said(draft), [], [], '', False
@@ -890,6 +1007,7 @@ def answer(paper, draft, picked, question, foreign=False):
     if foreign:                                          # she has copied the place first; it is in the language of the document, so it can be found
         *before, text = re.split(r'(?i)(?:antwort|answer)\s*:', text)
         quote = proof.places_for(' '.join(' '.join(before).split()), False) if before else []
+        text = _days(text)
     text = _LEAD.sub('', text.strip())
     for a, b in phrases.sentences(text):
         s = ' '.join(text[a:b].split())
@@ -901,12 +1019,12 @@ def answer(paper, draft, picked, question, foreign=False):
             yes = s.rstrip('.,! ')                       # "Ja." alone proves nothing; the sentence behind it has to
             continue
         places = quote if quote and proof.numbers_at(bare, quote[0]) else proof.places_for(bare, foreign)
-        if not places or not foreign and proof.turned(bare, places[0]):
+        if not places or not foreign and (proof.turned(bare, places[0]) or proof.only_repeats(bare, places[0])) or foreign and language(s) == paper.language or any(set(paper.tongue.words(s)) == set(paper.tongue.words(o)) and places == at for o, at in out):
             continue
         if yes:
             s, yes = yes + ', ' + (s[0].lower() + s[1:] if re.match(r'(?:Du|Sie|Das|Die|Der|Für|Es|Eine?n?|You|The|It|This|A)\b', s) else s), ''
         out.append((s, places))
-    if out and fits(question, ' '.join(s for s, _ in out)):
+    if out and fits(question, ' '.join(s for s, _ in out)) and (foreign or not proof.beside_the_point(out)):
         at = [i for _, places in out for i in places]
         return {'text': _with_pages(paper, out), 'points': _shown(paper, at), 'found': True, 'at': at}
     return {'found': False, 'nothing': nothing or not text, 'at': []}
