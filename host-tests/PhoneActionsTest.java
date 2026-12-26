@@ -82,7 +82,7 @@ public final class PhoneActionsTest {
         ok(PhoneActions.pick("YouTube", apps) == 1 && PhoneActions.pick("youtube music", apps) == 2 && PhoneActions.pick("whats app", apps) == 4, "the exact app wins, written loosely or not");
         ok(PhoneActions.pick("Einstell", apps) == 5 && PhoneActions.pick("Internet", apps) == 6 && PhoneActions.pick("Store", apps) == 9, "the beginning or a clear part of the name is enough");
         ok(PhoneActions.pick("Netflix", apps) == -1 && PhoneActions.pick("a", apps) == -1 && PhoneActions.pick("dich mir gegenüber", apps) == -1 && PhoneActions.pick("me", apps) == -1, "an app that is not installed is never guessed");
-        Lang.set("de", "de");
+        Lang.set("de");
         ok(PhoneActions.said(PhoneActions.detect("Navigiere nach Berlin"), null).equals("Ich starte die Route nach: Berlin") && PhoneActions.said(PhoneActions.detect("Öffne YouTube"), "YouTube").equals("Ich öffne YouTube.") && PhoneActions.said(PhoneActions.detect("Timer für 10 Minuten"), null).contains("10 Min.") && PhoneActions.said(PhoneActions.detect("Stell einen Wecker auf 7:05"), null).contains("07:05") && PhoneActions.said(PhoneActions.detect("Ruf 112 an"), null).contains("startest du selbst"), "she says what she hands over, and that a call is started by the owner");
         System.out.println(n + " phone action checks passed");
     }

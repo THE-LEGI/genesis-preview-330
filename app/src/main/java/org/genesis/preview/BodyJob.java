@@ -40,7 +40,7 @@ public final class BodyJob extends JobService {
             try {
                 SelfWork.look(c, false);                             // Update 78: can she go on with her own work?
                 if (Body.watching(c)) {
-                    Lang.set(c.getSharedPreferences("MainActivity", MODE_PRIVATE).getString("ui_language", Lang.SYSTEM), java.util.Locale.getDefault().getLanguage());
+                    SelfWork.language(c);
                     List<BodyRules.Finding> serious = Body.serious(c);
                     if (!serious.isEmpty()) tell(c, serious.get(0));
                     String week = Body.weekDue(c);

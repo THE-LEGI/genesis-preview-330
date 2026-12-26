@@ -42,9 +42,9 @@ public final class ViewerRulesTest {
         ok("https://192.168.1.1".equals(ViewerRules.typed("192.168.1.1")) && !ViewerRules.allowed(ViewerRules.typed("192.168.1.1")) && !ViewerRules.allowed(ViewerRules.typed("http://router.local/")), "a typed home address is recognised and not opened");
         ok(ViewerRules.goesOn(206, "bytes 500-999/1000", 500, 1000) && ViewerRules.goesOn(206, "bytes 500-999/*", 500, 1000) && ViewerRules.goesOn(206, "bytes 500-999/1000", 500, -1), "a stopped download goes on with exactly the missing part");
         ok(!ViewerRules.goesOn(200, "bytes 500-999/1000", 500, 1000) && !ViewerRules.goesOn(206, "bytes 0-999/1000", 500, 1000) && !ViewerRules.goesOn(206, "bytes 500-1999/2000", 500, 1000) && !ViewerRules.goesOn(206, null, 500, 1000) && !ViewerRules.goesOn(206, "bytes 0-9/10", 0, 10), "otherwise it starts again, also when the file has become another one");
-        Lang.set("en", "en");
+        Lang.set("en");
         ok("a few seconds left".equals(ViewerRules.left(3)) && "about 10 s left".equals(ViewerRules.left(8)) && "about 40 s left".equals(ViewerRules.left(31)) && "about 90 s left".equals(ViewerRules.left(89)) && "about 2 min left".equals(ViewerRules.left(90)) && "about 60 min left".equals(ViewerRules.left(3599)) && "about 1 h left".equals(ViewerRules.left(3700)) && "about 2 h 10 min left".equals(ViewerRules.left(7700)), "the time that is left, in readable steps");
-        Lang.set("de", "de"); ok("noch etwa 2 Min.".equals(ViewerRules.left(100)) && "noch etwa 20 s".equals(ViewerRules.left(11)), "the same in German");
+        Lang.set("de"); ok("noch etwa 2 Min.".equals(ViewerRules.left(100)) && "noch etwa 20 s".equals(ViewerRules.left(11)), "the same in German");
         System.out.println(n + " viewer rule checks passed");
     }
 }

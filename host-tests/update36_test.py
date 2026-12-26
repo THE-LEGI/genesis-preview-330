@@ -36,7 +36,7 @@ ok(items[3]['best']==['https://example.org/photos/linked.png'],'a link to anothe
 ok(items[4]['best'][0]=='https://example.org/p/hero-2400.webp' and not any('avif' in x for x in items[4]['best']),'the largest picture source is preferred; formats the phone may not read are skipped')
 ok(len(p.gallery_links(''.join('<img src="/p%d.jpg">'%i for i in range(90)),'https://example.org/'))==p.GALLERY_LIMIT==40,'the list is limited to 40 pictures')
 with tempfile.TemporaryDirectory() as d:
- b.configure(pathlib.Path(d)/'app');pw='Owner-update36-test-3600'
+ b.configure(pathlib.Path(d)/'app');b.set_language('de');pw='Owner-update36-test-3600'
  ok(call('create',password=pw,confirm=pw)['unlocked'],'owner setup')
  url='https://example.org/article/1'
  folder=os.path.join(d,'page-pictures');os.mkdir(folder)

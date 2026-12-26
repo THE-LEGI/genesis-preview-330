@@ -266,7 +266,11 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 2. Referee step: when one of her own tests disagrees with a program that ran cleanly, she first works out which of the two is right; the owner's examples are never changed.
 3. The workshop reads small-model answers tolerantly (quotes, other function names, line breaks, repeated tests).
 4. A worked example instead of placeholders, and a fresh start when she repeats the same wrong program.
-5. Open: animations from the owner's video (needs a screen recording; YouTube cannot be opened here).
+5. The animations of the owner's video (all except numbers 3, 9 and 10) as shared parts, used in every screen where they fit.
+6. One clean set of line icons instead of the mixed emoji signs, and a living face that shows her state.
+7. Her own page "Gen": what she does and why, her needs, thoughts, switches, abilities, exams and growth.
+8. She works on her own at any time down to 20 % battery, writes first when she has something, and can be answered from the notice.
+9. The app starts in English. German appears only when the owner chooses it.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.
