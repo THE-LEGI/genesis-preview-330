@@ -111,7 +111,8 @@ ok(all(tried('goal',r) for r in ('report','nothing')) and all(tried('check',r) f
 m=re.search(r"if command=='fact_check':(.*?)if command=='goals':",BRIDGE,re.S).group(1)
 ok('_action_owner_auth(data)' in m and "_study.get('kind')!='check'" in m and 'web_url120' in m and 'research.check_rows' in m,'fact check only for her running check, pages validated')
 WORK=open(os.path.join(ROOT,'app','src','main','python','native_work.py'),encoding='utf-8').read();SIDE=open(os.path.join(ROOT,'app','src','main','java','org','genesis','preview','GenSide.java'),encoding='utf-8').read()
-ok('learningGoals();break;' in JAVA and 'studyDiary();break;' in JAVA and 'private void proposeGoals' in JAVA,'pages in the app')
+LIFE=open(os.path.join(ROOT,'app','src','main','java','org','genesis','preview','LifeWindows.java'),encoding='utf-8').read()
+ok('learningGoals();return;' in JAVA and 'studyDiary();return;' in JAVA and 'life.goals();' in JAVA and 'life.diary();' in JAVA and 'h.ask("goals_propose"' in LIFE and 'h.owner(Lang.t("Save learning goals"' in LIFE,'pages in the app; a suggested goal counts only after the owner kept it')
 # Update 78: the core plans and closes every step of hers, the window only carries it out. A step that was broken off is said to the core, so it comes again.
 ok('work_result' in open(os.path.join(ROOT,'app','src','main','java','org','genesis','preview','SelfWorkLoop.java'),encoding='utf-8').read() and "research.study_begin(" in WORK and "research.study_end(" in WORK,'her fact checks and searches are counted and closed by the core')
 ok('if (!h.quiet()) {' in SIDE and '(resumed?active:studyStandby&&backgroundJob)' in JAVA,'a run also goes on after leaving; she still only begins in the open app or under the visible notice')

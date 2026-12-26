@@ -279,7 +279,7 @@ media=(pathlib.Path(__file__).resolve().parents[1]/'app/src/main/java/org/genesi
 checks=[
  ('explicit conversation consent', 'setTitle(handsFree?"Hands-free conversation · local":"Voice conversation · local")' in java and 'No automatic message submission or audio upload.' in java),
  ('explicit hands-free approval and gated transcript', 'voiceTurns.start(handsFree)' in java and 'voiceTurns.armAutomatic(result)' in java and 'if(!voiceTurns.pending(token))return;' in java and 'sendChat(true);' in java),
- ('hands-free draft and privacy gates', '!question.getText().toString().equals(result)' in java and 'voiceTurns.cancelAutomatic()' in java and 'voiceAutomatic?call("voice_ask"' in java and '!voiceAutomatic&&recallNotes' in java and 'if(!localOnly&&!voiceAutomatic&&!"local".equals(cloudMode))' in java),
+ ('hands-free draft and privacy gates', '!question.getText().toString().equals(result)' in java and 'voiceTurns.cancelAutomatic()' in java and 'voiceAutomatic?call("voice_ask"' in java and 'meaning=personal&&!voiceAutomatic&&' in java and 'personal=!localOnly&&!made&&' in java and 'if(!localOnly&&!voiceAutomatic&&!"local".equals(cloudMode))' in java),
  ('local-only routing', 'if(LocalMemoryRoute.localOnly(text))' in java and 'ask(text,requestGeneration,false,"en",true)' in java and 'localOnly?call("local_only_ask"' in java and '!localOnly&&!voiceAutomatic&&!"local".equals(cloudMode)' in java),
  ('foreground only', 'resumed&&active&&unlocked&&!closed&&!busy&&!deviceLocked()' in java and 'stopSpeech();super.onPause();' in java),
  # Update 30: on-device first; the phone's regular speech service only after the owner allowed it.

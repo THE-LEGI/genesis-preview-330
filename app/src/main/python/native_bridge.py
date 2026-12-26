@@ -236,7 +236,7 @@ _CONTEXT_START=None   # first turn id of the cached conversation window (see evo
 # Update 78: a prompt that plans a search, judges a page or writes a report is clean. Nothing about the owner travels with it: no
 # profile, no chat, no lessons, no notes, no earlier reports. The words such a prompt brings back are searched on the public web.
 # The app says so with the field "model_prompt". When a caller forgets it, the bridge still knows, because it handed the prompt out itself.
-_LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth','programs')   # native_life
+_LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_heard','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth','programs')   # native_life
 _BOOKS=('books_folder','books_list','books_close','book_rows','book_search','book_page','book_link')   # native_books
 _LIVE=('live_ask','live_next','live_place')   # native_live
 _EARS=('ears_summary','ears_ask','ears_remember','ears_keep')   # native_ears
@@ -618,6 +618,12 @@ def _resume_app():
         if _core.setting('owner_password_hash'):
             _unlocked=True;_end_restore_stop()
     return _status()
+
+def _part(data,key,usual,most):
+    """How many entries of a long list, or where its next part begins."""
+    value=data.get(key,usual)
+    if type(value) is not int or not (0 if key!='limit' else 1)<=value<=most:raise ValueError('Invalid page.')
+    return value
 
 def _status():
     if _core is None:raise ValueError('Host not configured.')
@@ -1397,11 +1403,12 @@ def _command(command,payload):
                 if command=='remember_undo':return json.dumps(remember.undo(_core,data.get('id')))
                 # Update 78: the owner's own notes can be read, corrected and deleted in the app.
                 # Update 78: the search field of the Memory page. It looks while the owner types.
-                if command=='memory_find':return json.dumps(memsearch.find(_core,data.get('text'),semantic.hits(data.get('semantic_hits'))))
-                if command=='memory_note':return json.dumps(memsearch.note(_core,data.get('id')))
+                if command=='memory_find':return json.dumps(memsearch.find(_core,data.get('text'),semantic.hits(data.get('semantic_hits')),data.get('kind') or '',data.get('limit',memsearch.PER_KIND)))
+                if command=='memory_state':return json.dumps(memsearch.state(_core))
+                if command=='memory_note':return json.dumps(memsearch.page(_core,data['page']) if 'page' in data else memsearch.note(_core,data.get('id')))
                 if command=='memory_forget':
                     if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')
-                    _action_owner_auth(data);return json.dumps(memsearch.forget(_core,data.get('id')))
+                    _action_owner_auth(data);return json.dumps(memsearch.drop_page(_core,data['page']) if 'page' in data else memsearch.forget(_core,data.get('id')))
                 if command=='owner_notes':return json.dumps(remember.listing(_core,data.get('before',0),data.get('limit',50)))
                 if command=='owner_note_change':
                     if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')
@@ -1442,7 +1449,7 @@ def _command(command,payload):
                     r=research.direct(_core,data.get('text','')) if command=='read_public' else research.search(_core,data.get('text',''),deep=command in ('deep_research','deep_learn'))
                     result=research.report(_core,r,save=command in ('learn','deep_learn'),synthesize=command in ('deep_research','deep_learn'));result['unread']=sum(not x.get('resolved',False) for x in _core.web_inbox120());return json.dumps(result)
                 if command=='reports':
-                    _auth();return json.dumps({'reports':research.report_list(_core)})
+                    _auth();return json.dumps({'reports':research.report_list(_core,_part(data,'limit',60,200),_part(data,'before',0,1<<60))})
                 if command=='report':
                     _auth();return json.dumps(research.report_text(_core,data.get('id')))
                 if command=='report_delete':
@@ -1546,7 +1553,12 @@ def _command(command,payload):
                     answer=research.check_text(fact,_study.get('queries') or [],verdict,row,why,german=de);_study_over(verdict)
                     return json.dumps({'answer':answer,'verdict':verdict,'origin':'GENESIS self-study · fact check · started by herself (your switch is on) · '+('judged by the local model and checked against the page' if raw.strip() else 'compared without a model')})
                 if command=='goals':
-                    _auth();return json.dumps({'goals':research.goal_list(_core)})
+                    _auth();goals=research.goal_list(_core)
+                    if any(g['state']=='done' for g in goals):          # Update 78: a finished goal leads to the report that came of it, the newest one
+                        found={r['task'].casefold():r['id'] for r in reversed(research.report_list(_core,200))}
+                        for g in goals:
+                            if g['state']=='done' and g['goal'].casefold() in found:g['report']=found[g['goal'].casefold()]
+                    return json.dumps({'goals':goals})
                 if command=='goals_propose':
                     # Topics the owner asked about several times. Nothing is searched or saved here; the owner sees the exact wording first.
                     _auth();return json.dumps({'candidates':research.goal_candidates(_core,_owner_questions())})
@@ -1558,15 +1570,20 @@ def _command(command,payload):
                     if any(x not in offered for x in picked):raise ValueError('Invalid learning goals.')
                     return json.dumps({'saved':len(research.goal_save(_core,picked)),'goals':research.goal_list(_core)})
                 if command=='library':
-                    _auth();return json.dumps(research.library_info(_core))
+                    _auth();return json.dumps(research.library_info(_core,_part(data,'limit',30,200),_part(data,'skip',0,1000000)))
                 if command=='library_clear':
                     _action_owner_auth(data);return json.dumps(research.library_clear(_core))
                 if command=='goal_add':
                     # Update 74: the owner writes goals himself, several at once. Typing them is the approval; nothing is searched here.
                     _action_owner_auth(data);text=data.get('text')
                     if not isinstance(text,str) or not text.strip() or len(text)>8000:raise ValueError('Write at least one learning goal.')
-                    out=research.goal_add(_core,text);out['goals']=research.goal_list(_core);out['room']=research.GOALS_OWNER-len([g for g in out['goals'] if g['state']=='open'])
+                    out=research.goal_add(_core,text);out['goals']=research.goal_list(_core);out['room']=max(0,research.GOALS_OWNER-len([g for g in out['goals'] if g['state']=='open']))
                     return json.dumps(out)
+                if command=='goal_reopen':
+                    # Update 78: the owner wants her to look into a finished goal once more.
+                    _auth();ident=data.get('id')
+                    if type(ident) is not int or ident not in [g['id'] for g in research.goal_list(_core)]:raise ValueError('Unknown learning goal.')
+                    research.goal_reopen(_core,ident);return json.dumps({'goals':research.goal_list(_core)})
                 if command=='goal_delete':
                     _action_owner_auth(data);ident=data.get('id')
                     if type(ident) is not int or ident not in [g['id'] for g in research.goal_list(_core)]:raise ValueError('Unknown learning goal.')
@@ -1574,7 +1591,7 @@ def _command(command,payload):
                     return json.dumps({'deleted':True,'goals':research.goal_list(_core)})
                 if command=='diary':
                     _auth();out=research.diary(_core,_de());out['on']=_core.setting('self_study','0')=='1'
-                    out['lines']=diary.lines(_core,_de());return json.dumps(out)       # Update 78: every kind of her work, with the subject as it was called then
+                    out['lines']=diary.lines(_core,_de());out['entries']=diary.shown(_core,_de());return json.dumps(out)       # Update 78: every kind of her work, with the subject as it was called then
                 if command=='work_done':
                     # Update 78: her programs are tested in the app's own sandbox, so the app tells what came of one: {kind: program or app, what: name, ok, rounds}.
                     _auth();kind,what,rounds=data.get('kind'),data.get('what'),data.get('rounds',0)
@@ -1714,7 +1731,7 @@ def _command(command,payload):
                         except ValueError:pass
                     return json.dumps(out)
                 if command=='facts':
-                    _auth();return json.dumps({'facts':research.fact_list(_core)})
+                    _auth();return json.dumps({'facts':research.fact_list(_core,_part(data,'limit',200,200),_part(data,'before',0,1<<60))})
                 if command=='fact_delete':
                     _action_owner_auth(data);ident=data.get('id')
                     if type(ident) is not int:raise ValueError('Unknown fact.')

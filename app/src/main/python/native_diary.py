@@ -175,6 +175,26 @@ def lines(core, german=False, since=0, limit=400):
     return [line(e, german) for e in entries(core, since, limit=limit)]
 
 
+def shown(core, german=False, limit=400):
+    """The diary for the owner's window, the newest first. 'name' is the kind of work, 'came' what came of it, 'good' 1, 0 or -1, and 'note' the note it led to (0: nothing to open)."""
+    all_, g = entries(core, 0, limit=limit), 1 if german else 0
+    with core.db() as c:
+        there = {r[0] for r in c.execute('SELECT id FROM notes WHERE id IN (' + ','.join('?' * len(all_)) + ')', [e['note'] for e in all_])} if all_ else set()
+    out = []
+    for e in all_:
+        name = KINDS[e['kind']][g]
+        if e.get('again'):
+            name += ', zweiter Versuch' if german else ', second try'
+        if e['kind'] in ('program', 'app') and e.get('rounds', 1) != 1:
+            name += (', %d Runden' if german else ', %d rounds') % e['rounds']
+        what = e['what'][:400] if e['kind'] != 'page' else ''
+        if e.get('open'):
+            what += ' — ' + str(e['open'])[:200]
+        came = _result_words(e, german)
+        out.append({'t': e['t'], 'kind': e['kind'], 'name': name, 'what': what, 'came': came, 'good': RESULTS[e['result']][2], 'note': e['note'] if e['note'] in there else 0})
+    return out
+
+
 # ---- the real data ------------------------------------------------------------------------------------------------------------
 
 def midnight(now=None):

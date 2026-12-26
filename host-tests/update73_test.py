@@ -51,7 +51,7 @@ ok('reply(interaction);' in BOT and 'keep();' in BOT and 'takeUp(); final java.u
 ok('de = i.optString("locale").startsWith("de");' in RULES and '"description_localizations"' in RULES and BOT.count('return "!')==0,'answers in the language of the person\'s own Discord app')
 ok('PendingIntent show = Places.open(this, Places.DISCORD);' in BOT,'a tap on the notice leads to the bot')
 # The screen
-ok('p.addView(row("🤖",Lang.t("Discord bot","Discord-Bot"),discordLine(),this::discordMenu));' in MAIN and 'DiscordBot.resume(this);' in MAIN,'settings row; the bot comes back when Gen opens and the switch is on')
+ok('case SettingsPage.DISCORD:discordMenu();break;' in MAIN and 'case SettingsPage.DISCORD:return discordLine();' in MAIN and 'DiscordBot.resume(this);' in MAIN,'settings row; the bot comes back when Gen opens and the switch is on')
 for word in ('Lang.t("Owner code for /gen claim","Besitzer-Code für /gen claim")','Lang.t("Invite the bot to a server","Bot auf einen Server einladen")','Lang.t("Forget the token","Token vergessen")','Lang.t("How to set it up","So richtest du es ein")'):ok(word in MAIN,word)
 # The chess pad: a picture with Gen's own board and pieces, eight directions and a few action keys
 ok('private static final String[] DIRS = {"nw", "n", "ne", "w", "e", "sw", "s", "se"};' in RULES and 'key(id, "ok", "✔", 3, false)' in RULES and '"🏳 Resign", "🏳 Aufgeben"), 4, false)' in RULES and 'key(id, "pq", t(de, "♛ Queen", "♛ Dame"), 1, false)' in RULES,'eight directions, pick, next, cancel, resign, and the four pieces for a pawn')

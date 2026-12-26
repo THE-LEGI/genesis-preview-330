@@ -516,8 +516,8 @@ def own_reports(core,question,limit=2):
         if len(rows)>=limit:break
     return rows
 
-def report_list(core,limit=60):
-    return [{'id':ident,'task':report_title(body)[:400],'created':created[:16],'open':open_points(body)} for ident,body,created in finder.notes(core,REPORT_HEAD,JOB_HEAD,limit=limit)]
+def report_list(core,limit=60,before=0):
+    return [{'id':ident,'task':report_title(body)[:400],'created':created[:16],'open':open_points(body)} for ident,body,created in finder.notes(core,REPORT_HEAD,JOB_HEAD,limit=limit,before=before)]
 
 def report_text(core,ident):
     if type(ident) is not int:raise ValueError('Unknown report.')
@@ -655,9 +655,9 @@ def review_checks(core,most=25):
     if len(old)>most:return False
     core.put_setting('checks_reviewed78','1');return True
 
-def fact_list(core,limit=200):
+def fact_list(core,limit=200,before=0):
     out=[]
-    for ident,body,created in finder.notes(core,KEY_FACT_HEAD):
+    for ident,body,created in finder.notes(core,KEY_FACT_HEAD,before=before):
         parts=fact_parts(body)
         if not parts:continue
         parts.update(id=ident,created=created[:16]);out.append(parts)
@@ -1038,14 +1038,15 @@ def goal_lines(text):
         if g and g not in out:out.append(g)
     return out[:GOALS_OWNER]
 def goal_add(core,text):
-    """Saves the owner's own goals. Each is checked like a task (8 to 200 characters, no links, nothing private), because she searches the public web for it. Returns what was saved and why the rest was not."""
+    """Saves the owner's own goals. Each is checked like a task (8 to 200 characters, up to three public links, nothing private), because she searches the public web for it. Returns what was saved and why the rest was not."""
     lines=goal_lines(text)
     if not lines:raise ValueError('Write at least one learning goal.')
     open_now=[g['goal'].casefold() for g in goal_list(core) if g['state']=='open'];saved=[];skipped=[]
     for g in lines:
         if len(open_now)>=GOALS_OWNER:skipped.append({'goal':g[:200],'why':'full'});continue
         try:checked=task_goal(core,'Task: '+g)
-        except ValueError:skipped.append({'goal':g[:200],'why':'private' if len(g)>=8 and len(g)<=400 else 'length'});continue
+        except ValueError as e:
+            said=str(e);skipped.append({'goal':g[:200],'why':'length' if not 8<=len(g)<=400 else 'link' if 'public https links' in said else 'words' if 'on that page' in said else 'private'});continue
         if not checked or len(checked)>200:skipped.append({'goal':g[:200],'why':'length'});continue
         if checked.casefold() in open_now:skipped.append({'goal':checked,'why':'double'});continue
         if goal_save(core,[checked],GOALS_OWNER):saved.append(checked);open_now.append(checked.casefold())

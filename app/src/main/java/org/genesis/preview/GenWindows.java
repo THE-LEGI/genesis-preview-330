@@ -2,33 +2,25 @@ package org.genesis.preview;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.text.InputType;
-import android.text.TextUtils;
-import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
-import java.util.Locale;
+import java.util.function.Consumer;
 import org.json.JSONArray;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Update 78: the windows behind her page: what she is doing, what waits, what she wrote, what she thought, something new to do for her, and how she gets better. */
-final class GenWindows {
+final class GenWindows extends Windows {
     interface Then { void then(JSONObject answer); }
     interface Host {
         Activity activity();
         /** A window of Gen that knows which window it was opened from. */
         AlertDialog.Builder window();
+        /** The same for one step on the way: when the owner has saved or removed something in it, it leads back to the window before. */
+        AlertDialog.Builder step();
         /** Does something that may open another window. That one then leads back to {@code from}. */
         void from(AlertDialog from, Runnable open);
         /** Asks her head beside the main thread and answers on it. A problem is shown by the app; then nothing comes back. */
@@ -37,10 +29,10 @@ final class GenWindows {
         void changed();
         /** One sentence for the owner. */
         void tell(String text);
-        /** The owner answers one of her messages. */
-        void reply(String id, String text);
-        /** The owner gives her a question to find out by herself. */
-        void goal(String text);
+        /** The owner answers one of her messages. {@code kept} runs when her head has the words. */
+        void reply(String id, String text, Runnable kept);
+        /** The owner gives her questions to find out by herself, one per line. {@code left} gets the lines she could not take ("" when she took all); the reasons are shown by the app. */
+        void goal(String text, Consumer<String> left);
         /** What she does at this moment, or why she waits. */
         String state();
         /** Lets her begin with her next piece of work right now. */
@@ -49,27 +41,8 @@ final class GenWindows {
         void keep(JSONObject program);
     }
 
-    private static final Motion.Look LOOK = Motion.Look.DARK;                 // the windows of Gen are dark in both looks
-    private final Host h; private final Activity a;
-    GenWindows(Host host) { h = host; a = host.activity(); }
-
-    // ---- small helpers ----
-
-    private int px(float dp) { return Cards.px(a, dp); }
-    static JSONObject data(Object... pairs) { JSONObject o = new JSONObject(); try { for (int i = 0; i + 1 < pairs.length; i += 2) o.put((String) pairs[i], pairs[i + 1]); } catch (JSONException e) { throw new IllegalStateException(e); } return o; }
-    private static JSONArray list(JSONObject o, String key) { JSONArray all = o == null ? null : o.optJSONArray(key); return all == null ? new JSONArray() : all; }
-    private static String close() { return Lang.t("Close", "Schließen"); }
-    private LinearLayout column() { LinearLayout l = new LinearLayout(a); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(px(22), px(4), px(22), px(8)); return l; }
-    private TextView text(CharSequence t, int size, int color) { TextView v = Cards.text(a, t, size, color); v.setLineSpacing(0f, 1.12f); v.setPadding(0, px(4), 0, px(4)); return v; }
-    private static View scroll(View v) { ScrollView s = new ScrollView(v.getContext()); s.addView(v); return s; }
-    static String when(long t) { return new SimpleDateFormat(Lang.t("d MMM, HH:mm", "d. MMM, HH:mm"), Lang.german() ? Locale.GERMAN : Locale.ENGLISH).format(new Date(t * 1000)); }
-    private EditText field(String hint, int lines) {
-        EditText e = new EditText(a); e.setHint(hint); e.setTextSize(Cards.READ); e.setTextColor(LOOK.text); e.setHintTextColor(LOOK.soft); e.setBackground(Cards.shape(a, LOOK.raised, Cards.SMALL)); e.setPadding(px(14), px(12), px(14), px(12)); e.setGravity(Gravity.TOP | Gravity.START);
-        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES); e.setMinLines(lines); e.setMaxLines(Math.max(lines, 8)); return e;
-    }
-    private static LinearLayout.LayoutParams below(int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = top; return p; }
-    /** Fields stand in this window, but the keyboard waits until the owner taps one. */
-    private static void quiet(AlertDialog d) { Window w = d.getWindow(); if (w != null) w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN); }
+    private final Host h;
+    GenWindows(Host host) { super(host); h = host; }
 
     // ---- what she does now ----
 
@@ -100,7 +73,7 @@ final class GenWindows {
             }));
     }
     private void waitingOne(JSONObject x) {
-        h.window().setTitle(GenPage.capital(x.optString("text"))).setMessage(Lang.t("I go on with this by myself. When you remove it, I leave it alone.", "Ich mache hier von selbst weiter. Wenn du es entfernst, lasse ich es ruhen.")).setNegativeButton(Lang.t("Back", "Zurück"), null)
+        h.step().setTitle(GenPage.capital(x.optString("text"))).setMessage(Lang.t("I go on with this by myself. When you remove it, I leave it alone.", "Ich mache hier von selbst weiter. Wenn du es entfernst, lasse ich es ruhen.")).setNegativeButton(back(), null)
             .setPositiveButton(Lang.t("Remove", "Entfernen"), (d, w) -> h.ask("work_drop", data("what", x.opt("what")), r -> h.changed())).show();
     }
 
@@ -120,12 +93,10 @@ final class GenWindows {
     }
     /** One message of hers, with a field to answer it. */
     void message(final JSONObject m) {
-        final String id = m.optString("id"); LinearLayout box = column(); TextView t = text(RichText.marked(m.optString("text")) ? RichText.of(m.optString("text"), a.getResources().getDisplayMetrics().density) : m.optString("text"), Cards.READ, LOOK.text); t.setTextIsSelectable(true); box.addView(t);
+        final String id = m.optString("id"); LinearLayout box = column(); box.addView(reading(m.optString("text")));
         String why = m.optString("why"); box.addView(text((why.isEmpty() ? "" : why + "\n") + (m.optLong("t") > 0 ? when(m.optLong("t")) : ""), Cards.LABEL, LOOK.soft));
         final EditText answer = field(m.optBoolean("question") ? Lang.t("Your answer", "Deine Antwort") : Lang.t("Answer me", "Antworte mir"), 1); box.addView(answer, below(px(8)));
-        AlertDialog d = h.window().setTitle("reply".equals(m.optString("kind")) ? Lang.t("My answer", "Meine Antwort") : m.optString("title")).setView(scroll(box)).setNegativeButton(Lang.t("Back", "Zurück"), null).setPositiveButton(Lang.t("Send", "Senden"), (x, w) -> { String s = answer.getText().toString().trim(); if (!s.isEmpty()) h.reply(id, s); }).show(); quiet(d);
-        final View send = d.getButton(AlertDialog.BUTTON_POSITIVE); if (send != null) { send.setEnabled(false); answer.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int i, int n, int k) {} @Override public void onTextChanged(CharSequence s, int i, int n, int k) {} @Override public void afterTextChanged(android.text.Editable s) { send.setEnabled(s.toString().trim().length() > 0); } }); }
+        AlertDialog d = h.window().setTitle("reply".equals(m.optString("kind")) ? Lang.t("My answer", "Meine Antwort") : m.optString("title")).setView(scroll(box)).setNegativeButton(Lang.t("Back", "Zurück"), null).setPositiveButton(Lang.t("Send", "Senden"), null).show(); quiet(d); needs(d, answer, 1, ""); saves(d, () -> h.reply(id, answer.getText().toString().trim(), d::dismiss));
         h.ask("work_told", data("id", id, "how", "opened"), r -> h.changed());
     }
 
@@ -160,9 +131,8 @@ final class GenWindows {
         JSONArray tests = list(p, "tests"); StringBuilder all = new StringBuilder(); for (int i = 0; i < tests.length(); i++) { JSONObject t = tests.optJSONObject(i); if (i > 0) all.append('\n'); all.append(t.optString("input").replace("\n", " ⏎ ")).append("  →  ").append(t.optString("expect").replace("\n", " ⏎ ")); }
         if (all.length() > 0) { box.addView(text(Lang.t("It passed these tests", "Diese Tests hat es bestanden"), Cards.DETAIL, LOOK.soft)); box.addView(code(all.toString())); }
         box.addView(text(Lang.t("The code", "Der Code"), Cards.DETAIL, LOOK.soft)); box.addView(code(p.optString("code")));
-        AlertDialog.Builder b = h.window().setTitle(p.optString("name")).setView(scroll(box)).setNegativeButton(Lang.t("Back", "Zurück"), null).setPositiveButton(Lang.t("Put under Create", "Unter Erstellen ablegen"), (d, w) -> h.keep(p));
-        if (id > 0) b.setNeutralButton(Lang.t("Delete", "Löschen"), (d, w) -> h.ask("programs", data("id", id, "delete", true, "confirmed", true), r -> h.changed()));
-        b.show();
+        final AlertDialog[] d = new AlertDialog[1]; if (id > 0) box.addView(last(d, Lang.t("Hold to delete", "Zum Löschen halten"), () -> h.ask("programs", data("id", id, "delete", true, "confirmed", true), r -> { h.changed(); d[0].dismiss(); })));
+        d[0] = h.window().setTitle(p.optString("name")).setView(scroll(box)).setNegativeButton(back(), null).setPositiveButton(Lang.t("Put under Create", "Unter Erstellen ablegen"), (x, w) -> h.keep(p)).show();
     }
     /** Code and tests in letters of one width; long lines can be pushed aside. */
     private View code(String s) {
@@ -177,16 +147,14 @@ final class GenWindows {
         final EditText what = field("", 3), examples = field(Lang.t("Examples, one per line, like: 100, 5 => 105", "Beispiele, eins pro Zeile, etwa: 100, 5 => 105"), 2); final TextView info = text("", Cards.DETAIL, LOOK.soft);
         final Runnable words = () -> {
             what.setHint(at[0] == 0 ? Lang.t("What shall I find out? For example: How do heat pumps work in winter?", "Was soll ich herausfinden? Zum Beispiel: Wie arbeiten Wärmepumpen im Winter?") : at[0] == 1 ? Lang.t("What shall the program do? For example: work out a loan from the amount, the interest and the years", "Was soll das Programm tun? Zum Beispiel: einen Kredit aus Betrag, Zins und Jahren berechnen") : Lang.t("What shall the app do? For example: a shopping list I can tick off", "Was soll die App tun? Zum Beispiel: eine Einkaufsliste zum Abhaken"));
-            info.setText(at[0] == 0 ? Lang.t("I search the public web for it, check what I find and write a report. Please leave out links and private things.", "Ich suche dazu im öffentlichen Web, prüfe, was ich finde, und schreibe einen Bericht. Bitte lass Links und Privates weg.") : Lang.t("I write it, test it in my sealed box and correct it until it works. You find it under Create.", "Ich schreibe es, teste es in meiner abgeschlossenen Box und verbessere es, bis es geht. Du findest es unter Erstellen."));
+            info.setText(at[0] == 0 ? Lang.t("I search the public web for it, check what I find and write a report. You can add a link to a public page. Leave out private things.", "Ich suche dazu im öffentlichen Netz, prüfe, was ich finde, und schreibe einen Bericht. Du kannst einen Link zu einer öffentlichen Seite dazuschreiben. Lass Privates weg.") : Lang.t("I write it, test it in my sealed box and correct it until it works. You find it under Create.", "Ich schreibe es, teste es in meiner abgeschlossenen Box und verbessere es, bis es geht. Du findest es unter Erstellen."));
             examples.setVisibility(at[0] == 1 ? View.VISIBLE : View.GONE);
         };
         box.addView(new PillTabs(a, LOOK, kinds, 0, i -> { at[0] = i; words.run(); }), below(px(4))); box.addView(what, below(px(12))); box.addView(examples, below(px(8))); box.addView(info, below(px(4))); words.run();
-        AlertDialog d = h.window().setTitle(Lang.t("Give me something to do", "Gib mir etwas zu tun")).setView(scroll(box)).setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).setPositiveButton(Lang.t("Give it to me", "Gib es mir"), (x, w) -> {
-            String s = what.getText().toString().trim(); if (s.isEmpty()) return; if (at[0] == 0) { h.goal(s); return; }
-            h.ask("work_wish", data("kind", at[0] == 1 ? "program" : "app", "request", s, "examples", at[0] == 1 ? examples.getText().toString().trim() : ""), r -> { h.tell(Lang.t("I have noted it. I begin as soon as I am free, and I write to you when it works.", "Ich habe es mir notiert. Ich fange an, sobald ich frei bin, und schreibe dir, wenn es geht.")); h.changed(); h.begin(); });
-        }).show(); quiet(d);
-        final View go = d.getButton(AlertDialog.BUTTON_POSITIVE); if (go != null) { go.setEnabled(false); what.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int i, int n, int k) {} @Override public void onTextChanged(CharSequence s, int i, int n, int k) {} @Override public void afterTextChanged(android.text.Editable s) { go.setEnabled(s.toString().trim().length() > 1); } }); }
+        AlertDialog d = h.window().setTitle(Lang.t("Give me something to do", "Gib mir etwas zu tun")).setView(scroll(box)).setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).setPositiveButton(Lang.t("Give it to me", "Gib es mir"), null).show(); saves(d, () -> {
+            String s = what.getText().toString().trim(); if (s.isEmpty()) return; if (at[0] == 0) { h.goal(s, left -> { if (left.isEmpty()) d.dismiss(); else what.setText(left); }); return; }
+            h.ask("work_wish", data("kind", at[0] == 1 ? "program" : "app", "request", s, "examples", at[0] == 1 ? examples.getText().toString().trim() : ""), r -> { h.tell(Lang.t("I have noted it. I begin as soon as I am free, and I write to you when it works.", "Ich habe es mir notiert. Ich fange an, sobald ich frei bin, und schreibe dir, wenn es geht.")); h.changed(); h.begin(); d.dismiss(); });
+        }); quiet(d); needs(d, what, 2, "");
     }
 
     // ---- how she gets better ----

@@ -14,7 +14,7 @@ import native_shelf as shelf
 import native_work as work
 import native_workshop as workshop
 
-COMMANDS = ('work_next', 'work_result', 'work_saved', 'work_messages', 'work_told', 'work_state', 'work_drop', 'work_wish', 'work_clear', 'make', 'mind', 'mind_facts', 'mind_clear', 'growth', 'programs')
+COMMANDS = ('work_next', 'work_result', 'work_saved', 'work_messages', 'work_told', 'work_heard', 'work_state', 'work_drop', 'work_wish', 'work_clear', 'make', 'mind', 'mind_facts', 'mind_clear', 'growth', 'programs')
 _ID = re.compile(r'[A-Za-z0-9_:-]{1,24}')
 
 
@@ -54,6 +54,8 @@ def run(core, command, data, model=''):
     if command == 'work_told':
         ident = data.get('id'); how = data.get('how')
         return {'known': isinstance(ident, str) and bool(_ID.fullmatch(ident)) and isinstance(how, str) and work.told(core, ident, how)}
+    if command == 'work_heard':
+        return work.heard(core, data, model=model)
     if command == 'work_state':
         return work.state(core, model=model)
     if command == 'work_drop':

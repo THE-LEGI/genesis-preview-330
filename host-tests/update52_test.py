@@ -23,7 +23,7 @@ ok('if (made.yesDoes != null) made.yesDoes.onClick(dialog, AlertDialog.BUTTON_PO
 ok('&& !asksPassphrase(made.body)' in STYLE and '!made.unsure' in STYLE,'the button does not claim a deletion that still has to be checked')
 # body check
 BODY=src('Body.java');JOB=src('BodyJob.java');MAN=open(os.path.join(ROOT,'app','src','main','AndroidManifest.xml'),encoding='utf-8').read()
-ok('this::bodyCheck' in JAVA and 'BODY_ASK.matcher(text).matches()' in JAVA,'the body check is in Settings and answers to "check my phone"')
+ok('case SettingsPage.BODY:bodyCheck();break;' in JAVA and 'BODY_ASK.matcher(text).matches()' in JAVA,'the body check is in Settings and answers to "check my phone"')
 ok('static boolean usageAllowed(' in BODY and 'boolean allowed = usageAllowed(c); List<String> appLines = allowed ? apps(c, now, findings)' in BODY and 'ACTION_USAGE_ACCESS_SETTINGS' in JAVA,'app figures are only read after the owner switched on usage access himself')
 ok('android.permission.PACKAGE_USAGE_STATS' in MAN and '.BodyJob' in MAN,'the manifest declares the usage access request and the hourly watch')
 for word in ('INTERNET','HttpURLConnection','URL(','Socket'):
@@ -39,6 +39,6 @@ for word in ('BATTERY_STATS','android.permission.DUMP','dumpsys','getDeclaredMet
     ok(word not in BODY and word not in MAN and word not in JOB,'no way around Android\'s protection: '+word)
 ok('private static void keepButtonsVisible(AlertDialog dialog)' in STYLE and 'panel.setMinimumHeight(asked[0])' in STYLE and 'keepButtonsVisible(dialog);' in STYLE,'buttons never hide behind scrolling; the text scrolls instead')
 # Update 54: she answers from her measurements; weekly report
-ok('if(!tool.has("model_prompt")&&BodyRules.asksAboutBody(text)){' in JAVA and 'Do not state a number that is not listed here' in JAVA and 'Body.forAnswer(getApplicationContext())' in JAVA,'asked about the phone she answers from her own measurements and may not invent numbers')
+ok('if(!made&&BodyRules.asksAboutBody(text)){' in JAVA and 'Do not state a number that is not listed here' in JAVA and 'Body.forAnswer(getApplicationContext())' in JAVA,'asked about the phone she answers from her own measurements and may not invent numbers')
 ok('static String weekDue(Context c)' in BODY and '7 * BodyRules.DAY' in BODY and 'if (week != null) weekly(c, week);' in JOB,'the weekly report comes once in seven days')
 print('update52_test: '+str(n)+' checks passed')

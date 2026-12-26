@@ -127,8 +127,7 @@ final class EarsScreen {
             LinearLayout names = new LinearLayout(a); names.setOrientation(LinearLayout.VERTICAL); names.setGravity(Gravity.CENTER_VERTICAL); FrameLayout.LayoutParams n = new FrameLayout.LayoutParams(-1, -1); n.setMarginStart(px(56)); n.setMarginEnd(px(108)); top.addView(names, n);
             name = Cards.text(a, this.title, 17, k.text); name.setTypeface(Cards.medium()); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE); if (Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true); names.addView(name);
             detail = Cards.text(a, "", 13, k.soft); detail.setSingleLine(true); detail.setEllipsize(TextUtils.TruncateAt.END); names.addView(detail);
-            search = new SearchExpand(a, k, Lang.t("Search in the text", "Im Text suchen"), Gravity.END, q -> { find(q); refresh(); }); FrameLayout.LayoutParams s = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL); s.setMarginStart(px(56)); s.setMarginEnd(px(56)); top.addView(search, s);
-            top.getViewTreeObserver().addOnPreDrawListener(() -> { float seen = 1f - search.field.getAlpha(); if (names.getAlpha() != seen) names.setAlpha(seen); return true; });
+            search = new SearchExpand(a, k, Lang.t("Search in the text", "Im Text suchen"), Gravity.END, q -> { find(q); refresh(); }).over(names); FrameLayout.LayoutParams s = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL); s.setMarginStart(px(56)); s.setMarginEnd(px(56)); top.addView(search, s);
             menu = key(R.drawable.ic_dots_three_vertical, Lang.t("More", "Mehr"), v -> menu()); top.addView(menu, new FrameLayout.LayoutParams(px(48), px(48), Gravity.END | Gravity.CENTER_VERTICAL)); ((FrameLayout.LayoutParams) menu.getLayoutParams()).setMarginEnd(px(4));
 
             // what Gen can do with the text

@@ -1028,6 +1028,21 @@ def _n(n, one, many):
     return '%d %s' % (n, one if n == 1 else many)
 
 
+_MONTHS = ('Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(), 'Jan. Feb. März Apr. Mai Juni Juli Aug. Sept. Okt. Nov. Dez.'.split())
+
+
+def day_name(t, german):
+    """The day the way the owner reads it everywhere else in the app: "28 Dec 2026", "28. Dez. 2026"."""
+    d = time.localtime(t)
+    return '%d%s %s %d' % (d.tm_mday, '.' if german else '', _MONTHS[1 if german else 0][d.tm_mon - 1], d.tm_year)
+
+
+def _ended(text):
+    """One full stop at the end, also when the sentence ends with a quotation that brings its own."""
+    t = str(text).rstrip()
+    return t if t[-1:] in '.!?' or t[-2:] in ('."', '!"', '?"', '.“', '!“', '?“') else t + '.'
+
+
 def daily_text(w):
     """What she did since the last report, put together from her record. Nothing in it is written by a model, so nothing is invented. '' when there is nothing."""
     since = max(int(w.s['days'].get('daily_t', 0)), w.now - 2 * 86400); got = [r for r in record.rows(w.core, limit=1000) if r['t'] > since]
@@ -1036,7 +1051,7 @@ def daily_text(w):
         return ''
     w.s['days']['daily_t'] = w.now
     of = lambda kind, ok=None: [r for r in did if r['kind'] == kind and (ok is None or r['ok'] is ok)]
-    lines = [w.words('Daily report · ', 'Tagesbericht · ') + time.strftime('%Y-%m-%d', time.localtime(w.now)), '']
+    lines = [w.words('Daily report · ', 'Tagesbericht · ') + day_name(w.now, w.de), '']
     s = of('search')
     if s:
         lines.append('• ' + w.words('I looked into %s; %d brought a good result.', 'Ich bin %s nachgegangen; %d brachten ein gutes Ergebnis.' if len(of('search', True)) != 1 else 'Ich bin %s nachgegangen; %d brachte ein gutes Ergebnis.')
@@ -1062,7 +1077,7 @@ def daily_text(w):
         lines += ['', w.words('A thought from yesterday: ', 'Ein Gedanke von gestern: ') + thought.get(k, '')]
     want = w.m.get('want')
     if want and want.get(k):
-        lines += ['', w.words('Next I would like to: ', 'Als Nächstes möchte ich: ') + want[k] + '.']
+        lines += ['', _ended(w.words('Next I would like to: ', 'Als Nächstes möchte ich: ') + want[k])]
     return '\n'.join(lines)
 
 
@@ -1162,6 +1177,15 @@ def hear(w, message):
         ident = str(message.get('id') or '')[:20]
         told(w.core, ident, 'answered')
         w.s['mail'].append({'id': ident, 'text': message['text'].strip()[:2000], 't': w.now})
+
+
+def heard(core, data, now=None, model=''):
+    """The owner answered in the open window. Her core keeps the words at once, so they survive also when the app is closed before she begins."""
+    text = data.get('text')
+    if not isinstance(text, str) or not 1 <= len(text.strip()) <= 2000:
+        raise ValueError('Enter 1–2000 characters.')
+    w = Work(core, now, None, model); hear(w, {'id': data.get('id'), 'text': text}); w.save()
+    return {'kept': True}
 
 
 def _bridge(command, data):

@@ -112,8 +112,9 @@ J=('app','src','main','java','org','genesis','preview')
 MAIN=src(*J,'MainActivity.java');SOLO=src(*J,'SoloJob.java');VIEW=src(*J,'Viewer.java');BR=src('app','src','main','python','native_bridge.py');MAN=src('app','src','main','AndroidManifest.xml');CI=src('.github','workflows','android-build.yml')
 ok('"work_next"' in src(*J,'SelfWorkLoop.java') and 'new SelfWorkLoop(c, new QuietHands(c)' in src(*J,'GenSide.java') and 'selfGrow' not in MAIN,'her idle loop takes the next step from the core, beside the window and behind other apps alike')
 ok("if data.get('answer') is None and _drive().result_due(_core):return json.dumps({'idle':'project result','step':'project_result'})" in BR,'a finished project comes before a new search')
-ok('private void ownWork(){' in MAIN and 'case GenPage.PROJECTS:ownWork();break;' in MAIN and 'private void driveNote(final int id,final String title){' in MAIN and 'private void soloMenu(){' in MAIN,'the window "Her own work"')
-ok('What I never do on my own: install or buy something, sign in anywhere, send your data, or change my own rules.' in MAIN,'the window says what she never does alone')
+LIFE=src(*J,'LifeWindows.java')
+ok('life.projects();' in MAIN and 'case GenPage.PROJECTS:ownWork();return;' in MAIN and 'memories.note(id);' in MAIN and 'case GenPage.CLOSED:soloMenu();return;' in MAIN and 'life.closed();' in MAIN,'the window "Her own work"')
+ok('On my own I never install or buy anything, never sign in anywhere, never send your data and never change my own rules.' in LIFE,'the window says what she never does alone')
 # Work while Gen is closed. Since update 78 it lives in SelfWork and its helpers; SoloJob is only the door the window of Gen still uses.
 W={k:src(*J,k+'.java') for k in ('SelfWork','SelfWorkLoop','SelfWorkJob','SelfWorkService','SelfWorkNotice','SelfWorkReceiver','QuietHands','QuietBox','Say','WorkRules','SayRules','Heat','Head','Hands','GenTile')}
 WORK,LOOP,JOB,SERVICE,NOTICE,HANDS,BOX=(W[k] for k in ('SelfWork','SelfWorkLoop','SelfWorkJob','SelfWorkService','SelfWorkNotice','QuietHands','QuietBox'));ALL=SOLO+''.join(W.values())
@@ -132,7 +133,7 @@ ok('if (!status.optBoolean("unlocked")) { prefs(c).edit().putBoolean("sealed", t
 ok('"unlock"' not in ALL and '"password"' not in ALL and 'verify_owner' not in ALL,'she never enters or stores a passphrase')
 ok('.setOngoing(true)' in NOTICE and 'button(c, STOP, R.drawable.ic_stat_gen, Lang.t("Stop", "Stopp"))' in NOTICE and '<receiver android:name=".SelfWorkNotice$Buttons" android:exported="false"/>' in MAN and '<service android:name=".SelfWorkJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>' in MAN and '<service android:name=".SelfWorkService" android:exported="false"' in MAN and '.SoloJob' not in MAN,'the notice has Stop')
 f=WORK[WORK.index('static void stop(Context c)'):];f=f[:f.index('\n    }')];ok('putBoolean("on", false)' in f and 'halt(); cancel(c);' in f,'Stop ends the run and keeps her off until the owner turns it on again')
-ok('SoloJob.stopAndWait();' in MAIN and 'SelfWork.handOver(LIMIT_MS)' in SOLO and 'static boolean alive(){return present||jobRunning;}' in MAIN and 'present=true;' in MAIN and 'present=false;' in MAIN,'opening Gen stops the run and waits for it')
+ok('SoloJob.stopAndWait();' in MAIN and 'SelfWork.handOver(LIMIT_MS)' in SOLO and 'static boolean alive(){return present||jobRunning;}' in MAIN and 'present=true;' in MAIN and 'window=null;present=renewing;' in MAIN,'opening Gen stops the run and waits for it')
 ok('Viewer.lightResearch(c, queries, perQuery,' in HANDS and 'Viewer.research(' not in ALL and all('new WebView(' not in v for k,v in W.items() if k!='QuietBox'),'closed: pages are read as text only, no browser')
 ok(BOX.count('new WebView(')==1 and all(x in BOX for x in ('s.setAllowFileAccess(false); s.setAllowContentAccess(false);','s.setBlockNetworkLoads(true); s.setBlockNetworkImage(true);','403, "Blocked"','r.deny();')) and not any(x in BOX for x in ('addJavascriptInterface','loadUrl(','setBlockNetworkLoads(false)')),'the page for her own programs is sealed and has no way into Gen')
 f=VIEW[VIEW.index('static JSONArray lightResearch('):];f=f[:f.index('\n    }\n')]
@@ -140,6 +141,6 @@ ok('if (!allowed(r[0])' in f and 'o.optBoolean("signIn")' in f and 'lightFetch('
 for bad in ('Runtime.getRuntime().exec','ProcessBuilder','PackageInstaller','su ','REQUEST_INSTALL','setComponentEnabledSetting','AudioTrack','MediaPlayer','MediaSession','setExact','AccessibilityService'):ok(bad not in ALL,'her own work does not use: '+bad)
 ok('head.ask("work_result", result)' in LOOP and 'r.put("failed", stop ? "stopped" : e.why)' in LOOP and 'head.ask("work_saved"' in LOOP,'every step ends cleanly: its result or why it failed is kept before the next one begins')
 ok('NativeChat.release()' in WORK and 'nm.cancel(SelfWorkNotice.ID)' in JOB and 'jobFinished(p, false)' in JOB and 'stopForeground(STOP_FOREGROUND_REMOVE)' in SERVICE,'after a run the model leaves memory and the notice goes')
-ok('My data opens for that time, also while the phone is locked.' in MAIN and 'This is not tested on your phone yet.' in MAIN,'the switch says plainly what happens')
+ok('My data is open during that time, also while the phone is locked.' in LIFE and 'Android decides when I may start and can end a run.' in LIFE,'the switch says plainly what happens')
 ok('scripts/host-tests.sh' in CI,'runs on GitHub')
 print('PASS update76',n,'checks')
