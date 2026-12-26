@@ -45,7 +45,7 @@ import java.util.List;
 final class ChessScreen {
     private ChessScreen() {}
     static final String PREF = "genesis_chess";
-    private static final int BG = 0xFF0E0D14, PANEL = 0xFF17161D, TEXT = 0xFFEDEAF7, SECOND = 0xFF9A96AB, ACCENT = 0xFFB39DFF, EDGE = 0xFF6A5AAE;
+    private static final int BG = 0xFF0E0D14, PANEL = 0xFF17161D, TEXT = 0xFFEDEAF7, SECOND = 0xFFBDB6DA, ACCENT = 0xFFB39DFF, EDGE = 0xFF6A5AAE;
 
     /** Update 60: what her Elo setting means, in words. The numbers are rough; her real strength is not measured yet. */
     static String eloName(int elo) {
@@ -748,15 +748,8 @@ final class ChessScreen {
             for (TextView t : all) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1); lp.setMargins(dp(4), dp(4), dp(4), dp(4)); row.addView(t, lp); }
             return row;
         }
-        /** Two or three choices of which one is chosen, as compact buttons in the middle. */
-        LinearLayout pick(String[] names, int chosen, final Strip.Chosen pick) {
-            final TextView[] all = new TextView[names.length];
-            for (int i = 0; i < names.length; i++) { final int index = i; all[i] = pill("", names[i], i == chosen, v -> { for (int k = 0; k < all.length; k++) paint(all[k], k == index); pick.chosen(index); }); }
-            return line(all);
-        }
-
         void showMenu() {
-            recolour.clear(); stopThinking(); inGame = false; atMenu = true; review = -1; shown = null; judged = null; if (viewing || puzzle != null) { viewing = false; puzzle = null; load(); } save();
+            if (search != null) { search.open(false); search = null; } writing(false); recolour.clear(); stopThinking(); inGame = false; atMenu = true; review = -1; shown = null; judged = null; if (viewing || puzzle != null) { viewing = false; puzzle = null; load(); } save();
             ScrollView scroll = new ScrollView(a); LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(12); root.setPadding(pad, pad, pad, dp(24)); scroll.addView(root);
             LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
             top.addView(label("♟  " + Lang.t("Chess against Gen", "Schach gegen Gen"), 22, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -892,26 +885,22 @@ final class ChessScreen {
 
         TextView head(String text) { TextView t = label(text, 13, SECOND, true); t.setAllCaps(true); t.setLetterSpacing(0.06f); t.setPadding(0, dp(18), 0, dp(8)); return t; }
 
-        /** Update 62: the whole game on one page, each rule with a picture in the chosen board and pieces. */
+        /** Update 62: the whole game on one page, each rule with a picture in the chosen board and pieces. Update 78: with a search that leaves only the chapters with the wanted words. */
         void showRules() {
             leaveMenu(); atMenu = false; inGame = false; stats.put("rules", 1); earn();
-            ScrollView scroll = new ScrollView(a); LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(14); root.setPadding(pad, pad, pad, dp(28)); scroll.addView(root);
-            LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
-            top.addView(label("📖  " + Lang.t("The rules of chess", "Die Schachregeln"), 22, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            top.addView(chip("←  " + Lang.t("Back", "Zurück"), v -> showMenu())); root.addView(top);
+            final ScrollView scroll = new ScrollView(a); LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(14); root.setPadding(pad, 0, pad, dp(28)); scroll.addView(root);
+            final TextView none = note(); none.setText(noHit()); root.addView(none); final List<Chapter> all = new ArrayList<>(); final int[] left = {-1};
             for (String[] r : ChessGuide.PAGES) {
                 int kind = "KQRBNP".indexOf(r[0]) < 0 || r[0].isEmpty() ? 0 : new int[]{ChessRules.K, ChessRules.Q, ChessRules.R, ChessRules.B, ChessRules.N, ChessRules.P}["KQRBNP".indexOf(r[0])];
-                rule(root, kind, Lang.t(r[1], r[2]), Lang.t(r[3], r[4]));
-                if (!r[5].isEmpty()) { Diagram d = new Diagram(this, r[5], ChessGuide.dots(r[5], r[6]), ChessGuide.arrows(r[7])); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); lp.gravity = Gravity.CENTER_HORIZONTAL; lp.topMargin = dp(10); root.addView(d, lp); }
+                Chapter c = new Chapter(this, kind, Lang.t(r[1], r[2]), Lang.t(r[3], r[4])); root.addView(c); all.add(c);
+                if (!r[5].isEmpty()) { Diagram d = new Diagram(this, r[5], ChessGuide.dots(r[5], r[6]), ChessGuide.arrows(r[7])); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); lp.gravity = Gravity.CENTER_HORIZONTAL; lp.topMargin = dp(10); c.addView(d, lp); }
             }
-            frame.removeAllViews(); frame.addView(scroll);
-        }
-
-        void rule(LinearLayout root, int kind, String title, String text) {
-            TextView t = label(title, 17, TEXT, true); t.setPadding(0, dp(18), 0, dp(4)); t.setGravity(Gravity.CENTER_VERTICAL);
-            Bitmap b = kind == 0 ? null : art(kind);
-            if (b != null) { BitmapDrawable d = new BitmapDrawable(a.getResources(), b); int h = dp(40); d.setBounds(0, 0, Math.round(h * b.getWidth() / (float) b.getHeight()), h); t.setCompoundDrawables(d, null, null, null); t.setCompoundDrawablePadding(dp(10)); }
-            root.addView(t); TextView body = label(text, 15, 0xFFCFCBDD, false); body.setLineSpacing(0, 1.2f); root.addView(body);
+            searchPage("📖  " + Lang.t("The rules of chess", "Die Schachregeln"), Lang.t("Search the rules", "Regeln durchsuchen"), scroll, words -> {
+                if (!words.isEmpty() && left[0] < 0) left[0] = scroll.getScrollY();
+                boolean any = false; for (Chapter c : all) any |= c.only(words); none.setVisibility(any ? View.GONE : View.VISIBLE);
+                final int to = words.isEmpty() ? Math.max(0, left[0]) : 0; if (words.isEmpty()) left[0] = -1;
+                scroll.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() { @Override public boolean onPreDraw() { scroll.getViewTreeObserver().removeOnPreDrawListener(this); scroll.scrollTo(0, to); return true; } });      // after a search the page is back where it was
+            });
         }
 
         /** A row of taken pieces with the player's name at its end. */
@@ -1007,7 +996,7 @@ final class ChessScreen {
             replaySpeed = chip("", v -> speeds(true)); replaySpeed.setPadding(0, 0, 0, 0); replayLine.addView(replaySpeed, new LinearLayout.LayoutParams(dp(64), dp(48))); speedWord();
             // Update 78: all speeds side by side with a gliding pill. They lie over the bar while one is chosen, so the board keeps its size. Before, each tap went one speed further and the one before was five taps away.
             String[] names = new String[ChessReplay.SPEEDS.length]; for (int i = 0; i < names.length; i++) names[i] = ChessReplay.label(i);
-            replaySpeeds = new PillTabs(a, tint, names, speedAt, this::speed).repeat(true); replaySpeeds.setClickable(true); replaySpeeds.setAlpha(0f); replaySpeeds.setVisibility(View.INVISIBLE);
+            replaySpeeds = new PillTabs(a, tint, names, speedAt, this::speed).repeat(true); replaySpeeds.setAlpha(0f); replaySpeeds.setVisibility(View.INVISIBLE);
             FrameLayout place = new FrameLayout(a); place.addView(replayLine); place.addView(replaySpeeds); replayRow.addView(place, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         }
         LinearLayout replayLine; PillTabs replaySpeeds; final Runnable speedsAway = () -> speeds(false);
@@ -1120,47 +1109,119 @@ final class ChessScreen {
         }
 
         // ---------- Update 60: achievements and numbers ----------
+        /** Update 78: the bar with title, search and way back stays at the top, and only the rows on the screen exist. Before, all 250 were built again with each tap on a filter. */
         void showAwards() {
             leaveMenu(); atMenu = false; inGame = false;
-            ScrollView scroll = new ScrollView(a); LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); int pad = dp(14); root.setPadding(pad, pad, pad, pad); scroll.addView(root);
-            LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
-            top.addView(label("🏅  " + Lang.t("Achievements", "Erfolge") + " · " + have.size() + " / " + ChessAwards.ALL.size(), 22, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            top.addView(chip("←  " + Lang.t("Back", "Zurück"), v -> showMenu())); root.addView(top);
             // Update 64: a ring shows how far the owner is, with the open achievement that is closest; three filters; open ones show a bar.
             ChessAwards.Award near = null; float best = -1;
             for (ChessAwards.Award w : ChessAwards.ALL) { if (have.contains(w.id) || w.need <= 1) continue; float f = Math.min(w.need, ChessAwards.get(stats, w.stat)) / (float) w.need; if (f > best) { best = f; near = w; } }
+            final LinearLayout above = new LinearLayout(a), overview = new LinearLayout(a); above.setOrientation(LinearLayout.VERTICAL); overview.setOrientation(LinearLayout.VERTICAL); above.addView(overview);
             LinearLayout headCard = card(""); headCard.setOrientation(LinearLayout.HORIZONTAL); headCard.setGravity(Gravity.CENTER_VERTICAL);
             headCard.addView(new Meter(this, have.size() / (float) Math.max(1, ChessAwards.ALL.size()), GOLD, true), new LinearLayout.LayoutParams(dp(72), dp(72)));
             LinearLayout side = new LinearLayout(a); side.setOrientation(LinearLayout.VERTICAL); side.setPadding(dp(14), 0, 0, 0);
             side.addView(label(have.size() + Lang.t(" of ", " von ") + ChessAwards.ALL.size(), 19, TEXT, true));
             if (near != null) { TextView next = label(Lang.t("Next: ", "Als Nächstes: ") + near.name() + " · " + Math.min(near.need, ChessAwards.get(stats, near.stat)) + " / " + near.need, 13, SECOND, false); next.setPadding(0, dp(3), 0, dp(8)); side.addView(next); side.addView(new Meter(this, best, GOLD, false), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(7))); }
-            headCard.addView(side, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)); root.addView(headCard);
+            headCard.addView(side, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)); overview.addView(headCard);
             int g = ChessAwards.get(stats, "games");
             TextView numbers = label(Lang.t("Counted games: ", "Gezählte Partien: ") + g + " · " + ChessAwards.get(stats, "wins") + Lang.t(" won, ", " gewonnen, ") + ChessAwards.get(stats, "losses") + Lang.t(" lost, ", " verloren, ") + ChessAwards.get(stats, "draws") + Lang.t(" drawn", " remis")
                 + "\n" + Lang.t("Your Elo (estimate): ", "Deine Elo (Schätzung): ") + elo + " · " + Lang.t("Puzzles solved: ", "Rätsel gelöst: ") + solvedCount(), 13, SECOND, false);
-            numbers.setPadding(dp(6), dp(10), 0, dp(4)); numbers.setLineSpacing(0, 1.2f); root.addView(numbers);
-            final LinearLayout list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL);
-            final Strip.Chosen fill = which -> {
-                list.removeAllViews();
+            numbers.setPadding(dp(6), dp(10), 0, dp(4)); numbers.setLineSpacing(0, 1.2f); overview.addView(numbers);
+            final List<ChessAwards.Award> shown = new ArrayList<>(); final int[] which = {0}, left = {-1, 0};
+            final android.widget.BaseAdapter rows = new android.widget.BaseAdapter() {
+                @Override public int getCount() { return shown.size(); }
+                @Override public Object getItem(int i) { return shown.get(i); }
+                @Override public long getItemId(int i) { return i; }
+                @Override public boolean areAllItemsEnabled() { return false; }
+                @Override public boolean isEnabled(int i) { return false; }      // the rows are only read
+                @Override public View getView(int i, View old, ViewGroup parent) { AwardRow row = old instanceof AwardRow ? (AwardRow) old : new AwardRow(Game.this); row.show(shown.get(i)); return row; }
+            };
+            final TextView none = note(); final android.widget.ListView list = new android.widget.ListView(a);
+            final Runnable fill = () -> {
+                String words = search.query(); shown.clear();
                 for (int pass = 0; pass < 2; pass++) for (ChessAwards.Award w : ChessAwards.ALL) {
                     boolean got = have.contains(w.id); if (got != (pass == 0)) continue;       // earned ones first
-                    if (which == 1 && !got || which == 2 && got) continue;
-                    int now = Math.min(w.need, ChessAwards.get(stats, w.stat));
-                    // Update 62: a medal with its own picture; the ring shows the step (bronze, silver, gold, diamond) and locked ones are dimmed.
-                    int ring = ChessAwards.TIER[ChessAwards.tier(w)];
-                    TextView medal = new TextView(a); medal.setText(ChessAwards.icon(w)); medal.setTextSize(22); medal.setGravity(Gravity.CENTER); medal.setAlpha(got ? 1f : 0.4f);
-                    GradientDrawable round = new GradientDrawable(); round.setShape(GradientDrawable.OVAL); round.setColor(0x66000000); round.setStroke(Math.max(2, dp(2.5f)), got ? ring : 0x55FFFFFF); medal.setBackground(round);
-                    LinearLayout words = new LinearLayout(a); words.setOrientation(LinearLayout.VERTICAL); words.setPadding(dp(12), 0, dp(8), 0);
-                    words.addView(label(w.name(), 15, got ? TEXT : SOFT, true)); TextView what = label(w.text(), 13, SECOND, false); what.setPadding(0, dp(2), 0, 0); words.addView(what);
-                    if (!got && w.need > 1) { LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)); mp.setMargins(0, dp(7), 0, 0); words.addView(new Meter(Game.this, now / (float) w.need, ACCENT, false), mp); }
-                    LinearLayout row = new LinearLayout(a); row.setGravity(Gravity.CENTER_VERTICAL); row.addView(medal, new LinearLayout.LayoutParams(dp(46), dp(46))); row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-                    row.addView(label(got ? "✓" : now + "/" + w.need, got ? 17 : 12, got ? GOLD : SECOND, got));
-                    row.setPadding(dp(12), dp(10), dp(14), dp(10)); GradientDrawable edge = glass(dp(18)); if (got) edge.setStroke(Math.max(1, dp(1.5f)), ring); row.setBackground(edge); if (!got) row.setAlpha(0.8f);
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); lp.setMargins(dp(4), dp(7), dp(4), 0); list.addView(row, lp);
+                    if (which[0] == 1 && !got || which[0] == 2 && got) continue;
+                    if (words.isEmpty() || ChessGuide.find(w.name() + " " + w.text(), words) != null) shown.add(w);
                 }
+                overview.setVisibility(words.isEmpty() ? View.VISIBLE : View.GONE);      // what was found stands at the top, also above the keyboard
+                none.setText(!words.isEmpty() ? noHit() : which[0] == 1 ? Lang.t("Nothing earned yet. The first ones come with your first game.", "Noch nichts geschafft. Die ersten kommen mit deiner ersten Partie.") : Lang.t("All done! You have every achievement.", "Alles geschafft! Du hast jeden Erfolg."));
+                none.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE); rows.notifyDataSetChanged();
             };
-            root.addView(pick(new String[]{Lang.t("All", "Alle"), Lang.t("Earned", "Geschafft"), Lang.t("Open", "Offen")}, 0, fill)); root.addView(list); fill.chosen(0);
-            frame.removeAllViews(); frame.addView(scroll);
+            String[] names = {Lang.t("All", "Alle"), Lang.t("Earned", "Geschafft"), Lang.t("Open", "Offen")};
+            FrameLayout filter = middle(pillsWide(names)); filter.setPadding(0, dp(6), 0, dp(4)); filter.addView(new PillTabs(a, tint, names, 0, i -> { which[0] = i; fill.run(); })); above.addView(filter); above.addView(none); above.setAccessibilityDelegate(new View.AccessibilityDelegate());
+            list.setDivider(null); list.setSelector(new android.graphics.drawable.ColorDrawable(0)); list.setItemsCanFocus(true); list.setClipToPadding(false); list.setPadding(dp(14), 0, dp(14), dp(14)); list.addHeaderView(above, null, false);
+            searchPage("🏅  " + Lang.t("Achievements", "Erfolge") + " · " + have.size() + " / " + ChessAwards.ALL.size(), Lang.t("Search achievements", "Erfolge durchsuchen"), list, words -> {
+                if (!words.isEmpty() && left[0] < 0 && list.getChildCount() > 0) { left[0] = list.getFirstVisiblePosition(); left[1] = list.getChildAt(0).getTop(); }
+                fill.run(); if (!words.isEmpty()) list.setSelection(0); else if (left[0] >= 0) { list.setSelectionFromTop(left[0], left[1]); left[0] = -1; }      // after a search the list is back where it was
+            });
+            fill.run(); list.setAdapter(rows);
+        }
+
+        // ---------- Update 78: pages with a search ----------
+        SearchExpand search;
+        /** Said when no entry has the wanted words. */
+        static String noHit() { return Lang.t("Nothing found. Try another word.", "Nichts gefunden. Versuche ein anderes Wort."); }
+        TextView note() { TextView t = label("", 15, SOFT, false); t.setGravity(Gravity.CENTER); t.setPadding(dp(16), dp(28), dp(16), dp(16)); t.setVisibility(View.GONE); return t; }
+
+        /** A page that moves below a bar which stays: the title, the round magnifier that opens over it, and the way back. */
+        void searchPage(String title, String hint, final View page, SearchExpand.Change found) {
+            LinearLayout all = new LinearLayout(a), bar = new LinearLayout(a); all.setOrientation(LinearLayout.VERTICAL); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(dp(14), dp(14), dp(14), dp(10));
+            TextView t = label(title, 22, TEXT, true); t.setGravity(Gravity.CENTER_VERTICAL); t.setMaxLines(2); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if (android.os.Build.VERSION.SDK_INT >= 26) t.setAutoSizeTextTypeUniformWithConfiguration(13, 22, 1, android.util.TypedValue.COMPLEX_UNIT_SP); else t.setTextSize(17);      // a long title gets smaller instead of losing its end
+            FrameLayout place = new FrameLayout(a); FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)); tp.rightMargin = dp(52); place.addView(t, tp);
+            search = new SearchExpand(a, tint, hint, Gravity.END, found); place.addView(search, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46))); bar.addView(place, new LinearLayout.LayoutParams(0, dp(46), 1));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); bp.leftMargin = dp(8); bar.addView(chip("←  " + Lang.t("Back", "Zurück"), v -> showMenu()), bp);
+            all.addView(bar); page.setVerticalFadingEdgeEnabled(true); page.setFadingEdgeLength(dp(16)); all.addView(page, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            page.setOnTouchListener((v, e) -> { if (e.getActionMasked() == MotionEvent.ACTION_DOWN && search != null && search.isOpen()) { android.view.inputmethod.InputMethodManager m = (android.view.inputmethod.InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE); if (m != null) m.hideSoftInputFromWindow(v.getWindowToken(), 0); } return false; });      // whoever touches the list wants to read it, so the keyboard makes room
+            writing(true); frame.removeAllViews(); frame.addView(all);
+        }
+        /** The phone's back key closes an open search first. */
+        boolean closeSearch() { if (search == null || !search.isAttachedToWindow() || !search.isOpen()) return false; search.open(false); return true; }
+        /** Only a page with a search makes room for the keyboard. Before, the board also shrank behind a small window with a text field. */
+        boolean writing;
+        void writing(boolean on) { writing = on; frame.requestApplyInsets(); Window w = dialog.getWindow(); if (w != null) w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN | (on ? android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE : android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)); }
+    }
+
+    /** Update 78: one achievement. The rows are filled again and again while the list moves. */
+    private static final class AwardRow extends LinearLayout {
+        final Game g; final TextView medal, name, what, mark; final Meter bar; final GradientDrawable round = new GradientDrawable(), edge;
+        AwardRow(Game g) {
+            super(g.a); this.g = g; setGravity(Gravity.CENTER_VERTICAL);
+            medal = new TextView(g.a); medal.setTextSize(22); medal.setGravity(Gravity.CENTER); round.setShape(GradientDrawable.OVAL); round.setColor(0x66000000); medal.setBackground(round); addView(medal, new LayoutParams(g.dp(46), g.dp(46)));
+            LinearLayout words = new LinearLayout(g.a); words.setOrientation(VERTICAL); words.setPadding(g.dp(12), 0, g.dp(8), 0); name = g.label("", 15, TEXT, true); words.addView(name); what = g.label("", 13, SECOND, false); what.setPadding(0, g.dp(2), 0, 0); words.addView(what);
+            bar = new Meter(g, 0, g.tint.accent, false); LayoutParams bp = new LayoutParams(LayoutParams.MATCH_PARENT, g.dp(6)); bp.setMargins(0, g.dp(7), 0, 0); words.addView(bar, bp); addView(words, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+            mark = g.label("", 12, SECOND, false); addView(mark); edge = g.glass(g.dp(18)); setBackground(new android.graphics.drawable.InsetDrawable(edge, g.dp(4), g.dp(7), g.dp(4), 0)); setPadding(g.dp(16), g.dp(17), g.dp(18), g.dp(10));
+            setAccessibilityDelegate(new View.AccessibilityDelegate());      // without its own one the list would call each row "disabled", because it cannot be tapped (the same for the head of the list)
+        }
+        /** Update 62: a medal with its own picture; the ring shows the step (bronze, silver, gold, diamond) and locked ones are dimmed. */
+        void show(ChessAwards.Award w) {
+            boolean got = g.have.contains(w.id); int now = Math.min(w.need, ChessAwards.get(g.stats, w.stat)), ring = ChessAwards.TIER[ChessAwards.tier(w)];
+            medal.setText(ChessAwards.icon(w)); medal.setAlpha(got ? 1f : 0.4f); round.setStroke(Math.max(2, g.dp(2.5f)), got ? ring : 0x55FFFFFF);
+            name.setText(w.name()); name.setTextColor(got ? TEXT : Game.SOFT); what.setText(w.text()); bar.setVisibility(!got && w.need > 1 ? VISIBLE : GONE); bar.show(now / (float) Math.max(1, w.need));
+            mark.setText(got ? "✓" : now + "/" + w.need); mark.setTextSize(got ? 17 : 12); mark.setTextColor(got ? Game.GOLD : SECOND); mark.setTypeface(got ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            edge.setStroke(Math.max(1, g.dp(got ? 1.5f : 1)), got ? ring : 0x2EFFFFFF); setAlpha(got ? 1f : 0.9f);
+            setContentDescription(w.name() + ". " + w.text() + " " + (got ? Lang.t("Earned", "Geschafft") : now + Lang.t(" of ", " von ") + w.need));
+        }
+    }
+
+    /** Update 78: one chapter of the rules. During a search only the chapters with the wanted words stay, and the words are marked in them. */
+    private static final class Chapter extends LinearLayout {
+        final Game g; final String title, text; final TextView head, body;
+        Chapter(Game g, int kind, String title, String text) {
+            super(g.a); this.g = g; this.title = title; this.text = text; setOrientation(VERTICAL);
+            head = g.label(title, 17, TEXT, true); head.setPadding(0, g.dp(18), 0, g.dp(4)); head.setGravity(Gravity.CENTER_VERTICAL);
+            Bitmap b = kind == 0 ? null : g.art(kind);
+            if (b != null) { BitmapDrawable d = new BitmapDrawable(g.a.getResources(), b); int h = g.dp(40); d.setBounds(0, 0, Math.round(h * b.getWidth() / (float) b.getHeight()), h); head.setCompoundDrawables(d, null, null, null); head.setCompoundDrawablePadding(g.dp(10)); }
+            addView(head); body = g.label(text, 15, 0xFFCFCBDD, false); body.setLineSpacing(0, 1.2f); addView(body);
+        }
+        boolean only(String words) {
+            int[] at = ChessGuide.find(title + "\n" + text, words); setVisibility(at == null ? GONE : VISIBLE); if (at == null) return false;
+            android.text.SpannableString up = new android.text.SpannableString(title), low = new android.text.SpannableString(text); int cut = title.length() + 1;
+            for (int i = 0; i < at.length; i += 2) {
+                if (at[i + 1] - at[i] < 2) continue;      // a single letter stands everywhere
+                boolean below = at[i] >= cut; int move = below ? cut : 0; (below ? low : up).setSpan(new android.text.style.BackgroundColorSpan(MotionMath.alpha(g.tint.accent, 0.45f)), at[i] - move, at[i + 1] - move, 0);
+            }
+            head.setText(up); body.setText(low); return true;
         }
     }
 
@@ -1180,8 +1241,9 @@ final class ChessScreen {
 
     /** Update 64: how far something is, as a ring with the number inside or as a bar. */
     private static final class Meter extends View {
-        final Game g; final float part; final int colour; final boolean ring; final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        Meter(Game g, float part, int colour, boolean ring) { super(g.a); this.g = g; this.part = Math.max(0f, Math.min(1f, part)); this.colour = colour; this.ring = ring; }
+        final Game g; float part; final int colour; final boolean ring; final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Meter(Game g, float part, int colour, boolean ring) { super(g.a); this.g = g; this.colour = colour; this.ring = ring; show(part); }
+        void show(float part) { this.part = Math.max(0f, Math.min(1f, part)); invalidate(); }
         @Override protected void onDraw(Canvas c) {
             float w = getWidth(), h = getHeight();
             if (ring) {
@@ -1390,7 +1452,7 @@ final class ChessScreen {
         // Update 61: the page keeps clear of the phone's own bars (status bar, navigation bar, camera cut-out), so no button lies under them.
         g.frame.setOnApplyWindowInsetsListener((v, in) -> {
             int l, t, r, b;
-            if (android.os.Build.VERSION.SDK_INT >= 30) { android.graphics.Insets bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime()); l = bars.left; t = bars.top; r = bars.right; b = bars.bottom; }
+            if (android.os.Build.VERSION.SDK_INT >= 30) { android.graphics.Insets bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout() | (g.writing ? android.view.WindowInsets.Type.ime() : 0)); l = bars.left; t = bars.top; r = bars.right; b = bars.bottom; }
             else { l = in.getSystemWindowInsetLeft(); t = in.getSystemWindowInsetTop(); r = in.getSystemWindowInsetRight(); b = in.getSystemWindowInsetBottom(); }
             v.setPadding(l, t, r, b); return in;
         });
@@ -1405,6 +1467,7 @@ final class ChessScreen {
             if (code != android.view.KeyEvent.KEYCODE_BACK || g.atMenu) return false;
             if (e.getAction() != android.view.KeyEvent.ACTION_UP) return true;
             if (g.speedsOpen()) { g.speeds(false); return true; }
+            if (g.closeSearch()) return true;
             if (g.matchRunning()) { try { android.widget.Toast.makeText(a, Lang.t("The game goes on. Use Menu to leave it.", "Die Partie läuft weiter. Zum Verlassen „Menü“ antippen."), android.widget.Toast.LENGTH_SHORT).show(); } catch (RuntimeException ignored) {} }
             else g.showMenu();
             return true;
