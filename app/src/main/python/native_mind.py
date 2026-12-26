@@ -502,8 +502,12 @@ def show(core, m, working=False, german=False, now=None):
 
 # ---- how sure she is of an answer -------------------------------------------------------------------------------------
 
-# How often an answer of hers to a question about a fact was right, by the average certainty of the words of its first sentence.
-SURE = ((-0.02, 0.97), (-0.1, 0.9), (-0.2, 0.8), (-0.3, 0.55), (-99, 0.4))
+# How likely an answer about a fact is right: 1 / (1 + e^-(a + b*average + c*lowest)), from the certainty of the words of its first sentence.
+# Measured on 343 questions with known answers in the real engine: Qwen3 1.7B had 74 % right, 4B 86 %. Below 0.75 the small one answered 54 % right,
+# above it 87 %. In German both were surer than they were right, so German counts half a step less.
+SURE = {'small': (2.08, 3.05, 0.77), 'large': (2.77, 5.45, 0.84)}
+GERMAN_LESS = 0.5
+_GERMAN = re.compile(r"(?i)\b(?:wer|wann|wo|wie|welche\w*|der|die|das|ist|hat|wurde|von|nicht|und)\b")
 _LEAD = re.compile(r"(?i)^\W*(?:(?:and|so|ok|okay|hey|gen|please|und|also|bitte|sag mal|weißt du|do you know|can you tell me|could you tell me|kannst du mir sagen|sag mir|tell me)\b[\s,]*)+")
 _FACT = re.compile(r"(?i)^\W*(?:who|whom|whose|when|where|which|what(?:'s| is| was| are| were| year| does| did)|how (?:many|much|old|tall|high|long|big|far|deep|heavy|fast)|in which|on which|at what|"
                    r"wer|wem|wen|wessen|wann|wo|woher|wohin|welche\w*|in welche\w*|was (?:ist|war|sind|waren|bedeutet|heißt)|wie (?:viele?|alt|hoch|groß|lang|weit|tief|schwer|schnell|heißt|hieß)|ist es wahr|stimmt es|is it true)\b")
@@ -511,12 +515,13 @@ _NOT_FACT = re.compile(r"(?i)\b(?:you|your|yourself|me|my|we|our|should|would yo
 _GRAVE = re.compile(r"(?i)\b(?:dose|dosage|medicine|medication|mg|symptom\w*|poison\w*|toxic|pregnan\w*|allerg\w*|law|legal|illegal|tax\w*|fine|contract|interest rate|loan|invest\w*|dosis|medikament\w*|tablette\w*|giftig|schwanger\w*|gesetz\w*|erlaubt|verboten|strafe|steuer\w*|vertrag|zins\w*|kredit|notice period|kündigungsfrist)\b")
 
 
-def chance(sure):
+def chance(sure, model='', question=''):
     """How likely an answer about a fact is right, from the engine's numbers for it. None when there are none."""
-    if not isinstance(sure, (list, tuple)) or len(sure) < 5 or not all(isinstance(x, (int, float)) for x in sure):
+    if not isinstance(sure, (list, tuple)) or len(sure) < 5 or not all(isinstance(x, (int, float)) and x == x for x in sure):
         return None
-    x = sure[5] if len(sure) >= 8 else sure[0]
-    return next(p for least, p in SURE if x >= least)
+    a, b, c = SURE['large' if re.search(r'(?i)(?<![\d.])(?:[4-9]|\d\d+)(?:\.\d)?\s?B\b', str(model)) else 'small']
+    average, lowest = (sure[5], sure[6]) if len(sure) >= 8 else (sure[0], sure[2])
+    return 1 / (1 + math.exp(-max(-30.0, min(30.0, a + b * average + c * lowest - (GERMAN_LESS if _GERMAN.search(str(question)) else 0)))))
 
 
 def about_fact(question):
@@ -525,7 +530,7 @@ def about_fact(question):
     return 6 <= len(q) <= 200 and bool(_FACT.match(q)) and not _NOT_FACT.search(q)
 
 
-def doubtful(question, sure):
+def doubtful(question, sure, model=''):
     """She should look this up instead of trusting her own head. Where a mistake would cost health or money she has to be surer."""
-    p = chance(sure)
+    p = chance(sure, model, question)
     return p is not None and about_fact(question) and p < (0.9 if _GRAVE.search(str(question)) else 0.75)

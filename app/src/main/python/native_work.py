@@ -1210,7 +1210,7 @@ def reply_thought(w, j, r):
     d = j['d']
     if claims.problem(text):                                                      # only what can be known about her leaves her
         text = claims.honest(mind.facts(w.core, w.m, w.now, w.de), w.de) if mine_asked(d['text']) else ' '.join(s for s in re.split(r'(?<=[.!?…])\s+', text) if not claims.problem(s)) or claims.honest([], w.de)
-    elif not d.get('read') and not mine_asked(d['text']) and w.able('web') and mind.doubtful(d['text'], r.get('sure')):
+    elif not d.get('read') and not mine_asked(d['text']) and w.able('web') and mind.doubtful(d['text'], r.get('sure'), w.model):
         try:
             d['queries'] = [research.query_text(w.core, d['text'])]; d['question'] = d['text']; d['first'] = text; j['stage'] = 'read'; return
         except ValueError:
