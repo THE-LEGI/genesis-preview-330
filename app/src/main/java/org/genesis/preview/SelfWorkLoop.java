@@ -171,6 +171,7 @@ final class SelfWorkLoop {
             if (stop || answering == 0 && !inbox.isEmpty()) return r.put("failed", "stopped").put("detail", "");      // stopped, or the owner wrote just now
             hands.ready(answering > 0); inStep = true;
         }
+        hands.telling(text -> events.line(text.isEmpty() ? next.optString("line") : text));
         try {
             switch (next.optString("op")) {
                 case "ask": {
@@ -180,7 +181,10 @@ final class SelfWorkLoop {
                     return r;
                 }
                 case "web": return r.put("pages", hands.web(list(next.optJSONArray("queries")), Math.max(1, next.optInt("per_query", 3))));
-                case "run": return r.put("outputs", hands.run(next.optString("html"), list(next.optJSONArray("inputs"))));
+                case "run": {
+                    String lang = next.optString("lang"); List<String> inputs = list(next.optJSONArray("inputs"));
+                    return r.put("outputs", lang.isEmpty() || lang.equals("js") ? hands.run(next.optString("html"), inputs) : hands.runLang(lang, next.optString("code"), inputs));
+                }
                 case "open": return r.put("errors", hands.open(next.optString("html")));
                 default: return r.put("failed", "error").put("detail", "a step I do not know");
             }

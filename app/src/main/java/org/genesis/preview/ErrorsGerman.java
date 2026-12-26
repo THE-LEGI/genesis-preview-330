@@ -605,5 +605,7 @@ final class ErrorsGerman {
         m.put("Saved NEXUS configuration could not be decrypted. Reconnect.", "Die gespeicherten NEXUS-Einstellungen lassen sich nicht öffnen. Verbinde neu.");
         m.put("There is no job open.", "Es ist kein Auftrag offen.");
         m.put("There is nothing to change.", "Es gibt nichts zu ändern.");
+        m.put("I found no code block. The code must stand between ``` and ```.", "Ich habe keinen Code gefunden. Der Code muss zwischen ``` und ``` stehen.");
+        m.put("The answer repeats the example instead of solving the task.", "Die Antwort wiederholt das Beispiel, statt die Aufgabe zu lösen.");
     }
 }
