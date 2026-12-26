@@ -61,8 +61,9 @@ def forget(core):
         attach(core)
 
 
-def warm(core, lock):
-    """After unlocking, in the background: read the notes in small slices, so the first question need not wait. Many notes only."""
+def warm(core, lock, after=None):
+    """After unlocking, in the background: read the notes in small slices, so the first question need not wait. Many notes only.
+    after(core): work that needs all notes; it is called until it says True."""
     mine = index(core)
 
     def run():
@@ -72,7 +73,7 @@ def warm(core, lock):
                 if core.NOTE_INDEX is not mine:
                     return
                 try:
-                    done = mine.step(SLICE)
+                    done = mine.step(SLICE) and (after is None or after(core))
                 except Exception:
                     return              # the next search does the work, and says what is wrong
             time.sleep(0.004)
@@ -80,6 +81,12 @@ def warm(core, lock):
         many = c.execute('SELECT COALESCE(max(id),0) FROM notes').fetchone()[0] >= WARM_FROM
     if many:
         threading.Thread(target=run, daemon=True, name='note-index').start()
+    elif after is not None:
+        try:
+            while not after(core):
+                pass
+        except Exception:
+            pass                        # it is tried again after the next start
 
 
 def notes(core, *heads, limit=None):

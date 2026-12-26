@@ -453,7 +453,11 @@ def gen77_data(folder):
  drive=call('drive');ok(drive['project']['title']=='Gezeiten der Meere' and len(drive['ideas'])==1 and len(call('goals')['goals'])==6,'her project, her idea and the learning goals')
  ok(call('library')['pages']==2 and 'zoo.example' in json.dumps(R.library_find(core,'Warum sind Flamingos rosa?')) and call('screen_summary')['notes']==1,'the pages she kept and what she learned from the screen')
  facts=call('own_work_facts',question='learned');ok('Flamingos' in facts['answer'] or facts['answer'],'and she can tell what she did: '+facts['answer'][:60])
- call('diary');call('remember',text='Eine neue Notiz nach dem Update.');after=rows();lost={t:len(r-after.get(t,set())) for t,r in before.items() if r-after.get(t,set())}
+ with core.db() as c:kept={(u,t,x,p,int(r)) for page,r in c.execute('SELECT page,read_at FROM research_library78') for u,t,x,p in [json.loads(page)]}
+ ok(kept=={r[1:6] for r in before.pop('research_library74')},'the pages of her library moved into the sealed table, complete')
+ call('diary');call('remember',text='Eine neue Notiz nach dem Update.');after=rows();raw=(data/'genesis.db').read_bytes()
+ ok('research_library74' not in after and not [w for w in ('Carotinoide','zoo.example','Klara','Kakteen','Gezeiten','Franken','Ersatzschlüssel','Paula') if w.encode() in raw],'and nothing private is readable in the database file any more')
+ lost={t:len(r-after.get(t,set())) for t,r in before.items() if r-after.get(t,set())}
  ok(set(lost)<={'settings','conversations'} and len(after['notes'])==len(before['notes'])+1,'every old row of %d tables is unchanged, byte for byte'%sum(1 for r in before.values() if r))
  names=lambda table:{r[1] for r in table};ok(names(before['settings'])<=names(after['settings']) and len(after['conversations'])==len(before['conversations']),'and no setting and no conversation is gone')
  ok(call('export_backup',password=old,confirmed=True)['integrity']=='ok','a copy that opens on another phone can be made from it')
@@ -469,8 +473,49 @@ def german_wordings(folder):
  english={t:f for t,f in raised.items() if t not in E.TEXT and not re.search('[äöüß]|Erinnerung',t)}
  missing=[(t,f) for t,f in english.items() if t not in E.GERMAN or t not in J];ok(len(english)>300 and not missing,'all %d of them; missing (add to native_english.GERMAN and ErrorsGerman.java): %s'%(len(english),missing))
 
+def honest_checks(folder):
+ section('F6, F12, F14: a wrong statement is not confirmed, "nothing is open" is no gap, the library is sealed')
+ import native_research as R
+ page=lambda text,url='https://other.example.net/x',title='Page':dict(title=title,url=url,text=text)
+ def judge(fact,text,raw='Verdict: confirmed [1]\nIt says the same.'):return R.check_verdict({'fact':fact,'sources':['Guide — https://paris.example.org/a'],'check':''},[page(text)],raw)[0]
+ tower='The Eiffel Tower is 330 metres tall and was completed in 1889 for the world exhibition.';wrong='The Eiffel Tower was completed in 1889 for the world exhibition. The tower is 312 metres tall and weighs a lot.'
+ ok(judge(tower,wrong)==judge(tower,wrong,'')=='notfound','330 metres is not confirmed by a page that says 312, even when the model says so')
+ ok(judge(tower,'Paris: the Eiffel Tower was completed in 1889 for the world exhibition. Since 2022 the tower is 330 m tall.')=='confirmed','a page with both figures, the unit written another way, confirms it')
+ ok(judge(tower,'The Eiffel Tower in Paris was completed in 1889 for the world exhibition. The tower lift carries 330 visitors at a time, a tall order.')=='notfound','330 visitors are not 330 metres')
+ trains='The bridge carries 33 trains across the river every single day.';ok(judge(trains,'The bridge across the river was opened in 1933. It carries trains. Every single day visitors come.','')=='notfound','33 does not stand in 1933')
+ coffee='Coffee raises blood pressure in 24 percent of healthy adults according to the study.';against='According to the study coffee does not raise blood pressure in healthy adults. Only 24 percent of adults like coffee at all.'
+ ok(judge(coffee,against)==judge(coffee,against,'')=='notfound' and judge(coffee,against,'Verdict: contradicted [1]')=='disagree','a page that says the opposite confirms nothing')
+ german='Eine Wärmepumpe im Altbau braucht im Jahr etwa 5000 Kilowattstunden Strom.'
+ ok(judge(german,'Im Altbau verbraucht eine Wärmepumpe rund 5.000 kWh Strom pro Jahr.','Urteil: bestätigt [1]')=='confirmed' and judge(german,'Im Altbau verbraucht eine Wärmepumpe rund 5.000 Euro Strom pro Jahr.','Urteil: bestätigt [1]')=='notfound','German numbers and units')
+ ok(judge('Nachts ist in Wohngebieten lautes Hämmern verboten.','In Wohngebieten ist lautes Hämmern nachts verboten.','Urteil: bestätigt [1]')=='confirmed' and judge('Nachts ist in Wohngebieten lautes Hämmern verboten.','In Wohngebieten ist lautes Hämmern nachts nicht verboten.','Urteil: bestätigt [1]')=='notfound','a statement without figures: the "nicht" counts')
+ rows=[page('x '*60,u) for u in ('https://de.wikipedia.org/wiki/X','https://en.m.wikipedia.org/wiki/X','https://www.wikiwand.com/en/X','https://news.example.co.uk/x','https://blog.example.co.uk/x','https://fresh.example/x')]+[page('Dieser Text stammt aus Wikipedia, der freien Enzyklopädie.','https://copy.example/x')]
+ left=lambda source:[r['url'].split('/')[2] for r in R.check_rows({'sources':[source],'check':''},rows)]
+ ok(left('W — https://en.wikipedia.org/wiki/X')==['news.example.co.uk','blog.example.co.uk','fresh.example'],'all of Wikipedia and its copies are one source')
+ ok(left('A — https://www.example.co.uk/a')==['de.wikipedia.org','en.m.wikipedia.org','www.wikiwand.com','fresh.example'],'and so are the parts of one site')
+ facts=R.key_facts('Er ist seit 1889 das bekannteste Bauwerk der ganzen Stadt [1]. Der Eiffelturm in Paris ist heute 330 Meter hoch [1]. It is 330 metres tall and stands in Paris [1]. Es gibt in Deutschland 1,9 Millionen Wärmepumpen [1].','x',[[1,'T','https://a.example/x']])
+ ok([f.split('\n')[2][:10] for f in facts]==['Der Eiffel','Es gibt in'],'"It is 330 metres tall" is not kept: alone it does not say what')
+ used=lambda answer:len(R.facts_used(answer,[{'fact':tower}]));ok(used('In 1889 I was not born, towers are fun.')==0 and used('The Eiffel Tower has a height of 330 metres.')==1,'a fact is named under an answer only when the answer draws on it')
+ for text in ('Open: nothing','Open: Nothing is open.','Open: nothing is left open','Offen: Es bleibt nichts offen.','Offen: Es ist nichts mehr offen','Offen: nichts Wesentliches','Open: None of the points are open.','Open: no open points','Open: N/A','Offen: keine offenen Fragen','**Offen:** Nichts, alle Fragen beantwortet.','Open: All questions are answered.','Offen: Alles ist geklärt'):
+  if R.open_points('x\n'+text):raise AssertionError('taken for a gap: '+text)
+ for text in ('Open: Nothing is known about the noise at night','Offen: Keine Angaben zu den Kosten im Altbau','Open: no study says how long it lasts','Offen: die Regel für Mischgebiete','Open: None of the pages names a price','Offen: Alle Preise sind von 2019'):
+  if not R.open_points('x\n'+text):raise AssertionError('a real gap is lost: '+text)
+ ok(True,'"nothing is open" in thirteen forms is no gap; six real gaps stay')
+ core=fresh(folder/'marks',web=True);report=core.save_memory_text(R.REPORT_HEAD+'\nTask: Turm\n\nDer Turm ist 330 Meter hoch [1].\n\nSources:\n[1] Turm — https://www.turm.example/a',origin='native_research')
+ head=R.KEY_FACT_HEAD+'\nTask: Turm\n';own=core.save_memory_text(head+'Der Turm in Paris ist heute 330 Meter hoch.\nSource: Own earlier report: Turm — note #%d'%report,origin='native_research');gone=core.save_memory_text(head+'Der Turm in Prag ist heute 63 Meter hoch.\nSource: Own earlier report: Turm — note #99999',origin='native_research')
+ facts={f['id']:f for f in R.fact_list(core)};pages=[page('Der Turm ist 330 Meter hoch. '*4,'https://turm.example/b'),page('Der Turm ist 330 Meter hoch. '*4,'https://reise.example/b')]
+ ok(facts[own]['origin']==['turm.example'] and R.check_rows(facts[own],pages)==pages[1:] and R.check_rows(facts[gone],pages)==[],'a fact from her own report: the page behind the report is no second source')
+ line='Check: confirmed by a second source — Reise — https://reise.example/b (2026-12-10)';marked=[core.save_memory_text(head+'Der Turm Nummer %d ist heute 330 Meter hoch.\nSource: Turm — https://turm.example/a\n'%i+line,origin='native_research') for i in range(30)]
+ fight=core.save_memory_text(head+'Der Turm in Rom ist heute 55 Meter hoch.\nSource: Turm — https://turm.example/a\n'+line.replace('confirmed by a second source','sources disagree'),origin='native_research')
+ st=R.study_state(core);st['checked']=[marked[0],own];R.study_save(core,st);core.put_setting('checks_reviewed78','0');ok(R.review_checks(core) is False and R.review_checks(core) is True and R.review_checks(core) is True,'marks of the old comparison are looked through in slices, once')
+ facts={f['id']:f for f in R.fact_list(core)};ok(all(facts[i]['check']=='' and facts[i]['sources']==['Turm — https://turm.example/a'] for i in marked) and facts[fight]['check'].startswith('sources disagree') and R.study_state(core)['checked']==[own],'they are gone, the facts and their sources stay, and she checks them again; a dispute stays')
+ core.edit_note(marked[1],core.note_detail(marked[1])['text']+'\n'+line);core.put_setting('checks_reviewed78','0');b._conversations_ready=False;call('status');call('facts');ok(core.setting('checks_reviewed78','0')=='1' and {f['id']:f for f in R.fact_list(core)}[marked[1]]['check']=='','that happens by itself after unlocking')
+ core=fresh(folder/'library',web=True);R.library_save(core,[dict(kind='Page excerpt',url='https://zoo.example/flamingo',title='Flamingos',text='Flamingos sind rosa, weil ihr Futter Carotinoide hat. '*8)],'Warum sind Flamingos rosa?')
+ raw=pathlib.Path(core.DB).read_bytes();ok(b'Carotinoide' not in raw and b'zoo.example' not in raw and b'Flamingos' not in raw,'a page she read, its address and the question are not readable in the database file')
+ found=R.library_find(core,'Warum sind Flamingos rosa?');info=call('library');ok(found[0]['url']=='https://zoo.example/flamingo' and info['pages']==1 and info['newest'][0]['topic']=='Warum sind Flamingos rosa?' and info['chars']==len(found[0]['text']),'she finds it as before')
+ R.library_save(core,[dict(kind='Page excerpt',url='https://zoo.example/flamingo',title='Neu',text='Neue Fassung über Flamingos und ihre rosa Farbe. '*8)]);ok(R.library_info(core)['pages']==1 and R.library_find(core,'Flamingos rosa Farbe')[0]['title'].endswith('Neu'),'read again, a page is replaced')
+
 # ---- run -----------------------------------------------------------------------------------------------------------
-PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections,her_studies,her_diary,second_round,copies_that_open,fast_memory,gen77_data,german_wordings]
+PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections,her_studies,her_diary,second_round,copies_that_open,fast_memory,honest_checks,gen77_data,german_wordings]
 with tempfile.TemporaryDirectory() as folder:
  wanted=sys.argv[1:]
  for part in PARTS:

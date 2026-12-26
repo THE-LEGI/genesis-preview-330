@@ -789,7 +789,7 @@ def _command(command,payload):
                 _auth()
                 if not _conversations_ready:
                     conversations.migrate(_core,'de');_conversations_ready=True
-                    finder.warm(_core,_lock)      # Update 78: her notes are read in the background, so the first question finds everything at once
+                    finder.warm(_core,_lock,research.review_checks)      # Update 78: her notes are read in the background, so the first question finds everything at once
                 if command=='free_auto_setting':
                     if data.get('confirmed') is not True or type(data.get('enabled')) is not bool:raise ValueError('Confirm free-tier automatic chat setting.')
                     if data['enabled']:
