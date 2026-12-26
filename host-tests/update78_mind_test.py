@@ -55,6 +55,9 @@ ok(M.choose(None, m, [{**check, 'until': T}], T + 10, 0.15) is None and M.choose
 a = M.choose(None, m, [goal, {**check, 'must': True}], T + 20, 0.15); ok(a['key'] == 'check:9' and m['focus']['why'] == 'must' and M.why_words(m['focus']) == 'you are waiting for it', 'what the owner waits for comes first')
 m2 = fresh(); m2['needs'] = {'certainty': 1.0, 'curiosity': 0.0}
 a = M.choose(None, m2, [own, {**check, 'urgency': 0.0, 'relevance': 0.4}], T, 0.15); ok(a['key'] == 'check:9' and m2['focus']['why'] == 'drive' and M.why_words(m2['focus']) == 'my strongest need right now: being sure' and M.why_words(m2['focus'], True) == 'mein stärkstes Bedürfnis gerade: Sicher sein', 'another need, another choice: ' + M.why_words(m2['focus']))
+m4 = fresh(); long_one = {**goal, 'key': 'long', 'cost': 1.0}; short_one = {**goal, 'key': 'short', 'relevance': 0.8, 'cost': 0.1}
+m4['needs'] = {'curiosity': 0.5, 'energy': 0.0}; full = M.choose(None, m4, [long_one, short_one], T, 0.1)['key']; m5 = fresh(); m5['needs'] = {'curiosity': 0.5, 'energy': 0.8}; low = M.choose(None, m5, [long_one, short_one], T, 0.1)['key']
+ok(full == 'long' and low == 'short', 'with a full battery the weightier work wins, with a low one the shorter: ' + full + ', ' + low)
 line = M.thought_line(m2); ok(line == 'I turn to this: check a fact. Reason: my strongest need right now: being sure. After that I would like to: find a topic of my own.', 'her line of thought: ' + line)
 ok(M.thought_line(m2, True).startswith('Ich wende mich dem zu: einen Fakt prüfen. Grund: mein stärkstes Bedürfnis'), 'also in German')
 ok(kept and kept[0][0] == 'focus' and kept[0][1]['lost'][0]['en'] == 'find a topic of my own', 'what lost is kept too')
