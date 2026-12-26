@@ -11,13 +11,17 @@ def ok(value,label):
 def call(command,**data):return json.loads(b.dispatch(command,json.dumps(data)))
 def fresh(folder,language='de',web=False,study=False,per_day=None):
  """A new installation in this process (the app itself binds one folder for its whole life)."""
- b._root=None;b._core=None;sys.modules.pop('genesis_core',None)
+ b._root=None;b._core=None;b._conversations_ready=False;sys.modules.pop('genesis_core',None)
  pathlib.Path(folder).mkdir(parents=True,exist_ok=True);b.configure(folder);b.set_language(language)
  assert call('create',password=PW,confirm=PW).get('unlocked')
  assert 'error' not in call('convenience_mode',password=PW,required=False,confirmed=True)
  if web:assert call('research_online',enabled=True,confirmed=True).get('research_online')
  if study:assert 'error' not in call('self_study',enabled=True,confirmed=True,**({'per_day':per_day} if per_day else {}))
  return b._core
+def fresh_phone(folder,language='de'):
+ """The app on a phone without any data."""
+ b._root=None;b._core=None;b._conversations_ready=False;sys.modules.pop('genesis_core',None)
+ pathlib.Path(folder).mkdir(parents=True,exist_ok=True);b.configure(folder);b.set_language(language);return b._core
 def say(text,answer='Alles klar.',**more):
  """A finished chat message with the local model."""
  r=call('record_chat',text=text,answer=answer,kind='model',model='Qwen3',**more);assert 'error' not in r,r;return r
@@ -286,8 +290,232 @@ def second_round(folder):
  left=[core.note_detail(i)['text'] for i in notes(R.KEY_FACT_HEAD)]
  ok(len(facts)==3 and len(left)==3 and sum('20000' in t for t in left)==1 and not any('70 Prozent' in t for t in left) and any('35 Dezibel erlaubt' in t for t in left) and mine in notes(R.KEY_FACT_HEAD),'the key facts are those of the finished report, other facts stay')
 
+def copies_that_open(folder):
+ section('F8: copies of any size, a daily copy that opens on another phone, and a way back')
+ import native_backup as B,os,shutil,sqlite3,threading,tracemalloc
+ core=fresh(folder/'phone');say('Ich heiße Klara Beispiel.');say('Welcher Baum ist das?','Das ist eine Buche.')
+ pen='Der Schlüssel zum Gartenhaus liegt unter dem dritten Stein.';call('remember',text=pen)
+ with core.db() as c:
+  for i in range(36):c.execute('INSERT INTO chat_artifacts VALUES(?,?)',(900000+i,os.urandom(1<<20)))      # 36 pictures
+ big=os.path.getsize(core.DB);file=folder/'phone'/'native-backup.gvault'
+ tracemalloc.start();r=call('export_backup',password=PW,confirmed=True);peak=tracemalloc.get_traced_memory()[1]
+ ok(big>36<<20 and r.get('integrity')=='ok' and r['bytes']>big and file.stat().st_size==r['bytes'],'an export of %d MB (before: impossible above 32)'%(big>>20))
+ ok(peak<12<<20,'made in pieces: at most %.1f MB of memory'%(peak/(1<<20)))
+ (folder/'phone'/'native-verify.gvault').write_bytes(file.read_bytes())
+ ok('geprüft' in call('verify_backup',password=PW,confirmed=True).get('answer',''),'and it can be checked')
+ raw=file.read_bytes();ok(raw.startswith(B.MAGIC) and b'Gartenhaus' not in raw and b'owner_password_hash' not in raw and b'SQLite format' not in raw,'nothing in it is readable')
+ def broken(change,label):
+  bad=bytearray(raw);change(bad);(folder/'bad.gvault').write_bytes(bad)
+  try:B._read(folder/'bad.gvault',PW)
+  except ValueError:return ok(True,label)
+  raise AssertionError(label)
+ broken(lambda x:x.__setitem__(len(x)-1,x[-1]^1),'a changed byte is noticed');broken(lambda x:x.__delitem__(slice(len(x)-(1<<20),None)),'a missing end is noticed');broken(lambda x:x.extend(b'more'),'something added is noticed')
+ at=raw.index(b'"created":')+12;broken(lambda x:x.__setitem__(at,x[at]^1),'a changed head is noticed')
+ # The daily copy: no question, no waiting for the card
+ card=folder/'card';held=[];real=B._write
+ def slow(*a):
+  t=threading.Thread(target=lambda:held.append(call('status')['unlocked']));t.start();t.join(5);return real(*a)
+ B._write=slow;made=call('card_snapshot',folder=str(card));B._write=real
+ ok(made['snapshot']['portable'] is True and made['needs_passphrase'] is False and held==[True],'the daily copy needs no passphrase, and she answers while it is written')
+ ok([f.name for f in card.iterdir()]==[made['snapshot']['name']+'.gvault'] and not list((folder/'phone').glob('backup-*')),'one file on the card, nothing left behind')
+ listed=call('copies',folder=str(card))['copies'];ok(len(listed)==1 and listed[0]['portable'] and listed[0]['app']==core.VERSION and abs(listed[0]['created']-time.time())<60,'the copies of a folder can be listed')
+ now=int(time.time());head=lambda age:json.dumps({'v':2,'kdf':'scrypt','cost':65536,'salt':'00'*16,'id':'11'*16,'created':now-age,'app':'78.0.0','size':5000}).encode()
+ for age in (1,2,3,4,8,9,15,16,40,60,90):(card/('gen-old-%02d.gvault'%age)).write_bytes(B.MAGIC+len(head(age*86400)).to_bytes(2,'big')+head(age*86400)+b'x')
+ B._tidy(card);left=sorted(f.name for f in card.glob('gen-*'));ok(4<=len(left)<=6 and 'gen-old-01.gvault' in left and 'gen-old-02.gvault' in left and any(int(x[8:10])>7 for x in left if 'old' in x),'the three newest stay, and one of each of the last weeks: %d'%len(left))
+ for f in card.glob('gen-old-*'):f.unlink()
+ # Without the key (never typed the passphrase since the update): as before, and it says so
+ core.put_setting(B.SETTING,'');r=call('card_snapshot',folder=str(folder/'card2'));ok(r['needs_passphrase'] is True and r['snapshot']['portable'] is False and not call('copies',folder=str(folder/'card2'))['copies'][0]['portable'],'without the passphrase: the old kind of copy, and she says what is missing')
+ ok(call('copies')['ready'] is False and not list((folder/'card2').glob('*.db*')) and 'error' not in call('check_passphrase',password=PW) and call('copies')['ready'] is True,'typed once, the next copy opens everywhere')
+ with core.db() as c:c.execute('DELETE FROM chat_artifacts WHERE turn_id>=900000')
+ c=sqlite3.connect(core.DB);c.execute('VACUUM');c.close()
+ old_blob,_=core.migration_backup260(PW)
+ # Another phone, no data yet
+ core=fresh_phone(folder/'other');listed=call('copies',folder=str(card))['copies']
+ ok(len(listed)==1 and 'error' in call('copy_restore',folder=str(card),name=listed[0]['name'],password='Wrong-passphrase-99',confirmed=True) and not call('status')['has_data'],'a wrong passphrase opens nothing')
+ r=call('copy_restore',folder=str(card),name=listed[0]['name'],password=PW,confirmed=True)
+ ok(r.get('has_data') and not r['unlocked'] and call('unlock',password=PW)['unlocked'],'on another phone the copy from the card opens with the passphrase')
+ ok('Gartenhaus' in json.dumps(call('search',text='Schlüssel Gartenhaus'),ensure_ascii=False) and [t['question'] for t in call('status')['history']][-1]=='Welcher Baum ist das?' and b.backup.ready(b._core),'her memory and the talk are there, and the next daily copy works again')
+ (folder/'old.gvault').write_bytes(old_blob);core=fresh_phone(folder/'third')
+ ok(old_blob.startswith(B.OLD_MAGIC) and call('restore',path=str(folder/'old.gvault'),password=PW).get('has_data') and call('unlock',password=PW)['unlocked'] and 'Gartenhaus' in json.dumps(call('search',text='Schlüssel Gartenhaus'),ensure_ascii=False),'a backup of the old form still opens')
+ # A phone that has data already
+ core=fresh(folder/'fourth');call('remember',text='Auf diesem Handy steht nur diese eine Notiz über Lampen.')
+ name=listed[0]['name'];ask=dict(folder=str(card),name=name,password=PW,confirmed=True)
+ ok('error' in call('copy_restore',**ask),'existing data is not replaced without a clear yes')
+ call('lock');ok('error' in call('copy_restore',**ask,replace=True),'and never while she is locked');call('unlock',password=PW)
+ r=call('copy_restore',**ask,replace=True);kept=call('copies')['replaced']
+ ok(r.get('restored')==name and not r['unlocked'] and len(kept)==1 and call('unlock',password=PW)['unlocked'] and 'Gartenhaus' in json.dumps(call('search',text='Schlüssel Gartenhaus'),ensure_ascii=False) and 'Lampen' not in json.dumps(call('search',text='Lampen')),'with a yes the copy becomes her memory')
+ call('lock');ok('error' in call('copy_undo',name=kept[0]['name'],confirmed=True,password='Wrong-passphrase-99'),'going back while locked needs the passphrase of that data')
+ b._core.OWNER_NEXT=0;r=call('copy_undo',name=kept[0]['name'],confirmed=True,password=PW)
+ ok(r.get('restored') and call('unlock',password=PW)['unlocked'] and 'Lampen' in json.dumps(call('search',text='Lampen')),'and nothing was lost: the data from before is back')
+ kept=call('copies')['replaced'];ok(len(kept)==1 and call('copy_drop',name=kept[0]['name'],confirmed=True,password=PW)=={'replaced':[]},'the owner can delete the replaced data')
+ # The app dies in the middle of the exchange
+ root=folder/'fourth';data=root/'data';count=len(list(data.iterdir()));data.rename(root/B.SWAP);(root/'restore-x').mkdir();B.repair(root)
+ ok(len(list(data.iterdir()))==count and (data/'genesis.db').is_file() and not (root/B.SWAP).exists() and not (root/'restore-x').exists(),'interrupted before the new data stood: the old data is put back')
+ shutil.copytree(data,root/B.SWAP);B.repair(root);ok(len(B.replaced(root))==1 and not (root/B.SWAP).exists(),'interrupted after it: finished')
+ real=B.hashlib.scrypt
+ def none(*a,**k):raise ValueError('no scrypt')
+ B.hashlib.scrypt=none
+ try:key=B._new_key(PW)
+ finally:B.hashlib.scrypt=real
+ ok(key['kdf']=='pbkdf2-sha512' and key['key']==B.hashlib.pbkdf2_hmac('sha512',PW.encode(),bytes.fromhex(key['salt']),B.PBKDF2,32).hex(),'where Python has no scrypt another strong key is made')
+
+def fast_memory(folder):
+ section('F4, F13: one fast search over all notes, places for the owner, fast saving')
+ import native_search as F,random,sqlite3
+ core=fresh(folder);rnd=random.Random(78)
+ call('remember',text='Der Ersatzschlüssel liegt bei Tim im blauen Topf.')
+ words=('Fahrrad Fahrräder Keller Garten Gärten Speicher Sicherung Update Forschung Motor Motoren Wasser Wärme Wärmepumpe Preis Preise Stadt Städte Rose Rosen Haus Häuser Licht Akku Datenschutz Modell Straße Strasse offline Benchmark '
+        'Temperatur Druck Energie Kraft Planet Musik Farbe Zahl System Brücke Fluss Berg Handel').split()
+ def bulk(texts,origin):
+  with core.db() as c:
+   for t in texts:core.set_note_origin(c,c.execute('INSERT INTO notes(body) VALUES(?)',(core.compact_text(t),)).lastrowid,origin)
+ bulk(['Seite %d: '%i+' '.join(rnd.choice(words) for _ in range(rnd.choice((6,20,60,400))))+' und Ende.' for i in range(500)],'native_research')
+ bulk(['Kurze Notiz Nummer %d über %s.'%(i,rnd.choice(words)) for i in range(1900)],'native_research')
+ bulk(['Der Schlüssel zum Verständnis von %s, Teil %d.'%(rnd.choice(words),i) for i in range(60)],'native_research')
+ found=call('native_context',text='Wo liegt der Ersatzschlüssel?',budget=6400,owner_profile=True).get('owner_note_context','')
+ ok('blauen Topf' in found and 'Verständnis' not in found,'a note of the owner is found behind 2,460 newer ones, and only the owner is quoted')
+ def slowly(text,limit,kind=None):
+  score=core.knowledge_scorer(core.knowledge_terms(text));rows=[];seen=set()
+  with core.db() as c:every=c.execute('SELECT id,body FROM notes').fetchall()
+  for i,body in every:
+   if kind and core.note_detail(i)['origin']['kind']!=kind:continue
+   best=max(score(body[k:k+720]) for k in range(0,len(body),480))
+   if best>0:rows.append((round(best,3),i,core.memory_text_key(body)))
+  out=[]
+  for v,i,key in sorted(rows,reverse=True):
+   if key not in seen:seen.add(key);out.append((i,v))
+  return out[:limit]
+ for text in ('Fahrrad im Keller','Welche Wärmepumpen sparen Energie?','Strasse','Datenschutz und Sicherung der Modelle offline','Preise der Häuser in der Stadt am Fluss','Nummer 77'):
+  ok([(n['id'],n['score']) for n in core.lexical_relevant_notes(text,12)]==slowly(text,12),'same notes, same order, same points as reading every note: '+text)
+ ok([n['id'] for n in core.lexical_relevant_notes('Schlüssel Topf',5,kinds=('owner',))]==[i for i,_ in slowly('Schlüssel Topf',5,'owner')],'and the same within one kind of note')
+ # Saving
+ started=time.perf_counter();new=[core.save_memory_text('Neue Notiz %d über den Dachboden.'%i) for i in range(40)];took=(time.perf_counter()-started)/40
+ ok(len(set(new))==40 and took<0.05,'saving one note among 2,500: %.0f ms'%(took*1000))
+ ok(core.save_memory_text('neue  NOTIZ 7 über den\nDachboden.')==new[7],'the same words are not kept twice, whatever the case and the spaces')
+ # Changes made elsewhere, taken back, or after a deletion
+ with core.db() as c:
+  c.execute('UPDATE notes SET body=? WHERE id=?',(core.compact_text('Jetzt steht hier etwas über einen Leuchtturm.'),new[3]));c.execute('DELETE FROM notes WHERE id=?',(new[4],))
+ hits=[h['id'] for h in core.lexical_relevant_notes('Dachboden',60)];ok(core.lexical_relevant_notes('Leuchtturm',3)[0]['id']==new[3] and hits==[i for i in reversed(new) if i not in new[3:5]],'a changed and a deleted note are followed at once')
+ c=core.db();c.execute('BEGIN IMMEDIATE');gone=c.execute('INSERT INTO notes(body) VALUES(?)',(core.compact_text('Ein Zeppelin über dem See.'),)).lastrowid
+ ok(core.find_note(c,'Neue Notiz 9 über den Dachboden.')==new[9],'the check for doubles works inside an open transaction');c.rollback();c.close()
+ kept=core.save_memory_text('Ein Ballon über dem See.');ok([h['id'] for h in core.lexical_relevant_notes('Zeppelin Ballon See',3)]==[kept],'a note that was taken back never appears, the next one does')
+ # The sealed file
+ core.NOTE_INDEX.unsaved=F.SAVE_AFTER;core.NOTE_INDEX.step(1);file=core.VAULT_KEY.parent/F.FILE;raw=file.read_bytes()
+ ok(raw.startswith(F.MAGIC) and b'owner' not in raw and b'native_research' not in raw,'between two starts the numbers wait in a sealed file')
+ with core.db() as c:ok(c.execute('SELECT count(*) FROM note_changes').fetchone()[0]==0,'what it contains need not be remembered twice')
+ late=core.save_memory_text('Der Leuchtturm hat 210 Stufen.');again=F.Index(core);read=[];real=again._read
+ again._read=lambda c,ids:(read.extend(ids),real(c,ids));core.NOTE_INDEX=again
+ ok(core.lexical_relevant_notes('Leuchtturm Stufen',3)[0]['id']==late and read==[late],'the next start reads only the note that is new since then')
+ other=sqlite3.connect(core.DB);[other.execute('DROP TRIGGER note_changes_%s_delete'%x) for x in ('note','origin')];other.execute('DELETE FROM notes WHERE id=?',(new[11],));other.commit();other.close()
+ again._save();core.NOTE_INDEX=third=F.Index(core);third._read=lambda c,ids:(read.extend(ids),F.Index._read(third,c,ids));read.clear()
+ ok(new[11] not in [h['id'] for h in core.lexical_relevant_notes('Dachboden',60)] and len(read)>2400,'numbers that do not fit the database are thrown away and made anew')
+ # After unlocking, in the background
+ core.NOTE_INDEX=None;file.unlink(missing_ok=True);call('unlock',password=PW);started=time.time();call('own_work_facts')
+ while (core.NOTE_INDEX.seq is None or core.NOTE_INDEX.todo) and time.time()-started<20:time.sleep(.01)
+ ok(core.NOTE_INDEX.seq is not None and not core.NOTE_INDEX.todo,'after unlocking she reads her notes in the background')
+ # Her key facts by meaning: only what clearly stands out
+ import native_research as R,native_semantic as M
+ fact=core.save_memory_text(R.KEY_FACT_HEAD+'\nTask: Heizung\nEine Wärmepumpe im Altbau braucht etwa 5000 Kilowattstunden im Jahr.\nSource: Amt — https://amt.example/x',origin='native_research')
+ ask=lambda **more:call('native_context',text='How much electricity does my new heating need?',budget=6400,owner_profile=True,**more).get('key_fact_ids',[])
+ ok(ask()==[] and ask(semantic_hits=[{'id':fact,'score':.86}])==[] and ask(semantic_hits=[{'id':fact,'score':.86,'lead':3.1}])==[],'a fact that does not stand out from 2,500 notes is not offered')
+ ok(ask(semantic_hits=[{'id':fact,'score':.86,'lead':6.2},{'id':new[0],'score':.9,'lead':7.0}])==[fact] and ask(semantic_hits=[],semantic_facts=[{'id':fact,'score':.86,'lead':5.5}])==[fact],'one that does is, although question and fact share no word and no language')
+ ok(M.near([{'id':5,'score':.8}],99)==[5] and M.near([{'id':5,'score':.8}],100)==[] and M.near(None,5)==[],'with few notes the fixed floor of the model counts')
+ import base64,struct
+ vec=base64.b64encode(struct.pack('<16e',*([.25]*16))).decode();model='a'*32;ids=[fact,new[0]]
+ with core.db() as c:
+  c.row_factory=None;rev={i:core.note_revision(c.execute('SELECT CAST(body AS BLOB) FROM notes WHERE id=?',(i,)).fetchone()[0]) for i in ids}
+ ok(call('semantic_put',model=model,items=[{'id':i,'revision':rev[i],'vector':vec} for i in ids]).get('stored')==2 and {x['id']:x.get('fact',False) for x in call('semantic_vectors',model=model)['items']}=={fact:True,new[0]:False},'the app is told which notes are key facts')
+ for bad in ([{'id':1,'score':.5,'lead':'x'}],[{'id':1,'score':.5,'lead':float('nan')}],['x']):
+  try:M.near(bad,5);raise AssertionError('accepted: '+str(bad))
+  except ValueError:pass
+ F.forget(core);ok(not file.exists() and core.NOTE_INDEX.seq is None,'other data, other numbers')
+ ok(len({F._code('@concept%d'%i) for i in range(len(core.KNOWLEDGE_TAXONOMY))})==len(core.KNOWLEDGE_TAXONOMY),'no two concepts share a number')
+
+def gen77_data(folder):
+ section('A database written by Gen77 (gen77_memory_make.py): nothing is lost, everything still works')
+ import native_research as R,sqlite3,zipfile
+ old='Gen77-owner-test-0001';data=folder/'data';data.mkdir(parents=True)
+ with zipfile.ZipFile(ROOT/'host-tests/gen77_memory.zip') as z:z.extractall(data)
+ for f in data.iterdir():f.chmod(0o600)
+ def rows():
+  with sqlite3.connect(data/'genesis.db') as c:
+   tables=[t for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+   return {t:{tuple(r) for r in c.execute('SELECT rowid,* FROM "%s"'%t)} for t in tables}
+ before=rows();core=fresh_phone(folder);ok(call('status')['has_data'] and 'assphrase' in call('unlock',password=PW).get('error',''),'the old data is found; another passphrase does not open it')
+ b._core.OWNER_NEXT=0;ok(call('unlock',password=old).get('unlocked'),'the owner\'s passphrase does')
+ profile=call('native_context',text='Wie heiße ich?',budget=6400,owner_profile=True)
+ ok('Klara Beispiel' in profile['owner_profile'] and 'Franken' in json.dumps(profile['lessons'],ensure_ascii=False),'she knows the owner\'s name and the standing rule')
+ seen=lambda text:json.dumps(call('native_context',text=text,budget=6400,owner_profile=True),ensure_ascii=False)
+ ok('blauen Topf' in seen('Wo ist der Ersatzschlüssel?') and 'Paula' in seen('Wie heißt meine Schwester?') and 'Vegetarierin' in seen('Was kann ich heute kochen?'),'what the owner told her reaches the model')
+ ok('42 Rosen' in json.dumps(call('search',text='Rosen Klara'),ensure_ascii=False),'an edited note is found')
+ turns=[t['question'] for t in call('status')['history']];ok(turns[:5]==['Ich heiße Klara Beispiel.','Ich bin Vegetarierin.','Meine Schwester heißt Paula.','Ab jetzt nenne Preise in Schweizer Franken','Welcher Baum ist das?'] and len(turns)==8,'the whole talk is there: %d messages'%len(turns))
+ ok(len(call('reports')['reports'])==2 and len(call('facts')['facts'])==2 and '35 Dezibel' in seen('Wie laut darf es nachts im Wohngebiet sein?'),'her reports and key facts')
+ drive=call('drive');ok(drive['project']['title']=='Gezeiten der Meere' and len(drive['ideas'])==1 and len(call('goals')['goals'])==6,'her project, her idea and the learning goals')
+ ok(call('library')['pages']==2 and 'zoo.example' in json.dumps(R.library_find(core,'Warum sind Flamingos rosa?')) and call('screen_summary')['notes']==1,'the pages she kept and what she learned from the screen')
+ facts=call('own_work_facts',question='learned');ok('Flamingos' in facts['answer'] or facts['answer'],'and she can tell what she did: '+facts['answer'][:60])
+ with core.db() as c:kept={(u,t,x,p,int(r)) for page,r in c.execute('SELECT page,read_at FROM research_library78') for u,t,x,p in [json.loads(page)]}
+ ok(kept=={r[1:6] for r in before.pop('research_library74')},'the pages of her library moved into the sealed table, complete')
+ call('diary');call('remember',text='Eine neue Notiz nach dem Update.');after=rows();raw=(data/'genesis.db').read_bytes()
+ ok('research_library74' not in after and not [w for w in ('Carotinoide','zoo.example','Klara','Kakteen','Gezeiten','Franken','Ersatzschlüssel','Paula') if w.encode() in raw],'and nothing private is readable in the database file any more')
+ lost={t:len(r-after.get(t,set())) for t,r in before.items() if r-after.get(t,set())}
+ ok(set(lost)<={'settings','conversations'} and len(after['notes'])==len(before['notes'])+1,'every old row of %d tables is unchanged, byte for byte'%sum(1 for r in before.values() if r))
+ names=lambda table:{r[1] for r in table};ok(names(before['settings'])<=names(after['settings']) and len(after['conversations'])==len(before['conversations']),'and no setting and no conversation is gone')
+ ok(call('export_backup',password=old,confirmed=True)['integrity']=='ok','a copy that opens on another phone can be made from it')
+
+def german_wordings(folder):
+ section('Every fixed error text of the app exists in German, in Python and in Java')
+ import ast,re,native_english as E
+ java=(ROOT/'app/src/main/java/org/genesis/preview/ErrorsGerman.java').read_text(encoding='utf-8');J={ast.literal_eval('"'+a+'"') for a in re.findall(r'm\.put\("((?:[^"\\]|\\.)*)",',java)}
+ raised={}
+ for p in sorted((ROOT/'app/src/main/python').glob('native_*.py')):
+  for node in ast.walk(ast.parse(p.read_text(encoding='utf-8'))):
+   if isinstance(node,ast.Raise) and isinstance(node.exc,ast.Call) and getattr(node.exc.func,'id','')=='ValueError' and node.exc.args and isinstance(node.exc.args[0],ast.Constant) and isinstance(node.exc.args[0].value,str):raised[node.exc.args[0].value]=p.name
+ english={t:f for t,f in raised.items() if t not in E.TEXT and not re.search('[äöüß]|Erinnerung',t)}
+ missing=[(t,f) for t,f in english.items() if t not in E.GERMAN or t not in J];ok(len(english)>300 and not missing,'all %d of them; missing (add to native_english.GERMAN and ErrorsGerman.java): %s'%(len(english),missing))
+
+def honest_checks(folder):
+ section('F6, F12, F14: a wrong statement is not confirmed, "nothing is open" is no gap, the library is sealed')
+ import native_research as R
+ page=lambda text,url='https://other.example.net/x',title='Page':dict(title=title,url=url,text=text)
+ def judge(fact,text,raw='Verdict: confirmed [1]\nIt says the same.'):return R.check_verdict({'fact':fact,'sources':['Guide — https://paris.example.org/a'],'check':''},[page(text)],raw)[0]
+ tower='The Eiffel Tower is 330 metres tall and was completed in 1889 for the world exhibition.';wrong='The Eiffel Tower was completed in 1889 for the world exhibition. The tower is 312 metres tall and weighs a lot.'
+ ok(judge(tower,wrong)==judge(tower,wrong,'')=='notfound','330 metres is not confirmed by a page that says 312, even when the model says so')
+ ok(judge(tower,'Paris: the Eiffel Tower was completed in 1889 for the world exhibition. Since 2022 the tower is 330 m tall.')=='confirmed','a page with both figures, the unit written another way, confirms it')
+ ok(judge(tower,'The Eiffel Tower in Paris was completed in 1889 for the world exhibition. The tower lift carries 330 visitors at a time, a tall order.')=='notfound','330 visitors are not 330 metres')
+ trains='The bridge carries 33 trains across the river every single day.';ok(judge(trains,'The bridge across the river was opened in 1933. It carries trains. Every single day visitors come.','')=='notfound','33 does not stand in 1933')
+ coffee='Coffee raises blood pressure in 24 percent of healthy adults according to the study.';against='According to the study coffee does not raise blood pressure in healthy adults. Only 24 percent of adults like coffee at all.'
+ ok(judge(coffee,against)==judge(coffee,against,'')=='notfound' and judge(coffee,against,'Verdict: contradicted [1]')=='disagree','a page that says the opposite confirms nothing')
+ german='Eine Wärmepumpe im Altbau braucht im Jahr etwa 5000 Kilowattstunden Strom.'
+ ok(judge(german,'Im Altbau verbraucht eine Wärmepumpe rund 5.000 kWh Strom pro Jahr.','Urteil: bestätigt [1]')=='confirmed' and judge(german,'Im Altbau verbraucht eine Wärmepumpe rund 5.000 Euro Strom pro Jahr.','Urteil: bestätigt [1]')=='notfound','German numbers and units')
+ ok(judge('Nachts ist in Wohngebieten lautes Hämmern verboten.','In Wohngebieten ist lautes Hämmern nachts verboten.','Urteil: bestätigt [1]')=='confirmed' and judge('Nachts ist in Wohngebieten lautes Hämmern verboten.','In Wohngebieten ist lautes Hämmern nachts nicht verboten.','Urteil: bestätigt [1]')=='notfound','a statement without figures: the "nicht" counts')
+ rows=[page('x '*60,u) for u in ('https://de.wikipedia.org/wiki/X','https://en.m.wikipedia.org/wiki/X','https://www.wikiwand.com/en/X','https://news.example.co.uk/x','https://blog.example.co.uk/x','https://fresh.example/x')]+[page('Dieser Text stammt aus Wikipedia, der freien Enzyklopädie.','https://copy.example/x')]
+ left=lambda source:[r['url'].split('/')[2] for r in R.check_rows({'sources':[source],'check':''},rows)]
+ ok(left('W — https://en.wikipedia.org/wiki/X')==['news.example.co.uk','blog.example.co.uk','fresh.example'],'all of Wikipedia and its copies are one source')
+ ok(left('A — https://www.example.co.uk/a')==['de.wikipedia.org','en.m.wikipedia.org','www.wikiwand.com','fresh.example'],'and so are the parts of one site')
+ facts=R.key_facts('Er ist seit 1889 das bekannteste Bauwerk der ganzen Stadt [1]. Der Eiffelturm in Paris ist heute 330 Meter hoch [1]. It is 330 metres tall and stands in Paris [1]. Es gibt in Deutschland 1,9 Millionen Wärmepumpen [1].','x',[[1,'T','https://a.example/x']])
+ ok([f.split('\n')[2][:10] for f in facts]==['Der Eiffel','Es gibt in'],'"It is 330 metres tall" is not kept: alone it does not say what')
+ used=lambda answer:len(R.facts_used(answer,[{'fact':tower}]));ok(used('In 1889 I was not born, towers are fun.')==0 and used('The Eiffel Tower has a height of 330 metres.')==1,'a fact is named under an answer only when the answer draws on it')
+ for text in ('Open: nothing','Open: Nothing is open.','Open: nothing is left open','Offen: Es bleibt nichts offen.','Offen: Es ist nichts mehr offen','Offen: nichts Wesentliches','Open: None of the points are open.','Open: no open points','Open: N/A','Offen: keine offenen Fragen','**Offen:** Nichts, alle Fragen beantwortet.','Open: All questions are answered.','Offen: Alles ist geklärt'):
+  if R.open_points('x\n'+text):raise AssertionError('taken for a gap: '+text)
+ for text in ('Open: Nothing is known about the noise at night','Offen: Keine Angaben zu den Kosten im Altbau','Open: no study says how long it lasts','Offen: die Regel für Mischgebiete','Open: None of the pages names a price','Offen: Alle Preise sind von 2019'):
+  if not R.open_points('x\n'+text):raise AssertionError('a real gap is lost: '+text)
+ ok(True,'"nothing is open" in thirteen forms is no gap; six real gaps stay')
+ core=fresh(folder/'marks',web=True);report=core.save_memory_text(R.REPORT_HEAD+'\nTask: Turm\n\nDer Turm ist 330 Meter hoch [1].\n\nSources:\n[1] Turm — https://www.turm.example/a',origin='native_research')
+ head=R.KEY_FACT_HEAD+'\nTask: Turm\n';own=core.save_memory_text(head+'Der Turm in Paris ist heute 330 Meter hoch.\nSource: Own earlier report: Turm — note #%d'%report,origin='native_research');gone=core.save_memory_text(head+'Der Turm in Prag ist heute 63 Meter hoch.\nSource: Own earlier report: Turm — note #99999',origin='native_research')
+ facts={f['id']:f for f in R.fact_list(core)};pages=[page('Der Turm ist 330 Meter hoch. '*4,'https://turm.example/b'),page('Der Turm ist 330 Meter hoch. '*4,'https://reise.example/b')]
+ ok(facts[own]['origin']==['turm.example'] and R.check_rows(facts[own],pages)==pages[1:] and R.check_rows(facts[gone],pages)==[],'a fact from her own report: the page behind the report is no second source')
+ line='Check: confirmed by a second source — Reise — https://reise.example/b (2026-12-10)';marked=[core.save_memory_text(head+'Der Turm Nummer %d ist heute 330 Meter hoch.\nSource: Turm — https://turm.example/a\n'%i+line,origin='native_research') for i in range(30)]
+ fight=core.save_memory_text(head+'Der Turm in Rom ist heute 55 Meter hoch.\nSource: Turm — https://turm.example/a\n'+line.replace('confirmed by a second source','sources disagree'),origin='native_research')
+ st=R.study_state(core);st['checked']=[marked[0],own];R.study_save(core,st);core.put_setting('checks_reviewed78','0');ok(R.review_checks(core) is False and R.review_checks(core) is True and R.review_checks(core) is True,'marks of the old comparison are looked through in slices, once')
+ facts={f['id']:f for f in R.fact_list(core)};ok(all(facts[i]['check']=='' and facts[i]['sources']==['Turm — https://turm.example/a'] for i in marked) and facts[fight]['check'].startswith('sources disagree') and R.study_state(core)['checked']==[own],'they are gone, the facts and their sources stay, and she checks them again; a dispute stays')
+ core.edit_note(marked[1],core.note_detail(marked[1])['text']+'\n'+line);core.put_setting('checks_reviewed78','0');b._conversations_ready=False;call('status');call('facts');ok(core.setting('checks_reviewed78','0')=='1' and {f['id']:f for f in R.fact_list(core)}[marked[1]]['check']=='','that happens by itself after unlocking')
+ core=fresh(folder/'library',web=True);R.library_save(core,[dict(kind='Page excerpt',url='https://zoo.example/flamingo',title='Flamingos',text='Flamingos sind rosa, weil ihr Futter Carotinoide hat. '*8)],'Warum sind Flamingos rosa?')
+ raw=pathlib.Path(core.DB).read_bytes();ok(b'Carotinoide' not in raw and b'zoo.example' not in raw and b'Flamingos' not in raw,'a page she read, its address and the question are not readable in the database file')
+ found=R.library_find(core,'Warum sind Flamingos rosa?');info=call('library');ok(found[0]['url']=='https://zoo.example/flamingo' and info['pages']==1 and info['newest'][0]['topic']=='Warum sind Flamingos rosa?' and info['chars']==len(found[0]['text']),'she finds it as before')
+ R.library_save(core,[dict(kind='Page excerpt',url='https://zoo.example/flamingo',title='Neu',text='Neue Fassung über Flamingos und ihre rosa Farbe. '*8)]);ok(R.library_info(core)['pages']==1 and R.library_find(core,'Flamingos rosa Farbe')[0]['title'].endswith('Neu'),'read again, a page is replaced')
+
 # ---- run -----------------------------------------------------------------------------------------------------------
-PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections,her_studies,her_diary,second_round]
+PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections,her_studies,her_diary,second_round,copies_that_open,fast_memory,honest_checks,gen77_data,german_wordings]
 with tempfile.TemporaryDirectory() as folder:
  wanted=sys.argv[1:]
  for part in PARTS:

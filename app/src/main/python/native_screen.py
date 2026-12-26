@@ -5,7 +5,7 @@ fields, and hands it over here after the owner unlocked GENESIS. Text is treated
 data (never instructions), cleaned once more, grouped per app and day, and stored locally.
 Nothing in this module uses the network.
 """
-import re, time, json
+import re, time
 
 MAX_ENTRIES=400
 MAX_TEXT=6000
@@ -75,24 +75,14 @@ def _insert(core,c,body,app,day):
     cur=c.execute('INSERT INTO notes(body) VALUES(?)',(core.compact_text(body),))
     core.set_note_origin(c,cur.lastrowid,ORIGIN,app=app,day=day)
 
-def _screen_ids(core,c):
-    ids=[]
-    for ident,detail in c.execute('SELECT note_id,detail FROM note_provenance ORDER BY note_id').fetchall():
-        try:
-            if json.loads(detail).get('kind')==ORIGIN:ids.append(ident)
-        except (ValueError,TypeError,AttributeError):continue
-    return ids
-
 def summary(core):
-    with core.db() as c:
-        ids=_screen_ids(core,c)
-    return {'notes':len(ids)}
+    return {'notes':len(core.note_ids_of(ORIGIN))}
 
 def forget_all(core):
     """Owner asked to delete everything learned from the screen."""
+    ids=core.note_ids_of(ORIGIN)
     with core.db() as c:
         c.execute('BEGIN IMMEDIATE')
-        ids=_screen_ids(core,c)
         for ident in ids:
             c.execute('DELETE FROM notes WHERE id=?',(ident,));c.execute('DELETE FROM knowledge_edges WHERE a=? OR b=?',(ident,ident))
     return {'deleted':len(ids)}

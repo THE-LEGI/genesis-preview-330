@@ -1,8 +1,10 @@
 """Owner-initiated, foreground public research; never sends private context."""
+import hmac
 import json, re, threading, time
 from urllib.parse import urlencode, urlsplit, quote, parse_qsl
 from html import unescape
 import native_lab as lab
+import native_search as finder
 
 CANCEL=threading.Event()
 _ARXIV_LAST=None
@@ -227,18 +229,27 @@ def passages(text,question,size=900):
 # Update 74: her research library. Every web page she reads for an answer, a task or a study is kept (address, title, text, date),
 # so a later question can use it again without loading it, also when a site is down or the phone is offline for a moment.
 # It stays in her private database on the phone. Pages are public web text and untrusted, never instructions.
+# Update 78: what she reads shows what the owner asks about. So a page is sealed whole, like a note, and its number does not tell the address.
 LIBRARY_MAX=1200
 LIBRARY_TEXT=8000
-def _library(c):
-    c.execute('CREATE TABLE IF NOT EXISTS research_library74(url TEXT PRIMARY KEY,title TEXT NOT NULL,body TEXT NOT NULL,topic TEXT NOT NULL DEFAULT \'\',read_at INTEGER NOT NULL)')
+def _page_put(c,core,url,title,text,topic,when):
+    ident=hmac.new(getattr(core,'vault_key',bytes)(),url.encode('utf-8','replace'),'sha256').hexdigest()[:32]
+    c.execute('INSERT OR REPLACE INTO research_library78(id,page,chars,read_at) VALUES(?,?,?,?)',(ident,getattr(core,'seal_text',str)(json.dumps([url,title,text,topic])),len(text),when))
+def _library(c,core):
+    c.execute('CREATE TABLE IF NOT EXISTS research_library78(id TEXT PRIMARY KEY,page BLOB NOT NULL,chars INTEGER NOT NULL,read_at INTEGER NOT NULL)')
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='research_library74'").fetchone():
+        # Pages of earlier versions lay there readable. They move once, all or none, and their old place is overwritten.
+        c.execute('PRAGMA secure_delete=ON')
+        for url,title,body,topic,when in c.execute('SELECT url,title,body,topic,read_at FROM research_library74'):_page_put(c,core,url,title,body,topic,int(when or 0))
+        c.execute('DROP TABLE research_library74')
 def library_save(core,rows,topic='',now=None):
     now=int(now if now is not None else time.time());n=0
     with core.db() as c:
-        _library(c)
+        _library(c,core)
         for r in rows:
             if r.get('kind')!='Page excerpt' or not str(r.get('url','')).startswith('https://') or len(r.get('text',''))<200:continue
-            c.execute('INSERT OR REPLACE INTO research_library74(url,title,body,topic,read_at) VALUES(?,?,?,?,?)',(r['url'][:600],clean(r['title'],140),clean(r['text'],LIBRARY_TEXT),clean(topic,200),now));n+=1
-        c.execute('DELETE FROM research_library74 WHERE url NOT IN (SELECT url FROM research_library74 ORDER BY read_at DESC,url LIMIT ?)',(LIBRARY_MAX,))
+            _page_put(c,core,r['url'][:600],clean(r['title'],140),clean(r['text'],LIBRARY_TEXT),clean(topic,200),now);n+=1
+        c.execute('DELETE FROM research_library78 WHERE id NOT IN (SELECT id FROM research_library78 ORDER BY read_at DESC,id LIMIT ?)',(LIBRARY_MAX,))
     return n
 def library_find(core,question,skip=(),limit=3):
     """Saved pages that speak about the question, best first. A page counts when it holds at least two and at least half of the question's key words."""
@@ -246,22 +257,24 @@ def library_find(core,question,skip=(),limit=3):
     if len(keys)<2:return []
     need=max(2,(len(keys)+1)//2);skip=set(skip);found=[]
     with core.db() as c:
-        _library(c)
-        for url,title,body,read_at in c.execute('SELECT url,title,body,read_at FROM research_library74 ORDER BY read_at DESC LIMIT ?',(LIBRARY_MAX,)):
-            if url in skip or not isinstance(body,str):continue
+        _library(c,core)
+        for page,read_at in c.execute('SELECT page,read_at FROM research_library78 ORDER BY read_at DESC LIMIT ?',(LIBRARY_MAX,)):
+            if not isinstance(page,str):continue
+            url,title,body,_=json.loads(page)
+            if url in skip:continue
             low=body.lower();hits=sum(1 for k in keys if k in low)
             if hits>=need:found.append((hits,int(read_at or 0),url,title,body))
     found.sort(key=lambda f:(-f[0],-f[1]))
     return [dict(title='Saved page (read '+time.strftime('%Y-%m-%d',time.gmtime(t))+'): '+clean(title,100),url=url,text=body,kind='Saved page',family='Library') for _,t,url,title,body in found[:limit]]
 def library_info(core,limit=30):
     with core.db() as c:
-        _library(c)
-        count,size=c.execute('SELECT COUNT(*),COALESCE(SUM(LENGTH(body)),0) FROM research_library74').fetchone()
-        newest=[{'title':t,'url':u,'topic':p,'day':time.strftime('%Y-%m-%d',time.gmtime(int(r or 0)))} for u,t,p,r in c.execute('SELECT url,title,topic,read_at FROM research_library74 ORDER BY read_at DESC,url LIMIT ?',(limit,))]
-    return {'pages':int(count),'chars':int(size),'max':LIBRARY_MAX,'newest':newest}
+        _library(c,core)
+        count,size=c.execute('SELECT COUNT(*),COALESCE(SUM(chars),0) FROM research_library78').fetchone()
+        rows=[(json.loads(page),r) for page,r in c.execute('SELECT page,read_at FROM research_library78 ORDER BY read_at DESC,id LIMIT ?',(limit,)) if isinstance(page,str)]
+    return {'pages':int(count),'chars':int(size),'max':LIBRARY_MAX,'newest':[{'title':t,'url':u,'topic':p,'day':time.strftime('%Y-%m-%d',time.gmtime(int(r or 0)))} for (u,t,_,p),r in rows]}
 def library_clear(core):
     with core.db() as c:
-        _library(c);c.execute('DELETE FROM research_library74')
+        _library(c,core);c.execute('DELETE FROM research_library78')
     return library_info(core)
 
 def best_rows(rows,question,limit=6):
@@ -430,12 +443,15 @@ def report_title(text):
     if text.startswith(JOB_HEAD):return ('Job: '+second[5:].strip()) if second.startswith('Job: ') else 'Job'
     return None
 _OPEN=re.compile(r'(?im)^\s*(?:[-*•]\s*)?\**(?:open|offen)\**\s*[:：]\**\s*(.+)$')
+_NOTHING=re.compile(r"(?:(?:there (?:is|are)|es (?:ist|sind|gibt|bleibt|bleiben)|derzeit|currently)\s+)*(?:nothing|nichts|none|no|nein|keine?|n/?a)\b(?:\s+(?:of the|der|die|more|mehr|else|further|other|weiter\w*|andere\w*|wesentlich\w*|wichtig\w*|major|important|essential|relevant\w*|additional|remaining|unresolved|open|offen\w*|unklar\w*|ungeklärt\w*))*"
+    r"(?:\s+(?:questions?|points?|issues?|aspects?|gaps?|fragen?|punkte?|aspekte?|lücken?))?(?:\s+(?:is|are|was|were|remains?|remaining|left|open|unclear|unanswered|ist|sind|bleibt|bleiben|geblieben|mehr|offen|unklar|unbeantwortet|übrig|here|hier|now|derzeit|zurzeit|at all))*(?:\s*[,;:.(–—-].{0,120}\b(?:answered|beantwortet|geklärt|covered|clear|klar|erledigt|found|gefunden)\b.{0,20})?"
+    r"|(?:all|alles?|everything)\b.{0,60}\b(?:answered|beantwortet|geklärt|covered|clear|klar|erledigt)",re.I)
 def open_points(report):
     """What the report itself says is still open, or '' when nothing is."""
     m=_OPEN.search(str(report or ''))
     if not m:return ''
     v=_CITATION.sub('',m.group(1)).strip().strip('*').strip().rstrip('.').strip()
-    return '' if len(v)<6 or v.casefold() in ('nothing','nichts','none','keine','nothing open') else v[:300]
+    return '' if len(v)<6 or _NOTHING.fullmatch(v) else v[:300]
 
 def followup_prompt(goal,still_open,language='en'):
     return ('A report on the task below left some points open. Write up to four web search queries that would answer the open points, one per line, nothing else: '
@@ -445,7 +461,7 @@ def followup_prompt(goal,still_open,language='en'):
 def own_reports(core,question,limit=2):
     """Earlier task reports that fit the question, as source rows. They are her own notes and are marked as such."""
     rows=[]
-    for n in core.relevant_notes(question,6):
+    for n in finder.fitting(core,question,6,REPORT_HEAD,JOB_HEAD):
         text=n.get('text') or ''
         task=report_title(text)
         if task is None:continue
@@ -456,14 +472,7 @@ def own_reports(core,question,limit=2):
     return rows
 
 def report_list(core,limit=60):
-    out=[]
-    with core.db() as c:
-        for ident,body,created in c.execute('SELECT id,body,created FROM notes ORDER BY id DESC LIMIT 2000'):
-            task=report_title(body)
-            if task is None:continue
-            out.append({'id':ident,'task':task[:400],'created':str(created or '')[:16],'open':open_points(body)})
-            if len(out)>=limit:break
-    return out
+    return [{'id':ident,'task':report_title(body)[:400],'created':created[:16],'open':open_points(body)} for ident,body,created in finder.notes(core,REPORT_HEAD,JOB_HEAD,limit=limit)]
 
 def report_text(core,ident):
     if type(ident) is not int:raise ValueError('Unknown report.')
@@ -516,6 +525,7 @@ def retry_queries(core,goal,tried):
     return out
 
 KEY_FACT_HEAD='Key fact from a task report (written by the local model from web pages; not independently verified)'
+_LOOSE=re.compile(r"(?i)(?:er|sie|he|she|they|its|their|dabei|dort|damit|dadurch|seine?|ihre?)\s+(?-i:[a-zäöü])|(?:it|this|these|those|dies|diese[rs]?)\s+(?:is|are|was|were|has|have|had|can|will|ist|sind|war|waren|hat|haben|kann|wird)\b(?!.{0,40}\b(?:that|to|dass|zu)\b)")
 def key_facts(summary,task,sources,limit=5):
     """The statements of a report that name a page, as single notes: at most five, the ones with figures first."""
     by={n:(t,u) for n,t,u in sources};found=[]
@@ -524,7 +534,7 @@ def key_facts(summary,task,sources,limit=5):
         m=_CITATION.search(sent)
         if not m or _OPEN.match(sent):continue
         plain=re.sub(r'\s+([.,;:!?])',r'\1',' '.join(_CITATION.sub('',sent).replace('**','').split())).strip(' -–:')
-        if not 40<=len(plain)<=320:continue
+        if not 40<=len(plain)<=320 or _LOOSE.match(plain):continue      # Update 78: "It is 330 metres high": what is? Alone it says nothing.
         nums=[int(x) for x in re.findall(r'\d+',m.group(1)) if int(x) in by][:2]
         if not nums or plain.casefold() in [f[2].casefold() for f in found]:continue
         found.append((0 if re.search(r'\d',plain) else 1,i,plain,nums))
@@ -575,22 +585,53 @@ def fact_parts(text):
     checks=[l[7:].strip() for l in rest if l.startswith('Check: ')]
     return {'task':task[:300],'fact':fact[:400],'sources':sources[:2],'check':checks[-1][:400] if checks else ''} if fact else None
 
+def _origin(core,sources):
+    """Whose pages stand behind sources that are notes of her own. Otherwise the page a report was written from would count as a second, independent source for it."""
+    out=set();todo=[int(i) for x in sources for i in re.findall(r'note #(\d+)$',x)];seen=set()
+    while todo and len(seen)<8:
+        ident=todo.pop()
+        if ident in seen:continue
+        seen.add(ident)
+        try:text=core.note_detail(ident)['text']
+        except ValueError:continue
+        out|={site(u) for u in re.findall(r'https?://[^\s<>"\')\]]+',text)};todo+=[int(i) for i in re.findall(r'note #(\d+)',text)]
+    return sorted(out-{''})
+
+def review_checks(core,most=25):
+    """Update 78, once: marks "confirmed" from the earlier comparison do not count any more; it took one equal number anywhere on a page for a proof.
+    The facts and their sources stay as they are and are checked again. At most `most` at a time; True when all are done."""
+    if core.setting('checks_reviewed78','0')=='1':return True
+    old=[f['id'] for f in fact_list(core,5000) if f['check'].startswith('confirmed')]
+    for ident in old[:most]:
+        core.edit_note(ident,'\n'.join(l for l in core.note_detail(ident)['text'].split('\n') if not l.startswith('Check: ')))
+    state=study_state(core);again=set(old[:most])
+    if again:state['checked']=[i for i in state['checked'] if i not in again];study_save(core,state)
+    if len(old)>most:return False
+    core.put_setting('checks_reviewed78','1');return True
+
 def fact_list(core,limit=200):
     out=[]
-    with core.db() as c:
-        for ident,body,created in c.execute('SELECT id,body,created FROM notes ORDER BY id DESC LIMIT 4000'):
-            parts=fact_parts(body)
-            if not parts:continue
-            parts.update(id=ident,created=str(created or '')[:16]);out.append(parts)
-            if len(out)>=limit:break
+    for ident,body,created in finder.notes(core,KEY_FACT_HEAD):
+        parts=fact_parts(body)
+        if not parts:continue
+        parts.update(id=ident,created=created[:16]);out.append(parts)
+        if (not parts['check'] or parts['check'].startswith('sources disagree')) and any(' — note #' in x for x in parts['sources']):parts['origin']=_origin(core,parts['sources'])
+        if len(out)>=limit:break
     return out
 
-def fact_context(core,question,limit=3):
-    """Her saved key facts that share real words with the question, for an ordinary chat answer."""
+def fact_context(core,question,limit=3,near=()):
+    """Her saved key facts for an ordinary chat answer: those that are close to the question in meaning (near: note ids from native_semantic.near),
+    whatever the words and the language. Without any the facts that share real words with it. The two are not mixed; that was worse than meaning alone."""
+    out=[]
+    for ident in near:
+        try:parts=fact_parts(core.note_detail(ident)['text'])
+        except ValueError:continue
+        if parts and len(out)<limit:parts['id']=ident;out.append(parts)
+    if out:return out
     keys={k.casefold() for k in key_words(question)}
     if not keys:return []
     need=1 if len(keys)<3 else 2;out=[]
-    for n in core.relevant_notes(question,10):
+    for n in finder.fitting(core,question,10,KEY_FACT_HEAD):
         parts=fact_parts(n.get('text'))
         if not parts:continue
         words={k.casefold() for k in key_words(parts['task']+' '+parts['fact'])}
@@ -608,11 +649,12 @@ def fact_block(facts):
 
 def facts_used(answer,facts):
     """The offered key facts an answer really draws on: it repeats a figure of the fact, or at least half of its longer words."""
-    text=str(answer or '').casefold();used=[]
+    text=str(answer or '').casefold();there=figures(text);sure=lambda t:{(n,u) for n,u,_ in _counts(_plain(t)) if u and len(n)>1};told=sure(text);used=[]
     for f in facts:
-        nums=re.findall(r'\d[\d.,]*\d|\d{2,}',f['fact'])
-        keys=[k.casefold() for k in key_words(f['fact']) if len(k)>=5];hit=sum(1 for k in keys if k in text)
-        if (hit>=1 and any(n in text for n in nums)) or (len(keys)>=3 and hit/len(keys)>=0.5):used.append(f)
+        nums={n for n in figures(f['fact']) if len(n)>1}&there
+        keys=[k.casefold() for k in key_words(f['fact']) if len(k)>=5 and not k.isdigit()];hit=sum(1 for k in keys if k in text)
+        # 12000 euro and one word are enough; a bare 1889 can be any year
+        if (hit>=1 and sure(f['fact'])&told) or (nums and hit>=min(2,len(keys))) or (len(keys)>=3 and hit/len(keys)>=0.5):used.append(f)
     return used
 
 def facts_footer(used,german=False):
@@ -778,11 +820,52 @@ def check_query_prompt(fact,language='en'):
 def check_queries(core,fact,raw):
     return task_queries(core,fact['fact'],raw,fallback=False)[:1] or retry_queries(core,fact['fact'],[])[:1]
 
+_SECOND_LEVEL=frozenset('co com org net gov gv gob ac edu or ne go nom sch'.split())
+_WIKI_COPIES=frozenset('wikiwand.com dewiki.de linkfang.org zxc.wiki wikibrief.org second.wiki abcdef.wiki other.wiki hmong.wiki frwiki.wiki qwe.wiki wiki2.org wikimili.com wikizero.com wikizer.com wikitia.com dbpedia.org kiddle.co justapedia.org infogalactic.com alchetron.com de-academic.com deacademic.com en-academic.com academic.ru'.split())
+_WIKI_TEXT=re.compile(r'(?i)wikipedia, (?:the free|die freie|der freien)|(?:freien? enzyklopädie|free encyclopa?edia),? wikipedia|(?:quelle|source):? wikipedia|wikipedia[- ](?:artikel|article)|[-–—|] wikipedia\b')
+def site(url,text=''):
+    """Whose page it is: the registered name of the host. All of Wikipedia, in every language, and every copy of it are one and the same source."""
+    parts=host(url).split('.');name='.'.join(parts[-3:] if len(parts)>2 and len(parts[-1])==2 and parts[-2] in _SECOND_LEVEL else parts[-2:])
+    return 'wikipedia.org' if name and (name in _WIKI_COPIES or _WIKI_TEXT.search(str(text))) else name
+
 def check_rows(fact,rows):
-    """Only pages from another site than the first source count as a second source."""
-    first={host(x.rsplit(' — ',1)[-1]) for x in fact['sources']}
-    if fact.get('check'):first.add(host(re.sub(r'\s*\(\d{4}-\d\d-\d\d\)\s*$','',fact['check']).rsplit(' — ',1)[-1]))# the page that already spoke
-    return [r for r in rows if host(r['url']) and host(r['url']) not in first][:4]
+    """Only pages of somebody else than the first source count as a second source. origin: whose pages stand behind a fact that comes from a report of her own."""
+    first={site(x.rsplit(' — ',1)[-1],x) for x in fact['sources'] if '://' in x}|set(fact.get('origin') or ())
+    if not first:return []          # nobody can say any more whose page it was, so no page can be a second one
+    if fact.get('check'):first.add(site(re.sub(r'\s*\(\d{4}-\d\d-\d\d\)\s*$','',fact['check']).rsplit(' — ',1)[-1],fact['check']))# the page that already spoke
+    return [r for r in rows if host(r['url']) and site(r['url'],str(r.get('title',''))+'\n'+str(r.get('text',''))) not in first][:4]
+
+_UNIT={w:name for name,words in (('m','m meter metern metre metres meters'),('km','km kilometer kilometern kilometre kilometres kilometers'),('cm','cm zentimeter zentimetern centimetre centimetres centimeter centimeters'),('mm','mm millimeter millimetern millimetre millimetres millimeters'),
+    ('%','% prozent percent'),('€','€ euro euros eur'),('$','$ dollar dollars usd'),('kwh','kwh kilowattstunde kilowattstunden'),('kw','kw kilowatt kilowatts'),('w','w watt watts'),('kg','kg kilo kilogramm kilogram kilograms'),('g','g gramm gram grams'),('mg','mg milligramm milligram milligrams'),
+    ('t','t tonne tonnen ton tons tonnes'),('l','l liter litern litre litres liters'),('ml','ml milliliter millilitern millilitre millilitres milliliters'),('°','° °c grad degree degrees'),('db','db dezibel decibel decibels'),('mio','mio million millionen millions'),('mrd','mrd milliarde milliarden billion billions'),
+    ('year','jahr jahre jahren year years'),('month','monat monate monaten month months'),('week','woche wochen week weeks'),('day','tag tage tagen day days'),('h','h std stunde stunden hour hours'),('min','min minute minuten minutes'),('s','s sek sekunde sekunden second seconds')) for w in words.split()}
+_NUMBER={w:str(n) for n,words in enumerate(('zwei two','drei three','vier four','fünf five','sechs six','sieben seven','acht eight','neun nine','zehn ten','elf eleven','zwölf twelve'),2) for w in words.split()}
+_NUMBER_WORD=re.compile(r'(?i)\b(?:'+'|'.join(_NUMBER)+r')\b')
+_COUNT=re.compile('([€$])?\\s?(\\d+(?:[.,]\\d+)*)[ \u00a0\u202f-]?(%|€|\\$|°\\s?[CF]?|[^\\W\\d_]+)?')
+def _plain(text):
+    """A text whose numbers can be compared: 12,000 = 12.000 = 12 000 and twelve = 12."""
+    text=re.sub("(?<![\\d.,])\\d{1,3}(?:[.,' \u00a0\u202f]\\d{3})+(?!\\d)",lambda m:re.sub(r'\D','',m.group(0)),str(text))
+    return _NUMBER_WORD.sub(lambda m:_NUMBER[m.group(0).casefold()],text)
+def _counts(plain):
+    """Every figure with its unit, and when it has none the beginning of the word behind it (not for years)."""
+    out=[]
+    for sign,number,word in _COUNT.findall(plain):
+        word=re.sub(r'\s','',word).casefold();unit=_UNIT.get(word) or _UNIT.get(sign,'')
+        out.append((re.sub(r'\D','.',number),unit,'' if unit or len(word)<4 or re.fullmatch(r'1\d{3}|20\d\d',number) else word[:5]))
+    return out
+_NOT=re.compile(r"(?i)\b(?:nicht(?! nur)|nie|niemals|kein\w{0,2}|weder|falsch\w*|irrtum|mythos|widerlegt\w*|not(?! only)|never|no|neither|cannot|wrong\w*|false\w*|myth|debunked|refuted)\b|n['’]t\b")
+def _same(fact,row):
+    """Whether a page says what the statement says: every figure stands there as a whole number with its unit and near the statement's words, and no 'not' turns it round.
+    330 metres is not confirmed by a page with 312 metres because both name the year 1889, and 33 does not stand in 1933."""
+    said=_plain(fact['fact']);turned=bool(_NOT.search(said));keys=[k.casefold() for k in key_words(fact['fact']) if len(k)>=5 and not k[0].isdigit()]
+    page=[p for p in re.split(r'(?<=[.!?])\s+|\n+',_plain(str(row.get('title',''))+'\n'+str(row.get('text','')))) if p.strip()];low=[p.casefold() for p in page]
+    own=[sum(k in p for k in keys) for p in low];near=[' '.join(low[max(0,i-1):i+2]) for i in range(len(low))];wide=[sum(k in n for k in keys) for n in near]
+    def place(i):return wide[i]>=min(2,len(keys)) and all(bool(_NOT.search(page[j]))==turned for j in range(max(0,i-1),min(len(page),i+2)) if j==i or 2*own[j]>=max(2,len(keys)))
+    want=set(_counts(said))
+    if want:
+        found=[{(n,u) for n,u,_ in _counts(p)} for p in page]
+        return all(any((n,u) in found[i] and w in near[i] and place(i) for i in range(len(page))) for n,u,w in want)
+    top=max(wide,default=0);return 2*top>=max(2,len(keys)) and any(wide[i]==top and place(i) for i in range(len(page)))
 
 def _support(fact,row):
     """How much of a statement a page repeats: (a figure of it, share of its longer words)."""
@@ -805,14 +888,13 @@ def check_verdict(fact,rows,raw):
         row=rows[n-1] if 1<=n<=len(rows) else None
         why=clean(str(raw)[m.end():],240)
         if row and word in ('confirmed','bestätigt'):
-            figure,share,_=_support(fact,row)
-            if figure and share>=0.5:return 'confirmed',row,why
+            if _support(fact,row)[1]>=0.5 and _same(fact,row):return 'confirmed',row,why
         if row and word in ('contradicted','widersprochen','widerlegt') and _support(fact,row)[1]>=0.5:return 'disagree',row,why
         return 'notfound',None,why if word.startswith(('not','nicht')) else ''
     # Without a usable verdict of hers only a clear repeat of the statement with its figure counts.
     for row in rows:
-        figure,share,has=_support(fact,row)
-        if has and figure and share>=0.7:return 'confirmed',row,''
+        _,share,has=_support(fact,row)
+        if has and share>=0.7 and _same(fact,row):return 'confirmed',row,''
     return 'notfound',None,''
 
 def check_line(state,row,settle=False):
@@ -860,12 +942,10 @@ GOALS_OPEN=5
 GOALS_OWNER=60      # Update 74: goals the owner writes himself may fill a longer list, enough for many days of 27 studies
 def goal_list(core):
     out=[]
-    with core.db() as c:
-        for ident,body,created in c.execute('SELECT id,body,created FROM notes ORDER BY id DESC LIMIT 4000'):
-            if not isinstance(body,str) or not body.startswith(GOAL_HEAD):continue
-            lines=body.split('\n')
-            goal=lines[1][6:].strip() if len(lines)>1 and lines[1].startswith('Goal: ') else ''
-            if goal:out.append({'id':ident,'goal':goal[:200],'state':'done' if len(lines)>2 and lines[2].strip()=='State: done' else 'open','created':str(created or '')[:16]})
+    for ident,body,created in finder.notes(core,GOAL_HEAD):
+        lines=body.split('\n')
+        goal=lines[1][6:].strip() if len(lines)>1 and lines[1].startswith('Goal: ') else ''
+        if goal:out.append({'id':ident,'goal':goal[:200],'state':'done' if len(lines)>2 and lines[2].strip()=='State: done' else 'open','created':created[:16]})
     return out
 
 def goal_candidates(core,questions,limit=3):

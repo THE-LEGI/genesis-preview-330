@@ -37,9 +37,9 @@ with tempfile.TemporaryDirectory() as d:
  card=pathlib.Path(d)/'card'/'memory-copies'
  for i in range(4):
   r=call('card_snapshot',folder=str(card));ok('snapshot' in r and r['snapshot']['reason']=='card','memory copy '+str(i+1)+' written');time.sleep(1.1)
- ok(len(list(card.glob('snap-*.gsnap')))==snap.KEEP and len(list(card.glob('*.tmp')))==0,'only the newest copies are kept on the card')
+ ok(len(list(card.iterdir()))==len(list(card.glob('gen-*.gvault')))==snap.KEEP,'only the newest copies are kept on the card')     # Update 78: copies that open on another phone too
  ok(not list(snap.folder(pathlib.Path(d)/'app').glob('snap-*.gsnap')) or all(m.get('reason')!='card' for m in snap.listing(pathlib.Path(d)/'app')),'copies on the phone are left alone')
- ok(b'red panda' not in b''.join(f.read_bytes() for f in card.glob('*.gsnap')),'the copy is encrypted')
+ ok(b'red panda' not in b''.join(f.read_bytes() for f in card.glob('*.gvault')) and b'owner_password_hash' not in b''.join(f.read_bytes() for f in card.glob('*.gvault')),'the copy is encrypted')
  ok('error' in call('card_snapshot',folder='relative/path') and 'error' in call('card_snapshot',folder='/a/../b'),'unsafe folders are refused')
  call('lock');ok('error' in call('screen_import',entries=entries) and 'error' in call('card_snapshot',folder=str(card)),'locked: nothing is imported or copied')
 bridge=(root/'app/src/main/python/native_bridge.py').read_text(encoding='utf-8')

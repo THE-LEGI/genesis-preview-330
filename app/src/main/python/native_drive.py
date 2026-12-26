@@ -13,6 +13,7 @@ import time
 
 import native_diary as diary
 import native_research as research
+import native_search as finder
 import native_self as selfpage
 
 PROJECT_HEAD = 'Project of her own (planned by her; every step is a public web search)'
@@ -41,12 +42,7 @@ def _today():
 
 
 def _notes(core, head):
-    out = []
-    with core.db() as c:
-        for ident, body, created in c.execute('SELECT id,body,created FROM notes ORDER BY id DESC LIMIT 4000'):
-            if isinstance(body, str) and body.startswith(head + '\n'):
-                out.append((ident, body))
-    return out
+    return [(ident, body) for ident, body, _ in finder.notes(core, head)]
 
 
 # ---- projects ----------------------------------------------------------------------------------------------------

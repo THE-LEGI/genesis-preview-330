@@ -767,18 +767,23 @@ def edit_note(ident,text,revision=None,delete=False):
             c.execute('UPDATE notes SET body=? WHERE id=?',(compact_text(text),ident))
     return {'ok':True}
 
+NOTE_INDEX=None      # Update 78: native_search.Index, once the app has attached it; without it every note is read
+
 def note_key(text):
     return ' '.join(text.casefold().split())
 
 def find_note(c,*texts):
     """The id of a note with one of these texts, or None. Upper and lower case and spaces do not matter."""
     keys={note_key(t) for t in texts}
+    known=NOTE_INDEX.find(c,keys) if NOTE_INDEX is not None else NotImplemented
+    if known is not NotImplemented:return known
     for ident,body in c.execute('SELECT id,body FROM notes'):
         if note_key(body) in keys:return ident
     return None
 
 def note_ids_of(kind):
     """The ids of all notes of one origin, for example 'owner'."""
+    if NOTE_INDEX is not None:return NOTE_INDEX.of_kind(kind)
     with db() as c:
         c.row_factory=None
         return [ident for ident,detail in c.execute('SELECT note_id,detail FROM note_provenance') if json.loads(unpack_text(detail)).get('kind')==kind]
@@ -912,9 +917,11 @@ def knowledge_scorer(query):
 def knowledge_score(query,body):
     return knowledge_scorer(query)(body)
 
-def lexical_relevant_notes(prompt,limit):
+def lexical_relevant_notes(prompt,limit,**only):
+    """The notes that share the most words with a text. only (with the index): kinds=('owner',) or heads=(first line,), so one kind of note does not crowd out another."""
     query=knowledge_terms(prompt)
     if not query or limit<=0:return []
+    if NOTE_INDEX is not None:return NOTE_INDEX.search(query,limit,**only)
     result=[]; scanned=0; skipped=0
     score_body=knowledge_scorer(query)
     with db() as c:

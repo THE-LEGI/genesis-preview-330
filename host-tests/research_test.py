@@ -8,7 +8,7 @@ def ok(x,label):
  assert x,label;n+=1;print('PASS',label,flush=True)
 def call(op,**d):return json.loads(b.dispatch(op,json.dumps(d)))
 with tempfile.TemporaryDirectory() as d:
- b.configure(d);pw='Research-Owner-123456';topic='Cedar battery technology';core=b._core
+ b.configure(d);b.set_language('en');pw='Research-Owner-123456';topic='Cedar battery technology';core=b._core
  ok('error' in call('research',text=topic,confirmed=True,password=pw),'locked research blocked')
  ok(call('create',password=pw,confirm=pw)['unlocked'],'owner setup')
  ok('error' in call('research',text=topic,password=pw),'explicit consent required')
