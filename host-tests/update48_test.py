@@ -94,7 +94,7 @@ ok(R.study_queries(core,'heat pump cost','subsidy amount for 2027','')==['subsid
 m=re.search(r"if command=='study_next':(.*?)if command=='facts_used':",BRIDGE,re.S).group(1)
 for need,name in (("_core.setting('self_study','0')!='1'",'switch'),('_core.online_enabled()','web on'),('_action_password_required() and not _session_action','passphrase session'),("state['count']>=research.study_limit(_core)",'daily limit'),('research.check(_core)','stop and web guard')):
     ok(need in m,'study_next checks: '+name)
-ok(m.index("state['done'].append")<m.index('research.study_queries'),'counted before the search runs')
+ok(m.index('research.study_queries')<m.index("left=research.study_begin(_core,kind,pick['id']")<m.index("'queries':research.with_links"),'counted before the search runs')     # Update 78: study_begin counts; her words reach the app only after it
 m=re.search(r"if command=='self_study':(.*?)if command=='study_next':",BRIDGE,re.S).group(1)
 ok('_action_owner_auth(data)' in m and "data.get('confirmed') is not True" in m,'the switch is an owner action')
 ok("_core.setting('self_study','0')=='1'" in BRIDGE and "'self_study_left'" in BRIDGE,'status tells the app')

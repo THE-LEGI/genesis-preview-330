@@ -115,6 +115,16 @@ public class MockResponseTest {
             String loose=NativeChat.askForm(normal,"Q2",NativeChat.DEFAULT_SYSTEM,2,2,GenerationPolicy.forText("Q2",false),NativeChat.DEFAULT_KV_MB,"no rules here",null);
             check(!loose.isEmpty()&&NativeChat.grammarRuns()==forms+1,"an unusable grammar is skipped and the answer still comes");
             NativeChat.ask(normal,"Q3",2);check(NativeChat.grammarRuns()==forms+1,"a grammar holds for one answer only");
+            // Update 78: how sure she was, repeatable answers, background work.
+            run(normal,"Q",new String[0]);float[] sure=NativeChat.sureness();double p=Math.exp(10)/(Math.exp(10)+Math.exp(8)+5998);
+            check(sure!=null&&sure.length==5&&sure[4]==3&&Math.abs(sure[0]-Math.log(p))<1e-3&&Math.abs(sure[2]-Math.log(p))<1e-3&&sure[3]==2f&&sure[1]>0,"sureness: average log probability, lowest word, lead and number of words");
+            run(think,"Solve 2+2",new String[0],"S",GenerationPolicy.forText("Solve 2+2",false),KV);check(NativeChat.sureness()[4]==2,"sureness counts the answer only, not the private reasoning");
+            NativeChat.resetCancel();try{NativeChat.ask(model.get("empty-"),"Hello",2);}catch(IllegalStateException expected){}check(NativeChat.sureness()==null,"no answer, no sureness");
+            NativeChat.next(7,false);check(run(normal,"Q",new String[0]).text.equals("ABH"),"a fixed seed reaches the sampler");
+            check(run(normal,"Q",new String[0]).text.equals("ABC"),"a seed holds for one answer only");
+            NativeChat.release();NativeChat.next(0,true);run(normal,"Q",new String[0]);check(NativeChat.sureness()[3]==3f,"background work loads the weights without a second copy");
+            NativeChat.resetCancel();NativeChat.ask(normal,"Q",new String[0],"S",3,4,GenerationPolicy.forText("Q",false),KV,null);NativeChat.ask(normal,"Q",new String[0],"S",2,2,GenerationPolicy.forText("Q",false),KV,null);
+            check(NativeChat.cached(normal),"another number of threads replaces the lasting threads safely");
             NativeChat.release();check(!NativeChat.cached(normal)&&NativeChat.cachedTokens()==0&&NativeChat.contextTokens()==0,"explicit release");
             System.out.println(n+" mock JNI checks passed (no real inference)");
         }finally{NativeChat.release();for(Path p:paths)Files.deleteIfExists(p);}

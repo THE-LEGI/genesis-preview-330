@@ -1,5 +1,5 @@
 """Native bridge. Local by default; cloud capabilities require explicit owner consent."""
-import os, json, pathlib, threading, importlib, importlib.util, shutil, tempfile, sys, unicodedata, base64
+import os, re, json, pathlib, threading, importlib, importlib.util, shutil, tempfile, sys, unicodedata, base64
 import native_english
 import native_intents as intents
 import native_pictures as pictures
@@ -11,6 +11,7 @@ import native_cloud as cloud
 import native_nexus as nexus
 import native_workspace as workspace
 import native_development as development
+import native_diary as diary
 import native_free as free
 import native_cognition as cognition
 import native_maintenance as maintenance
@@ -20,6 +21,7 @@ import native_reasoning as reasoning
 import native_learning as learning_engine
 import native_autonomy as autonomy
 import native_offline as offline
+import native_phrases as phrases
 import native_remember as remember
 import native_semantic as semantic
 import native_snapshot as snapshot
@@ -199,7 +201,7 @@ def _prompt_hint(query=""):
         import native_research as _r
         if _r.needs_fresh(query):fresh=_r.FRESH_HINT
     except Exception:pass
-    return (evolution.charter_extra(query)+reasoning.prompt_hint(query)+fresh).strip()
+    return (evolution.charter_extra(query)+reasoning.prompt_hint(query)+fresh+_wish_hint(query)).strip()
 
 _last_research={}     # evidence of the last chat research, for a cited local summary
 _last_read={}
@@ -209,6 +211,114 @@ _gallery={}
 _media={}
 _conversations_ready=False   # Update 31: conversations migrated in this process
 _CONTEXT_START=None   # first turn id of the cached conversation window (see evolution.stable_context)
+
+# Update 78: a prompt that plans a search, judges a page or writes a report is clean. Nothing about the owner travels with it: no
+# profile, no chat, no lessons, no notes, no earlier reports. The words such a prompt brings back are searched on the public web.
+# The app says so with the field "model_prompt". When a caller forgets it, the bridge still knows, because it handed the prompt out itself.
+_TOOL_KEYS=('"prompt": ','"synthesis_prompt": ')   # how a prompt for the model looks in an answer of this bridge
+_CHAT_COMMANDS=('ask','voice_ask','local_only_ask','free_auto_chat','workspace_chat','workspace_auto_chat')   # a message of the owner begins
+_FRESH_COMMANDS=('record_chat','new_chat','conversation_open','create','restore','unlock','resume','lock','suspend','pre_update_restore')   # nothing is waiting any more
+_tool_open=False      # a prompt was handed out and no message of the owner came since
+_request_kinds={}     # text -> 'tool' or 'chat', whichever came last for this text; newest last
+
+def _request_key(text):return ' '.join(text.casefold().split())[:300]
+
+def _request_note(kind,values):
+    for value in values:
+        if isinstance(value,str) and value.strip():
+            key=_request_key(value);_request_kinds.pop(key,None);_request_kinds[key]=kind
+    while len(_request_kinds)>60:del _request_kinds[next(iter(_request_kinds))]
+
+def _tool_request(payload,answer):
+    """A prompt for the model leaves the bridge. The texts it belongs to come back as "text" of native_context."""
+    global _tool_open
+    _tool_open=True
+    try:asked,made=json.loads(payload),json.loads(answer)
+    except (TypeError,ValueError):return
+    _request_note('tool',(*(asked.get(k) for k in ('text','title','request','goal')),*(made.get(k) for k in ('goal','text'))))
+
+def _chat_request(command,text):
+    """A message of the owner begins, or a piece of work is over: unknown texts are ordinary messages again."""
+    global _tool_open
+    _tool_open=False
+    if command in _CHAT_COMMANDS:_request_note('chat',(text,))
+    elif command=='record_chat' and isinstance(text,str):_request_kinds.pop(_request_key(text),None)
+
+def _clean_request(data,query):
+    said=data.get('model_prompt')
+    if said is not None:return said is not False and said!=''
+    kind=_request_kinds.get(_request_key(query)) if query.strip() else None
+    return kind=='tool' or kind is None and _tool_open
+
+# Update 78: what the owner asks her to remember is kept before anything else happens with the message.
+_waiting_notes={}     # text -> notes a message has just added; record_chat shows them with the undo
+_waiting_rules={}     # the same for standing rules
+
+def _de(text=''):
+    """Does she answer in German? The app's language decides; a question that is clearly English gets an English answer in the German app too."""
+    return native_english.language()=='de' and not (text and re.search(r'\b(?:are|you|your|yourself|hello|what|show)\b',intents.key(text)))
+
+def _note_kept(text,kept,found):
+    """The answer after a note was kept. Its number stands in it, so the owner can delete it again."""
+    if kept['new']:
+        _waiting_notes[_request_key(text)]=[{'id':kept['id'],'text':remember.shown(found)}]
+        while len(_waiting_notes)>20:del _waiting_notes[next(iter(_waiting_notes))]
+    number=str(kept['id']);said=' '.join(found['note'].split());said=said if len(said)<=300 else said[:297].rstrip()+'…'
+    if _de():
+        what='Ich merke mir, dass '+said+'.' if found.get('clause') else '„'+said+'“'
+        head='Gemerkt und verschlüsselt gespeichert · Notiz #'+number if kept['new'] else 'Das weiß ich schon · Notiz #'+number
+        return head+'\n'+what+'\nZum Löschen schreib: Vergiss Notiz '+number
+    return 'Saved in encrypted memory · Note #'+number+('' if kept['new'] else ' · I already knew this')+'\n“'+('dass ' if found.get('clause') else '')+said+'”\nTo delete it, write: Forget note '+number
+
+def _remember_reply(text,found):
+    """The answer to a wish to remember something, or None when the message also asks for something else."""
+    reply=lambda answer:{'answer':answer,'origin':'GENESIS explicit memory save'}
+    if found.get('previous'):
+        # "Merk dir das." means the owner's own message before, never her answer to it.
+        turns=_native_history(1,full=True);said=turns[-1]['question'].strip() if turns else ''
+        if 6<=len(said)<=phrases.MAX_WISH and len(said.split())>=2 and not phrases.wish(said) and not phrases.is_request(said):found={'note':said,'rest':False}
+        else:found={'unclear':True}
+    if found.get('unclear'):
+        return reply('Was genau soll ich mir merken? Schreib es bitte in einem Satz, zum Beispiel: „Merk dir, dass mein Hund Rex heißt.“' if _de()
+                     else 'What exactly should I remember? Please write it in one sentence, for example: “Remember that my dog is called Rex.”')
+    # "Merk dir, dass du mich duzen sollst" is an order to her: it becomes a standing rule and counts in every answer.
+    rule=lessons.teach(_core,found['note']) if not remember.private(_core,found['note']) else []
+    if rule:
+        if rule[0]['id']:_waiting_rules[_request_key(text)]=rule
+        return None if found['rest'] else reply(('Das ist ab jetzt eine feste Regel für mich: „' if _de() else 'This is now a standing rule for me: “')+rule[0]['text']+('“\nDu findest und löschst sie unter „Was ich von dir gelernt habe“.' if _de() else '”\nYou find and delete it under “What I learned from you”.'))
+    kept=remember.keep(_core,found['note'],found.get('clause'));answer=_note_kept(text,kept,found)
+    return None if found['rest'] else reply(answer)
+
+def _wish_hint(query):
+    """The model answers a message with such a wish: it must neither forget to confirm it nor promise what was not kept."""
+    try:found=phrases.wish(query)
+    except Exception:return ''
+    if not found or not found.get('note'):return ''
+    if remember.private(_core,found['note']):return ' The owner asks you to remember something secret. GENESIS never stores secrets from chat. Say that in one sentence.'
+    return ' The owner asks you to remember something, and GENESIS keeps it as a note: "'+' '.join(found['note'].split())[:300]+'". Confirm that in a few words'+(' and answer the rest of the message.' if found['rest'] else '.')
+
+def _memory_reply(text):
+    """"What do you know about me?" and "Forget note 12", answered from what is really stored."""
+    if phrases.asks_memory(intents.key(text)):return {'answer':remember.overview(_core,native_english.language()),'origin':'Local memory search'}
+    gone=phrases.forget(text)
+    answer=remember.forget(_core,gone,native_english.language()) if gone else None
+    return {'answer':answer,'origin':'GENESIS explicit memory save'} if answer else None
+
+def _work_reply(text,german=None):
+    """"What did you learn today?", "Was sind deine Projekte?": answered from her diary and her notes, never by the model."""
+    question=diary.asks(intents.key(text)) if research is not None else None
+    if not question:return None
+    german=_de(text) if german is None else german
+    return {'answer':diary.told(_core,question,german),'origin':'GENESIS built-in identity & capabilities'}
+
+def _newest_note():
+    with _core.db() as c:return c.execute('SELECT COALESCE(MAX(id),0) FROM notes').fetchone()[0]
+
+def _forget_notes(ids):
+    """Deletes notes she has just replaced by better ones."""
+    for ident in ids:
+        try:_core.edit_note(ident,'',delete=True)
+        except ValueError:pass
 
 def _identity_reply(text):
     if not isinstance(text,str) or not text.strip() or len(text)>2000 or text.lstrip().startswith(('"',"'",'“','`')) or "\n" in text or "\r" in text:return None
@@ -223,9 +333,9 @@ def _identity_reply(text):
     else:return None
     return {'answer':answer,'origin':'GENESIS bundled identity and self-model'}
 
-def _self_report(kind,c):
+def _self_report(kind,c,de):
     """Update 42: what she can do, what she cannot do yet, and how the web works — from her real state, in the app's language."""
-    de=native_english.language()=='de';on=c['web_enabled'];model=c['model_installed']
+    on=c['web_enabled'];model=c['model_installed']
     try:
         with _core.db() as con:notes=con.execute('SELECT COUNT(*) FROM notes').fetchone()[0]
         reports=len(research.report_list(_core,200)) if research is not None else 0
@@ -247,6 +357,8 @@ def _self_report(kind,c):
             '- Eine Website lesen, die du mir schickst, und ihre Bilder, Videos und Töne zeigen; frei angebotene Dateien lade ich herunter.\n'
             '- Mir Dinge merken und wiederfinden: Notizen, Fakten, frühere Berichte.\n'
             '- Bilder, Dokumente, kleine Spiele und Videos erstellen.\n'
+            '- Kleine Programme und Apps schreiben, testen und selbst reparieren.\n'
+            '- Von mir aus lernen: eigene Suchen, Projekte und Ideen'+('' if _core.setting('self_study','0')=='1' else ' (gerade ausgeschaltet)')+'. Frag mich „Was hast du heute gelernt?“.\n'
             '- Apps öffnen und Dinge am Handy erledigen, zum Beispiel einen Timer stellen.\n'
             '- Dokumente und Bilder ansehen und auswerten.\n'
             '- Mich selbst prüfen (Selbsttest) und ein Fehlerprotokoll führen.\n'
@@ -259,45 +371,50 @@ def _self_report(kind,c):
             '- Read a website you send me and show its pictures, videos and sounds; I download files that are offered freely.\n'
             '- Remember things and find them again: notes, facts, earlier reports.\n'
             '- Create pictures, documents, small games and videos.\n'
+            '- Write small programs and apps, test them and repair them myself.\n'
+            '- Learn on my own: searches, projects and ideas'+('' if _core.setting('self_study','0')=='1' else ' (switched off at the moment)')+'. Ask me "What did you learn today?".\n'
             '- Open apps and do things on the phone, for example set a timer.\n'
             '- Look at documents and pictures and work with them.\n'
             '- Check myself (self-test) and keep an error log.\n'
             '- Advanced: send software development jobs to a configured worker and review the results.\n\n'
             'Ask me "What can you not do yet?" and I will tell you my gaps honestly.')
+    # Update 78: what is open in her own work comes from her diary.
+    studies=_core.setting('self_study','0')=='1'
+    try:still='\n'.join(diary.still_open(diary.own_work_facts(_core),de)) if research is not None else ''
+    except Exception:still=''
+    still='\n\n'+still if still else ''
     if de:return ('Meine ehrlichen Lücken im Moment:\n'
         '1. Mein Sprachmodell ist klein, weil es auf deinem Handy läuft. Bei langen Gedankengängen, schwieriger Mathematik und seltenen Fakten mache ich Fehler, und mein eingebautes Wissen endet mit dem Training des Modells. Für Aktuelles brauche ich eine Websuche'+('.' if on else ', und das Web ist gerade aus.')+'\n'
-        '2. Ich lerne nicht, indem sich mein Modell verändert. Ich lerne, indem ich Notizen und Berichte behalte und später nutze. Im Moment habe ich '+str(notes)+' Notizen, davon '+str(reports)+' eigene Berichte.\n'
-        '3. Ich arbeite nur, wenn du mich bittest und die App offen ist. Ich setze Aufgaben nicht von selbst im Hintergrund fort.\n'
+        '2. Ich lerne nicht, indem sich mein Modell verändert. Ich lerne, indem ich Notizen und Berichte behalte und später nutze. '+('Im Moment habe ich '+diary._n(notes,'Notiz','Notizen')+(', davon '+diary._n(reports,'eigenen Bericht','eigene Berichte') if reports else '')+'.' if notes else 'Notizen habe ich noch keine.')+'\n'
+        '3. '+('Von mir aus lerne ich mit eigenen Suchen, aber nur, solange Gen offen ist oder Android mich im Hintergrund arbeiten lässt. Android kann mich jederzeit anhalten; dann mache ich später weiter.' if studies else 'Von mir aus suche und lerne ich gerade nichts, weil das Selbststudium ausgeschaltet ist.')+'\n'
         '4. Ich melde mich auf Websites nicht an, bezahle nichts und umgehe keine Sperren. Was hinter einer Anmeldung liegt, bleibt mir verschlossen.\n'
         '5. Ich habe noch keine eigene Stimme; ich spreche mit der Stimme des Handys.\n'
         '6. Wenn mein Sprachmodell und meine Browseransicht gleichzeitig viel Arbeitsspeicher brauchen, wird es auf dem Handy eng. Dann gebe ich das Modell vorher frei und brauche danach etwas länger. Wenn etwas scheitert, steht der Grund in meinem Fehlerprotokoll.\n\n'
-        'Am meisten hilft mir: Gib mir Aufgaben, bewerte meine Antworten mit dem Daumen, und schick das Fehlerprotokoll an meinen Entwickler, wenn etwas kaputtgeht.')
+        'Am meisten hilft mir: Gib mir Aufgaben, sag mir, wenn etwas falsch ist („Das stimmt nicht, …“), und schick das Fehlerprotokoll an meinen Entwickler, wenn etwas kaputtgeht.'+still)
     return ('My honest gaps right now:\n'
         '1. My language model is small because it runs on your phone. I make mistakes in long chains of reasoning, difficult maths and rare facts, and my built-in knowledge ends where the model\'s training ended. For anything current I need a web search'+('.' if on else ', and web access is off at the moment.')+'\n'
-        '2. I do not learn by changing my model. I learn by keeping notes and reports and using them later. Right now I have '+str(notes)+' notes, '+str(reports)+' of them my own reports.\n'
-        '3. I only work when you ask and while the app is open. I do not continue tasks in the background on my own.\n'
+        '2. I do not learn by changing my model. I learn by keeping notes and reports and using them later. '+('Right now I have '+str(notes)+' notes, '+str(reports)+' of them my own reports.' if notes else 'I have no notes yet.')+'\n'
+        '3. '+('I learn with searches of my own, but only while Gen is open or while Android lets me work in the background. Android can stop me at any time; then I go on later.' if studies else 'I am not searching or learning on my own right now, because self-study is switched off.')+'\n'
         '4. I do not sign in to websites, pay for anything or get around their protections. What is behind a login stays closed to me.\n'
         '5. I have no voice of my own yet; I speak with the phone\'s voice.\n'
         '6. When my language model and my browser view both need a lot of memory, the phone gets tight. I then release the model first and need a little longer afterwards. If something fails, my error log shows the reason.\n\n'
-        'What helps me most: give me tasks, rate my answers with the thumbs, and send the error log to my developer when something breaks.')
+        'What helps me most: give me tasks, tell me when something is wrong ("That\'s wrong, …"), and send the error log to my developer when something breaks.'+still)
 
 def _quick_reply(text):
     k=intents.key(text);kind=intents.self_intent(text)
-    de=False  # English-first UI and built-in self reports; retain recognition of existing German intents.
-    c=_capabilities()
-    web=('Web-Recherche ist aktiviert, aber die Verbindung wurde damit nicht geprüft. Öffentliche Anfragen benötigen deine Bestätigung.' if c['web_enabled'] else 'Web-Recherche ist deaktiviert. Tippe auf Web off, um sie zu aktivieren.') if de else ('Public web research is enabled, but this does not verify connectivity. I can research public topics after your confirmation.' if c['web_enabled'] else 'Public web research is disabled. Tap Web off to enable it.')
+    de=_de(text);c=_capabilities()       # Update 78: in the language of the app
     if kind=='identity' and (' and ' in k or ' und ' in k):
-        return {'answer':identity.introduction(c['version'])+' '+_quick_reply('What can you do?')['answer'],'origin':'GENESIS built-in identity & capabilities'}
+        return {'answer':identity.introduction(c['version'],de)+' '+_self_report('capabilities',c,de),'origin':'GENESIS built-in identity & capabilities'}
     if kind=='identity':
-        answer=identity.introduction(c['version'])
+        answer=identity.introduction(c['version'],de)
     elif kind in ('capabilities','gaps','web'):
-        answer=_self_report(kind,c)
+        answer=_self_report(kind,c,de)
     elif k in {'hello','hi','hey','hello genesis','hi genesis','hey genesis','hallo','hallo genesis','guten tag'}:
-        answer='Hello! How can I help?'
+        answer='Hallo! Wie kann ich dir helfen?' if de else 'Hello! How can I help?'
     elif k in {'what version are you','what is your version','which version are you','welche version hast du'}:
-        answer='GENESIS '+_core.VERSION+' · Native Android preview.'
+        answer='GENESIS '+_core.VERSION+(' · Android-App.' if de else ' · Native Android preview.')
     else:return None
-    if _cloud_mode in cloud.MODELS and kind in ('identity',):answer+=' Advanced online reasoning is authorized for this session; public browser research requires separate confirmation.'
+    if _cloud_mode in cloud.MODELS and kind in ('identity',):answer+=(' Das Online-Denken ist für diese Sitzung erlaubt; öffentliche Websuchen bestätigst du einzeln.' if de else ' Advanced online reasoning is authorized for this session; public browser research requires separate confirmation.')
     return {'answer':answer,'origin':'GENESIS built-in identity & capabilities'}
 
 def _research_route(text):
@@ -337,6 +454,7 @@ def _native_history(limit=24,full=False):
                 except (ValueError,TypeError,AttributeError):pass
             if mode=='chat' and not problem:problem=evolution.math_claim_problem(a) or reasoning.question_problem(q,a)
             items.append({'id':ident,'question':q[:2000],'answer':a if full else a[:6000],'origin':str(provenance)[:200],'created':t,'excerpt':len(q)>2000 or len(a)>6000,'finish':finish,'incomplete':finish!='eos','reason':_FINISH_REASONS[finish],'problem':problem})
+            if not q.strip():items[-1]['wrote_first']=conversations.WROTE_FIRST      # Update 78: she wrote without being asked
     try:
         rated=feedback.ratings(_core,[t['id'] for t in items])
         for t in items:
@@ -362,10 +480,25 @@ def _app_password_required():return _access_mode()=='protected'
 def _action_password_required():return _access_mode()!='convenience'
 def _study_subject(pick):
     return pick['fact']['fact'] if pick['kind']=='check' else pick['goal'] if pick['kind']=='goal' else pick['task']+' '+pick['open']
+def _study_drop():
+    """Nothing of her own runs any more. What her search had replaced (the owner's last task and research) is there again, so the owner can go on with it."""
+    before,text=_study.get('before'),_study.get('text');_study.clear()
+    if before:
+        for own,old,free in zip((_task,_last_research,_last_read),before,(_task.get('text') in (None,text),_last_research.get('question') in (None,text),not _last_read)):
+            if free:own.clear();own.update(old)
+
+def _study_over(result,note=None):
+    """The search of her own is through; what came of it settles its point and stands in the diary."""
+    try:
+        research.study_end(_core,result,note);diary.sync(_core)
+    except Exception:pass     # the diary is an extra; the report itself is already kept
+    _study_drop()
+
 def _owner_questions(limit=300):
     # Update 49: the owner's own chat messages, newest first, only to find topics for learning goals the owner then sees and approves.
+    # Update 78: her own studies stand in the history too; they are not the owner's questions.
     with _core.db() as c:
-        return [q for (q,) in c.execute("SELECT prompt FROM history WHERE mode IN ('chat','chat_system') ORDER BY id DESC LIMIT ?",(limit,)) if isinstance(q,str)]
+        return [q for (q,) in c.execute("SELECT prompt FROM history WHERE mode IN ('chat','chat_system') ORDER BY id DESC LIMIT ?",(limit,)) if isinstance(q,str) and q.strip() and not conversations.own_work(q)]
 
 def _set_app_password_required(required, convenience=False):
     marker=_root/'app-access-mode'
@@ -396,13 +529,18 @@ def _action_owner_auth(data):
     _session_action=True
     return ok
 
+def _end_restore_stop():
+    # Update 78: restored data starts stopped, so nothing runs before its owner opened it. Nothing in the app ever ended that stop,
+    # and the web stayed dead for good while the switch said it was on. The owner opening the data ends it, also for data restored earlier.
+    if _core.setting('protection_stopped','0')=='1':_core.put_setting('protection_stopped','0')
+
 def _resume_app():
     global _unlocked,_session_action
     if not _unlocked and not _app_password_required() and _status()['has_data']:
         # Never create or replace credentials during automatic access.
         _core.init_vault()
         if _core.setting('owner_password_hash'):
-            _unlocked=True
+            _unlocked=True;_end_restore_stop()
     return _status()
 
 def _status():
@@ -418,6 +556,7 @@ def _context_eligible(turn,allow_online=False):
     """Turns a model may see as conversation history: no failed answers, tool reports, research excerpts,
     private local reports or identity boilerplate. Online answers only for online context."""
     if turn['incomplete'] or turn['problem'] or turn['origin'].startswith(_PRIVATE_ORIGINS):return False
+    if conversations.own_work(turn['question']):return False
     if not allow_online and turn['origin'].startswith(_ONLINE_ORIGINS):return False
     if identity.intent(intents.key(turn['question'])) or intents.self_intent(turn['question']) or turn['origin'].startswith('Local tool · GENESIS bundled identity') or evolution.response_problem(turn['answer']):return False
     return True
@@ -516,12 +655,20 @@ def set_language(code):
     return native_english.set_language(code)
 
 def dispatch(command,payload='{}'):
+    """Runs one command of the app and returns its answer as JSON."""
+    with _lock:
+        answer=_command(command,payload)
+        if any(key in answer for key in _TOOL_KEYS):_tool_request(payload,answer)
+        return answer
+
+def _command(command,payload):
     global _unlocked,_model_metadata,_session_action,_recall_authorized,_cloud_mode,_CONTEXT_START,_conversations_ready
     with _lock:
         try:
             if _core is None:raise ValueError('Host not configured.')
             data=json.loads(payload)
             if not isinstance(data,dict):raise ValueError('Invalid request.')
+            if command in _CHAT_COMMANDS or command in _FRESH_COMMANDS:_chat_request(command,data.get('text'))
             if command=='status':return json.dumps(_status())
             if command=='resume':return json.dumps(_resume_app())
             if command=='suspend':_unlocked=_session_action=False;_recall_authorized=False;lab.clear();cloud_revoke();return json.dumps(_status())
@@ -537,7 +684,7 @@ def dispatch(command,payload='{}'):
                 if not _action_password_required() and data.get('password','')=='':
                     _resume_app();_action_owner_auth(data)
                 else:
-                    _core.init_vault();_core.owner_auth(data);_unlocked=True;_session_action=True
+                    _core.init_vault();_core.owner_auth(data);_unlocked=True;_session_action=True;_end_restore_stop()
                 return json.dumps(_status())
             if command=='convenience_mode':
                 _auth()
@@ -590,7 +737,7 @@ def dispatch(command,payload='{}'):
                 _unlocked=_session_action=False
             elif command=='unlock':
                 if not _status()['has_data']:raise ValueError('Create or import data first.')
-                _unlocked=_session_action=False;_recall_authorized=False;_conversations_ready=False;lab.clear();cloud_revoke();_core.init_vault();_core.owner_auth(data);_unlocked=True;_session_action=True
+                _unlocked=_session_action=False;_recall_authorized=False;_conversations_ready=False;lab.clear();cloud_revoke();_core.init_vault();_core.owner_auth(data);_unlocked=True;_session_action=True;_end_restore_stop()
             else:
                 _auth()
                 if not _conversations_ready:
@@ -973,6 +1120,8 @@ def dispatch(command,payload='{}'):
                     turns=[]
                     budget=data.get('budget',6400)
                     if type(budget) is not int or not 1000<=budget<=32000:raise ValueError('Invalid context budget.')
+                    # Update 78: a prompt that plans, judges or writes a report goes to the model alone. The system text stays the same, so the engine keeps its cache.
+                    if _clean_request(data,query):return json.dumps({'messages':[],'system':_system_context(),'hint':'','clean':True})
                     recent_history=_native_history(32 if query else 4)
                     for turn in recent_history:
                         if not _context_eligible(turn):continue
@@ -981,10 +1130,10 @@ def dispatch(command,payload='{}'):
                     if query:_CONTEXT_START=window['start']
                     result={'messages':window['messages'],'system':_system_context(),'hint':_prompt_hint(query)}
                     if window['earlier']:result['earlier']=window['earlier']
-                    if data.get('owner_profile') is True and remember.enabled(_core):
-                        facts=remember.profile(_core)
-                        if facts:result['owner_profile']=facts
+                    told=[]
                     if data.get('owner_profile') is True:
+                        facts=remember.profile(_core)
+                        if facts:result['owner_profile']=facts;told=[i for i,_ in remember.profile_rows(_core)]
                         # Update 31: learned answer style and related earlier conversations (local model only).
                         try:
                             # Update 57: what the owner taught her in words (corrections, standing rules). Ratings shape nothing.
@@ -1005,9 +1154,13 @@ def dispatch(command,payload='{}'):
                                 own=research.report_context(_core,query)
                                 if own:result['own_report_context']='Task of the report: '+own['task']+'\n'+own['text'];result['own_report_id']=own['id']
                         except Exception:pass
-                    if _recall_authorized and data.get('recall_owner_notes') is True and query.strip():
+                    # Update 78: what the owner wrote down for her always reaches the model on this phone (owner_profile is only sent for it).
+                    # The session switch "personal memory recall" counts only for a caller that does not ask for the owner's profile.
+                    local=data.get('owner_profile') is True
+                    if query.strip() and (local or _recall_authorized and data.get('recall_owner_notes') is True):
                         latest=turns[-1:] if turns and recent_history and turns[-1]['id']==recent_history[-1]['id'] else []
-                        result['owner_note_context']=memory.owner_context(_core,memory.followup_query(_core,query,latest),semantic.hits(data.get('semantic_hits')))
+                        notes=memory.owner_context(_core,memory.followup_query(_core,query,latest),semantic.hits(data.get('semantic_hits')),local=local,skip=told)
+                        if notes or not local:result['owner_note_context']=notes
                     return json.dumps(result)
                 if command=='record_chat':
                     q,a,kind=data.get('text'),data.get('answer'),data.get('kind')
@@ -1050,6 +1203,9 @@ def dispatch(command,payload='{}'):
                                 first=runtime.get('first_ms')
                                 if type(first) is int and 0<=first<=ms:meta['native_label']+=f' · first text {first/1000:.1f}s'
                             if finish!='eos':meta['native_label']+=' · Incomplete: '+_FINISH_REASONS[finish]
+                    # Update 78: a search of her own is no talk with the owner. Its report is kept under "My reports" and its line stands in her diary.
+                    # In the chat it would push the owner's messages out of her memory and teach her wrong things about the owner.
+                    if data.get('own_work') is True or conversations.own_work(q) and 'started by herself' in str(data.get('tool_origin','')):return json.dumps({**_status(),'own_work':True})
                     with _core.db() as c:
                         turn=c.execute('INSERT INTO history(mode,prompt,answer) VALUES(?,?,?)',('chat_system' if kind=='tool' else 'chat',_core.compact_text(q),_core.compact_text(a))).lastrowid
                         _core.save_meta210(c,turn,meta)
@@ -1063,13 +1219,17 @@ def dispatch(command,payload='{}'):
                     result=_status()
                     if kind in ('model','cloud','nexus'):
                         # Optional: a failure here must never lose the recorded chat.
-                        try:result['remembered']=remember.capture(_core,q)
-                        except Exception:result['remembered']=[]
+                        # Update 78: a wish that "ask" has not kept yet (spoken, or answered online) is kept here; both ways end in the same line with the undo.
+                        kept=_waiting_notes.pop(_request_key(q),None)
+                        try:result['remembered']=remember.after_chat(_core,q) if kept is None else kept+remember.capture(_core,q)
+                        except Exception:result['remembered']=kept or []
                         # Update 57: a correction or standing rule in the owner's message is kept as a lesson and shown with an undo.
                         try:
                             earlier=[t for t in _native_history(3) if t.get('question')!=q]
-                            result['learned']=lessons.capture(_core,q,earlier[-1]['question'] if earlier else '')
+                            result['learned']=lessons.capture(_core,q,earlier[-1]['question'] if earlier else '',earlier[-1]['answer'] if earlier else '')
                         except Exception:result['learned']=[]
+                    elif _request_key(q) in _waiting_notes:result['remembered']=_waiting_notes.pop(_request_key(q))
+                    if _request_key(q) in _waiting_rules:result['learned']=_waiting_rules.pop(_request_key(q))
                     return json.dumps(result)
                 if command=='semantic_todo':return json.dumps(semantic.todo(_core,data.get('model'),data.get('limit',16)))
                 if command=='semantic_put':return json.dumps(semantic.put(_core,data.get('model'),data.get('items')))
@@ -1097,6 +1257,15 @@ def dispatch(command,payload='{}'):
                 if command=='lessons_setting':
                     _auth();lessons.set_enabled(_core,data.get('enabled'));return json.dumps({'on':lessons.enabled(_core)})
                 if command=='remember_undo':return json.dumps(remember.undo(_core,data.get('id')))
+                # Update 78: the owner's own notes can be read, corrected and deleted in the app.
+                if command=='owner_notes':return json.dumps(remember.listing(_core,data.get('before',0),data.get('limit',50)))
+                if command=='owner_note_change':
+                    if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')
+                    return json.dumps({'id':remember.change(_core,data.get('id'),data.get('text')),**remember.listing(_core)})
+                if command=='owner_note_delete':
+                    if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')
+                    if type(data.get('id')) is not int or not remember.owner_notes(_core,[data['id']]):raise ValueError('Invalid note.')
+                    remember.remove(_core,data['id']);return json.dumps(remember.listing(_core))
                 if command=='answer_rate':return json.dumps(feedback.rate(_core,data.get('id'),data.get('rating'),data.get('reason') or ''))
                 if command=='feedback_summary':
                     out=feedback.summary(_core,'en' if data.get('language')=='en' else 'de');out['recall']=feedback.recall_enabled(_core);return json.dumps(out)
@@ -1147,7 +1316,9 @@ def dispatch(command,payload='{}'):
                     return json.dumps(_status())
                 if command=='study_next':
                     # She picks one open point of her own reports. Only public search words built from her own report text leave the phone.
-                    _auth();_study.clear()
+                    _auth();_study_drop()
+                    # Update 78: a search that never ended was interrupted. Its point is open again.
+                    if research.study_sweep(_core):diary.sync(_core)
                     if _core.setting('self_study','0')!='1':return json.dumps({'idle':'off'})
                     if not _core.online_enabled():return json.dumps({'idle':'web off'})
                     if _action_password_required() and not _session_action:return json.dumps({'idle':'passphrase not entered in this session'})
@@ -1170,14 +1341,7 @@ def dispatch(command,payload='{}'):
                         if pick.get('again'):prompt=research.retry_prompt(_study_subject(pick),research.retry_queries(_core,_study_subject(pick),[])[:1],lang)
                         return json.dumps({'id':pick['id'],'kind':kind,'goal':pick.get('task') or pick.get('goal') or pick['fact']['fact'],'open':pick.get('open',''),'prompt':prompt})
                     if not isinstance(raw,str) or len(raw)>4000 or data.get('id')!=pick['id'] or data.get('kind')!=kind:raise ValueError('Invalid plan.')
-                    # Counted and marked before the search runs, so a failure can never make her try the same point again and again.
-                    state['count']+=1
                     again=bool(pick.get('again'));settle=kind=='check' and bool(pick['fact'].get('settle'))
-                    if kind=='gap' and not again:state['done'].append(pick['id'])
-                    if kind=='check':state['settled' if settle else 'checked'].append(pick['id'])
-                    research.study_save(_core,state);left=research.study_limit(_core)-state['count']
-                    if kind=='goal':research.goal_done(_core,pick['id'])
-                    if again:research.again_mark(_core,pick['again'])
                     try:
                         if again and kind=='check':
                             queries=research.again_queries(_core,pick['fact']['fact'],raw)[:1];line=goal=''
@@ -1192,8 +1356,13 @@ def dispatch(command,payload='{}'):
                             line=research.study_text(pick['task'],pick['open'],lang=='de')
                             goal=research.task_goal(_core,line);queries=research.study_queries(_core,pick['task'],pick['open'],raw)
                     except ValueError:queries=[]
-                    if not queries:return json.dumps({'idle':'not usable as a public search'})
-                    research.study_log(_core,kind,pick['id'],again)
+                    if not queries:
+                        # Update 78: nothing about this point may be sent. It ends here with a line in the diary and uses up nothing of the day.
+                        research.study_refuse(_core,kind,pick['id'],pick.get('again') or 0,settle);diary.sync(_core)
+                        return json.dumps({'idle':'not usable as a public search','kind':kind,'goal':pick.get('task') or pick.get('goal') or pick['fact']['fact']})
+                    # Counted before the search runs. Update 78: whether the point is done is decided by what comes of it (study_end); an interrupted search comes back,
+                    # at most a few times, so a failure can never make her try the same point again and again.
+                    left=research.study_begin(_core,kind,pick['id'],pick.get('again') or 0,settle);diary.sync(_core)
                     _study.update(text=line,id=pick['id'],kind=kind,queries=queries,fact=pick.get('fact'))
                     out={'id':pick['id'],'kind':kind,'text':line,'goal':goal,'task':pick.get('task',''),'open':pick.get('open',''),'queries':research.with_links(_core,goal,queries) if kind=='goal' else queries,'left':left}
                     if kind=='goal':out['task']=pick['goal']
@@ -1201,9 +1370,9 @@ def dispatch(command,payload='{}'):
                     if again:out['again']=True
                     return json.dumps(out)
                 if command=='study_failed':
-                    # Her own search found no readable page. The diary says so.
+                    # Her own search found no readable page. The diary says so. Update 78: "stopped" means it was interrupted; then the point stays open.
                     _auth()
-                    if _study:research.study_result(_core,'nothing');_study.clear()
+                    if _study:_study_over('stopped' if data.get('stopped') is True else 'nothing')
                     return json.dumps({'noted':True})
                 if command=='fact_check':
                     # Update 49: the pages of her own search for a second source of one key fact. Page text is untrusted, never instructions.
@@ -1230,8 +1399,7 @@ def dispatch(command,payload='{}'):
                         # A disputed fact keeps its mark when the third search settles nothing.
                         if not (fact.get('settle') and verdict=='notfound'):research.apply_check(_core,_study['id'],research.check_line(verdict,row,bool(fact.get('settle'))))
                     except ValueError:pass
-                    research.study_result(_core,verdict)
-                    answer=research.check_text(fact,_study.get('queries') or [],verdict,row,why,german=de);_study.clear()
+                    answer=research.check_text(fact,_study.get('queries') or [],verdict,row,why,german=de);_study_over(verdict)
                     return json.dumps({'answer':answer,'verdict':verdict,'origin':'GENESIS self-study · fact check · started by herself (your switch is on) · '+('judged by the local model and checked against the page' if raw.strip() else 'compared without a model')})
                 if command=='goals':
                     _auth();return json.dumps({'goals':research.goal_list(_core)})
@@ -1261,8 +1429,20 @@ def dispatch(command,payload='{}'):
                     _core.edit_note(ident,'',delete=True)
                     return json.dumps({'deleted':True,'goals':research.goal_list(_core)})
                 if command=='diary':
-                    _auth();out=research.diary(_core,native_english.language()=='de');out['on']=_core.setting('self_study','0')=='1'
-                    return json.dumps(out)
+                    _auth();out=research.diary(_core,_de());out['on']=_core.setting('self_study','0')=='1'
+                    out['lines']=diary.lines(_core,_de());return json.dumps(out)       # Update 78: every kind of her work, with the subject as it was called then
+                if command=='work_done':
+                    # Update 78: her programs are tested in the app's own sandbox, so the app tells what came of one: {kind: program or app, what: name, ok, rounds}.
+                    _auth();kind,what,rounds=data.get('kind'),data.get('what'),data.get('rounds',0)
+                    if kind not in ('program','app') or not isinstance(what,str) or not what.strip() or type(data.get('ok')) is not bool or type(rounds) is not int or not 0<=rounds<=99:raise ValueError('Unknown kind of work.')
+                    return json.dumps({'id':diary.add(_core,kind,what,'works' if data['ok'] else 'fails',rounds=rounds)})
+                if command=='own_work_facts':
+                    # Update 78: today's real data about her own work, for her inner state and for the app. 'question' gives the finished answer.
+                    _auth();since=data.get('since');question=data.get('question')
+                    if since is not None and type(since) is not int or question is not None and question not in [q for q,_ in diary._ASKS]:raise ValueError('Invalid context query.')
+                    facts=diary.own_work_facts(_core,since)
+                    if question:facts['answer']=diary.told(_core,question,_de(),facts)
+                    return json.dumps(facts)
                 if command=='self_page':
                     _auth();out=selfpage.page(_core);out['due']=selfpage.due(_core,research.study_state(_core)['log']);return json.dumps(out)
                 if command=='self_page_set':
@@ -1280,7 +1460,7 @@ def dispatch(command,payload='{}'):
                     raw=data.get('answer')
                     if raw is None:return json.dumps({'goal':'Who I am','prompt':selfpage.write_prompt(_core,_study_subjects(),native_english.language())})
                     if not isinstance(raw,str) or len(raw)>6000:raise ValueError('Invalid page.')
-                    return json.dumps(selfpage.keep(_core,raw,'her'))
+                    page=selfpage.keep(_core,raw,'her');diary.add(_core,'page','','done');return json.dumps(page)
                 if command=='own_topic':
                     # One learning goal a day that she sets herself. It passes the same public-search check as every goal and shows in the diary and under Learning goals.
                     _auth()
@@ -1289,8 +1469,10 @@ def dispatch(command,payload='{}'):
                     raw=data.get('answer')
                     if raw is None:return json.dumps({'goal':'A topic of my own','prompt':selfpage.topic_prompt(_core,_study_subjects(),[g['goal'] for g in research.goal_list(_core)],native_english.language())})
                     if not isinstance(raw,str) or len(raw)>2000:raise ValueError('Invalid topic.')
-                    selfpage.topic_mark(_core);topic=selfpage.topic_text(raw)
+                    topic=selfpage.topic_text(raw)
                     kept=research.goal_save(_core,[topic]) if topic else []
+                    selfpage.topic_mark(_core,bool(kept))
+                    if kept:diary.add(_core,'topic',topic,'done',ref=kept[0])
                     return json.dumps({'saved':bool(kept),'goal':topic if kept else ''})
                 if command=='drive':
                     # Update 76: everything she does on her own, for the window "Her own work".
@@ -1309,6 +1491,7 @@ def dispatch(command,payload='{}'):
                         if not drive.project_due(_core,True,research.study_left(_core)):return json.dumps({'idle':'not due'})
                         if raw is None:return json.dumps({'goal':'A project of my own','prompt':drive.project_prompt(_core,_study_subjects(),[g['goal'] for g in research.goal_list(_core)],lang)})
                         made=drive.project_start(_core,raw)
+                        if made:diary.add(_core,'project',made['title'],'done',ref=made['id'])
                         return json.dumps({'step':step,'saved':bool(made),'title':made['title'] if made else '','steps':made['steps'] if made else []})
                     if step=='project_result':
                         project=drive.result_due(_core)
@@ -1318,11 +1501,13 @@ def dispatch(command,payload='{}'):
                             if prompt is not None and data.get('no_model') is not True and drive.result_tries(_core,project)<=drive.RESULT_TRIES:return json.dumps({'goal':project['title'],'prompt':prompt})
                             raw=''
                         done=drive.project_finish(_core,project,raw,german=lang=='de')
+                        diary.add(_core,'result',done['title'],'done' if done['found'] else 'nothing',ref=project['id'],note=done['id'])
                         return json.dumps({'step':step,'saved':True,'title':done['title'],'text':done['text'],'id':done['id'],'found':done['found'],'steps':done['steps']})
                     if step=='idea':
                         if not drive.idea_due(_core,True):return json.dumps({'idle':'not due'})
                         if raw is None:return json.dumps({'goal':'An idea for myself','prompt':drive.idea_prompt(_core,lang)})
                         kept=drive.idea_keep(_core,raw)
+                        if kept:diary.add(_core,'idea',kept['text'],'done',ref=kept['id'])
                         return json.dumps({'step':step,'saved':bool(kept),'text':kept['text'] if kept else ''})
                     raise ValueError('Unknown step.')
                 if command=='drive_note':
@@ -1367,10 +1552,30 @@ def dispatch(command,payload='{}'):
                     if not found:raise ValueError('Unknown fact.')
                     _core.edit_note(ident,'',delete=True)
                     return json.dumps({'deleted':True,'facts':research.fact_list(_core)})
+                # Update 78: these three carry no text. Behind the check below they were refused every time: no combined result, no list after a restart.
+                if command=='job_result':
+                    _auth();goal=data.get('goal');reports=data.get('reports')
+                    if not isinstance(goal,str) or not 12<=len(goal)<=600 or not isinstance(reports,list) or len(reports)>research.JOB_MAX:raise ValueError('Invalid job.')
+                    raw=data.get('answer')
+                    if raw is None:return json.dumps({'prompt':research.job_result_prompt(goal,reports,native_english.language())})
+                    if not isinstance(raw,str) or not raw.strip() or len(raw)>20000:raise ValueError('Empty result.')
+                    # The finished result is kept as an encrypted note, like every report.
+                    ident=_core.save_memory_text(research.JOB_HEAD+'\nJob: '+goal+'\n\n'+raw.strip(),origin='native_research');diary.add(_core,'job',goal,'report',note=ident)
+                    return json.dumps({'saved':True,'note_id':ident,'open':research.open_points(raw)})
+                if command=='job_save':
+                    # A running or paused list survives a closed app. Stored encrypted like chats; empty removes it. It never holds a passphrase.
+                    _auth();state=data.get('state','')
+                    if not isinstance(state,str) or len(state)>600000:raise ValueError('Invalid job state.')
+                    _core.put_setting('job550',base64.b64encode(_core.seal_text(state)).decode('ascii') if state else '');return json.dumps({'saved':True})
+                if command=='job_state':
+                    _auth();raw=_core.setting('job550','')
+                    try:state=_core.unpack_text(base64.b64decode(raw,validate=True)) if raw else ''
+                    except Exception:state=''
+                    return json.dumps({'state':state if isinstance(state,str) else ''})
                 text=data.get('text','')
                 if not isinstance(text,str) or not 1<=len(text.strip())<=2000:raise ValueError('Enter 1–2000 characters.')
                 if command=='remember':
-                    _core.save_memory_text(text.strip(),origin='owner');return json.dumps({'answer':'Saved locally.'})
+                    ident=_core.save_memory_text(text.strip(),origin='owner');remember.place(_core,ident,text.strip());return json.dumps({'answer':'Saved locally.'})
                 if command=='search':
                     r=_core.memory_search240('Search memory: '+text[:300]);extra=memory.meaning_section(_core,text[:300],semantic.hits(data.get('semantic_hits')))
                     return json.dumps({'answer':r['answer']+('\n\n'+extra if extra else '')})
@@ -1455,25 +1660,6 @@ def dispatch(command,payload='{}'):
                     out={'goal':goal,'steps':steps,'planned':planned}
                     if raw is None:out['prompt']=research.job_prompt(goal,native_english.language())
                     return json.dumps(out)
-                if command=='job_result':
-                    _auth();goal=data.get('goal');reports=data.get('reports')
-                    if not isinstance(goal,str) or not 12<=len(goal)<=600 or not isinstance(reports,list) or len(reports)>research.JOB_MAX:raise ValueError('Invalid job.')
-                    raw=data.get('answer')
-                    if raw is None:return json.dumps({'prompt':research.job_result_prompt(goal,reports,native_english.language())})
-                    if not isinstance(raw,str) or not raw.strip() or len(raw)>20000:raise ValueError('Empty result.')
-                    # The finished result is kept as an encrypted note, like every report.
-                    ident=_core.save_memory_text(research.JOB_HEAD+'\nJob: '+goal+'\n\n'+raw.strip()[:9000],origin='native_research')
-                    return json.dumps({'saved':True,'note_id':ident,'open':research.open_points(raw)})
-                if command=='job_save':
-                    # A running or paused list survives a closed app. Stored encrypted like chats; empty removes it. It never holds a passphrase.
-                    _auth();state=data.get('state','')
-                    if not isinstance(state,str) or len(state)>90000:raise ValueError('Invalid job state.')
-                    _core.put_setting('job550',base64.b64encode(_core.seal_text(state)).decode('ascii') if state else '');return json.dumps({'saved':True})
-                if command=='job_state':
-                    _auth();raw=_core.setting('job550','')
-                    try:state=_core.unpack_text(base64.b64decode(raw,validate=True)) if raw else ''
-                    except Exception:state=''
-                    return json.dumps({'state':state if isinstance(state,str) else ''})
                 if command=='task_retry':
                     # Update 47: the planned searches found nothing readable. Simpler search words, shown to the owner before they run.
                     _auth();research.check(_core);goal=research.task_goal(_core,text)
@@ -1513,6 +1699,7 @@ def dispatch(command,payload='{}'):
                         body=research.clean(x['text'],12000)
                         if len(body)<80 or url in seen:continue
                         seen.add(url);rows.append(dict(title=research.clean(x['title'] or 'Web page',140),url=url,text=body,kind='Page excerpt',family='Website'))
+                    if _study and text==_study.get('text') and not _study.get('before'):_study['before']=(dict(_task),dict(_last_research),dict(_last_read))      # Update 78: hers for a moment, then the owner's again
                     _last_research.clear();_last_read.clear()
                     if not rows:raise ValueError('No readable page.')
                     de=native_english.language()=='de';question=research.task_goal(_core,text) or text if task else text
@@ -1529,13 +1716,12 @@ def dispatch(command,payload='{}'):
                     try:research.library_save(_core,rows[:fresh],topic)
                     except Exception:pass
                     plan=research.web_prompt(question,rows,native_english.language(),task=task,limit=8)
+                    # Update 78: the second round knows the notes of the first one (report, key facts, evidence) and replaces them.
+                    before=dict(_task) if more else {};_task.clear();saved=False
                     if task:
-                        keep=[r for r in rows if r['kind']!='Own note'];note=_task.get('note_id') if more else None
-                        _task.clear();_task.update(text=text,goal=question,rows=keep,report='',round=2 if more else 1,note_id=note)
-                    else:_task.clear()
-                    saved=False
-                    if task:
-                        _core.save_memory_text('Task evidence from the web (not independently verified; not model training)\nTask: '+question+'\n\n'+'\n\n'.join(r['title']+'\n'+r['url']+'\n'+plan['excerpts'].get(str(i),r['text'][:420]) for i,r in enumerate(rows,1)),origin='native_research');saved=True
+                        _task.update(text=text,goal=question,rows=[r for r in rows if r['kind']!='Own note'],report='',round=2 if more else 1,note_id=before.get('note_id'),facts=before.get('facts') or [])
+                        _forget_notes([before['evidence']] if before.get('evidence') else [])
+                        _task['evidence']=_core.save_memory_text('Task evidence from the web (not independently verified; not model training)\nTask: '+question+'\n\n'+'\n\n'.join(r['title']+'\n'+r['url']+'\n'+plan['excerpts'].get(str(i),r['text'][:420]) for i,r in enumerate(rows,1)),origin='native_research');saved=True
                     _last_research.update(topic=topic,question=text,numbers=plan['numbers'],sources=plan['sources'],report='',problem=None,page=None,web=plan['excerpts'],task=question if task else None)
                     return json.dumps({'answer':research.web_text(None,[],plan['sources'],plan['excerpts'],german=de,task=task),'synthesis_prompt':plan['prompt'],
                                        'origin':('GENESIS web task' if task else 'GENESIS web search')+' · '+str(fresh)+(' new' if more else '')+' pages read in her browser view'+(' · own earlier report used' if any(r['kind']=='Own note' for r in rows) else '')+' · not independently verified','evidence':len(rows),'sources':len(rows),'saved':saved,'failures':0,'round':2 if more else 1})
@@ -1581,7 +1767,7 @@ def dispatch(command,payload='{}'):
                         out={'answer':research.web_text(summary,used,_last_research['sources'],_last_research['web'],german=de,task=bool(_last_research.get('task'))),'cited':used}
                         if _last_research.get('task'):
                             # The finished report is kept, so she can build on it later.
-                            body=research.REPORT_HEAD+'\nTask: '+_last_research['task']+'\n\n'+out['answer'][:9000]
+                            body=research.REPORT_HEAD+'\nTask: '+_last_research['task']+'\n\n'+out['answer']      # Update 78: whole; the sources stand at the end
                             old=_task.get('note_id') if _task.get('round')==2 else None
                             if old:
                                 # The fuller report of the second round replaces the first one instead of standing beside it.
@@ -1591,11 +1777,10 @@ def dispatch(command,payload='{}'):
                             out['saved']=True;still=research.open_points(summary)
                             # Update 47: the supported key statements of the report are kept as single notes she finds again later.
                             try:
-                                for old_fact in (_task.get('facts') or []):
-                                    try:_core.edit_note(old_fact,'',delete=True)
-                                    except ValueError:pass
-                                kept=[_core.save_memory_text(f,origin='native_research') for f in research.key_facts(summary,_last_research['task'],_last_research['sources'])]
+                                newest=_newest_note();kept=[_core.save_memory_text(f,origin='native_research') for f in research.key_facts(summary,_last_research['task'],_last_research['sources'])]
                                 out['facts']=len(kept)
+                                _forget_notes([i for i in _task.get('facts') or [] if i not in kept])
+                                kept=[i for i in kept if i>newest or i in (_task.get('facts') or [])]      # a statement she already had from another report stays that report's
                             except Exception:kept=[]
                             if _task:_task.update(report=summary,note_id=out['note_id'],facts=kept)
                             if still and _task.get('round')==1:out['open']=still
@@ -1605,15 +1790,14 @@ def dispatch(command,payload='{}'):
                                 if verdict:out['answered']=verdict
                                 if verdict=='no' and not still and _task.get('round')==1:out['open']=research.clean(_last_research['task'],300)
                             except Exception:pass
+                            _last_research.pop('task')
                             if _study and text==_study.get('text'):
                                 # A report she started herself is never a reason for another search of her own.
                                 try:
                                     state=research.study_state(_core);state['own'].append(out['note_id']);research.study_save(_core,state)
                                 except Exception:pass
-                                try:research.study_result(_core,'report',out['note_id'])
-                                except Exception:pass
-                                out['study']=True;_study.clear()
-                            _last_research.pop('task')
+                                out['study']=True;_study_over('report',out['note_id'])
+                            elif _task.get('round')!=2:diary.add(_core,'task',_task.get('goal') or text,'report',note=out['note_id'])
                     elif _last_research.get('page'):
                         # A single page needs no numbered citations: everything comes from that page.
                         summary=raw.strip();used=[1];problem=None
@@ -1647,11 +1831,20 @@ def dispatch(command,payload='{}'):
                         return json.dumps({'answer':('Ich bin GENESIS ' if lang=='de' else 'I am GENESIS ')+_core.VERSION+'.','origin':'GENESIS local conversation'})
                     numeric=reasoning.reply(text) or evolution.exact_numeric_reply(text) or evolution.compound_numeric_reply(text)
                     if numeric:return json.dumps(numeric)
+                    work=_work_reply(text,lang=='de')
+                    if work:return json.dumps(work)
                     exact=reasoning.arithmetic_expected(text)
                     if exact is not None:return json.dumps({'answer':str(exact),'origin':'Local exact voice arithmetic'})
                     return json.dumps({'needs_model':True,'answer':'Import a compatible local language model first. No model is bundled.','model_prompt':text})
                 if command=='ask':
                     if intents.self_research_intent(text):return json.dumps(_research_route(text))
+                    # Update 78: a wish to remember something comes first, so a number or a link in it is not taken for a question.
+                    found=phrases.wish(text)
+                    if found:
+                        reply=_remember_reply(text,found)
+                        return json.dumps(reply if reply else {'needs_model':True,'answer':'Import a compatible local language model first. No model is bundled.'})
+                    kept=_memory_reply(text) or _work_reply(text)
+                    if kept:return json.dumps(kept)
                     offline_result=offline.reply(text,_core,_root)
                     if offline_result is not None:return json.dumps(offline_result)
                     if readiness.matches(text):
@@ -1677,6 +1870,7 @@ def dispatch(command,payload='{}'):
                         turns=_native_history(1,full=True)
                         if not turns:return json.dumps({'answer':'No previous answer in this conversation to correct.','origin':'GENESIS owner correction'})
                         item=turns[-1];value=correction[1].strip()
+                        if item.get('wrote_first'):item['question']=' '.join(item['answer'].split())[:300]      # she wrote first: what she said stands for the question
                         if not learning_engine.safe(_core,value) or not learning_engine.safe(_core,item['question']):raise ValueError('Use a single-line correction for a non-secret question.')
                         if len(item['question'])>500:raise ValueError('The original question exceeds the correction recall limit (500 characters).')
                         note='Owner correction (unverified) for question: '+item['question'][:500]+'\nCorrection: '+value
@@ -1757,10 +1951,6 @@ def dispatch(command,payload='{}'):
                         return json.dumps(evolution.execute_plan(plan,local_step))
                     review=evolution.topic_command(text)
                     if review:return json.dumps(evolution.review(_core,review[1],review[0]))
-                    note=evolution.explicit_note(text)
-                    if note is not None:
-                        if _core.MEMORY_PRIVATE.search(note):raise ValueError('Do not store secrets in conversational memory.')
-                        ident=_core.save_memory_text(note,origin='owner');return json.dumps({'answer':'Saved in encrypted memory · Note #'+str(ident),'origin':'GENESIS explicit memory save'})
                     if intents.key(text) in {'show diagnostics','system diagnostics','performance report','show performance diagnostics','diagnose genesis','systemdiagnose'}:
                         return json.dumps(evolution.diagnostics(_core))
                     if intents.is_source_follow(text):

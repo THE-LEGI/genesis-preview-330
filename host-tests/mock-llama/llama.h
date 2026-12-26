@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <cstddef>
 #include <cstring>
+#include <cstdlib>
+#include <set>
 #include <string>
 #include <vector>
 using llama_token = int32_t;
@@ -15,6 +17,15 @@ using llama_seq_id = int32_t;
 enum ggml_log_level { GGML_LOG_LEVEL_NONE = 0 };
 typedef void (*ggml_log_callback)(enum ggml_log_level, const char *, void *);
 typedef bool (*ggml_abort_callback)(void *);
+// Update 78: worker threads that stay alive. The fake only watches that a pool is never used or attached after it was freed.
+enum ggml_sched_priority { GGML_SCHED_PRIO_LOW = -1, GGML_SCHED_PRIO_NORMAL = 0 };
+struct ggml_threadpool_params { int n_threads; enum ggml_sched_priority prio; uint32_t poll; bool strict_cpu, paused; };
+struct ggml_threadpool { int n_threads; };
+typedef struct ggml_threadpool *ggml_threadpool_t;
+namespace mock { inline std::set<ggml_threadpool_t> &pools() { static std::set<ggml_threadpool_t> live; return live; } }
+inline ggml_threadpool_params ggml_threadpool_params_default(int n) { return {n, GGML_SCHED_PRIO_NORMAL, 50, false, false}; }
+inline ggml_threadpool_t ggml_threadpool_new(ggml_threadpool_params *p) { if (p->n_threads < 1) std::abort(); auto t = new ggml_threadpool{p->n_threads}; mock::pools().insert(t); return t; }
+inline void ggml_threadpool_free(ggml_threadpool_t t) { if (!mock::pools().erase(t)) std::abort(); delete t; }
 enum llama_flash_attn_type { LLAMA_FLASH_ATTN_TYPE_AUTO = -1, LLAMA_FLASH_ATTN_TYPE_DISABLED = 0, LLAMA_FLASH_ATTN_TYPE_ENABLED = 1 };
 enum llama_pooling_type { LLAMA_POOLING_TYPE_UNSPECIFIED = -1, LLAMA_POOLING_TYPE_NONE = 0, LLAMA_POOLING_TYPE_MEAN = 1, LLAMA_POOLING_TYPE_CLS = 2, LLAMA_POOLING_TYPE_LAST = 3, LLAMA_POOLING_TYPE_RANK = 4 };
 enum llama_process_type { LLAMA_PROCESS_TYPE_ENCODE, LLAMA_PROCESS_TYPE_DECODE };
@@ -37,12 +48,13 @@ inline Mode mode_of(const std::string &path) {
     if (name.rfind("large-", 0) == 0) return LARGE;
     return NORMAL;
 }
+inline uint32_t &last_seed() { static uint32_t s = LLAMA_DEFAULT_SEED; return s; }
 inline long long &total_evaluated() { static long long n = 0; return n; }   // tokens processed by all contexts
 }  // namespace mock
 
-struct llama_model { mock::Mode mode; };
+struct llama_model { mock::Mode mode; bool gentle; };
 struct llama_vocab { mock::Mode mode; };
-struct llama_model_params { int n_gpu_layers; enum llama_load_mode load_mode; bool (*progress_callback)(float, void *); void *progress_callback_user_data; };
+struct llama_model_params { bool use_extra_bufts; int n_gpu_layers; enum llama_load_mode load_mode; bool (*progress_callback)(float, void *); void *progress_callback_user_data; };
 struct llama_context_params {
     uint32_t n_ctx, n_batch, n_ubatch, n_seq_max;
     enum llama_flash_attn_type flash_attn_type;
@@ -55,6 +67,8 @@ struct llama_context {
     int single_decodes = 0;           // single-token decodes since the last prompt batch
     bool logits = false;              // the last decode produced logits for its final token
     std::vector<float> embd;
+    bool gentle = false; std::vector<float> scores;      // raw scores of the last output, with the scripted word in front
+    ggml_threadpool_t pool = nullptr, pool_batch = nullptr;
 };
 struct llama_memory_i { llama_context *ctx; };
 typedef struct llama_memory_i *llama_memory_t;
@@ -67,10 +81,10 @@ struct llama_chat_message { const char *role; const char *content; };
 
 inline void llama_log_set(ggml_log_callback, void *) {}
 inline void llama_backend_init() {}
-inline llama_model_params llama_model_default_params() { return {}; }
+inline llama_model_params llama_model_default_params() { llama_model_params p{}; p.use_extra_bufts = true; return p; }
 inline llama_model *llama_model_load_from_file(const char *path, llama_model_params p) {
     if (p.progress_callback && !p.progress_callback(0, p.progress_callback_user_data)) return nullptr;
-    return new llama_model{mock::mode_of(path)};
+    return new llama_model{mock::mode_of(path), !p.use_extra_bufts};
 }
 inline void llama_model_free(llama_model *m) { delete m; }
 inline bool llama_model_has_encoder(const llama_model *) { return false; }
@@ -131,9 +145,12 @@ inline llama_context_params llama_context_default_params() { llama_context_param
 inline llama_context *llama_init_from_model(llama_model *m, llama_context_params p) {
     if (!p.n_batch || p.n_ubatch > p.n_batch || p.n_seq_max != 1 || p.n_ctx < 256 || p.n_ctx > 8192 || p.n_ctx % 256) return nullptr;
     if (!p.embeddings && p.n_batch > p.n_ctx) return nullptr;
-    return new llama_context{m->mode, p.n_ctx, p.n_batch, p.embeddings, p.abort_callback, p.abort_callback_data, {}, 0, false, {}};
+    auto c = new llama_context{m->mode, p.n_ctx, p.n_batch, p.embeddings, p.abort_callback, p.abort_callback_data, {}, 0, false, {}, m->gentle, {}, nullptr, nullptr};
+    return c;
 }
-inline void llama_free(llama_context *c) { delete c; }
+inline void llama_free(llama_context *c) { if (c && (c->pool || c->pool_batch)) std::abort(); delete c; }   // pools must be let go first
+inline void llama_attach_threadpool(llama_context *c, ggml_threadpool_t a, ggml_threadpool_t b) { if (!mock::pools().count(a) || (b && !mock::pools().count(b))) std::abort(); c->pool = a; c->pool_batch = b; }
+inline void llama_detach_threadpool(llama_context *c) { c->pool = c->pool_batch = nullptr; }
 inline void llama_set_n_threads(llama_context *, int32_t t, int32_t b) { if (t < 1 || b < 1) std::abort(); }
 inline enum llama_pooling_type llama_pooling_type(const llama_context *c) { return c->mode == mock::EMBED ? LLAMA_POOLING_TYPE_MEAN : LLAMA_POOLING_TYPE_NONE; }
 inline llama_memory_t llama_get_memory(const llama_context *c) { static llama_memory_i m; m.ctx = const_cast<llama_context *>(c); return &m; }
@@ -164,6 +181,7 @@ inline bool llama_batch_ext_set_output_logits(llama_batch_ext *b, int32_t idx, b
 inline bool llama_batch_ext_set_output_embd(llama_batch_ext *b, int32_t idx, bool v) { return llama_batch_ext_set_output_logits(b, idx, v); }
 inline int32_t llama_process(llama_context *c, enum llama_process_type type, llama_batch_ext *b) {
     if (type != LLAMA_PROCESS_TYPE_DECODE || b->tok.empty()) return -1;
+    if ((c->pool && !mock::pools().count(c->pool)) || (c->pool_batch && !mock::pools().count(c->pool_batch))) std::abort();
     if (c->abort && c->abort(c->abort_data)) return 2;
     for (size_t i = 0; i < b->tok.size(); ++i)                                         // contiguous positions only
         if (!b->posset[i] || b->pos[i] != static_cast<llama_pos>(c->kv.size() + i)) return -1;
@@ -192,18 +210,18 @@ inline llama_sampler *llama_sampler_init_grammar(const llama_vocab *, const char
 inline llama_sampler *llama_sampler_init_top_p(float, size_t) { return new llama_sampler; }
 inline llama_sampler *llama_sampler_init_min_p(float, size_t) { return new llama_sampler; }
 inline llama_sampler *llama_sampler_init_temp(float t) { if (!(t >= 0)) std::abort(); return new llama_sampler; }
-inline llama_sampler *llama_sampler_init_dist(uint32_t) { return new llama_sampler; }
+inline llama_sampler *llama_sampler_init_dist(uint32_t seed) { mock::last_seed() = seed; return new llama_sampler; }
 // Scripted output. NORMAL: "ABC"; LENGTH: endless "A"; DECODE: "AB…" (second fed token fails);
 // OUTPUT: 4096-byte pieces; EMPTY: nothing; THINK models: reasoning "r…" until "</think>" is in
 // memory (emitted by the model after 8 tokens, or forced by the engine), then "OK".
-inline llama_token llama_sampler_sample(llama_sampler *s, llama_context *c, int32_t) {
+inline llama_token mock_word(llama_sampler *s, llama_context *c) {
     using namespace mock;
     if (!c->logits) std::abort();     // sampling needs logits from the last decoded token
     if (s->count++ == 0) s->start = c->kv.size();
     switch (c->mode) {
     case EMPTY: return EOG;
     case LENGTH: return 1000 + 'A';
-    case NORMAL: case LARGE: return s->count <= 3 ? 1000 + 'A' + (s->count - 1) : EOG;
+    case NORMAL: case LARGE: return s->count == 3 && last_seed() != LLAMA_DEFAULT_SEED ? static_cast<llama_token>(1000 + 'A' + last_seed() % 26) : s->count <= 3 ? 1000 + 'A' + (s->count - 1) : EOG;
     case DECODE: return 1000 + 'A' + ((s->count - 1) % 26);
     case OUTPUT: return 1000 + 'x';
     case THINK_MODEL: case THINK_OPEN: {
@@ -219,3 +237,10 @@ inline llama_token llama_sampler_sample(llama_sampler *s, llama_context *c, int3
     default: return EOG;
     }
 }
+// The scripted word scores 10, one other word 8 (7 when the weights were loaded for background work), all others 0.
+inline llama_token llama_sampler_sample(llama_sampler *s, llama_context *c, int32_t) {
+    const llama_token t = mock_word(s, c);
+    c->scores.assign(6000, 0.0f); c->scores[static_cast<size_t>(t)] = 10.0f; c->scores[static_cast<size_t>(t) + 1] = c->gentle ? 7.0f : 8.0f;
+    return t;
+}
+inline float *llama_get_logits_ith(llama_context *c, int32_t i) { return i == -1 && !c->scores.empty() ? c->scores.data() : nullptr; }
