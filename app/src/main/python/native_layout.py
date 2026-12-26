@@ -89,7 +89,8 @@ def _line_text(bits, size, y):
     out = [_piece(bits[0], size, y, '')]
     for g, b in zip(gaps, bits[1:]):
         t = _piece(b, size, y, out[-1])
-        if (b.space and g > -0.1 or g > limit) and out[-1]:
+        # a space key without any room is a place where a browser could have cut the word
+        if (b.space and (abs(g) > 0.03 or b.hidden & 1) or g > limit) and out[-1]:
             if g > 0.02 or not (_EAST.match(t) or _EAST.search(out[-1][-1:])):
                 out.append(' ')
         out.append(t)
@@ -191,6 +192,12 @@ def _single(bits):
     return out
 
 
+def _least(seg):
+    """How wide a gap must be to be more than one space: in type with equal widths (Courier) one space is already wide."""
+    font = seg.bits[0].font
+    return (1.4 * (font.space or 0.6) if font.fixed else 0.55) * seg.size
+
+
 def _gutters(segs):
     """Cuts lines that run over the gap between two columns. A gap that stands at the same place in the lines above and below is no space, and a gap
     much wider than the others of its line needs only one such neighbour."""
@@ -203,8 +210,9 @@ def _gutters(segs):
             end = max(end, b.x1)
         if not found:
             continue
+        least = _least(s)
         for w, a, b, i in found:
-            if w <= 0.55 * s.size:
+            if w <= least:
                 continue
             rest = sorted(f[0] for f in found if f[3] != i)
             usual = max(0.2 * s.size, rest[len(rest) // 2]) if rest else 0.3 * s.size
@@ -816,12 +824,12 @@ def _cut_rows(rows, strips, size):
     for r in rows:
         new = []
         for s in r:
-            at, end = [], s.bits[0].x1
+            at, end, least = [], s.bits[0].x1, _least(s) if s.bits[0].font.fixed else 0
             inner = sorted(b.x0 - a.x1 for a, b in zip(s.bits, s.bits[1:]) if b.x0 - a.x1 > 0.1 * s.size)
             usual = inner[len(inner) // 2] if len(inner) > 2 else 0.28 * s.size
             for i, b in enumerate(s.bits[1:], 1):
                 gap = b.x0 - end
-                if gap > max(0.4 * s.size, 1.35 * min(usual, 0.4 * s.size)) and any(min(b.x0, y) - max(end, x) > 0.2 * s.size for _, x, y in strips):
+                if gap > max(0.4 * s.size, 1.35 * min(usual, 0.4 * s.size), least) and any(min(b.x0, y) - max(end, x) > 0.2 * s.size for _, x, y in strips):
                     at.append(i)
                 end = max(end, b.x1)
             if at:
@@ -1053,7 +1061,9 @@ def loose_tables(segs, prose, level, all_segs):
     out = []
     done = set()
     for y1, y0, a, b in _ruled_bands(segs, level, strips):
-        inside = [s for s in segs if id(s) not in done and a - s.size <= (s.x0 + s.x1) / 2 <= b + s.size and s.x0 > a - 3 * s.size and s.x1 < b + 3 * s.size and y0 < s.y + 0.3 * s.size < y1]
+        near = [s for s in segs if id(s) not in done and a - s.size <= (s.x0 + s.x1) / 2 <= b + s.size and s.x0 > a - 3 * s.size and s.x1 < b + 3 * s.size]
+        inside = [s for s in near if y0 < s.y + 0.3 * s.size < y1]
+        inside = _heads(near, inside, y1, 1) + inside + _heads(near, inside, y0, -1)
         rows = _rows(inside)
         if len(rows) < 2:
             continue
@@ -1089,6 +1099,25 @@ def loose_tables(segs, prose, level, all_segs):
         if edges and _good(cut, edges, level):
             used.update(take)
             out.append(([s for r in rows for s in r], Table(cut, edges, size, level).made()))
+    return out
+
+
+def _heads(near, inside, y, way):
+    """The names of the columns often stand above the first line of a table (and the sum below the last one)."""
+    if not inside:
+        return []
+    size = sorted(s.size for s in inside)[len(inside) // 2]
+    out, last = [], y
+    for r in _rows([s for s in near if (s.y + 0.3 * s.size - y) * way > 0 and abs(s.y - y) < 4.5 * size])[::-way]:
+        d = (r[0].low - last) if way > 0 else (last - r[0].top)
+        if d > 0.9 * size or max(s.size for s in r) > 1.2 * size or len(r) < 2 and not out:
+            break
+        over = [sum(1 for t in inside if _over(s, t) > 0.3 * min(s.x1 - s.x0, t.x1 - t.x0)) for s in r]
+        if len(r) < 2 or not all(over) or any(_over(s, t) > 0 for i, s in enumerate(r) for t in r[i + 1:]):
+            break
+        out += r
+        last = r[0].top if way > 0 else r[0].low
+        break
     return out
 
 
@@ -1199,10 +1228,13 @@ def _keep(free, row, size):
 
 
 # ---- the order of reading ----------------------------------------------------------------------------------------------------
-def ordered(blocks):
-    """What stands above comes first; of two blocks side by side the left one, unless something wide stands between them."""
+def ordered(blocks, pictures=()):
+    """What stands above comes first; of two blocks side by side the left one, unless something wide stands between them. A date or an address on the right
+    with nothing on its left is no second column."""
     n = len(blocks)
     blocks = sorted(blocks, key=lambda b: (-b.top, b.x0))
+    free = [(b.kind == 'table' or len(b.segs) <= 6) and not any(c is not b and c.x1 <= b.x0 + 1 and min(b.top, c.top) - max(b.low, c.low) > 0 for c in blocks)
+            and not any(p[2] <= b.x0 + 3 and min(b.top, p[3]) - max(b.low, p[1]) > 0 and p[2] - p[0] > 20 for p in pictures) for b in blocks]
     first = [[] for _ in range(n)]          # who must come before whom
     for i in range(n):
         a = blocks[i]
@@ -1215,6 +1247,9 @@ def ordered(blocks):
                 if (a.top + a.low) > (b.top + b.low):
                     first[j].append(i)
             elif a.x1 <= b.x0 + 0.1 * (b.x1 - b.x0) + 1 and a.x0 < b.x0:
+                if free[j] and b.low >= a.top - 1:
+                    first[i].append(j)
+                    continue
                 hi, lo = (a.low, b.top) if a.low >= b.top else (b.low, a.top) if b.low >= a.top else (0, 0)
                 if hi > lo and any(c is not a and c is not b and c.top <= hi + 1 and c.low >= lo - 1 and c.x0 < a.x1 and c.x1 > b.x0 for c in blocks):
                     continue
@@ -1288,7 +1323,7 @@ def read(page):
 
 def _lay(page, bits, turn):
     """Tables, columns and paragraphs of the text of one direction."""
-    segs = _capitals(_heal(_gutters(segments(bits))))
+    segs = _dotted(_capitals(_heal(_gutters(segments(bits)))), page.dots if not turn else ())
     width, height, rules, boxes = page.width, page.height, page.rules, page.boxes
     if turn:
         rules, boxes = [_spin(r, turn) for r in rules], [_spin(r, turn) for r in boxes]
@@ -1306,9 +1341,29 @@ def _lay(page, bits, turn):
     taken = {id(s) for b in prose for s in b.segs}
     for part, table in loose_tables([s for s in segs if id(s) not in taken], prose, level, segs):
         blocks.append(Block(part, 'table', table))
+    blocks = _one_table(blocks, segs, level)
     inside = {id(s) for b in blocks for s in b.segs}
     blocks += [Block(c) for c in chains(_marks([s for s in segs if id(s) not in inside]))]
-    return head + ordered(blocks) + foot
+    return head + ordered(blocks, page.pictures if not turn else ()) + foot
+
+
+def _one_table(tables, segs, level):
+    """Tables that stand directly below each other with the same columns are one: coloured rows and rows without colour are found one by one."""
+    tables = sorted(tables, key=lambda b: -b.top)
+    out = []
+    for b in tables:
+        a = out[-1] if out else None
+        if a and -0.6 * b.size < a.low - b.top < 1.5 * b.size and min(a.x1, b.x1) - max(a.x0, b.x0) > 0.85 * max(a.x1 - a.x0, b.x1 - b.x0) and min(a.size, b.size) > 0.9 * max(a.size, b.size):
+            na, nb = len(a.data[0]), len(b.data[0])
+            rows = _rows(a.segs + b.segs)
+            free = _strips_free(rows, b.size)
+            cut = _cut_rows(rows, free, b.size)
+            edges = [f[0] for f in free]
+            if len(edges) + 1 >= max(na, nb) and _good(cut, edges, level):
+                out[-1] = Block(a.segs + b.segs, 'table', Table(cut, edges, b.size, level).made())
+                continue
+        out.append(b)
+    return out
 
 
 # ---- running heads, page numbers and other things at the edge ---------------------------------------------------------------------
@@ -1408,6 +1463,22 @@ def _edge_score(group, dist, line, body, way, usual=1.0):
     if way < 0 and re.match(r'[\d*†‡¹²³⁴-⁹]{1,3}\)?\s?[A-ZÄÖÜa-zäöü„"“]', text) and len(words) >= 6 and not _PAGE.match(segs[-1].text):
         score -= 1.5                # a note at the foot of the page
     return score
+
+
+def _dotted(segs, dots):
+    """Bullets that are drawn as small circles or squares, left of a line."""
+    if not dots or len(dots) > 400:
+        return segs
+    lines = sorted(segs, key=lambda s: s.y)
+    ys = [s.y for s in lines]
+    for x0, y0, x1, y1 in dots:
+        mid, best = (y0 + y1) / 2, None
+        for s in lines[bisect.bisect_left(ys, mid - 14):bisect.bisect_right(ys, mid + 2)]:
+            if abs(s.y + 0.3 * s.size - mid) < 0.3 * s.size and 0.1 * s.size < x1 - x0 < 0.85 * s.size and -1 < s.x0 - x1 and (best is None or s.x0 < best.x0):
+                best = s
+        if best is not None and 0.15 * best.size < best.x0 - x1 < 3.2 * best.size and not _ITEM.match(best.text):
+            best.text, best.mark, best.x0 = '• ' + best.text, True, x0
+    return segs
 
 
 def _capitals(segs):
@@ -1545,6 +1616,8 @@ def _mark_width(seg):
     m = _ITEM.match(seg.text)
     if not m or len(seg.bits) < 2:
         return 0
+    if seg.bits[0].x0 > seg.x0 + 0.5:
+        return seg.bits[0].x0 - seg.x0          # a drawn bullet
     n = 0
     for b in seg.bits:
         if n >= len(m[0].strip()):
@@ -1629,7 +1702,7 @@ def settle(pages):
     found = []
     for page in pages:
         for i, p in enumerate(page):
-            if p['k'] in 'pl' and _heading(p, page, i, body, heavy):
+            if p['k'] in 'pl' and _heading(p, page, i, body, heavy) or p['k'] == 'i' and _numbered_heading(p, page, i, body, heavy):
                 found.append(p)
     # the sizes of the headings, from the largest down, as levels
     steps = []
@@ -1644,9 +1717,19 @@ def settle(pages):
         m = re.match(r'(\d{1,2}(?:\.\d{1,2})+)', p['t'])
         if m and level > len(steps):
             level = max(level, m[1].count('.') + 1)
+        if p['k'] == 'i':
+            p['t'] = p.pop('m') + ' ' + p['t']
         p['k'], p['d'] = 'h', min(4, max(1, level))
         p['t'] = p['t'].replace('\n', ' ')
     return pages
+
+
+def _numbered_heading(p, page, i, body, heavy):
+    """"3. Connect the router" in large or bold letters is a heading, unless the points before and after look the same."""
+    if _BULLET.match(p['m']) or p['n'] > 2 or not (p['s'] >= 1.12 * body or p['b'] and not heavy and p['s'] >= 0.95 * body) or len(p['t']) > 120 or p['t'][-1:] in '.,;':
+        return False
+    near = [q for q in page[max(0, i - 1):i] + page[i + 1:i + 2] if q['k'] == 'i' and abs(q['s'] - p['s']) < 0.05 * p['s'] and q['b'] == p['b']]
+    return not near
 
 
 def _heading(p, page, i, body, heavy):

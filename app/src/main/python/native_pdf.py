@@ -227,7 +227,7 @@ def _cff_index(d, at):
         return [], at + 2
     size = d[at + 2]
     if not 1 <= size <= 4:
-        raise ValueError('cff')
+        raise IndexError('cff')
     offs = [int.from_bytes(d[at + 3 + size * i:at + 3 + size * (i + 1)], 'big') for i in range(n + 1)]
     base = at + 2 + size * (n + 1)
     return [d[base + offs[i]:base + offs[i + 1]] for i in range(n)], base + offs[-1]
@@ -735,7 +735,7 @@ class Font:
                 t = None
         if t is None:
             t = self.letters.get(cid)
-        if t is None:
+        if t is None or t and not t.strip('\x00'):
             t = '\ufffd' if cid else ''
         low = self.name.lower()
         got = (self._tidy(t, cid, 'wingding' in low, low.startswith('symbol')), self.w.get(cid, self.wide), False)
@@ -830,7 +830,7 @@ class Bit:
 class Page:
     def __init__(self, number, width, height):
         self.number, self.width, self.height = number, width, height
-        self.bits, self.rules, self.boxes, self.pictures, self.checks = [], [], [], [], []
+        self.bits, self.rules, self.boxes, self.pictures, self.dots = [], [], [], [], []
         self.unknown, self.letters, self.late, self.broken = 0, 0, False, ''
 
 
@@ -907,7 +907,7 @@ class Drawing:
             return
         s, saved = state, []
         tm = lm = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
-        args, outer, path, rects = [], [], [], []
+        args, outer, path, rects, round_ = [], [], [], [], []
         clip_next = False
         at, end, token = 0, len(data), _TOKEN
         fonts = _dict(resources.get('/Font'))
@@ -990,6 +990,8 @@ class Drawing:
                             rects.append((x, y, x + w, y + h))
                         here = first = (x, y)
                     elif op == b'c' or op == b'v' or op == b'y':
+                        if len(round_) < 64:
+                            round_ += [here or (args[-2], args[-1]), (args[-2], args[-1])]
                         here = (args[-2], args[-1])
                     elif op == b'h':
                         if here and first and here != first and len(path) < RULES:
@@ -1023,9 +1025,11 @@ class Drawing:
                             path.append((here, first))
                         if op != b'n' and not self.off and (path or rects):
                             self.lines(path, rects, s, op in (b'f', b'F', b'f*'))
+                        if op != b'n' and op != b'S' and op != b's' and not self.off and (4 <= len(round_) <= 40 or len(rects) == 1 and not path):
+                            self.dot(round_ or [rects[0][:2], rects[0][2:]], s)
                         if clip_next:
                             self.clip(path, rects, s)
-                        clip_next, path, rects, here, first = False, [], [], None, None
+                        clip_next, path, rects, round_, here, first = False, [], [], [], None, None
                     elif op == b'W' or op == b'W*':
                         clip_next = True
                     elif op == b'Do':
@@ -1132,6 +1136,8 @@ class Drawing:
             if p.__class__ is bytes:
                 for t, w, sp in font.glyphs(p):
                     w *= unit
+                    if self.actual is not None:
+                        t = self._instead(t, px + (x + w) * step, base, em)
                     if t:
                         x0, x1 = px + x * step, px + (x + w) * step
                         if x1 < x0:
@@ -1163,15 +1169,18 @@ class Drawing:
                 y -= p * s.size / 1000
         return a, b, c, d, e + y * c, f + y * d
 
+    def _instead(self, t, x1, y, em):
+        """The file says itself what these signs mean: the first one brings the whole text, the others only their width."""
+        said, self.actual[0] = self.actual[0], ''
+        if said == '\u00ad' and t in ('', ' '):
+            return ''               # a browser marks where it could have cut a word
+        w = self.word
+        if not said and w and abs(w.y - y) < em * 0.3 and w.x1 < x1 < w.x1 + 2 * em:
+            w.x1 = x1
+        return said
+
     def letter(self, t, x0, x1, y, em, font, turn, s, X, Y):
         page, w = self.page, self.word
-        if self.actual is not None:
-            t = self.actual[0]
-            self.actual[0] = ''
-            if not t:
-                if w and abs(w.y - y) < em * 0.3 and w.x1 < x1:
-                    w.x1 = x1
-                return
         clip = s.clip
         if clip and turn == 0 and not (clip[0] - 1 <= X + (x1 - x0) * 0.5 <= clip[2] + 1 and clip[1] - 1 <= Y + em * 0.3 <= clip[3] + 1 + em * 0.3):
             return
@@ -1271,6 +1280,14 @@ class Drawing:
             x0, x1, y0, y1 = min(p[0] for p in pts), max(p[0] for p in pts), min(p[1] for p in pts), max(p[1] for p in pts)
             if (x1 - x0 < 3.2 or y1 - y0 < 3.2) and max(x1 - x0, y1 - y0) > 6:
                 self._rule(x0, y0, x1, y1, clip)
+
+    def dot(self, pts, s):
+        """A small filled circle or square: the bullets of browsers and of some text programs are drawn like this."""
+        m = s.m
+        pts = [(x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]) for x, y in pts]
+        x0, x1, y0, y1 = min(p[0] for p in pts), max(p[0] for p in pts), min(p[1] for p in pts), max(p[1] for p in pts)
+        if 1 < x1 - x0 < 9 and 0.6 < (y1 - y0) / (x1 - x0) < 1.6 and len(self.page.dots) < 2000:
+            self.page.dots.append((x0, y0, x1, y1))
 
     def _rule(self, x0, y0, x1, y1, clip):
         if clip:
