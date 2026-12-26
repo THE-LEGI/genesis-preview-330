@@ -434,13 +434,18 @@ def _action_owner_auth(data):
     _session_action=True
     return ok
 
+def _end_restore_stop():
+    # Update 78: restored data starts stopped, so nothing runs before its owner opened it. Nothing in the app ever ended that stop,
+    # and the web stayed dead for good while the switch said it was on. The owner opening the data ends it, also for data restored earlier.
+    if _core.setting('protection_stopped','0')=='1':_core.put_setting('protection_stopped','0')
+
 def _resume_app():
     global _unlocked,_session_action
     if not _unlocked and not _app_password_required() and _status()['has_data']:
         # Never create or replace credentials during automatic access.
         _core.init_vault()
         if _core.setting('owner_password_hash'):
-            _unlocked=True
+            _unlocked=True;_end_restore_stop()
     return _status()
 
 def _status():
@@ -583,7 +588,7 @@ def _command(command,payload):
                 if not _action_password_required() and data.get('password','')=='':
                     _resume_app();_action_owner_auth(data)
                 else:
-                    _core.init_vault();_core.owner_auth(data);_unlocked=True;_session_action=True
+                    _core.init_vault();_core.owner_auth(data);_unlocked=True;_session_action=True;_end_restore_stop()
                 return json.dumps(_status())
             if command=='convenience_mode':
                 _auth()
@@ -636,7 +641,7 @@ def _command(command,payload):
                 _unlocked=_session_action=False
             elif command=='unlock':
                 if not _status()['has_data']:raise ValueError('Create or import data first.')
-                _unlocked=_session_action=False;_recall_authorized=False;_conversations_ready=False;lab.clear();cloud_revoke();_core.init_vault();_core.owner_auth(data);_unlocked=True;_session_action=True
+                _unlocked=_session_action=False;_recall_authorized=False;_conversations_ready=False;lab.clear();cloud_revoke();_core.init_vault();_core.owner_auth(data);_unlocked=True;_session_action=True;_end_restore_stop()
             else:
                 _auth()
                 if not _conversations_ready:
@@ -1415,6 +1420,26 @@ def _command(command,payload):
                     if not found:raise ValueError('Unknown fact.')
                     _core.edit_note(ident,'',delete=True)
                     return json.dumps({'deleted':True,'facts':research.fact_list(_core)})
+                # Update 78: these three carry no text. Behind the check below they were refused every time: no combined result, no list after a restart.
+                if command=='job_result':
+                    _auth();goal=data.get('goal');reports=data.get('reports')
+                    if not isinstance(goal,str) or not 12<=len(goal)<=600 or not isinstance(reports,list) or len(reports)>research.JOB_MAX:raise ValueError('Invalid job.')
+                    raw=data.get('answer')
+                    if raw is None:return json.dumps({'prompt':research.job_result_prompt(goal,reports,native_english.language())})
+                    if not isinstance(raw,str) or not raw.strip() or len(raw)>20000:raise ValueError('Empty result.')
+                    # The finished result is kept as an encrypted note, like every report.
+                    ident=_core.save_memory_text(research.JOB_HEAD+'\nJob: '+goal+'\n\n'+raw.strip(),origin='native_research')
+                    return json.dumps({'saved':True,'note_id':ident,'open':research.open_points(raw)})
+                if command=='job_save':
+                    # A running or paused list survives a closed app. Stored encrypted like chats; empty removes it. It never holds a passphrase.
+                    _auth();state=data.get('state','')
+                    if not isinstance(state,str) or len(state)>600000:raise ValueError('Invalid job state.')
+                    _core.put_setting('job550',base64.b64encode(_core.seal_text(state)).decode('ascii') if state else '');return json.dumps({'saved':True})
+                if command=='job_state':
+                    _auth();raw=_core.setting('job550','')
+                    try:state=_core.unpack_text(base64.b64decode(raw,validate=True)) if raw else ''
+                    except Exception:state=''
+                    return json.dumps({'state':state if isinstance(state,str) else ''})
                 text=data.get('text','')
                 if not isinstance(text,str) or not 1<=len(text.strip())<=2000:raise ValueError('Enter 1–2000 characters.')
                 if command=='remember':
@@ -1503,25 +1528,6 @@ def _command(command,payload):
                     out={'goal':goal,'steps':steps,'planned':planned}
                     if raw is None:out['prompt']=research.job_prompt(goal,native_english.language())
                     return json.dumps(out)
-                if command=='job_result':
-                    _auth();goal=data.get('goal');reports=data.get('reports')
-                    if not isinstance(goal,str) or not 12<=len(goal)<=600 or not isinstance(reports,list) or len(reports)>research.JOB_MAX:raise ValueError('Invalid job.')
-                    raw=data.get('answer')
-                    if raw is None:return json.dumps({'prompt':research.job_result_prompt(goal,reports,native_english.language())})
-                    if not isinstance(raw,str) or not raw.strip() or len(raw)>20000:raise ValueError('Empty result.')
-                    # The finished result is kept as an encrypted note, like every report.
-                    ident=_core.save_memory_text(research.JOB_HEAD+'\nJob: '+goal+'\n\n'+raw.strip()[:9000],origin='native_research')
-                    return json.dumps({'saved':True,'note_id':ident,'open':research.open_points(raw)})
-                if command=='job_save':
-                    # A running or paused list survives a closed app. Stored encrypted like chats; empty removes it. It never holds a passphrase.
-                    _auth();state=data.get('state','')
-                    if not isinstance(state,str) or len(state)>90000:raise ValueError('Invalid job state.')
-                    _core.put_setting('job550',base64.b64encode(_core.seal_text(state)).decode('ascii') if state else '');return json.dumps({'saved':True})
-                if command=='job_state':
-                    _auth();raw=_core.setting('job550','')
-                    try:state=_core.unpack_text(base64.b64decode(raw,validate=True)) if raw else ''
-                    except Exception:state=''
-                    return json.dumps({'state':state if isinstance(state,str) else ''})
                 if command=='task_retry':
                     # Update 47: the planned searches found nothing readable. Simpler search words, shown to the owner before they run.
                     _auth();research.check(_core);goal=research.task_goal(_core,text)

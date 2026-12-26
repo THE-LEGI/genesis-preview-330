@@ -57,8 +57,39 @@ def clean_requests(folder):
  for _ in range(20):context(task)
  ok((time.perf_counter()-started)/20<0.05,'a clean request does no searching')
 
+def big_jobs(folder):
+ section('F2: a big job keeps its result and survives a closed app')
+ core=fresh(folder,web=True);goal='Finde den besten Weg, eine kleine Wohnung zu dämmen'
+ # Exactly what the app sends: no field "text".
+ reports=[{'n':1,'step':'Welche Dämmstoffe gibt es?','text':'Holzfaser und Mineralwolle sind üblich [1].'},{'n':2,'step':'Was kostet das?','text':'Etwa 40 bis 90 Euro je Quadratmeter [2].'}]
+ asked=call('job_result',goal=goal,reports=reports)
+ ok('Holzfaser' in asked.get('prompt','') and 'Quadratmeter' in asked['prompt'],'the result of a job is written from its step reports')
+ long='Nimm Holzfaser an den Außenwänden.\n'+'Satz mit Beleg. '*900+'\nQuelle: https://daemmung.example/ende'
+ kept=call('job_result',goal=goal,reports=reports,answer=long)
+ ok(kept.get('saved') is True and 'https://daemmung.example/ende' in core.note_detail(kept['note_id'])['text'],'the result is kept as a note, with everything at its end')
+ state=json.dumps({'job':goal,'fixed':True,'next':3,'tasks':[{'text':'Aufgabe %d'%i,'goal':'Ziel %d'%i,'queries':['Wort'],'report':'Bericht mit vielen Worten. '*800,'done':True} for i in range(8)]},ensure_ascii=False)
+ ok(len(state)>90000 and call('job_save',state=state)=={'saved':True} and call('job_state')['state']==state,'eight long reports survive a closed app')
+ ok('Aufgabe 1' not in core.setting('job550',''),'the stored list is sealed')
+ ok(call('job_save',state='')=={'saved':True} and call('job_state')=={'state':''},'an empty list is removed')
+
+def web_after_restore(folder):
+ section('F3: the web works after a backup was restored')
+ core=fresh(folder/'old',web=True);say('Ich heiße Klara.')
+ assert call('export_backup',password=PW,confirmed=True).get('integrity')=='ok'
+ copy=(folder/'old'/'native-backup.gvault').read_bytes()
+ b._root=None;b._core=None;sys.modules.pop('genesis_core');new=folder/'new';new.mkdir();(new/'x.gvault').write_bytes(copy);b.configure(new)
+ r=call('restore',path=str(new/'x.gvault'),password=PW);assert 'error' not in r,r
+ ok(call('resume')['unlocked'] is False and b._core.setting('protection_stopped')=='1','restored data stays stopped until its owner opens it')
+ assert call('unlock',password=PW)['unlocked']
+ b._core.web_guard120();plan=call('task_plan',text='Aufgabe: Finde günstige Umzugsfirmen')
+ ok('prompt' in plan and call('status')['research_online'] is True,'after unlocking she can plan and read pages again')
+ # Somebody who restored with an older version: password protection is off, the app only resumes.
+ b._core.put_setting('protection_stopped','1');assert 'error' not in call('convenience_mode',password=PW,required=False,confirmed=True)
+ b._unlocked=False;assert call('resume')['unlocked']
+ b._core.web_guard120();ok(True,'an installation restored earlier is freed at the next start')
+
 # ---- run -----------------------------------------------------------------------------------------------------------
-PARTS=[clean_requests]
+PARTS=[clean_requests,big_jobs,web_after_restore]
 with tempfile.TemporaryDirectory() as folder:
  wanted=sys.argv[1:]
  for part in PARTS:
