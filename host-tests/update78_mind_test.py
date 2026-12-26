@@ -115,4 +115,12 @@ with tempfile.TemporaryDirectory() as d:
     for i in range(90): M.think(core, m, 'thought %d' % i, '', '', T + i)
     ok(20 <= len(M.log(core, 'thought', 500)) <= 71 and M.log(core, 'thought', 1)[0]['en'] == 'thought 89', 'the log stays small'); M.LOG_MAX['thought'] = old
     M.clear(core); ok(M.log(core, 'thought') == [] and M.load(core)['guess'] == [0, 0] and 'focus' not in M.load(core), 'the owner can delete all of it')
+# ---- how sure she is of an answer: numbers of real answers of the 1.7B from the measurement
+good = [-0.03, 0.2, -0.4, 4.0, 9, -0.03, -0.4, 9]; weak = [-0.4, 1.8, -2.9, 0.3, 40, -0.45, -2.6, 12]
+ok(M.chance(good, 'Qwen3-1.7B-Q8_0.gguf', 'Who painted it?') > 0.8 > 0.4 > M.chance(weak, 'Qwen3-1.7B-Q8_0.gguf'), 'sure and unsure answers get different chances')
+ok(M.chance(good, 'Qwen3-4B-Q4_K_M.gguf') > M.chance(good, 'Qwen3-1.7B') and M.chance(good, '', 'Wer hat es gemalt?') < M.chance(good, '', 'Who painted it?'), 'the larger model is right more often, German answers less often')
+ok(M.chance(None) is None and M.chance([1, 2]) is None and M.chance([float('nan')] * 8) is None and M.chance(good[:5]) is not None and not M.doubtful('Who painted it?', None), 'without numbers she claims nothing')
+for q in ('Who painted the Mona Lisa?', 'Can you tell me when the wall fell?', 'Kannst du mir sagen, wer die Zauberflöte komponiert hat?', 'Wie viele Planeten gibt es?', 'What is the capital of Peru?'): ok(M.about_fact(q), 'a question about a fact: ' + q)
+for q in ('How are you?', 'What should I cook?', 'Write a poem about rain', 'Was ist dein Ziel?', 'Which film is best?', 'hello'): ok(not M.about_fact(q), 'no question about a fact: ' + q)
+ok(M.doubtful('Who composed the Magic Flute?', weak) and not M.doubtful('Who composed the Magic Flute?', good) and M.doubtful('What is the dose of ibuprofen for a child?', good) and not M.doubtful('Write a poem about rain', weak), 'she looks up what she is unsure of, and medicine always')
 print('PASS update78 mind %d checks' % n)
