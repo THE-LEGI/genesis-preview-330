@@ -164,7 +164,7 @@ def capture(core, text):
             c.execute('BEGIN IMMEDIATE')
             known = core.find_note(c, body, sentence)
             if known is None:
-                ident = c.execute('INSERT INTO notes(body) VALUES(?)', (core.compact_text(body),)).lastrowid
+                ident = core.new_note(c, body)
                 core.set_note_origin(c, ident, 'owner', auto=True)
         if known is not None:
             _pin(core, places, known)       # said again: this is the current one

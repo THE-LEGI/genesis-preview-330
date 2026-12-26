@@ -43,6 +43,7 @@ def constant(name):
 
 GUARD = constant('GUARD')
 STEADY = constant('STEADY')
+PRESS = constant('PRESS')
 check('the guard has no line break, so the line numbers in her error messages stay right', '\n' not in GUARD + STEADY and GUARD.count('<script>') == 1 and GUARD.endswith('</script>'))
 check('the guard stands before everything else', 'first(plain(html), GUARD + STEADY)' in JAVA and 'return first(plain(html), GUARD);' in JAVA)
 check('the request filter refuses every address and the network is off', '403, "Blocked"' in JAVA and 's.setBlockNetworkLoads(true)' in JAVA and 'shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }' in JAVA)
@@ -135,6 +136,37 @@ var g=document.createElementNS('http://www.w3.org/2000/svg','svg');g.appendChild
 </script><script>document.write('<i>w</i>');undefinedThing()</script><script>var looks=0;setTimeout(function send(){if(beats<8&&looks++<60)return setTimeout(send,100);var r=[n,s,dyn,beats,window.fault,document.compatMode,document.querySelector('my-part').shadowRoot.textContent,document.body.innerHTML.replace(/<script[^]*?<\/script>/g,'').replace(/\s+/g,'')].join('|');new Image().src='http://127.0.0.1:PORT/WHO-result?'+encodeURIComponent(r)},400)</script></body>"""
 FAULT = "<script>window.onerror=function(m,s,l){window.fault=m+' '+l;return true}</script>"
 
+# ---- apps with a fault behind a button. The driver presses as QuietBox does and tells what it saw. -------------------
+APPS = {
+    'good': '<h1>T</h1><input type="number" id="a"><select id="s"><option>x<option>y</select><button onclick="go()">Add  up</button><p id="o"></p><script>var got=[];document.getElementById("a").addEventListener("input",function(e){got.push(e.target.value)});'
+            'document.getElementById("s").onchange=function(e){got.push(e.target.value)};function go(){got.push("go");document.getElementById("o").textContent=got.join()}</script>',
+    'broken': '<button id="one" onclick="fine=1">One</button><button onclick="nothing.here()">Two</button><div role="button" onclick="setTimeout(function(){later.on()},10)">Three</div><button disabled onclick="no.no()">Off</button><button style="display:none" onclick="no.no()">Hidden</button>',
+    'empty': '<div onclick="document.body.innerHTML=\'\'">Clear</div>',
+    'nothing': '<p>Only a text.</p>',
+    'names': '<button aria-label="Start the clock" onclick="this.remove()">&#9654;</button><input type="submit" value="Send"><input type="checkbox" id="done"><label><input type="checkbox"> With sugar</label><details><summary>More</summary>x</details>',
+}
+CATCH = '<script>window.__genesisErr=[];window.onerror=function(m,s,l){if(window.__genesisErr.length<8)window.__genesisErr.push(String(m));return true};</script>'
+
+
+def driven(name, body):
+    text = ('<script>addEventListener("load",function(){var out=[],i=0;(function next(){var r=JSON.parse(' + PRESS + 'i++));out.push([r.k===undefined?null:r.k,r.e.length,r.b]);'
+            'if(r.k!==undefined&&i<30)return setTimeout(next,70);var o=document.getElementById("o");new Image().src="http://127.0.0.1:' + PORT + '/press-' + name + '?"+encodeURIComponent(JSON.stringify({s:out,e:r.e,o:o?o.textContent:""}))})()});</script>')
+    return '<!DOCTYPE html>' + GUARD.replace('<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for \'script\'; trusted-types default">', '') + STEADY + '<html><head><meta charset="utf-8">' + CATCH + '</head><body>' + body + text + '</body></html>'
+
+
+# ---- her games, played for two seconds with the guard as Sandbox.play adds it: start, move, tap, answer, open cards. -------
+QUIZ = [{'q': 'Which one?', 'options': ['one', 'two', 'three'], 'answer': 1}] * 3
+PLAY = ("<script>addEventListener('load',function(){var n=0;document.getElementById('go').click();(function play(){var b=document.querySelector('#quiz button,#grid .card:not(.open)');if(b&&b.offsetParent)b.click();else{"
+        "cv.dispatchEvent(new PointerEvent('pointerdown',{clientX:30+n*12,clientY:60}));dispatchEvent(new KeyboardEvent('keydown',{key:n%2?'ArrowUp':'ArrowRight'}))}if(++n<16)return setTimeout(play,120);"
+        "var d=g.getImageData(0,0,cv.width||1,cv.height||1).data,drawn=0;for(var i=0;i<d.length;i+=4)if(d[i]||d[i+1]||d[i+2])drawn++;"
+        "new Image().src='http://127.0.0.1:PORT/game-NAME?'+encodeURIComponent(JSON.stringify([window.fault||'',drawn>50||document.querySelectorAll('#quiz button,#grid .card').length>2,running||document.getElementById('ot').textContent!==S.title]))})()})</script>")
+
+
+def played(kind):
+    html = native_creations.game_html(native_creations.game_spec({'game': kind, 'questions': QUIZ, 'title': 'Test'})); assert RULES in html
+    return GUARD + plain(html).replace(RULES, FAULT).replace('</body>', PLAY.replace('PORT', PORT).replace('NAME', kind) + '</body>')
+
+
 hits = {}
 
 
@@ -168,18 +200,20 @@ pages = []
 # in front, where the browser gives them pictures to draw
 for who, guard in (('usual', ''), ('guarded', GUARD), ('steady', GUARD + STEADY)):
     pages.append(page(ORDINARY.replace('PORT', PORT).replace('WHO', who), guard, rules=False, head=FAULT))
+pages += [played(kind) for kind in native_creations.GAMES]
 for kind, guard in (('open', ''), ('sealed', GUARD)):
     pages += list(direct(guard, port_of(kind)).values())
     pages.append(page('<body><script>' + REQUESTS.replace('PORT', PORT).replace('WHO', kind) + '</script></body>', guard, rules=kind == 'sealed'))
+pages += [driven(n, body) for n, body in APPS.items()]
 frames = ''.join('<iframe src="data:text/html;charset=utf-8;base64,' + base64.b64encode(p.encode('utf-8')).decode() + '"></iframe>' for p in pages)
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     start = pathlib.Path(tmp, 'all.html'); start.write_text('<!doctype html><body>' + frames, encoding='utf-8')
-    run = subprocess.Popen([browser, '--headless=new', '--no-sandbox', '--no-first-run', '--no-proxy-server', '--disable-gpu', '--user-data-dir=' + tmp + '/profile', '--remote-debugging-port=0',
+    run = subprocess.Popen([browser, '--headless=new', '--no-sandbox', '--no-first-run', '--no-proxy-server', '--disable-gpu', '--window-size=1500,1000', '--user-data-dir=' + tmp + '/profile', '--remote-debugging-port=0',
                             '--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,LocalNetworkAccessChecksWebRTC', start.as_uri()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         end = time.time() + 40
-        while time.time() < end and not ({'usual-result', 'guarded-result', 'steady-result'} <= set(hits) and sum(1 for k in packets if k[0] == 'open') >= 25):
+        while time.time() < end and not ({'usual-result', 'guarded-result', 'steady-result'} | {'press-' + n for n in APPS} | {'game-' + n for n in native_creations.GAMES} <= set(hits) and sum(1 for k in packets if k[0] == 'open') >= 25):
             time.sleep(0.2)
         time.sleep(3)                                                           # a leak of the sealed pages would show up as fast as those of the open ones
     finally:
@@ -208,4 +242,12 @@ check('no request leaves the sealed page: ' + ', '.join(leaks), not leaks)
 check('an ordinary app ran to its end: ' + str(hits.get('usual-result'))[:200], str(hits.get('usual-result')).startswith('7|6|7|8|Uncaught ReferenceError: undefinedThing is not defined 7|CSS1Compat|own|'))
 check('an ordinary app behaves the same with the guard: ' + str(hits.get('guarded-result')), hits.get('guarded-result') == hits.get('usual-result'))
 check('and with the steady beat of a page without a window', hits.get('steady-result') == hits.get('usual-result'))
+said = {n: json.loads(hits.get('press-' + n) or '{}') for n in APPS}
+check('fields get a value, a list another choice, and the button is pressed: ' + str(said['good']), said['good'].get('s') == [['x y', 0, 1], ['Add up', 0, 1], [None, 0, 1]] and said['good']['o'] == '12,y,go')
+check('a fault belongs to the button before it, also a late one; what is off or hidden is left alone: ' + str(said['broken']), [x[:2] for x in said['broken'].get('s', [])] == [['One', 0], ['Two', 0], ['Three', 1], [None, 2]] and 'nothing is not defined' in said['broken']['e'][0] and 'later is not defined' in said['broken']['e'][1])
+check('an app that shows nothing any more is noticed: ' + str(said['empty']), said['empty'].get('s') == [['Clear', 0, 1], [None, 0, 0]])
+check('a page without buttons is fine: ' + str(said['nothing']), said['nothing'].get('s') == [[None, 0, 1]])
+check('every button has a name: ' + str(said['names']), [x[0] for x in said['names'].get('s', [])] == ['Start the clock', 'Send', 'done', 'With sugar', 'More', None])
+games = {n: hits.get('game-' + n) for n in native_creations.GAMES}
+check('every game of hers starts, draws and is played without a fault behind the guard: ' + str(games), all(x and json.loads(x) == ['', True, True] for x in games.values()))
 print(('' if direct_works else 'Direct connections could not be tried on this computer. ') + 'Update 78 box: %d checks passed; %d ways to a direct connection and %d kinds of requests were open without the guard, none with it' % (checks, len(seen), len(asked)))

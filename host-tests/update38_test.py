@@ -18,10 +18,10 @@ ne.set_language('de');ok(ne.shown('Bitte bestätigen.')=='Bitte bestätigen.','G
 ne.set_language('en');ok(ne.shown('Bitte bestätigen.')=='Please confirm.','English app: the message is English')
 ok(ne.shown('Office-Datei nicht lesbar: BadZipFile')=='The Office file cannot be read: BadZipFile','a message with a changing ending keeps its ending')
 ok(ne.shown('Already English.')=='Already English.' and ne.shown(ValueError('Ungültiger Wissensschlüssel.'))=='Invalid knowledge key.','other messages pass through unchanged; exceptions are accepted')
-ok(ne.set_language('en-GB')=='en' and ne.set_language('system')=='de' and ne.set_language(None)=='de','only English switches; anything else keeps German')
+ok(ne.set_language('de-AT')=='de' and ne.set_language('en-GB')=='en' and ne.set_language('system')=='en' and ne.set_language(None)=='en','since Update 78 only German switches; anything else is English')
 import native_bridge as b
 with tempfile.TemporaryDirectory() as d:
- b.configure(pathlib.Path(d)/'app');pw='Owner-update38-test-3800'
+ b.configure(pathlib.Path(d)/'app');b.set_language('de');pw='Owner-update38-test-3800'
  def call(c,**k):return json.loads(b.dispatch(c,json.dumps(k)))
  ok(call('create',password=pw,confirm=pw)['unlocked'],'owner setup')
  gc=b._core
@@ -54,7 +54,8 @@ out=nr.page_text(plan['page'],'The harbour reopens on Monday [1].\n- Repairs too
 ok(out.startswith('The harbour reopens on Monday.') and '[1]' not in out and '🔗 Harbour news\nhttps://example.org/news?id=4' in out and 'From the page:' in out and 'cites no source' not in out and len(out)<1400,'the answer is summary, source and a short excerpt, without citation numbers or warnings')
 ok(nr.page_text(plan['page'],german=True).startswith('🔗 Harbour news') and 'Auszug aus der Seite:' in nr.page_text(plan['page'],german=True),'without a model the page is still shown tidily')
 face=(ROOT/'app/src/main/java/org/genesis/preview/Face.java').read_text(encoding='utf-8')
-ok(all(k in face for k in ('HAPPY = 0','SMILE = 1','NEUTRAL = 2','SAD = 3','SURPRISED = 4','ANGRY = 5')) and 'gen=new FaceView(this,look())' in main and 'gen.state(now)' in main and 'Lang.t("Occupied","Beschäftigt")' in main and 'Lang.t("Updating","Aktualisiert")' in main,'six drawn faces show the state next to a word')
+card=(ROOT/'app/src/main/java/org/genesis/preview/StatusCard.java').read_text(encoding='utf-8')
+ok(all(k in face for k in ('HAPPY = 0','SMILE = 1','NEUTRAL = 2','SAD = 3','SURPRISED = 4','ANGRY = 5')) and 'gen=statusCard.face' in main and 'face = new FaceView(c, look)' in card and 'gen.state(now)' in main and 'Lang.t("Occupied","Beschäftigt")' in main and 'Lang.t("Updating","Aktualisiert")' in main,'six drawn faces show the state next to a word')
 bridge=(ROOT/'app/src/main/python/native_bridge.py').read_text(encoding='utf-8')
 ok('the website refused my request' in bridge and 'browser view' in bridge and 'refusedRead[0]&&!r.has("error")){root.post(()->openBrowser(topic))' in main,'a refused page gets a plain explanation instead of an empty research report')
 viewer=(ROOT/'app/src/main/java/org/genesis/preview/Viewer.java').read_text(encoding='utf-8')

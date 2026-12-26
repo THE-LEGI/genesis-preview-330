@@ -14,6 +14,7 @@ import time
 
 import native_claims as claims
 import native_diary as diary
+import native_langs as langs
 import native_maker as maker
 import native_mind as mind
 import native_record as record
@@ -47,20 +48,61 @@ def _store(core, s):
     core.put_setting(SETTING, base64.b64encode(core.seal_text(json.dumps(s, ensure_ascii=False))).decode('ascii') if s else '')
 
 
+def _proven(core, request, lang):
+    """What her shelf holds for a task: a program that can be used as it is, one to look at, and the number of the first.
+    In another language the name of the language is no part of the task, and a program in any language is worth looking at: its way and its tests are proven."""
+    task = request if lang == 'js' else langs.plain(request); near = shelf.find(core, task, lang); row = near['row'] if near else None
+    if near and near['same']:
+        return row['spec'], None, row['id']
+    known = {'task': row['task'], 'code': row['spec']['code']} if near else None
+    if lang != 'js':
+        if known:
+            known['lang'] = lang
+        other = shelf.find(core, task, '')
+        if other and (not near or other['score'] > near['score']):
+            known = _like(other['row']['spec'], other['row']['task'], other['row']['lang'], other['same'])
+    return None, known, 0
+
+
+def guide(core, request, lang):
+    """A proven program to look at for a task in another language, for the window that asks for each prompt on its own."""
+    ready, known, _ = _proven(core, request, lang)
+    return {'task': langs.plain(request)[:300], 'code': ready['code'], 'lang': lang} if ready else known
+
+
+def _like(spec, task, lang, same):
+    """A program in another language as the thing to look at."""
+    return {'task': task, 'code': spec['code'], 'lang': langs.checked(lang), 'same': bool(same), 'tests': [{'input': t['input'], 'expect': t['expect']} for t in spec.get('tests', []) if isinstance(t, dict) and 'input' in t and 'expect' in t][:8]}
+
+
+def translation(request, base, wish):
+    """"The same in Python": a new program in the other language, and the old one with its proven tests shows what it has to do. None for every other wish."""
+    move = langs.moved(wish, base)
+    if not move:
+        return None
+    task = langs.plain(request); like = _like(base, task, base.get('lang'), move[1])
+    return {'lang': move[0], 'same': move[1], 'request': task if move[1] else (task + '\n' + langs.plain(wish))[:4000], 'tests': like['tests'] if move[1] else [], 'known': like}
+
+
 # ---- in the window --------------------------------------------------------------------------------------------------
 
-def start(core, kind, request, examples='', language='en', spec=None, html='', wish='', seed=None, now=None):
-    """A new job in front of the owner. spec/html with wish: change something she made before."""
-    now = int(now if now is not None else time.time()); given = workshop.examples(examples) if kind == 'program' else []
-    base = None
+def start(core, kind, request, examples='', language='en', spec=None, html='', wish='', seed=None, now=None, lang=''):
+    """A new job in front of the owner. spec/html with wish: change something she made before.
+    lang: the language of the program; without it the one the request names, otherwise JavaScript."""
+    now = int(now if now is not None else time.time()); given = workshop.readable(examples) if kind == 'program' else []
+    base = None; lang = 'js' if kind != 'program' else langs.checked(lang) if lang else langs.wanted(request)
     if wish:
         base = spec if kind == 'program' else {'html': html}
         if not isinstance(base, dict) or not (base.get('code') if kind == 'program' else base.get('html')):
             raise ValueError('There is nothing to change.')
-    near = shelf.find(core, request) if kind == 'program' and not wish else None
-    v = maker.begin(kind, request, given, language, recipe(core, kind), base, wish, seed=seed or now % 100000,
-                    ready=near['row']['spec'] if near and near['same'] else None, known={'task': near['row']['task'], 'code': near['row']['spec']['code']} if near and not near['same'] else None)
-    s = {'v': v, 't': now, 'since': now, 'n': 0, 'shelf': near['row']['id'] if near and near['same'] else 0, 'ms': 0, 'tokens': 0}
+    way = translation(request, base, wish) if wish and kind == 'program' else None; ident = 0
+    if way:
+        v = maker.begin(kind, way['request'], way['tests'] or given, language, recipe(core, kind), known=way['known'], seed=seed or now % 100000, lang=way['lang'])
+        v['moved'] = way['same']
+    else:
+        ready, known, ident = _proven(core, request, lang) if kind == 'program' and not wish else (None, None, 0)
+        v = maker.begin(kind, request, given, language, recipe(core, kind), base, wish, seed=seed or now % 100000, ready=ready, known=known, lang=lang)
+    s = {'v': v, 't': now, 'since': now, 'n': 0, 'shelf': ident, 'ms': 0, 'tokens': 0}
     out = _out(s, language); _store(core, s)
     return out
 
@@ -70,18 +112,24 @@ def _out(s, language):
     if step is None:
         return _done(s, language)
     s['n'] += 1
-    return {**step, 'id': s['n'], 'line': step['line'][k], 'round': max(1, v['n'] + (1 if step['op'] == 'ask' and v['stage'] == 'write' else 0)), 'again': v['mode'] in ('fresh', 'repair')}
+    lang = v.get('lang', 'js')                                 # pack: the language that has to be on the phone for this job
+    if step['op'] == 'ask':
+        step = {**step, 'system': work.SYSTEM}                 # the same words as when she practises, so what she learned there counts here
+    return {**step, 'id': s['n'], 'line': step['line'][k], 'round': max(1, v['n'] + (1 if step['op'] == 'ask' and v['stage'] == 'write' else 0)), 'pack': '' if lang == 'js' else lang, 'log': maker.report(v, language == 'de')}
+
+
+def _instead(v, german):
+    return langs.instead(v['request'], german) if v['kind'] == 'program' and v.get('lang', 'js') == 'js' and not v['wish'] else ''
 
 
 def _done(s, language):
     o = maker.outcome(s['v']); german = language == 'de'
-    out = {'op': 'done', 'end': o['end'], 'rounds': o['rounds'], 'shelf': o['shelf'], 'log': maker.report(s['v'], german), 'title': o.get('title', ''), 'corrected': o['corrected'], 'fixed': len(s['v']['fixed'])}
+    note = _instead(s['v'], german)
+    out = {'op': 'done', 'end': o['end'], 'rounds': o['rounds'], 'shelf': o['shelf'], 'log': (note + '\n' if note else '') + maker.report(s['v'], german), 'title': o.get('title', ''), 'corrected': o['corrected'], 'fixed': len(s['v']['fixed'])}
     if 'spec' in o:
         out['spec'] = o['spec']
     if 'html' in o:
         out['html'] = o['html']
-    if o.get('question'):
-        out['question'] = o['question']
     return out
 
 
@@ -99,38 +147,30 @@ def took(core, data, language='en', now=None):
     return out
 
 
-def answer(core, expect, language='en', now=None):
-    """The owner said what comes out for the input her two programs disagreed about."""
-    s = _load(core)
-    if not s or s['v']['end'] != 'ask' or not str(expect).strip():
-        raise ValueError('There is no job open.')
-    maker.told(s['v'], str(expect)); s['t'] = int(now if now is not None else time.time())
-    out = _out(s, language); _store(core, s)
-    return out
-
-
 def kept(core, item='', model='', now=None):
-    """The app stored the result. It joins her shelf and her record, and she looks at it a second time when she is by herself. Returns the line for the diary."""
+    """The app stored the result. It joins her shelf and her record, and she looks at it a second time when she is by herself: {'title', 'again'}."""
     s = _load(core); now = int(now if now is not None else time.time())
     if not s or not s['v']['end']:
-        return ''
+        return {'title': '', 'again': False}
     v = s['v']; o = maker.outcome(v); _store(core, {})
     if o['end'] == 'fails':                                    # "save anyway": hers, but not proven
-        return ''
+        return {'title': '', 'again': False}
     _shelved(core, v, o, s.get('shelf', 0), now)
-    w = work.Work(core, now, model=model)
+    w = work.Work(core, now, model=model); again = False
+    w.s['wishes'] = [x for x in w.s['wishes'] if not (x['src'] == 'owner' and x['kind'] == v['kind'] and x['request'] == v['request'] and not v['wish'] and not x.get('title'))]     # what she still wanted to try by herself is done now
     if not o['shelf']:
         _counted(w, v['kind'], True, o['title'], s['ms'], s['tokens'], ('"' + o['title'] + '" works', '„' + o['title'] + '“ läuft'))
-        _look_again(w, v, o, item)
+        again = _look_again(w, v, o, item)
     w.save()
-    return o['title']
+    return {'title': o['title'], 'again': again}
 
 
 def _shelved(core, v, o, ident, now):
     if o['shelf']:
         shelf.used(core, ident, True)
     elif v['kind'] == 'program':
-        shelf.keep(core, (v['request'] + ' ' + v['wish']).strip() if v['wish'] else v['request'], o['spec'], 'owner' if v['fixed'] or v['wish'] else 'her', now=now)
+        lang = v.get('lang', 'js'); task = (v['request'] + ' ' + v['wish']).strip() if v['wish'] else v['request']
+        shelf.keep(core, task if lang == 'js' else langs.plain(task), o['spec'], 'owner' if v['fixed'] or v['wish'] else 'her', lang, now)
 
 
 def _counted(w, kind, ok, text, ms, tokens, words):
@@ -141,10 +181,11 @@ def _counted(w, kind, ok, text, ms, tokens, words):
 
 
 def _look_again(w, v, o, item=''):
-    """One program is one opinion. She writes it a second time when she is by herself."""
+    """One program is one opinion. She writes it a second time when she is by herself. True when she will."""
     if v['kind'] == 'program' and o['alone'] and not o['shelf'] and not v['wish']:
-        w.s['wishes'].append({'id': _next(w), 'kind': 'program', 'request': v['request'], 'fixed': v['fixed'], 't': w.now, 'tries': 0, 'rest': 0, 'src': 'check', 'base': o['spec'], 'item': str(item)[:80], 'title': o['title']})
-        _trim(w)
+        w.s['wishes'].append({'id': _next(w), 'kind': 'program', 'request': v['request'], 'fixed': v['fixed'], 't': w.now, 'tries': 0, 'rest': 0, 'src': 'check', 'base': o['spec'], 'item': str(item)[:80], 'title': o['title'], **({'lang': o['spec']['lang']} if o['spec'].get('lang') else {})})
+        _trim(w); return True
+    return False
 
 
 def failed(core, model='', now=None):
@@ -162,8 +203,8 @@ def _handed_over(w, s):
         _counted(w, v['kind'], False, name, s['ms'], s['tokens'], ('"' + name + '" does not work yet', '„' + name + '“ läuft noch nicht'))
         if v['wish']:                                          # a change that failed needs the owner: only they see what they meant
             w.save(); return ''
-        return _wish(w, v['kind'], v['request'], v['fixed'], 'owner', None, 1, RESTS[0] // 6)
-    return _wish(w, v['kind'], v['request'], v['fixed'], 'owner', v, title=v['wish'])
+        return _wish(w, v['kind'], v['request'], v['fixed'], 'owner', None, 1, RESTS[0] // 6, lang=v.get('lang', 'js'))
+    return _wish(w, v['kind'], v['request'], v['fixed'], 'owner', v, title=v['wish'], lang=v.get('lang', 'js'))
 
 
 def forget(core):
@@ -199,22 +240,23 @@ def _trim(w):
         x.remove(next((i for i in x if i['src'] == 'check'), x[0]))
 
 
-def _wish(w, kind, request, fixed, src, v=None, tries=0, rest=0, title=''):
+def _wish(w, kind, request, fixed, src, v=None, tries=0, rest=0, title='', lang='js'):
     for x in w.s['wishes']:
-        if x['kind'] == kind and x['request'] == request and x['src'] == src and not title:
+        if x['kind'] == kind and x['request'] == request and x['src'] == src and x.get('lang', 'js') == lang and not title:
             x['fixed'] = (x.get('fixed') or []) + [t for t in fixed if t not in (x.get('fixed') or [])]; x['rest'] = 0; w.save()
             return x['id']
     ident = _next(w)
-    w.s['wishes'].append({'id': ident, 'kind': kind, 'request': request, 'fixed': fixed, 't': w.now, 'tries': tries, 'rest': w.now + rest if rest else 0, 'src': src, 'v': v, 'title': title})
+    w.s['wishes'].append({'id': ident, 'kind': kind, 'request': request, 'fixed': fixed, 't': w.now, 'tries': tries, 'rest': w.now + rest if rest else 0, 'src': src, 'v': v, 'title': title, **({} if lang == 'js' else {'lang': lang})})
     _trim(w); w.save()
     return ident
 
 
-def wish(core, kind, request, examples='', now=None):
-    """The owner gives her something to make by herself."""
+def wish(core, kind, request, examples='', now=None, lang=''):
+    """The owner gives her something to make by herself. lang as in start()."""
     if kind not in ('program', 'app'):
         raise ValueError('Unknown creation.')
-    return _wish(work.Work(core, now), kind, workshop._request(request), workshop.examples(examples) if kind == 'program' else [], 'owner')
+    request = workshop._request(request)
+    return _wish(work.Work(core, now), kind, request, workshop.readable(examples) if kind == 'program' else [], 'owner', lang='js' if kind != 'program' else langs.checked(lang) if lang else langs.wanted(request))
 
 
 def left(core, now=None, model=''):
@@ -240,7 +282,7 @@ def offers(w):
     out = []; busy = {j['key'] for j in w.s['parked']}
     for x in w.s['wishes']:
         key = 'make:' + x['id']
-        if x.get('rest', 0) > w.now or key in busy or x.get('asked'):
+        if x.get('rest', 0) > w.now or key in busy or x.get('asked') or not _speaks(w, x):
             continue
         name = work._short(x.get('title') or x['request'], 80); hours = max(0.0, (w.now - x['t']) / 3600.0)
         if x['src'] == 'check':
@@ -256,6 +298,18 @@ def offers(w):
     return out
 
 
+def _speaks(w, x):
+    """Can this phone run the language of a wish? A large pack is the owner's decision; she says once what is missing and goes on by herself when it is there."""
+    lang = x.get('lang', 'js')
+    if lang == 'js' or w.able('lang:' + lang):
+        return True
+    if x['src'] == 'owner':
+        name = langs.shown(lang)
+        work.tell(w, 'help', w.words('I need ' + name + ' for this', 'Dafür brauche ich ' + name), w.words('You want the program "%s" in %s. This language is not on your phone yet. Please load it under Settings → Programming languages. After that I go on by myself.', 'Du möchtest das Programm „%s“ in %s. Diese Sprache ist noch nicht auf deinem Handy. Lade sie bitte unter Einstellungen → Programmiersprachen. Danach mache ich von selbst weiter.')
+                  % (work._short(x.get('title') or x['request'], 60), name), w.words('You asked me for it.', 'Du hast mich darum gebeten.'), key='pack:' + lang)
+    return False
+
+
 def _find(w, ident):
     return next((x for x in w.s['wishes'] if x['id'] == ident), None)
 
@@ -266,17 +320,17 @@ def go(w, j):
         w.finish(j, count=False); return None
     v = x.get('v')
     if not isinstance(v, dict):
-        near = shelf.find(w.core, x['request']) if x['kind'] == 'program' and x['src'] != 'check' and not x.get('tries') else None
-        v = maker.begin(x['kind'], x['request'], x.get('fixed') or [], w.lang, recipe(w.core, x['kind']), x.get('base'), '', x['src'] == 'check', seed=(w.s['n'] * 7 + x.get('tries', 0) * 1000 + 11) % 100000,
-                        ready=near['row']['spec'] if near and near['same'] else None, known={'task': near['row']['task'], 'code': near['row']['spec']['code']} if near and not near['same'] else None)
-        x['v'] = v; d['shelf'] = near['row']['id'] if near and near['same'] else 0
+        lang = x.get('lang', 'js')
+        ready, known, ident = _proven(w.core, x['request'], lang) if x['kind'] == 'program' and x['src'] != 'check' and not x.get('tries') else (None, None, 0)
+        v = maker.begin(x['kind'], x['request'], x.get('fixed') or [], w.lang, recipe(w.core, x['kind']), x.get('base'), '', x['src'] == 'check', seed=(w.s['n'] * 7 + x.get('tries', 0) * 1000 + 11) % 100000, ready=ready, known=known, lang=lang)
+        x['v'] = v; d['shelf'] = ident
     step = maker.step(v)
     if step is None:
         j['stage'] = 'close'
         return close(w, j)
     if step['op'] == 'ask':
         return w.ask(j, step['prompt'], step['tokens'], step['line'], grammar=step['grammar'], temperature=step['temperature'], seed=step['seed'], think=step['think'])
-    return w.run(step['html'], step['inputs'], step['line']) if step['op'] == 'run' else w.open(step['html'], step['line'])
+    return w.run(step.get('html', ''), step['inputs'], step['line'], step.get('lang', ''), step.get('code', '')) if step['op'] == 'run' else w.open(step['html'], step['line'])
 
 
 def went(w, j, r):
@@ -301,9 +355,11 @@ def close(w, j):
         _save(w, v, o); ready = o['title']
         how = w.words('I took a program I already know and ran it again: every test passed.', 'Ich habe ein Programm genommen, das ich schon kenne, und es erneut laufen lassen: Jeder Test hat bestanden.') if o['shelf'] else \
             w.words('It opens without an error.', 'Sie öffnet sich ohne Fehler.') if v['kind'] == 'app' else \
+            w.words('In every test it gives the same as the old program.', 'In jedem Test liefert es dasselbe wie das alte Programm.') if v.get('moved') else \
             w.words('Your examples and my own tests pass.', 'Deine Beispiele und meine eigenen Tests bestehen.') if v['fixed'] else \
             w.words('My own tests pass. Please try it once with something of yours; only you know whether it is what you meant.', 'Meine eigenen Tests bestehen. Probier es bitte einmal mit etwas von dir; nur du weißt, ob es das ist, was du meintest.')
-        work.tell(w, 'made', w.words('Finished: ', 'Fertig: ') + ready, w.words('You find it under Create, in your creations. ', 'Du findest es unter Erstellen, bei deinen Werken. ') + how, w.words('You asked me for it.', 'Du hast mich darum gebeten.'), key='made:' + x['id'])
+        note = _instead(v, w.lang == 'de')
+        work.tell(w, 'made', w.words('Finished: ', 'Fertig: ') + ready, w.words('You find it under Create, in your creations. ', 'Du findest es unter Erstellen, bei deinen Werken. ') + how + (' ' + note if note else ''), w.words('You asked me for it.', 'Du hast mich darum gebeten.'), key='made:' + x['id'])
         w.finish(j, *(('',) if o['shelf'] else (v['kind'], True, 'test')), en='I made "' + ready + '". ' + ('It passed every test.' if v['kind'] == 'program' else 'It opens without an error.'), de='Ich habe „' + ready + '“ gemacht. ' + ('Jeder Test hat bestanden.' if v['kind'] == 'program' else 'Es öffnet sich ohne Fehler.'), strong=True, log=v['kind'], result='works')
         return None
     if o['end'] == 'ask':
@@ -349,7 +405,7 @@ def _checked(w, j, x, v, o, name):
                  'Ich habe „' + name + '“ ein zweites Mal auf andere Art geschrieben. ' + ('Beide liefern dieselben Ergebnisse.' if both else 'Bei einer Eingabe wichen sie ab, und das erste hatte recht.'), log='second', result='agree' if both else 'done')
         return None
     old = pair['out_' + pair['first']]; new = pair.get('right') or pair['out_b' if pair['first'] == 'a' else 'out_a']
-    shelf.keep(w.core, x['request'], o['spec'], 'owner' if v['fixed'] else 'her', now=w.now); _save(w, v, o, x.get('item', ''))
+    lang = v.get('lang', 'js'); shelf.keep(w.core, x['request'] if lang == 'js' else langs.plain(x['request']), o['spec'], 'owner' if v['fixed'] else 'her', lang, w.now); _save(w, v, o, x.get('item', ''))
     show = lambda t: w.words('nothing usable', 'nichts Brauchbares') if t is None else workshop._show(t) if t else w.words('(empty)', '(leer)')
     work.tell(w, 'made', w.words('I corrected "', 'Ich habe „') + name + w.words('"', '“ verbessert'), w.words('I wrote it a second time in another way and found a mistake in the first one. For the input %s it returned %s; right is %s. The corrected program stands beside the old one in your creations.', 'Ich habe es ein zweites Mal auf andere Art geschrieben und im ersten einen Fehler gefunden. Bei der Eingabe %s lieferte es %s; richtig ist %s. Das verbesserte Programm steht bei deinen Werken neben dem alten.') % (show(pair['input']), show(old), show(new)),
               w.words('I look at my programs a second time.', 'Ich sehe mir meine Programme ein zweites Mal an.'), key='better:' + x['id'])
@@ -360,8 +416,8 @@ def _checked(w, j, x, v, o, name):
 def _save(w, v, o, replaces=''):
     """Hands the finished thing to the app, which stores it in the owner's creations."""
     if v['kind'] == 'program':
-        spec = {k: o['spec'][k] for k in ('name', 'description', 'code', 'tests') if k in o['spec']}
-        thing = {'type': 'tool', 'title': o['title'], 'mime': 'application/json', 'prompt': v['request'], 'extra': {'tests': len(spec['tests']), 'description': spec['description'], 'rounds': o['rounds'], 'workshop': True, 'own': True, **({'replaces': replaces} if replaces else {})}, 'text': json.dumps(spec, ensure_ascii=False)}
+        spec = {k: o['spec'][k] for k in ('name', 'description', 'code', 'tests', 'lang') if k in o['spec']}; said = {'lang': spec['lang']} if 'lang' in spec else {}
+        thing = {'type': 'tool', 'title': o['title'], 'mime': 'application/json', 'prompt': v['request'], 'extra': {'tests': len(spec['tests']), 'description': spec['description'], 'rounds': o['rounds'], 'workshop': True, 'own': True, **said, **({'replaces': replaces} if replaces else {})}, 'text': json.dumps(spec, ensure_ascii=False)}
     else:
         thing = {'type': 'game', 'title': o['title'] or 'App', 'mime': 'text/html', 'prompt': v['request'], 'extra': {'app': True, 'rounds': o['rounds'], 'workshop': True, 'own': True}, 'text': o['html']}
     w.events.append({'kind': 'save', 'text': w.words('Saved: ', 'Gespeichert: ') + o['title'], 'strong': False, 'save': thing})

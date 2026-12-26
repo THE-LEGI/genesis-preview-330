@@ -250,6 +250,10 @@ class Index:
         while not self.step(2000):
             pass
 
+    def whole(self):
+        """True when every note has been read, so that a question is answered at once."""
+        return self.seq is not None and not self.todo
+
     # ---- the sealed file -----------------------------------------------------------------------------------------
 
     def _path(self):

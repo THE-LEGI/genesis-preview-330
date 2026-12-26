@@ -40,7 +40,7 @@ public final class StudioTest {
     }
 
     static void policy() {
-        Lang.set(Lang.ENGLISH, "en");
+        Lang.set(Lang.ENGLISH);
         String[] allowed = {
             "a cozy cabin in the snow at night", "portrait of a woman in a red dress, photo realistic",
             Veil.text("29302a20733e3c40170b454c1e03143e202f3720693c411249490d5f475d3431272673393b42020a454c5e5c523365222c342127"), Veil.text("223721313a2a735d1e0a1d030d5c5267242065322d264102450a035843582265272b7328734519110c000d415b2828"),
@@ -91,10 +91,10 @@ public final class StudioTest {
         ok(ImagePolicy.refusal(Veil.text("26213b29276924421b04074c4f5f512221272b34"), false, true) != null, Veil.text("223d2d29263a3a421845081c5d5f5d22366e313c69365f1911000f0d40403e292b36"));
         ok(ImagePolicy.refusal(Veil.text("2b243a202b693548020c1a0401135c2e2226653b2c36410549490d4946583365392a3e283d"), false) == null, Veil.text("2831262021693548020c1a044840142629222a242c37"));
         ok(ImagePolicy.negative(Veil.text("29302a20733e3c40170b"), "").contains(Veil.text("3237272b36")), Veil.text("26213b2927693d4811041d055b56142c202b352069365515091c08485714332d2b28363a73420311"));
-        Lang.set(Lang.GERMAN, "de");
+        Lang.set(Lang.GERMAN);
         ok(ImagePolicy.refusal(Veil.text("29242d2e272c210d22000c024c545135"), false).startsWith("Blockiert"), "German refusal text");
         ok(ImagePolicy.refusal(Veil.text("29242d2e272c736b04041c4c405a4067103c2c3d"), false).contains("eigene Regel"), "German exclusion text");
-        Lang.set(Lang.ENGLISH, "en");
+        Lang.set(Lang.ENGLISH);
     }
 
     /** Update 78: everyday words, the "Avoid" text, well-known names, children and photos. {@code " // "} separates the description from "Avoid". */
@@ -186,10 +186,10 @@ public final class StudioTest {
         ok(ImagePolicy.check("x", "y".repeat(2001), false, false).refusal != null, "too long \"Avoid\" text refused");
         ok(ImagePolicy.normalize("s\u0441hool \u00adg\u200birl, k!d, c h i l d").equals("school girl, kid, child"), "lookalike, hidden and spelled-out letters are read");
         ok(ImagePolicy.normalize("\u0441\u043e\u0431\u0430\u043a\u0430").equals("\u0441\u043e\u0431\u0430\u043a\u0430"), "words of another alphabet stay");
-        Lang.set(Lang.GERMAN, "de");
+        Lang.set(Lang.GERMAN);
         ok(ImagePolicy.check(Veil.text("0a86ea2130213643560c044c6f5a5f2e2b27"), "", false, false).refusal.contains("Frau"), "German text says how to write it for grown-ups");
         ok(ImagePolicy.check("Kind im Garten", "Kleidung", false, false).refusal.contains("Vermeiden"), "German text names the field");
-        Lang.set(Lang.ENGLISH, "en");
+        Lang.set(Lang.ENGLISH);
         long t0 = System.nanoTime(); String big = "woman in a green coat, very long and quiet street, ".repeat(39);
         for (int i = 0; i < 20; i++) ImagePolicy.check(big, big, false, false);
         ok((System.nanoTime() - t0) / 20 < 400_000_000L, "a very long request is checked quickly");
@@ -230,9 +230,9 @@ public final class StudioTest {
         ok(ImageStyles.packFor(ImageStyles.find("anime"), photo, anime) == anime, "anime style picks the anime pack");
         ok(ImageStyles.packFor(ImageStyles.find("anime"), photo, null) == photo, "without anime pack the photo pack is used");
         ok(ImageStyles.packFor(ImageStyles.find("photo"), photo, anime) == photo, "photo style keeps the photo pack");
-        Lang.set(Lang.GERMAN, "de");
+        Lang.set(Lang.GERMAN);
         ok(ImageStyles.find(Veil.text("21203a2c20217e4b17160105425d")).label().equals(Veil.text("01203a2c202a3b003b0a0d09")), "German style label");
-        Lang.set(Lang.ENGLISH, "en");
+        Lang.set(Lang.ENGLISH);
     }
 
     static byte[] safetensors(String keys, int body) {
@@ -330,7 +330,7 @@ public final class StudioTest {
         ok(freed > ImageModels.COMPACT_MIN && !m.compact(ck).exists() && !new File(dir, "test-xl.safetensors.q8.gguf.ok").exists(), "removing the pack removes the 8-bit copy");
     }
 
-    static void intents() {
+    static void intents() throws Exception {
         String[][] yes = {
             {"Mal ein Bild von einer Katze im Regen", "picture", "einer Katze im Regen"},
             {"Male mir bitte ein Bild von einem Sonnenuntergang", "picture", "einem Sonnenuntergang"},
@@ -357,6 +357,16 @@ public final class StudioTest {
                 "Write a short story about cats", "Can you explain photosynthesis?", "Wie spiele ich Schach?", "Das Video gestern war toll", "Bild"})
             ok(CreationIntent.detect(no) == null, "ordinary chat stays chat: " + no);
         ok(CreationIntent.detect("Erstelle eine PDF über Bienen").document() && !CreationIntent.detect("Mach ein Bild").document(), "document kinds");
+        // Update 78: which language is asked for, and what goes to her workshop. native_langs.py reads the same sentences.
+        int n = 0;
+        for (String line : Files.readAllLines(new File("host-tests/langs_requests.txt").toPath())) {
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            String[] c = line.split(" \\| ", 4); CreationIntent i = CreationIntent.detect(c[3]); boolean made = i != null && (i.kind.equals("tool") || i.kind.equals("app")); n++;
+            ok((i == null ? "chat" : i.kind).equals(c[1]) && (made ? i.lang : "-").equals(c[2]) && (i == null || i.lang.equals(made ? c[2] : "js")), "request: " + c[3]);
+            ok(CreationIntent.language(c[3]).equals(c[0].equals("-") || !" js python typescript sql java c cpp csharp go php rust dart lua ".contains(" " + c[0] + " ") ? "js" : c[0]), "language of: " + c[3]);
+        }
+        ok(n > 130, "the list of requests was read");
+        ok(CreationIntent.detect("Write a Python program").subject.isEmpty() && CreationIntent.detect("Schreib ein Python-Programm, das Wörter zählt").subject.equals("Schreib ein Python-Programm, das Wörter zählt"), "her workshop gets the whole request, or asks when nothing is described");
     }
 
     static ImageCatalog.FileSpec part(String name, long size) { return new ImageCatalog.FileSpec(ImageCatalog.UPSCALER, "o/r", "0".repeat(40), name, size, "0".repeat(64), name); }
@@ -388,7 +398,7 @@ public final class StudioTest {
         ok(c.state == StudioJobs.State.DONE && c.progress == 1f && c.resultId.equals("picture-1"), "done job keeps result");
         q.preview(c, new byte[12], 2, 2); ok(c.previewRgb == null, "no preview after finish");
         q.clearFinished(); ok(q.find(c.id) == null && q.waiting() == StudioJobs.MAX_WAITING - 1, "finished jobs cleared");
-        Lang.set(Lang.ENGLISH, "en");
+        Lang.set(Lang.ENGLISH);
         ok(StudioJobs.duration(42).equals("42 s") && StudioJobs.duration(200).equals("3 min 20 s"), "durations readable");
     }
 

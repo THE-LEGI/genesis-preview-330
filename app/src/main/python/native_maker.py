@@ -10,10 +10,12 @@
 
 Nobody asks her whether her program is right. Runs decide, the owner's examples, and the agreement of independent tries.
 Everything stands in one plain dictionary, so a job can stop after any step and go on days later. This module runs nothing itself.
+A program can be in JavaScript or in a language of native_langs (lang); the steps are the same.
 """
 import random
 import re
 
+import native_langs as langs
 import native_workshop as workshop
 
 # What her own development may change, one thing at a time and only after a test (native_growth).
@@ -23,17 +25,20 @@ PROBES = 12
 LINES = {'write': ('Writing a program…', 'Schreibe ein Programm…'), 'repair': ('Correcting my program…', 'Verbessere mein Programm…'), 'fresh': ('Writing it again in another way…', 'Schreibe es noch einmal auf andere Art…'),
          'run': ('Running it in the sealed box…', 'Lasse es in der abgeschlossenen Box laufen…'), 'referee': ('Checking which result is right…', 'Prüfe, welches Ergebnis stimmt…'),
          'compare': ('Comparing two independent programs…', 'Vergleiche zwei unabhängige Programme…'), 'open': ('Opening the app and pressing its buttons…', 'Öffne die App und drücke ihre Knöpfe…')}
+APP_LINES = {'write': ('Writing the app…', 'Schreibe die App…'), 'repair': ('Correcting the app…', 'Verbessere die App…'), 'fresh': ('Writing the app again in another way…', 'Schreibe die App noch einmal auf andere Art…')}
 
 
-def begin(kind, request, examples=(), language='en', recipe=None, base=None, wish='', double=False, known=None, ready=None, seed=1):
+def begin(kind, request, examples=(), language='en', recipe=None, base=None, wish='', double=False, known=None, ready=None, seed=1, lang='js'):
     """A new job. base: a finished program or page, either to change it (wish) or to check it with a second independent one (double).
-    ready: a proven program for exactly this task. known: {'task','code'} of a similar one, shown to her as an example."""
+    ready: a proven program for exactly this task. known: {'task','code'} of a similar one, shown to her as an example.
+    lang: the language of the program; a program that is changed or checked keeps its own."""
     if kind not in ('program', 'app'):
         raise ValueError('Unknown creation.')
     workshop._request(wish or request)
     v = {'kind': kind, 'request': str(request).strip()[:4000], 'fixed': [dict(t) for t in examples][:8], 'language': 'de' if language == 'de' else 'en',
          'recipe': {**(RECIPE if kind == 'program' else APP_RECIPE), **(recipe or {})}, 'stage': 'write', 'mode': 'change' if wish else 'first', 'base': base, 'wish': str(wish)[:2000], 'double': bool(double),
          'known': known, 'seed': int(seed), 'n': 0, 'try': 0, 'repairs': 0, 'cur': None, 'problem': '', 'fails': [], 'tries': [], 'queue': [], 'verdicts': {}, 'end': '', 'best': None, 'log': []}
+    v['lang'] = langs.checked((base.get('lang') if base else lang) if kind == 'program' else 'js')
     if base and double and not wish:
         v['tries'].append({'good': True, 'spec': base, 'try': -1})
     elif ready and kind == 'program' and not wish:
@@ -41,6 +46,8 @@ def begin(kind, request, examples=(), language='en', recipe=None, base=None, wis
         v['cur'] = {'name': ready['name'], 'description': ready.get('description', ''), 'code': ready['code'], 'tests': v['fixed'] + [{'input': t['input'], 'expect': t['expect']} for t in ready.get('tests', []) if t['input'] not in mine], 'fixed': len(v['fixed'])}
         v['mode'] = 'ready'; v['stage'] = 'run'
         v['known'] = v['known'] or {'task': str(request)[:300], 'code': ready['code']}
+        if v['lang'] != 'js':
+            v['cur']['lang'] = v['known']['lang'] = v['lang']
     return v
 
 
@@ -48,19 +55,19 @@ def step(v):
     """What has to be done next, or None when the job is over (v['end']: works, fails, or ask)."""
     if v['end']:
         return None
-    r = v['recipe']; s = v['stage']; line = LINES.get(s, LINES['write'])
+    r = v['recipe']; s = v['stage']; line = LINES.get(s, LINES['write']); lang = v.get('lang', 'js'); hint = langs.fits(r['hint'], lang)
     if s == 'write':
-        mode = v['mode']; line = LINES['repair' if mode in ('repair', 'change') else 'fresh' if mode == 'fresh' else 'write']
+        mode = v['mode']; line = (LINES if v['kind'] == 'program' else APP_LINES)['repair' if mode in ('repair', 'change') else 'fresh' if mode == 'fresh' else 'write']
         temperature = r['warm'] if mode == 'fresh' else r['temp']
         if v['kind'] == 'program':
             known = v['known'] if r['known'] else None
             if mode == 'change':
                 prompt = workshop.program_change_prompt(v['base'], v['wish'], v['language'])
             elif mode == 'repair':
-                prompt = workshop.program_repair_prompt(v['wish'] or v['request'], v['cur'], v['fails'], v['problem'], v['fixed'], v['language'], known=known, hint=r['hint'])
+                prompt = workshop.program_repair_prompt(v['wish'] or v['request'], v['cur'], v['fails'], v['problem'], v['fixed'], v['language'], known=known, hint=hint, lang=lang)
             else:
-                prompt = workshop.program_prompt(v['wish'] or v['request'], v['fixed'], v['language'], known, r['hint'])
-            return {'op': 'ask', 'prompt': prompt, 'grammar': workshop.GRAMMAR_PROGRAM, 'tokens': 800, 'seconds': 900, 'temperature': temperature, 'think': r['think'], 'seed': v['seed'] * 100 + v['n'] + 1, 'line': line}
+                prompt = workshop.program_prompt(v['wish'] or v['request'], v['fixed'], v['language'], known, hint, lang)
+            return {'op': 'ask', 'prompt': prompt, 'grammar': workshop.grammar(lang), 'tokens': workshop.tokens(lang), 'seconds': 900, 'temperature': temperature, 'think': r['think'], 'seed': v['seed'] * 100 + v['n'] + 1, 'line': line}
         page = (v['cur'] or {}).get('html', '')
         if mode == 'change':
             prompt = workshop.app_change_prompt(v['base']['html'], v['wish'], v['language'])
@@ -70,11 +77,11 @@ def step(v):
             prompt = workshop.app_prompt(v['request'], v['language'])
         return {'op': 'ask', 'prompt': prompt, 'grammar': '', 'tokens': 2048, 'seconds': 1200, 'temperature': temperature, 'think': r['think'], 'seed': v['seed'] * 100 + v['n'] + 1, 'line': line}
     if s == 'run':
-        return {'op': 'run', 'html': workshop.program_html(v['cur']), 'inputs': [t['input'] for t in v['cur']['tests']], 'line': line}
+        return workshop.run_step(v['cur'], [t['input'] for t in v['cur']['tests']], line)
     if s == 'open':
         return {'op': 'open', 'html': v['cur']['html'], 'line': line}
     if s == 'compare':
-        return {'op': 'run', 'html': workshop.program_html(v['tries'][v['queue'][0]]['spec']), 'inputs': v['probe'], 'line': line}
+        return workshop.run_step(v['tries'][v['queue'][0]]['spec'], v['probe'], line)
     x = v['queue'][0]; swap = bool(x['swap'])
     return {'op': 'ask', 'prompt': workshop.verdict_prompt(v['wish'] or v['request'], x, swap), 'grammar': workshop.GRAMMAR_VERDICT, 'tokens': 120, 'seconds': 300, 'temperature': 0.3, 'think': 0, 'seed': v['seed'] * 100 + len(v['queue']), 'line': LINES['referee']}
 
@@ -94,7 +101,7 @@ def take(v, data):
         else:
             _right(v)
     elif s == 'compare':
-        i = v['queue'].pop(0); rows = data.get('outputs') or []
+        i = v['queue'].pop(0); rows = workshop.came(v['tries'][i]['spec'], data.get('outputs') or [])
         v['tries'][i]['out'] = [str(r[2]).strip()[:400] if isinstance(r, list) and len(r) == 3 and r[1] == 'ok' else None for r in rows][:PROBES] + [None] * (len(v['probe']) - len(rows))
         if not v['queue']:
             _agree(v)
@@ -116,13 +123,13 @@ def take(v, data):
 def _written(v, text):
     v['n'] += 1; before = v['cur'] if v['mode'] == 'repair' else None
     try:
-        made = workshop.program_parse(text, v['fixed'], before) if v['kind'] == 'program' else workshop.app_parse(text, v['request'])
+        made = workshop.program_parse(text, v['fixed'], before, v.get('lang', 'js')) if v['kind'] == 'program' else workshop.app_parse(text, v['request'])
     except ValueError as e:
         v['problem'] = str(e)[:300]; v['fails'] = []; _note(v, problem=v['problem']); _wrong(v, 99); return
     if before and v['kind'] == 'program' and made['code'] == before['code'] and made['tests'] == before['tests']:
-        v['repairs'] = 99; _wrong(v, len(v['fails'])); return                  # the same answer again: another repair would only bring it a third time
+        v['repairs'] = 99; _note(v, same=True); _wrong(v, len(v['fails'])); return                  # the same answer again: another repair would only bring it a third time
     if before and v['kind'] == 'app' and made['html'] == before['html']:
-        v['repairs'] = 99; _wrong(v, len(v['fails'])); return
+        v['repairs'] = 99; _note(v, same=True); _wrong(v, len(v['fails'])); return
     v['cur'] = made; v['problem'] = ''; v['stage'] = 'run' if v['kind'] == 'program' else 'open'
 
 
@@ -141,7 +148,7 @@ def _ran(v, outputs):
     v['fails'] = first['failures']; _note(v, first); _wrong(v, first['total'] - first['passed'], first)
 
 
-def _note(v, judged=None, errors=None, problem=''):
+def _note(v, judged=None, errors=None, problem='', same=False):
     """What happened in this round, for the owner to read."""
     x = {'n': v['n'], 'mode': v['mode'], 'try': v['try']}
     if judged:
@@ -150,6 +157,8 @@ def _note(v, judged=None, errors=None, problem=''):
         x['errors'] = errors
     if problem:
         x['problem'] = problem
+    if same:
+        x['same'] = True
     v['log'] = (v['log'] + [x])[-12:]
 
 
@@ -185,7 +194,8 @@ def _wrong(v, faults, judged=None):
 
 
 def _fresh(v):
-    v['try'] += 1; v['repairs'] = 0; v['cur'] = None; v['problem'] = ''; v['fails'] = []; v['mode'] = 'fresh'; v['stage'] = 'write'; v['known'] = None
+    v['try'] += 1; v['repairs'] = 0; v['cur'] = None; v['problem'] = ''; v['fails'] = []; v['mode'] = 'fresh'; v['stage'] = 'write'
+    v['known'] = v['known'] if (v['known'] or {}).get('same') else None        # a proven program for exactly this task in another language stays the best guide
 
 
 def _why(v):
@@ -293,7 +303,7 @@ def outcome(v):
     t = v['tries'][v['best']] if v['best'] is not None else None; spec = t['spec'] if t else None
     out = {'end': v['end'], 'shelf': bool(v.get('shelf')), 'rounds': v['n'], 'tries': len({x['try'] for x in v['tries']}), 'corrected': t.get('corrected', 0) if t else 0, 'why': '' if not t or t['good'] else t.get('why', ''), 'alone': bool(v.get('alone', True))}
     if spec:
-        out.update({'spec': spec, 'title': spec['name'], 'html': workshop.program_html(spec)} if v['kind'] == 'program' else {'html': spec['html'], 'title': spec['title']})
+        out.update({'spec': spec, 'title': spec['name'], **({} if spec.get('lang') else {'html': workshop.program_html(spec)})} if v['kind'] == 'program' else {'html': spec['html'], 'title': spec['title']})
     if v['end'] == 'ask':
         out['question'] = {k: v['pair'][k] for k in ('input', 'out_a', 'out_b')}
     return out
@@ -305,13 +315,17 @@ def report(v, german=False):
     show = lambda t: workshop._show(t) if t else say('(empty)', '(leer)')
     for x in v.get('log', []):
         head = say('From my shelf', 'Aus meinem Regal') if x['mode'] == 'ready' else say('Round %d', 'Runde %d') % x['n']
+        again = ' · ' + say('written anew', 'neu geschrieben') if x['mode'] == 'fresh' else ' · ' + say('corrected', 'verbessert') if x['mode'] == 'repair' else ''
         if x.get('problem'):
             lines.append(head + ': ' + say('my answer could not be used: ', 'meine Antwort war nicht verwendbar: ') + x['problem'])
+        elif x.get('same'):
+            lines.append(head + ': ' + say('the same answer once more, so I write it anew', 'noch einmal dieselbe Antwort, deshalb schreibe ich es neu'))
         elif 'errors' in x:
-            lines.append(head + ': ' + (say('opened without a script error', 'ohne Skriptfehler geöffnet') if not x['errors'] else say('%d problem(s) when opening', '%d Problem(e) beim Öffnen') % len(x['errors'])))
+            n = len(x['errors'])
+            lines.append(head + again + ': ' + (say('opened, buttons pressed, no fault', 'geöffnet, Knöpfe gedrückt, kein Fehler') if not n else say('1 fault' if n == 1 else '%d faults' % n, '%d Fehler' % n)))
             lines += ['   ✗ ' + e for e in x['errors']]
         else:
-            rows = x['rows']; fixed = sum(1 for r in rows if r[4]); again = ' · ' + say('written anew', 'neu geschrieben') if x['mode'] == 'fresh' else ' · ' + say('corrected', 'verbessert') if x['mode'] == 'repair' else ''
+            rows = x['rows']; fixed = sum(1 for r in rows if r[4])
             lines.append(head + again + ': ' + say('%d of %d tests passed', '%d von %d Tests bestanden') % (sum(1 for r in rows if r[3]), len(rows)) + (say(' (*%d of my own tests expected the wrong result; I worked it out again)', ' (*%d meiner Tests erwarteten das falsche Ergebnis; ich habe neu nachgerechnet)') % fixed if fixed else ''))
             for given, got, expect, good, corrected in rows:
                 lines.append('   ' + ('✓' if good else '✗') + ('*' if corrected else '') + ' ' + show(given) + ' → ' + show(got) + ('' if good else say('   (expected: ', '   (erwartet: ') + show(expect) + ')'))
