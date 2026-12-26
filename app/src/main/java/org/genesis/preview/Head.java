@@ -10,6 +10,6 @@ import org.json.JSONObject;
 interface Head {
     JSONObject ask(String command, JSONObject data) throws Exception;
 
-    /** The real one. Python must be running and her data open: the window of Gen does that itself, the background does it in SelfWork.wake. */
+    /** The real one. Python must be running and her data open: the window of Gen does that itself, the background does it in SelfWork.work. */
     Head PYTHON = (command, data) -> new JSONObject(Python.getInstance().getModule("native_bridge").callAttr("dispatch", command, data.toString()).toString());
 }

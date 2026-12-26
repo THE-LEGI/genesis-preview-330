@@ -103,14 +103,14 @@ final class SelfWorkLoop {
                 take(next, next.optString("id"));                                // small things her head finished by itself, also a reply that needs no model
                 if ("idle".equals(next.optString("op"))) {
                     if (!inbox.isEmpty()) continue;
-                    answering = 0; why = Why.IDLE; wish = next.optLong("wait_ms", 30 * WorkRules.MINUTE); detail = next.optString("reason"); break;
+                    settled(); why = Why.IDLE; wish = next.optLong("wait_ms", 30 * WorkRules.MINUTE); detail = next.optString("reason"); break;
                 }
                 events.line(next.optString("line"));
                 JSONObject result = step(next); String failed = result.optString("failed");
                 steps++;
                 JSONObject told = head.ask("work_result", result);
                 if (told.has("error")) failed = "error"; else take(told, next.optString("id"));
-                if (answering > 0) answering--;
+                if (answering == 1) settled(); else if (answering > 1) answering--;
                 if (stop) continue;                                              // the check above names the reason
                 if ("memory".equals(failed)) { why = Why.MEMORY; detail = result.optString("detail"); break; }
                 boolean madeRoom = "stopped".equals(failed) && !inbox.isEmpty();  // for the owner's message; that is no fault
@@ -124,6 +124,9 @@ final class SelfWorkLoop {
         events.line("");
         return WorkRules.pause(why, heat, wish);
     }
+
+    /** Her head has read the owner's words and has nothing to say to them now; the notice no longer promises a reply. */
+    private void settled() { if (answering > 0 && !hands.windowOpen()) Say.read(c); answering = 0; }
 
     /** The run ends before she could look at an answer of the owner: her head keeps it, so that it is not lost, and comes back to it by itself. */
     private void keepMail() throws Exception {

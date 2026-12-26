@@ -36,7 +36,9 @@ import org.json.JSONObject;
  */
 final class Say {
     private Say() {}
-    static final int NOTICE = 90103, JOB = 90103;
+    static final int NOTICE = 90103;
+    /** Two numbers in turn: planning the number that is running right now would stop it. */
+    static final int JOB = 90103, JOB_B = 90105;
     static final String CHANNEL = "gen_first";
     /** In the intent that opens Gen: the number of the message the owner tapped. */
     static final String MESSAGE = "genesis_message";
@@ -44,6 +46,9 @@ final class Say {
 
     /** One line of the conversation in the notice. mine: the owner wrote it. */
     private static final class Line { final String text; final long time; final boolean mine; Line(String t, long at, boolean m) { text = t; time = at; mine = m; } }
+    /** What was shown a moment ago. Android takes a notice in with a delay, and the next message must join it all the same. */
+    private static List<Line> shown; private static String shownId = ""; private static long shownAt;
+    private static final long DELAY = 2_000L;
 
     // ---- from her to the owner ----
 
@@ -60,12 +65,13 @@ final class Say {
         SharedPreferences p = SelfWork.prefs(c);
         String told = p.getString("say_told", "");
         if (!told.isEmpty()) {
-            p.edit().remove("say_told").apply();
             for (String one : told.split(",")) { String[] at = one.split("=", 2); if (at.length == 2) head.ask("work_told", new JSONObject().put("id", at[0]).put("how", at[1])); }
+            synchronized (Say.class) { String now = p.getString("say_told", ""); p.edit().putString("say_told", now.length() > told.length() ? now.substring(told.length() + 1) : "").apply(); }      // what came in meanwhile stays
         }
         if (p.getInt("say_waits", 0) == 0 || hold(c, false) != Hold.NONE) return;
-        p.edit().remove("say_waits").remove("say_since").apply();
-        JSONArray all = head.ask("work_messages", new JSONObject()).optJSONArray("messages"); List<JSONObject> some = new ArrayList<>();
+        JSONObject waiting = head.ask("work_messages", new JSONObject()); if (waiting.has("error")) return;
+        p.edit().remove("say_waits").apply();
+        JSONArray all = waiting.optJSONArray("messages"); List<JSONObject> some = new ArrayList<>();
         for (int i = 0; all != null && i < all.length(); i++) if (all.optJSONObject(i) != null) some.add(all.optJSONObject(i));
         if (some.isEmpty()) return;
         show(c, some, false);
@@ -73,26 +79,26 @@ final class Say {
     }
     static int waiting(Context c) { return SelfWork.prefs(c).getInt("say_waits", 0); }
 
-    /** The planned time has come and nothing else of hers is running: opens her head only for the messages. */
-    static void deliver(Context c, Runnable done) {
+    static boolean mine(int job) { return job == JOB || job == JOB_B; }
+    /** The planned time has come. When nothing else of hers is running, her head is opened only for the messages. */
+    static void deliver(Context c, int job, Runnable done) {
         Hold hold = hold(c, false);
         if (waiting(c) == 0 || SelfWork.running()) { done.run(); return; }
-        if (hold != Hold.NONE) { plan(c, hold); done.run(); return; }
+        if (hold != Hold.NONE) { plan(c, hold, job); done.run(); return; }
         new Thread(() -> { try { SelfWork.visit(c, head -> flush(c, head)); } finally { done.run(); } }, "genesis-say").start();
     }
 
     private static void hold(Context c, Hold why) {
-        SharedPreferences p = SelfWork.prefs(c); int n = p.getInt("say_waits", 0); SharedPreferences.Editor e = p.edit().putInt("say_waits", n + 1);
-        if (n == 0) e.putLong("say_since", System.currentTimeMillis());
-        e.apply(); plan(c, why);
+        SharedPreferences p = SelfWork.prefs(c); p.edit().putInt("say_waits", p.getInt("say_waits", 0) + 1).apply(); plan(c, why, 0);
     }
-    /** The next try: in the morning, or a little later. Without permission for notices the messages wait in the chat. */
-    private static void plan(Context c, Hold why) {
+    /** The next try: in the morning, or a little later. Without permission for notices the messages wait in the chat. running: the number of the job that asks, or 0. */
+    private static void plan(Context c, Hold why, int running) {
         long wait = why == Hold.NIGHT ? SayRules.toMorning(minute()) * 60_000L : why == Hold.DO_NOT_DISTURB ? WorkRules.HOUR : why == Hold.CALL ? 15 * WorkRules.MINUTE : 0;
         if (wait == 0) return;
         try {
-            JobScheduler js = c.getSystemService(JobScheduler.class); if (js == null || js.getPendingJob(JOB) != null) return;
-            js.schedule(new JobInfo.Builder(JOB, new ComponentName(c, SelfWorkJob.class)).setMinimumLatency(wait).setPersisted(true).build());
+            JobScheduler js = c.getSystemService(JobScheduler.class); if (js == null) return;
+            for (int job : new int[]{JOB, JOB_B}) if (job != running && js.getPendingJob(job) != null) return;                   // planned already
+            js.schedule(new JobInfo.Builder(running == JOB ? JOB_B : JOB, new ComponentName(c, SelfWorkJob.class)).setMinimumLatency(wait).setPersisted(true).build());
         } catch (RuntimeException ignored) {}
     }
 
@@ -123,7 +129,8 @@ final class Say {
     }
 
     /** What stands in her notice right now. Returns the number of its last message, or null when there is no notice. */
-    private static String current(Context c, List<Line> lines) {
+    private static synchronized String current(Context c, List<Line> lines) {
+        if (shown != null && System.currentTimeMillis() - shownAt < DELAY && System.currentTimeMillis() >= shownAt) { lines.addAll(shown); return shownId; }
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class); if (nm == null) return null;
             for (StatusBarNotification n : nm.getActiveNotifications()) if (n.getId() == NOTICE) {
@@ -135,7 +142,7 @@ final class Say {
         return null;
     }
 
-    private static void post(Context c, List<Line> all, String id, String under, boolean sound) {
+    private static synchronized void post(Context c, List<Line> all, String id, String under, boolean sound) {
         NotificationManager nm = c.getSystemService(NotificationManager.class); if (nm == null || all.isEmpty()) return;
         List<Line> lines = all.subList(SayRules.firstShown(all.size()), all.size()); Line newest = lines.get(lines.size() - 1);
         String[] text = new String[lines.size()]; boolean[] mine = new boolean[text.length]; long[] time = new long[text.length];
@@ -160,7 +167,7 @@ final class Say {
                 StringBuilder whole = new StringBuilder(); for (Line l : lines) whole.append(whole.length() == 0 ? "" : "\n").append(l.mine ? Lang.t("You: ", "Du: ") : "Gen: ").append(l.text);
                 b.setStyle(new Notification.BigTextStyle().bigText(whole));
             }
-            nm.notify(NOTICE, b.build());
+            nm.notify(NOTICE, b.build()); shown = new ArrayList<>(lines); shownId = id; shownAt = System.currentTimeMillis();
         } catch (RuntimeException e) { DiagLog.add("own", "her message could not be shown: " + e.getClass().getSimpleName()); }
     }
     private static void channel(Context c, NotificationManager nm) {
@@ -204,15 +211,19 @@ final class Say {
         post(c, lines, id, Lang.t("Gen is writing…", "Gen schreibt …"), false);         // without a new notice Android's little wheel would turn forever
         note(c, id, "answered");
         SelfWork.OpenApp app = SelfWork.openApp;
-        try { if (app != null && app.reply(id, text)) return null; } catch (RuntimeException ignored) {}
+        try { if (app != null && SelfWork.open() && app.reply(id, text)) return null; } catch (RuntimeException ignored) {}      // behind other apps the owner expects the reply here, in the notice
         return new String[]{id, text};
     }
+
+    /** She has read it and has nothing to say to it: the notice no longer promises a reply. */
+    static void read(Context c) { List<Line> lines = new ArrayList<>(); String id = current(c, lines); if (id != null) post(c, lines, id, Lang.t("Read", "Gelesen"), false); }
 
     /** She cannot answer at the moment. She says so and why, instead of leaving the owner waiting. */
     static void cannotAnswer(Context c, Why why) {
         List<Line> lines = new ArrayList<>(); String id = current(c, lines); if (id == null) return;
         String text = why == Why.SEALED ? Lang.t("Password protection is on, so I can only read this when you open Gen.", "Der Passwortschutz ist an, deshalb kann ich das erst lesen, wenn du Gen öffnest.")
             : why == Why.OPEN ? Lang.t("Gen is open. Please write to me there.", "Gen ist offen. Bitte schreib mir dort.")
+            : why == Why.STOPPED && !SelfWork.on(c) ? Lang.t("You stopped me. I will answer when you open Gen.", "Du hast mich gestoppt. Ich antworte, wenn du Gen öffnest.")
             : Lang.t("I cannot answer right now: ", "Ich kann gerade nicht antworten: ") + SelfWork.reason(why, SelfWork.now(c)) + Lang.t(". I will answer as soon as I can.", ". Ich antworte, sobald es geht.");
         lines.add(new Line(text, System.currentTimeMillis(), false)); post(c, lines, id, "", false);
     }
@@ -220,7 +231,7 @@ final class Say {
     // ---- what the owner did with it ----
 
     /** Remembered until her head runs again: only the number and what happened, never the text. */
-    private static void note(Context c, String id, String how) {
+    private static synchronized void note(Context c, String id, String how) {
         if (id == null || !id.matches("[A-Za-z0-9_-]{1,24}")) return;
         SharedPreferences p = SelfWork.prefs(c); String all = p.getString("say_told", ""); if (all.length() > 2000) all = "";
         p.edit().putString("say_told", (all.isEmpty() ? "" : all + ",") + id + "=" + how).apply();
@@ -228,12 +239,12 @@ final class Say {
     /** The owner tapped the notice; the window of Gen calls this with the number from the intent. */
     static void opened(Context c, String id) { note(c, id, "opened"); }
     /** The window of Gen calls this when it has put her messages into the chat: the notice and the waiting ones are over. */
-    static void seen(Context c) {
-        SelfWork.prefs(c).edit().remove("say_waits").remove("say_since").apply();
-        try { NotificationManager nm = c.getSystemService(NotificationManager.class); if (nm != null) nm.cancel(NOTICE); JobScheduler js = c.getSystemService(JobScheduler.class); if (js != null) js.cancel(JOB); } catch (RuntimeException ignored) {}
+    static synchronized void seen(Context c) {
+        SelfWork.prefs(c).edit().remove("say_waits").apply(); shown = null;
+        try { NotificationManager nm = c.getSystemService(NotificationManager.class); if (nm != null) nm.cancel(NOTICE); JobScheduler js = c.getSystemService(JobScheduler.class); if (js != null) { js.cancel(JOB); js.cancel(JOB_B); } } catch (RuntimeException ignored) {}
     }
     /** Swiped away. Not exported: only Gen's own notice can reach it. */
     public static final class Swiped extends BroadcastReceiver {
-        @Override public void onReceive(Context c, Intent i) { note(c, i == null ? null : i.getStringExtra(MESSAGE), "swiped"); }
+        @Override public void onReceive(Context c, Intent i) { synchronized (Say.class) { shown = null; } note(c, i == null ? null : i.getStringExtra(MESSAGE), "swiped"); }
     }
 }

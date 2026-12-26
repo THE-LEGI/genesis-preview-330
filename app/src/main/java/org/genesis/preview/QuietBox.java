@@ -39,8 +39,11 @@ final class QuietBox {
     /** In the background Android often gives only the small cores, so a page may take longer than in front of the owner. */
     private static final long LOAD_MS = 20_000L, CALL_MS = 8_000L, LOOK_MS = 1_200L;
     private static final int TEXT = 4000, FAULTS = 8, FAULT = 300;
-    /** Stands before the first script of the page and on its line, so that the line numbers in her error messages stay right. */
+    /** Stands before the first script of the page and adds no line, so that the line numbers in her error messages stay right. */
     static final String GUARD = "<script>['RTCPeerConnection','webkitRTCPeerConnection','WebTransport'].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined})}catch(e){}})</script>";
+
+    /** A page without a window gets no pictures to draw, so a game would stand still in the test and hide its faults. Its clock gives the beat instead. */
+    private static final String STEADY = "<script>window.requestAnimationFrame=function(f){return setTimeout(function(){f(performance.now())},16)};window.cancelAnimationFrame=function(n){clearTimeout(n)}</script>";
 
     private final Context c;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -119,7 +122,7 @@ final class QuietBox {
                     w = sealed(c, this);
                     // A page without a window has no size. The one of the phone is what her programs are made for.
                     DisplayMetrics m = c.getResources().getDisplayMetrics(); w.layout(0, 0, Math.max(1, m.widthPixels), Math.max(1, m.heightPixels));
-                    w.loadDataWithBaseURL(null, guarded(html), "text/html", "utf-8", null);
+                    w.loadDataWithBaseURL(null, first(html, GUARD + STEADY), "text/html", "utf-8", null);
                 } catch (RuntimeException | LinkageError e) { DiagLog.add("own", "no page engine: " + e.getClass().getSimpleName()); synchronized (bell) { broken = true; bell.notifyAll(); } }
             });
         }
@@ -155,11 +158,16 @@ final class QuietBox {
     static void endEngine(WebView w) { try { if (Build.VERSION.SDK_INT >= 29 && w.getWebViewRenderProcess() != null) w.getWebViewRenderProcess().terminate(); } catch (RuntimeException ignored) {} }
 
     /** Puts the guard before everything a page could run, without a new line. */
-    static String guarded(String html) {
-        String low = html.toLowerCase(java.util.Locale.ROOT); int head = low.indexOf("<head"), end = head < 0 ? -1 : low.indexOf('>', head), script = low.indexOf("<script");
-        if (end >= 0 && (script < 0 || end < script)) return html.substring(0, end + 1) + GUARD + html.substring(end + 1);
-        int type = low.startsWith("<!doctype") ? low.indexOf('>') + 1 : 0;
-        return html.substring(0, type) + GUARD + html.substring(type);
+    static String guarded(String html) { return first(html, GUARD); }
+    /**
+     * Puts a script at the very beginning, where no page can hide it in a comment or a text. Only the type of the document stands
+     * before it, because a page without one is laid out in the old way; a page with one keeps that too.
+     */
+    private static String first(String html, String script) {
+        int at = 0; while (at < html.length() && (html.charAt(at) <= ' ' || html.charAt(at) == '\uFEFF')) at++;
+        if (html.regionMatches(true, at, "<!doctype", 0, 9)) { int end = html.indexOf('>', at) + 1; return html.substring(0, end) + script + html.substring(end); }
+        boolean later = html.regionMatches(true, at, "<!--", 0, 4) && html.toLowerCase(java.util.Locale.ROOT).contains("<!doctype");      // a remark before the type
+        return (later ? "<!doctype html>" : "") + script + html;
     }
 
     @SuppressLint("SetJavaScriptEnabled")

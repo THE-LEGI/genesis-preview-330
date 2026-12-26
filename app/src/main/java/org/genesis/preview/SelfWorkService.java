@@ -89,6 +89,8 @@ public final class SelfWorkService extends Service {
                     @Override public void line(String now) { stayAwake(true); SelfWork.show(now); say(SelfWork.line()); SelfWork.changed(SelfWorkService.this); }
                 });
                 for (String[] m; (m = mail.poll()) != null; ) l.message(m[0], m[1]);
+                long calm = l.owes() ? 0 : SelfWork.settle();
+                if (calm > 0) { say(Lang.t("I begin in a moment.", "Ich fange gleich an.")); SelfWork.resting(this, Why.NONE, calm); rest(calm); continue; }
                 if (!l.owes() && (why = SelfWork.why(this)) != Why.NONE) { pause = WorkRules.pause(why, SelfWork.now(this).heat, 0); if (!shortBreak(why, pause)) break; continue; }
                 if (!SelfWork.claim(l, ENDING)) { giveBack(l); why = Why.OPEN; break; }
                 stayAwake(true);
@@ -102,7 +104,8 @@ public final class SelfWorkService extends Service {
         stayAwake(false); final Why last = why; final long wait = pause;
         main.post(() -> {
             worker = null;
-            if (!mail.isEmpty() && !closed) { begin(); return; }                          // the owner wrote at the very last moment
+            // The owner wrote at the very last moment, or left Gen again right after opening it: she goes on.
+            if (!closed && (!mail.isEmpty() || (last == Why.OPEN || last == Why.STOPPED) && SelfWork.why(this) == Why.NONE)) { begin(); return; }
             SelfWork.letGo(); SelfWork.plan(this, WorkRules.JOB_A, last, wait); close(); SelfWork.changed(this);
         });
     }
@@ -112,17 +115,20 @@ public final class SelfWorkService extends Service {
         if (closed || ms > SHORT_BREAK || !SelfWork.on(this) || why == Why.OPEN || why == Why.STOPPED) return false;
         SelfWork.letGo(); SelfWork.resting(this, why, ms);
         String until = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(System.currentTimeMillis() + ms));
-        say(Lang.t("Short break until ", "Kurze Pause bis ") + until + ": " + SelfWork.reason(why, SelfWork.now(this)));
+        say(Lang.t("Short break until about ", "Kurze Pause bis etwa ") + until + ": " + SelfWork.reason(why, SelfWork.now(this)));
         rest(ms); return !closed;
     }
 
-    /** Waits without keeping the processor awake. An alarm of Android wakes her, and so do a new message, Stop and the opening of Gen. */
+    /**
+     * Waits. A new message, Stop and the opening of Gen end it early. For a longer break the processor may sleep, and an alarm of
+     * Android wakes her, up to ten minutes late; a few minutes are simply waited for.
+     */
     private void rest(long ms) {
-        AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+        AlarmManager am = ms > LISTEN ? (AlarmManager) getSystemService(ALARM_SERVICE) : null;
         AlarmManager.OnAlarmListener alarm = () -> { stayAwake(true); ring(); };
         long end = SystemClock.elapsedRealtime() + ms;
         if (am != null) am.setWindow(AlarmManager.ELAPSED_REALTIME_WAKEUP, end, Math.max(60_000L, ms / 2), "genesis-break", alarm, main);
-        stayAwake(false);
+        stayAwake(am == null);
         synchronized (bell) {
             while (!rang && !closed && SystemClock.elapsedRealtime() < end) try { bell.wait(Math.max(1, end - SystemClock.elapsedRealtime())); } catch (InterruptedException e) { break; }
             rang = false;

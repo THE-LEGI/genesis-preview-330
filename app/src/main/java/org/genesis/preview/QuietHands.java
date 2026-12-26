@@ -87,9 +87,7 @@ class QuietHands implements Hands {
         try {
             NativeChat.next(s.optInt("seed", 0), gentle);
             NativeChat.Progress note = (bytes, stage, tokens, millis, reused, cached) -> { if (stage >= 2) { last[0] = stage; last[1] = tokens; } };
-            String prompt = s.optString("prompt"), system = s.optString("system", NativeChat.DEFAULT_SYSTEM);
-            String raw = before.length == 0 ? NativeChat.askForm(path, prompt, system, threads[0], threads[1], policy, kv, s.optString("grammar"), note)
-                : NativeChat.ask(path, prompt, before, system, threads[0], threads[1], policy, kv, note);
+            String raw = NativeChat.askForm(path, s.optString("prompt"), before, s.optString("system", NativeChat.DEFAULT_SYSTEM), threads[0], threads[1], policy, kv, s.optString("grammar"), note);
             Answer a = new Answer(); a.text = Reasoning.answer(raw).trim(); a.finish = last[0] >= 3 ? GenerationPolicy.finish(last[0]) : ""; a.tokens = last[1];
             a.millis = SystemClock.elapsedRealtime() - start; a.sure = NativeChat.sureness();
             return a;

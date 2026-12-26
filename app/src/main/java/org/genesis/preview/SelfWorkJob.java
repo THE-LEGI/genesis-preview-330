@@ -16,18 +16,19 @@ import org.genesis.preview.WorkRules.Why;
  */
 public final class SelfWorkJob extends JobService {
     private volatile SelfWorkLoop mine;
+    private volatile int number;                // the job that is running it; one object serves all numbers
 
     @Override public boolean onStartJob(final JobParameters p) {
         final Context c = getApplicationContext(); final int other = WorkRules.other(p.getJobId());
         SelfWork.language(c);
-        if (p.getJobId() == Say.JOB) { Say.deliver(c, () -> end(p)); return true; }
+        if (Say.mine(p.getJobId())) { Say.deliver(c, p.getJobId(), () -> end(p)); return true; }
         if (SelfWork.running() || SelfWorkService.active()) return false;                 // whoever works now plans the next run
         Why w = SelfWork.why(c);
-        if (w != Why.NONE) { SelfWork.plan(c, other, w, 0); SelfWork.changed(c); return false; }
+        if (w != Why.NONE || SelfWork.settle() > 0) { SelfWork.plan(c, other, w, 0); SelfWork.changed(c); return false; }
         if (SelfWork.unrestricted(c) && SelfWorkService.start(c)) return false;
         final SelfWorkLoop l = SelfWork.maker.make(c);
         if (!SelfWork.claim(l)) { SelfWork.plan(c, other, Why.OPEN, 0); return false; }
-        mine = l; final long since = System.currentTimeMillis();
+        number = p.getJobId(); mine = l; final long since = System.currentTimeMillis();
         SelfWork.show(""); show(p, SelfWorkNotice.build(c, SelfWork.line(), since));
         l.report(new SelfWorkLoop.Events() { @Override public void line(String now) { SelfWork.show(now); post(c, SelfWorkNotice.build(c, SelfWork.line(), since)); SelfWork.changed(c); } });
         new Thread(() -> {
@@ -40,7 +41,7 @@ public final class SelfWorkJob extends JobService {
 
     /** Android wants the run to end: its time is over, the phone is too warm, or the owner stopped it in the list of active apps. */
     @Override public boolean onStopJob(JobParameters p) {
-        SelfWorkLoop l = mine; if (l == null) return false;
+        SelfWorkLoop l = mine; if (l == null || p.getJobId() != number) return false;
         int reason = Build.VERSION.SDK_INT >= 31 ? p.getStopReason() : 0;
         if (Build.VERSION.SDK_INT >= 31 && reason == JobParameters.STOP_REASON_USER) SelfWork.halted(this);
         l.stop(); DiagLog.add("own", "Android ended the run, reason " + reason);

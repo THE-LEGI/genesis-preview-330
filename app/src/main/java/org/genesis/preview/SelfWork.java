@@ -99,13 +99,34 @@ final class SelfWork {
         look(c, false); changed(c);
     }
 
+    // ---- the window of Gen ----
+
+    /**
+     * Leaving Gen with Home, or with Back from Android 12 on, closes nothing: the window and her open data stay. So the window
+     * lends her head to her own work while it lies behind other apps, and takes it back when the owner returns or when there is
+     * something to do for the owner. Otherwise Gen would count as open for hours, and nothing would ever happen.
+     */
+    private static volatile long lent;                                                  // since when, by SystemClock.elapsedRealtime(); 0 = not lent
+    /** The owner often comes back after a moment. So long she leaves the model and what it has read as they are. */
+    static final long SETTLE = 90_000L;
+    /** The window goes behind other apps, her data is open and nothing is going on in it. Call it while the window is still visible; then Android allows the service. */
+    static void lend(Context c) { if (!on(c)) return; lent = android.os.SystemClock.elapsedRealtime(); look(c, true); changed(c); }
+    /** The owner is back. Does not wait; before the window uses the model it calls handOver. */
+    static void takeBack() { if (lent == 0) return; lent = 0; halt(); }
+    /** The window is closed for good. A run that is going on simply goes on. */
+    static void gone(Context c) { lent = 0; look(c, false); changed(c); }
+    /** Gen is open: there is a window the owner uses, or something for the owner is still being finished in it. */
+    static boolean open() { return lent == 0 && MainActivity.alive(); }
+    /** How long she still leaves a window alone that the owner has just left. */
+    static long settle() { long since = lent; return since == 0 || !MainActivity.alive() ? 0 : Math.max(0, since + SETTLE - android.os.SystemClock.elapsedRealtime()); }
+
     // ---- the phone at this moment ----
 
     static WorkRules.Now now(Context c) {
         SharedPreferences p = prefs(c); WorkRules.Now n = new WorkRules.Now();
         n.clock = System.currentTimeMillis(); n.on = p.getBoolean("on", false); n.pausedUntil = p.getLong("paused", 0); n.halted = p.getBoolean("halted", false);
         n.notices = SelfWorkNotice.allowed(c); n.sealed = p.getBoolean("sealed", false); n.studyOff = p.getBoolean("study_off", false);
-        n.open = MainActivity.alive(); n.busy = OneNotice.busy() || CreatorService.running();
+        n.open = open(); n.busy = OneNotice.busy() || CreatorService.running();
         Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if (b != null) {
             int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100), warmth = b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
@@ -183,9 +204,10 @@ final class SelfWork {
         WorkRules.Now n = now(c); Why why = WorkRules.why(n); if (why == Why.NONE) why = ended;             // what speaks against it now counts more than what ended the last run
         long[] next = WorkRules.next(why, n.heat, wish, n.plugged);
         if (why == Why.PAUSED) next[0] = Math.max(WorkRules.MINUTE, n.pausedUntil - n.clock);
+        next[0] = Math.max(next[0], Math.max(5_000L, settle()));
         try {
             JobScheduler js = c.getSystemService(JobScheduler.class); if (js == null) return;
-            js.schedule(new JobInfo.Builder(job, new ComponentName(c, SelfWorkJob.class)).setMinimumLatency(Math.max(5_000L, next[0])).setRequiresCharging(next[1] == 1).setPersisted(true).build());
+            js.schedule(new JobInfo.Builder(job, new ComponentName(c, SelfWorkJob.class)).setMinimumLatency(next[0]).setRequiresCharging(next[1] == 1).setPersisted(true).build());
             prefs(c).edit().putLong("next", next[1] == 1 ? 0 : n.clock + next[0]).putString("next_why", why.name()).apply();
         } catch (RuntimeException e) { DiagLog.add("own", "Android refused to plan her next run: " + e.getClass().getSimpleName()); }
     }
@@ -204,13 +226,13 @@ final class SelfWork {
 
     static boolean running() { synchronized (RUN) { return loop != null; } }
     /** Takes the place of the one run. False: another run has it, or Gen was just opened. */
-    static boolean claim(SelfWorkLoop mine) { synchronized (RUN) { if (loop != null || MainActivity.alive()) return false; loop = mine; return true; } }
+    static boolean claim(SelfWorkLoop mine) { synchronized (RUN) { if (loop != null || open()) return false; loop = mine; return true; } }
     /** The same, but waits for a run that is just ending. */
     static boolean claim(SelfWorkLoop mine, long ms) {
         long end = android.os.SystemClock.elapsedRealtime() + ms;
         synchronized (RUN) {
             while (!claim(mine)) {
-                long left = end - android.os.SystemClock.elapsedRealtime(); if (left <= 0 || MainActivity.alive()) return false;
+                long left = end - android.os.SystemClock.elapsedRealtime(); if (left <= 0 || open()) return false;
                 try { RUN.wait(Math.min(left, 500)); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
             }
             return true;
@@ -221,9 +243,9 @@ final class SelfWork {
     /** Ends the run without waiting for it. */
     static void halt() { SelfWorkLoop l; synchronized (RUN) { l = loop; } if (l != null) l.stop(); SelfWorkService.wake(); }
 
-    /** Gen was opened. The run ends after the current word; the loaded model stays for the chat. Returns when her head and the model are free. */
+    /** Gen was opened, or her window has something to do for the owner. The run ends after the current word; the loaded model stays for the chat. Returns when her head and the model are free, at once when there is no run. */
     static void handOver(long limitMs) {
-        halt();
+        lent = 0; halt();
         long end = android.os.SystemClock.elapsedRealtime() + limitMs;
         synchronized (RUN) {
             while (loop != null) {
@@ -266,10 +288,11 @@ final class SelfWork {
         finally { synchronized (RUN) { if (loop == place) loop = null; RUN.notifyAll(); } look(c, false); }     // a run that wanted to begin meanwhile gets its turn
     }
     /** Frees the memory of the model, unless Gen was opened and needs it for the chat. */
-    static void letGo() { try { if (NativeChat.AVAILABLE && !MainActivity.alive()) NativeChat.release(); } catch (RuntimeException ignored) {} }
+    static void letGo() { try { if (NativeChat.AVAILABLE && !open()) NativeChat.release(); } catch (RuntimeException ignored) {} }
 
-    /** Python, her data and the language, in the same order as when Gen is opened. Returns why it stays closed, or NONE. */
+    /** Python, her data and the language, in the same order as when Gen is opened. Returns why it stays closed, or NONE. A window that lent her head has done all that already; starting anew would lock the owner's session. */
     private static Why open(Context c) throws Exception {
+        if (lent != 0 && MainActivity.alive()) return ready(c, "status");
         String version = ""; try { version = String.valueOf(c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName); } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
         DiagLog.start(c.getFilesDir(), version); language(c);
         File host = new File(c.getFilesDir(), "genesis-preview"); if (!host.isDirectory()) return Why.ERROR;     // Gen was never set up
@@ -278,11 +301,14 @@ final class SelfWork {
         JSONObject up = new JSONObject(bridge.callAttr("startup_json", host.getAbsolutePath(), MainActivity.installBundledCore(c, host).getAbsolutePath()).toString());
         if (up.has("error")) return Why.ERROR;
         bridge.callAttr("set_language", Lang.code());
-        JSONObject status = Head.PYTHON.ask("resume", new JSONObject());
+        return ready(c, "resume");
+    }
+    private static Why ready(Context c, String how) throws Exception {
+        JSONObject status = Head.PYTHON.ask(how, new JSONObject());
         // Password protection: her data stays closed, and only the owner can open it. She asks again after Gen was opened, not every hour.
         if (!status.optBoolean("unlocked")) { prefs(c).edit().putBoolean("sealed", true).apply(); return Why.SEALED; }
         if (!status.optBoolean("self_study")) { prefs(c).edit().putBoolean("study_off", true).apply(); return Why.STUDY_OFF; }
-        bridge.callAttr("reset_research");
+        Python.getInstance().getModule("native_bridge").callAttr("reset_research");
         return Why.NONE;
     }
     static void language(Context c) { Lang.set(c.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).getString("ui_language", Lang.SYSTEM), Locale.getDefault().getLanguage()); }
