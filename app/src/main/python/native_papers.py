@@ -165,6 +165,7 @@ def language(text):
 _LIGHT = frozenset('''der die das den dem des ein eine einen einem einer eines und oder aber auch nur noch schon sehr mehr dass daß ist sind war waren bin bist hat habe haben hast hatte wird werden wurde kann können kannst muss müssen musst soll sollen ich du er sie es wir ihr
  mich mir dich dir ihn ihm ihnen uns euch mein meine meinen meinem meiner dein deine deinen deinem deiner sein seine ihre ihren ihrem ihrer unser unsere wie was wer wen wem wann warum wieso wo welche welcher welches welchen welchem ob wenn als mit von vom zum zur bei beim aus auf für über unter nach vor bitte
  mal doch denn dann hier dort in im an am zu um so sich man gibt steht stehen dokument seite viel viele etwas alle alles dieser diese dieses diesem diesen eigentlich genau darf dürfen
+ beträgt betragen betrug lautet lauten beläuft belaufen ganz ganze ganzen ganzer ganzes bis ab seit je pro
  the that this these those with from what which where when how who whom why are was were has have had does did do not you your yours can could would should will for into about our ours its his her their they them she him out please there here than then and or a an of to in on is it be at by as if my me i we
  document page much many any all some per'''.split())
 # Words of letters, contracts and manuals that ask for the same thing. Written as they are said; their common part counts.
@@ -195,8 +196,9 @@ widersprechen widerspruch einspruch einwendung beschwerde
 teurer erhöhung steigt erhöht steigen anpassung
 arzt ärztin praxis
 lehrer lehrerin klassenlehrerin
-groß größe fläche quadratmeter abmessungen
-schwer gewicht
+groß größe fläche quadratmeter abmessungen maße misst
+schwer gewicht wiegt wiegen
+fassungsvermögen fasst passt beladung füllmenge
 unterschreiben unterschrift unterzeichnen
 kennwort passwort
 beginnen beginn anfang start
@@ -270,7 +272,7 @@ clean cleaning
 allowed permitted forbidden prohibited
 return refund send back
 password login
-size weight dimensions
+size weight dimensions heavy weighs large big
 begin start beginning
 lift elevator
 car vehicle
@@ -313,6 +315,8 @@ class Tongue:
             return 0.95 if len(y) - len(x) <= 1 else 0.8 if y is b else 0.6
         if y.endswith(x):
             return 0.85 if y is b else 0.65
+        if y.startswith('ge') and y.endswith('t') and y.startswith(x, 2) and 3 <= len(y) - len(x) <= 4:
+            return 0.8                                   # "gezahlt" is "zahlen"
         if len(x) >= 5 and x in y:
             return 0.6 if y is b else 0.4
         if len(x) >= 6 and x[:5] == y[:5] and len(os.path.commonprefix((x, y))) >= 0.75 * len(x):
@@ -361,6 +365,7 @@ class Paper:
         for i, p in enumerate(self.pieces):
             if p.over:
                 tops.setdefault((p.page, p.part, p.over), []).append(i)
+        self.labels, self.asked = {w for i in range(len(self.pieces)) for w in self.label(i)}, {}
         self.tops = [(set(self.tongue.words(over)), rows) for (_, _, over), rows in tops.items()]      # the names of the columns, and the rows below them
         for said, _ in self.tops:
             for w in said:
@@ -402,6 +407,17 @@ class Paper:
         """A rare word tells more about a place than one that stands everywhere; a word that is nowhere weighs as much as a rare one."""
         n = len(self.where.get(stem, ()))
         return math.log(1 + (len(self.pieces) - n + 0.5) / (n + 0.5)) if n else math.log(1 + (len(self.pieces) + 0.5) / 1.5)
+
+    def label(self, i):
+        """What a row of a table is about: the words of its first cell."""
+        p = self.pieces[i]
+        return self.tongue.words(p.text.split(' | ')[0]) if p.kind == 'r' else []
+
+    def named(self, stem):
+        """Does a row of a table begin with this word?"""
+        if stem not in self.asked:
+            self.asked[stem] = stem in self.labels or len(stem) >= 4 and any(self.tongue.like(stem, w) >= 0.95 for w in self.labels)
+        return self.asked[stem]
 
     def mark(self, page):
         """How a page is called: "S. 3", "Folie 3", "Tabelle Preise"."""
@@ -574,11 +590,12 @@ def gather(paper, ranked, size=PART, floor=0.3):
 
 # ---- what is borne out ------------------------------------------------------------------------------------------------
 class Place:
-    """The words and numbers around a piece."""
+    """The words and numbers around a piece. A row of a table, a point of a list and a line speak for themselves: the next one is about something else."""
 
     def __init__(self, paper, i, picked):
         p = paper.pieces[i]
-        self.i, self.near = i, [k for k in (i - 1, i + 1) if k in picked and paper.pieces[k].head == p.head and paper.pieces[k].kind != 'e']
+        self.i, self.near = i, [k for k in (i - 1, i + 1) if k in picked and paper.pieces[k].head == p.head and (paper.pieces[k].kind == 'p' or p.kind == 'p' and paper.pieces[k].kind in 'il')]
+        self.goes_on = [k for k in self.near if p.kind == paper.pieces[k].kind == 'p']
         self.words = {w: 1.0 for w in p.words}
         for k in self.near:
             for w in paper.pieces[k].words:
@@ -593,18 +610,36 @@ class Place:
         if paper.numbers(self.i).has(options, unit):
             return 1.0
         p = paper.pieces[self.i]
-        return 0.8 if any(paper.numbers(k).has(options, unit) for k in self.near) or p.over and amounts.Known(p.over + ' ' + paper.heads[p.head]).has(options, unit) else 0.0
+        return 0.8 if any(paper.numbers(k).has(options, unit) for k in self.goes_on) or p.over and amounts.Known(p.over + ' ' + paper.heads[p.head]).has(options, unit) else 0.0
+
+    def other_side(self, options, side):
+        """Does this place say "at the earliest" about a number the sentence says "at the latest" about, or the other way round?"""
+        said = {amounts.side(text, a) for text in (self.paper.pieces[k].text for k in [self.i] + self.goes_on) for a, b, o, u in amounts.marks(text) if any(x <= y for x in options for y in o)}
+        return bool(side) and said == {-side}
+
+    def says(self, w):
+        """How well this stem is said here, 0 to 1. When a table of the document has a row with this very name, no other word stands for it: "Arbeitspreis" is not "Grundpreis", and "Wolle" is not "Baumwolle"."""
+        paper = self.paper
+        named, row = paper.named(w), paper.pieces[self.i].kind == 'r'
+        best = max((f * v for f, v in ((f, paper.tongue.like(w, o)) for o, f in self.words.items() if o == w or len(w) >= 4) if v >= 0.95 or not (named and row)), default=0)
+        if best < 0.6 and len(w) >= 3 and not named:
+            best = max(best, 0.85 * max((self.words[o] for o in _alike(paper, w) if o in self.words), default=0))
+        return best
 
     def share(self, words):
         """How much of these stems {stem: weight} is said here."""
-        like, whole, got = self.paper.tongue.like, 0.0, 0.0
-        for w, weight in words.items():
-            whole += weight
-            best = max((f * like(w, o) for o, f in self.words.items() if o == w or len(w) >= 4), default=0)
-            if best < 0.6 and len(w) >= 3:
-                best = max(best, 0.85 * max((self.words[o] for o in _alike(self.paper, w) if o in self.words), default=0))
-            got += weight * best
-        return got / whole if whole else 0.0
+        whole = sum(words.values())
+        return sum(weight * self.says(w) for w, weight in words.items()) / whole if whole else 0.0
+
+
+_CLAUSES = re.compile(ears._CLAUSE.pattern + r'|\s\|\s|\s+(?:(?:oder|und|or|and)\s+)?(?:wenn|falls|sobald|solange|if|when|unless)\s+'
+                      r'|\s+und\s+(?=[a-zäöüß]+\s+(?:\w+\s+){0,2}(?:nicht|kein\w*)\b)|\s+and\s+(?=(?:do|does|did|is|are|was|were|will|would|can|cannot|could|may|must|should|has|have|had)\b)')
+
+
+def _beside(sentence, a, b):
+    """The part of a sentence between commas and "and" that holds the number from a to b."""
+    cuts = [0] + [m.end() for m in re.finditer(r'[,;:]\s|\s(?:und|and|sowie|aber|but|während|while)\s', sentence)] + [len(sentence)]
+    return sentence[max(c for c in cuts if c <= a):min(c for c in cuts if c >= b)]
 
 
 class Proof:
@@ -627,26 +662,67 @@ class Proof:
 
     def places_for(self, sentence, foreign=False):
         """The numbers of the pieces that say this sentence, or [] when nothing here says it. foreign: the document is in another language, so only its numbers and names can be compared."""
-        words = self._weights(sentence)
-        numbers = [(o, u) for a, b, o, u in amounts.marks(sentence) if not self.question.has(o, u) and (re.search(r'\d', sentence[a:b]) or not all(t in ('n1', 'n2') for tags in o for t in tags))]
-        rows = []
+        marks, words = amounts.marks(sentence), self._weights(amounts.without(sentence))
+        need = [(a, b, o, u) for a, b, o, u in marks if not self.question.has(o, u) and (re.search(r'\d', sentence[a:b]) or not all(t in ('n1', 'n2') for tags in o for t in tags))]
+        numbers, rows = [(o, u) for _, _, o, u in need], []
         for p in self.places:
             share, asked, held = p.share(words), p.share(self.asked), [p.holds(o, u) for o, u in numbers]
-            rows.append((share + 0.3 * asked + (0.6 * sum(held) / len(held) if held else 0), share, asked, held, p.i))
-        rows.sort(key=lambda r: (-r[0], r[4]))
-        for score, share, asked, held, i in rows:
-            if all(held) and (share >= 0.42 or held and (share >= 0.3 or not words or foreign) or not words and asked >= 0.5 or foreign and not numbers and share >= 0.15):
-                return [i]
+            more = sum(1 for w in self.paper.label(p.i) if not any(self.paper.tongue.like(w, x) >= 0.8 for x in words))      # "Baumwolle" is the row "Baumwolle" and not "Baumwolle Eco"
+            rows.append((share + 0.3 * asked + (0.6 * sum(held) / len(held) if held else 0) - 0.01 * more, share, held, p))
+        rows.sort(key=lambda r: (-r[0], r[3].i))
+        for score, share, held, p in rows:
+            if all(held) and (share >= 0.42 or held and (share >= 0.3 or not words or foreign) or not words and p.share(self.asked) >= 0.5 or foreign and not numbers and share >= 0.15):
+                return [] if numbers and not foreign and (self._mixed(words, numbers, p) or any(p.other_side(o, amounts.side(sentence, a)) for a, _, o, _ in marks)) else [p.i]
         if len(numbers) < 2 or len(numbers) > 6:
             return []
-        out = []
-        for k in range(len(numbers)):                    # a sentence that sums up two places
-            best = next((i for _, share, asked, held, i in rows if held[k] and share >= 0.2), None)
-            if best is None:
+        found = []
+        for k, (a, b, o, u) in enumerate(need):          # a sentence that sums up two places: every number with the words that stand beside it
+            beside = self._weights(amounts.without(_beside(sentence, a, b))) or words
+            best = max((r for r in rows if r[2][k] and r[1] >= 0.2), key=lambda r: r[3].share(beside) + 0.1 * r[0], default=None)
+            if best is None or not foreign and self._mixed(words, [(o, u)], best[3]):
                 return []
-            out.append(best)
-        out = list(dict.fromkeys(out))
-        return out if len(out) <= 3 and sum(next(r[1] for r in rows if r[4] == i) for i in out) >= 0.5 else []
+            found.append(best)
+        out = {p.i: share for _, share, _, p in found}
+        return list(out) if len(out) <= 3 and sum(out.values()) >= 0.5 and (foreign or self._in_order(sentence, [r[3] for r in found])) else []
+
+    def _in_order(self, sentence, places):
+        """Do the names stand in the same order as their numbers? "The basic price is 894.21 €, the energy price 154.80 €" has them the wrong way round."""
+        words = [(m.start(), w) for m in re.finditer(r'[^\W_]+', sentence) for w in self.paper.tongue.words(m.group())]
+        only = lambda p, other: min((at for at, w in words if p.says(w) >= 0.6 > other.says(w)), default=None)
+        for k, p in enumerate(places):
+            for other in places[k + 1:]:
+                a, b = (only(p, other), only(other, p)) if p is not other else (None, None)
+                if a is not None and b is not None and a > b:
+                    return False
+        return True
+
+    def _mixed(self, words, numbers, here):
+        """Does the number belong to something else? "The basic price is 894.21 €" takes it from the row below: there is a place that is about the basic price, and it has another amount."""
+        paper, words = self.paper, {**{w: 0.5 * v for w, v in self.asked.items()}, **words}
+        whole, kinds, own = sum(words.values()), {amounts.kind(o, u) for o, u in numbers}, paper.label(here.i)
+        said = {w: 1.0 if v >= 0.6 else v for w, v in ((w, here.says(w)) for w in words)}
+        fits = lambda label, how: all(any(paper.tongue.like(w, x) >= how for x in words) for w in label)
+        for p in self.places:
+            there, name = amounts.kinds(paper.pieces[p.i].text), paper.label(p.i)
+            if p.i == here.i or p.i in here.near or all(p.holds(o, u) for o, u in numbers) or not (kinds & there or name and '' in there):
+                continue
+            says = {w: p.says(w) for w in words}
+            gain, loss = (sum(v * max(0.0, a[w] - b[w]) for w, v in words.items()) for a, b in ((says, said), (said, says)))
+            if gain >= 0.25 * whole and loss <= 0.35 * gain or own and name and fits(name, 0.95) and not fits(own, 0.8):      # "Cholesterin" is not the row "LDL-Cholesterin" when there is a row "Cholesterin"
+                return True
+        return self._other_column(words, numbers, kinds, here.i)
+
+    def _other_column(self, words, numbers, kinds, i):
+        """Does the sentence name one column of the table and take the number from another one? "Your share is 1,710.00 €" is the cost of the whole house."""
+        piece, tongue = self.paper.pieces[i], self.paper.tongue
+        names, cells = piece.over.split(' | '), piece.text.split(' | ')
+        if piece.kind != 'r' or len(names) != len(cells):
+            return False
+        same = [c for c, cell in enumerate(cells) if kinds & amounts.kinds(cell)]
+        holds = {c for c in same if any(amounts.Known(cells[c]).has(o, u) for o, u in numbers)}
+        share = {c: sum(v for w, v in words.items() if any(tongue.like(w, n) >= 0.8 for n in tongue.words(names[c]))) for c in same}
+        named = {c for c in same if share[c] and share[c] == max(share.values())}
+        return bool(holds and named and not holds & named)
 
     def numbers_at(self, sentence, i):
         """Do all numbers of this sentence stand at this place or right beside it?"""
@@ -659,7 +735,7 @@ class Proof:
         words, no = set(paper.tongue.words(sentence)), bool(ears._NOT.search(sentence))
         most, said = {True: 0.0, False: 0.0}, {True: set(), False: set()}
         for k in [i] + p.near:
-            for clause in ears._CLAUSE.split(paper.pieces[k].text):
+            for clause in _CLAUSES.split(paper.pieces[k].text):
                 same, here = bool(ears._NOT.search(clause)) == no, set(paper.tongue.words(clause))
                 weight = sum(paper.worth(w) for w in words if any(paper.tongue.like(w, o) >= 0.6 for o in here))
                 if weight > most[same]:
@@ -740,6 +816,11 @@ _FITS = [(re.compile(r'(?i)' + ask), re.compile(r'(?i)' + sign)) for ask, sign i
     (r'\bwie\s?viel\w*|\bwie\s+(?:hoch|teuer|alt|schwer|groß|weit|lange?|breit|tief|heiß|warm|kalt|schnell|oft|häufig)\b|\bwas\s+kostet|\bhow\s+(?:much|many|high|old|heavy|large|big|wide|deep|tall|far|long|often|fast|hot|expensive)\b|\bwhat\s+does\b.*\bcost', _COUNTS),
     (r'\bwann\b|\bwhen\b|\bwelche[nmrs]?\s+(?:tag|datum|monat|jahr|uhrzeit)|\bwhat\s+(?:day|date|time|month|year)', _COUNTS + r'|\b(?:\w+tags?|mittwochs?|\w+days?|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december|heute|morgen|gestern|today|tomorrow|now|jetzt|'
      r'nach|vor|während|sobald|wenn|falls|bei|beginn|anfang|ende|frühjahr|frühling|sommer|herbst|winter|after|before|during|when|if|until|beginning|end|spring|summer|autumn|' + _SPAN_OF + r'\w*)\b'))]
+_FITS += [(re.compile(r'(?i)' + ask), re.compile(r'(?i)' + sign)) for ask, sign in (
+    (r'\bwie\s+alt\b|\bhow\s+old\b', r'\b(?:\w*' + _SPAN_OF + r'\w*|alt|old|\w+jährig\w*|geb\w*|born|\d{4})\b'),
+    (r'\bwie\s+schwer\b|\bhow\s+heavy\b', r'\d\s?(?:kg|g|t|lbs?)\b|\b(?:\w*kilo\w*|\w*gramm\w*|\w*grams?|tonnen?|tons?|pfund|pounds?)\b'),
+    (r'\bwie\s+teuer\b|\bwas\s+kostet\b|\bhow\s+expensive\b|\bwhat\s+does\b.*\bcost\b', r'[€$£%]|\d[.,]\d\d\b|\b(?:eur|euros?|cents?|ct|chf|franken|dollars?|pfund|pounds?|prozent|percent|kosten(?:los|frei)|gratis|umsonst|free|nichts|nothing)\b'),
+    (r'\bwie\s+(?:heiß|warm|kalt)\b|\bhow\s+(?:hot|warm|cold)\b', r'°|\b(?:grad|degrees?)\b'))]
 _WHO = re.compile(r'(?i)\b(?:wer|wen|wem|wessen|who|whom|whose)\b|\bwie\s+heiß\w*|\bwie\s+ist\s+der\s+name|\bwhat(?:\s+is|\'s)\s+the\s+name')
 
 

@@ -104,6 +104,9 @@ def _tag(value):
     return 'n%g' % value if value < 100000 else 'n%.2f' % value
 
 
+_FULL_STOP = re.compile(r'(\d{1,2}\.\d{1,2})\.')
+
+
 def marks(text):
     """The numbers of a text one after the other: (start, end, options, unit). An option is a set of tags; when all tags of one option are known, the number is."""
     out, taken = [], [False] * len(text)
@@ -122,7 +125,8 @@ def marks(text):
             tags.add('d%d.%d.%d' % (d, m, y) if d else 'm%d.%d' % (m, y))
         days.setdefault((a, b), []).append(tags)
     for (a, b), each in days.items():
-        add(a, b, each if '/' in text[a:b] and len(each) == 2 else [set().union(*each)])
+        both = _FULL_STOP.fullmatch(text[a:b])           # "is 14.8." at the end of a sentence: the 14th of August, or 14.8 and a full stop
+        add(a, b, (each if '/' in text[a:b] and len(each) == 2 else [set().union(*each)]) + ([{_tag(float(both[1]))}] if both else []))
     for m in _TIME.finditer(text):
         h, mm = int(m[1] or m[5]), int(m[2] or m[6] or 0)
         h += 12 if (m[4] or '').casefold() == 'p' and h < 12 else 0
@@ -148,6 +152,39 @@ def marks(text):
     return sorted(out, key=lambda x: x[0])
 
 
+def without(text):
+    """A text without its numbers and their units: "4,0 kg" tells nothing about what weighs so much. "HbA1c" and "E18" are names and stay."""
+    out, last = [], 0
+    for a, b, options, unit in marks(text):
+        if a and text[a - 1].isalpha():
+            continue
+        m = _AFTER.match(text, b) if unit else None
+        out.append(text[last:a])
+        last = re.compile(r'(?:/[^\W\d_]+)?').match(text, m.end()).end() if m and _UNIT.get(m[1].casefold()) else b      # "14,8 g/dl"
+    return ' '.join(out + [text[last:]])
+
+
+def kinds(text):
+    """What the numbers of a text count: {'€', 'kg'}; '' for a number alone, 'd' for a day, 't' for a time, 'c' for a long number such as a telephone number."""
+    return {kind(options, unit) for _, _, options, unit in marks(text)}
+
+
+def kind(options, unit):
+    signs = {t[0] for tags in options for t in tags}
+    return unit or ('' if 'n' in signs else 'd' if signs & {'d', 'm'} else min(signs, default=''))
+
+
+_BOUND = r'\s*(?:(?:am|zum|zu|den|dem|einschließlich|bis|von|on|by|the|of)\s+)*(?:(?:(?:Mon|Diens|Donners|Frei|Sams|Sonn)tag|Mittwoch|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day),?\s+(?:(?:den|dem|the)\s+)?)?(?:€|EUR|£|\$)?\s*$'
+_LEAST = re.compile(r'(?i)\b(?:ab|frühestens|erst|nicht\s+vor|seit|mindestens|wenigstens|mehr\s+als|from|since|not\s+before|no(?:t)?\s+earlier\s+than|(?:at\s+the\s+)?earliest|at\s+least|more\s+than|minimum)' + _BOUND)
+_MOST = re.compile(r'(?i)\b(?:bis|spätestens|höchstens|maximal|innerhalb|binnen|vor|nicht\s+mehr\s+als|weniger\s+als|by|until|till|before|within|no(?:t)?\s+later\s+than|(?:at\s+the\s+)?latest|at\s+most|up\s+to|no(?:t)?\s+more\s+than|less\s+than|maximum)' + _BOUND)
+
+
+def side(text, at):
+    """-1 when "at the earliest", "at least" or "from" stands before the number that begins here, 1 for "at the latest", "at most" or "until", otherwise 0."""
+    before = text[max(0, at - 60):at]
+    return -1 if _LEAST.search(before) else 1 if _MOST.search(before) else 0
+
+
 class Known:
     """The numbers that stand in a text."""
 
@@ -167,9 +204,10 @@ class Known:
                         self.units.setdefault(t, set()).add(unit)
                     if t[0] in 'dm':                     # "am 15.", "im Jahr 2027", "im März 2027"
                         *day, month, year = t[1:].split('.')
-                        self.tags |= {'n' + x for x in (*day, year) if x} | ({'m%s.%s' % (month, year)} if year else set())
+                        self._part(x for x in (*day, year) if x)
+                        self.tags |= {'m%s.%s' % (month, year)} if year else set()
                     if t[0] == 't':
-                        self.tags |= {'n%d' % int(x) for x in t[1:].split(':')}
+                        self._part(str(int(x)) for x in t[1:].split(':'))
         for m in _FROM.finditer(text):                   # "von 8 bis 18 Uhr": eight o'clock is a time as well
             self.tags.add('t%d:%02d' % (int(m[1]), int(m[2] or 0)))
         for m in re.finditer(r'\d(?:[ \u00a0\u202f./–-]{0,3}\d)+', text):
@@ -179,6 +217,12 @@ class Known:
         if codes:
             self.codes += '|' + '|'.join(codes)
         return self
+
+    def _part(self, figures):
+        """The figures of a day or a time: "am 12. März" knows a twelfth, but no 12 days and no 12 euros."""
+        for x in figures:
+            self.tags.add('n' + x)
+            self.units.setdefault('n' + x, set()).add('day')
 
     def has(self, options, unit=''):
         """Does this number stand in the text, and with this unit when a unit stands behind it there?"""
