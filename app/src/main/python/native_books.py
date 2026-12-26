@@ -15,7 +15,7 @@ import native_evidence as evidence
 import native_zim as zim
 import native_zimfind as zimfind
 
-COMMANDS = ('books_folder', 'books_list', 'books_close', 'book_rows', 'book_search', 'book_page')
+COMMANDS = ('books_folder', 'books_list', 'books_close', 'book_rows', 'book_search', 'book_page', 'book_link')
 FOLDER = 'books_folder78'          # the setting that remembers where the books are
 OPEN_FOR = 90                      # so many seconds a book stays open after its last use: a card can be taken out
 ROOM = 3200                        # characters of a book that go into one prompt
@@ -424,7 +424,8 @@ def book_search(core, query, file='', limit=30):
     query, out, seen = ' '.join(str(query or '').split())[:200], [], set()
     if not query:
         return out
-    books = [_named(core, file)] if file else [b for b in _order(shelf(core), find.Question(query)) if b.kind != 'devdocs'] + [b for b in shelf(core) if b.kind in ('devdocs', 'wiktionary', 'ifixit')]
+    question = find.Question(query)
+    books = [_named(core, file)] if file else [b for b in _order(shelf(core), question) if b.kind != 'devdocs'] + [b for b in shelf(core) if b.kind in ('devdocs', 'wiktionary', 'ifixit')]
     words = [w for w in zimfind.words(query)]
     for one in dict.fromkeys(books):
         book, rows = one.book, []
@@ -443,6 +444,10 @@ def book_search(core, query, file='', limit=30):
             for start in dict.fromkeys((query, query[:1].upper() + query[1:])):
                 for entry in book.titled(start, 12):
                     take(entry, 'title')
+            if not rows and len(words) > 2:                                  # a whole question was typed: the page that answers it
+                for hit in find.pages(one, question)[1][:3]:
+                    if hit.points >= ENOUGH:
+                        take(hit.entry, 'title')
             index = one.index('title')
             if index:
                 for page, _, _ in index.search(words, 15, len({index.form(w)[0] for w in words})):
@@ -482,6 +487,22 @@ def book_page(core, file, path, limit=400000):
     return {'title': page.title, 'blocks': blocks, 'whole': len(blocks) == len(page.blocks), 'url': one.address(entry, source), 'book': one.family(), 'file': os.path.basename(one.path), 'path': entry.path, 'day': one.day}
 
 
+def book_link(core, url):
+    """The page of a book that a source link of an answer leads to, so a tap opens it without the internet. {} when no book has it."""
+    url = str(url or '')
+    wiki = re.match(r'https://([a-z-]{2,12})\.([a-z]{4,12})\.org/wiki/([^?#\s]{1,600})(?:#(\S{1,400}))?$', url)
+    guide = re.match(r'https://www\.ifixit\.com/([^?#\s]{1,600})$', url)
+    for one in shelf(core):
+        path = urllib.parse.unquote(wiki[3]) if wiki and (one.wiki, one.kind) == (wiki[1], wiki[2]) else urllib.parse.unquote(guide[1]) if guide and one.kind == 'ifixit' else ''
+        try:
+            entry = one.book.follow(one.book.find(path)) if path else None
+        except zim.Broken:
+            continue
+        if entry and one.book.mime(entry).startswith('text/html'):
+            return {'file': os.path.basename(one.path), 'path': entry.path, 'chapter': urllib.parse.unquote(wiki[4]).replace('_', ' ') if wiki and wiki[4] else ''}
+    return {}
+
+
 # ---- her own work ----------------------------------------------------------------------------------------------------
 
 def work_rows(core, queries, most=4, room=8000):
@@ -518,6 +539,8 @@ def run(core, command, data):
         return {'books': book_list(core)}
     if command == 'book_search':
         return {'pages': book_search(core, data.get('query'), data.get('file') or '')}
+    if command == 'book_link':
+        return book_link(core, data.get('url'))
     if command == 'book_page':
         return book_page(core, data.get('file'), data.get('path'))
     text = data.get('text')

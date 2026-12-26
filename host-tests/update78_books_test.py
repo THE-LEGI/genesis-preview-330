@@ -282,9 +282,13 @@ def reading():
     ok(titles('eiffel')[0].startswith('Eiffel'), 'a title that begins like this')
     ok('Albert Einstein' in titles('einstein')[:2] and 'Albert Einstein' in titles('nobelpreis'), 'a redirect and a word in the text')
     ok(titles('') == [] and titles('zzzz qqqq') == [], 'nothing found')
+    ok(titles('Wie hoch ist der Eiffelturm?')[0] == 'Eiffelturm', 'a whole question in the search field: ' + str(titles('Wie hoch ist der Eiffelturm?')))
     page = books.book_page(None, DE.name, 'Eiffelturm')
     ok(page['title'] == 'Eiffelturm' and page['whole'] and page['url'].endswith('/wiki/Eiffelturm') and page['blocks'][0][0] in 'fp' and ['h', 2, 'Aufbau'] in page['blocks'], 'a page in its parts')
     json.dumps(page)
+    link = books.book_link(None, page['url'] + '#Aufbau')
+    ok(link['path'] == 'Eiffelturm' and link['file'] == DE.name and link['chapter'] == 'Aufbau', 'the source of an answer leads back to the page in the book: ' + str(link))
+    ok(all(books.book_link(None, u) == {} for u in ('', None, 'https://de.wikipedia.org/wiki/Nirgendwo_78', 'https://example.org/wiki/Eiffelturm', 'http://de.wikipedia.org/wiki/Eiffelturm', 'https://de.wikipedia.org/wiki/' + 'a' * 700)), 'an address no book has')
     for file, path, say in ((DE.name, 'Nirgendwo', 'This page is not in the book.'), ('../../etc/passwd', 'x', 'This book is not there any more.'), (DE.name, 'style.css', 'This page is not in the book.')):
         try:
             books.book_page(None, file, path)

@@ -117,6 +117,8 @@ jobs:
           cp host-tests/lib/json-20250517.jar /tmp/json.jar
           javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/PageAnswer.java host-tests/PageAnswerTest.java
           java -cp /tmp/genesis-u78-tests:/tmp/json.jar org.genesis.preview.PageAnswerTest
+          javac -encoding UTF-8 -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/{BookPacks,Lang,UiGerman}.java host-tests/BookPacksTest.java
+          java -cp /tmp/genesis-u78-tests org.genesis.preview.BookPacksTest
       - name: Test Update 31 studio (picture catalog, content policy, encrypted media vault)
         run: |
           set -euo pipefail
