@@ -85,6 +85,13 @@ def at_home(place=KOELN):
 
 
 NO = '''-|de|Hallo, wie geht es dir?
+-|de|Wie ist die Luft auf dem Mars?
+-|de|Wie ist die Luft in der Atmosphäre des Mars zusammengesetzt?
+-|en|How is the air in the tyres measured?
+-|de|Welche Zutaten hat ein Käsekuchen?
+-|en|What ingredients does a good curry have?
+-|de|Meine Nummer ist 0151234567890
+-|de|Was ist in 3017620422004?
 -|de|Guten Morgen!
 -|de|Guten Morgen Gen, was machst du heute?
 -|en|Good morning!
@@ -253,6 +260,15 @@ NO = '''-|de|Hallo, wie geht es dir?
 -|de|Was gibt's Neues?
 '''
 YES = '''weather|de|Wie ist das Wetter?
+weather|de|Wie ist die Luft in Berlin?
+weather|de|Wie ist die Luft heute?
+weather|en|How is the air in Beijing?
+food|de|Was ist in 3017620422003?
+food|en|What's in 3017620422003?
+food|de|Welche Zutaten hat Haferdrink von Oatly?
+food|de|Welche Zutaten sind in der Milka Schokolade?
+food|en|What ingredients does Nutella have?
+football|en|When are the next DFB-Pokal matches?
 weather|de|Wie wird das Wetter heute?
 weather|de|Wetter
 weather|de|wetter morgen
@@ -658,6 +674,7 @@ def news():
 
 
 def food():
+    ok(live.wanted('Welche Zutaten hat Haferdrink von Oatly?', NOW, True)['name'] == 'Haferdrink Oatly', 'maker and product')
     section('Food')
     says('Wie viel Zucker ist in Nutella?', 'Nutella je 100 g: Zucker 56 g. Das sind etwa 19 Stück Würfelzucker zu 3 g.', 'Freiwillige haben das von der Packung abgeschrieben', 'https://world.openfoodfacts.org/product/3017620422003')
     says('3017620422003', 'Energie 539 kcal, Zucker 56 g, Fett 31 g, davon gesättigt 10,6 g, Kohlenhydrate 58 g, Eiweiß 6,3 g, Salz 0,1 g. Nutri-Score: E.')

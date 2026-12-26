@@ -703,6 +703,11 @@ _FACTS = (('energy-kcal_100g', 'kcal', r'kalorien|kcal|energie|brennwert|calorie
 _MORE = r'nährwerte?|nährwertangaben|nutrition(?: facts)?|nutri-?score|zutaten|inhaltsstoffe|ingredients|allergene?|allergens?|was ist (?:alles )?(?:in|im) (?=.{2,40} drin)|vegan|barcode|strichcode|ean'
 
 
+def _barcode(number):
+    """Is it the number of a product? The last digit of every barcode is worked out from the others."""
+    return sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(reversed(number))) % 10 == 0
+
+
 class Food:
     @staticmethod
     def wanted(text, now, german):
@@ -711,12 +716,13 @@ class Food:
         number = re.search(r'(?<!\d)(\d{8}|\d{12,14})(?!\d)', text)
         asks = [key for _, key, words, _, _, _ in _FACTS if re.search(r'(?i)(?<!\w)(?:' + words + r')(?!\w)', text)]
         more = re.search(r'(?i)(?<!\w)(?:' + _MORE + r')', text)
-        if number and (asks or more or re.fullmatch(r'\W*\d+\W*', text) or re.search(r'(?i)produkt|product|code|nummer|number', text)):
+        named = re.search(r'(?i)strichcode|barcode|(?<!\w)(?:ean|gtin)(?!\w)|produktnummer', text)
+        if number and (named or _barcode(number[1]) and (asks or more or re.fullmatch(r'\W*\d+\W*', text) or re.search(r"(?i)produkt|product|code|nummer|number|was (?:ist|steckt) (?:in|im)|what(?:'s| is) in", text))):
             return {'code': number[1], 'name': '', 'asks': asks}
         if not asks and not more:
             return None
         found = re.search(r"(?i)(?:kalorien|kcal|energie|zucker|fett|eiweiß|protein|salz|kohlenhydrate|ballaststoffe|calories|sugar|fat|salt|carbs|carbohydrates|fib(?:er|re))\s+(?:hat|haben|hätte|sind|ist|steckt|stecken|enthält|enthalten|does|do|are|is|has|have|in|im)\s+(?:(?:denn|eigentlich|there|es)\s+)?(?:in|im|einer?|eine[mnrs]?|ein|a|an|the|there in)?\s*(.+)$|"
-                          r"(?:nährwerte?|nährwertangaben|zutaten|inhaltsstoffe|allergene?|nutrition(?: facts)?|ingredients|allergens?|nutri-?score|calories|sugar|kalorien)\s+(?:von|vom|in|im|for|of|from|bei)\s+(?:the\s+|der\s+|dem\s+|einer?\s+|einem\s+)?(.+)$|was ist (?:alles )?(?:in|im) (?:der |dem |einer |einem )?(.+?) drin|(?:ist|sind|is|are) (.+?) vegan", text)
+                          r"(?:nährwerte?|nährwertangaben|zutaten|inhaltsstoffe|allergene?|nutrition(?: facts)?|ingredients|allergens?|nutri-?score|calories|sugar|kalorien)\s+(?:von|vom|in|im|for|of|from|bei)\s+(?:the\s+|der\s+|dem\s+|einer?\s+|einem\s+)?(.+)$|was ist (?:alles )?(?:in|im) (?:der |dem |einer |einem )?(.+?) drin|(?:zutaten|inhaltsstoffe|ingredients) (?:hat|haben|sind|stecken|does|are) (?:in |im )?(?:der |dem |the )?(?!ein|an? )(.+)$|(?:ist|sind|is|are) (.+?) vegan", text)
         if not found and len(text) < 60 and not re.search(r'(?i)(?<!\w)(?:wie|was|ist|sind|hat|warum|how|what|is|are|why|does|ich|i|mein\w*|my|the|der|die|das|zu viel|weniger|mehr|less|more|ohne|without|nicht|not)(?!\w)', text):
             found = re.match(r'(?i)\W*(?:kalorien|kcal|zucker|fett|eiweiß|protein|salz|kohlenhydrate|calories|sugar|carbs|nährwerte?|nährwertangaben|zutaten|inhaltsstoffe|nutrition(?: facts)?|ingredients)\s+(\w.+)$', text) or re.match(r'(?i)\W*(\w.{1,40}?)\s+(?:kalorien|kcal|nährwerte?|calories|zutaten|ingredients|nutrition(?: facts)?)\W*$', text)      # "Kalorien Milka", "Milka Kalorien"
         if not found:
@@ -724,6 +730,7 @@ class Food:
         name = next(g for g in found.groups() if g)
         name = re.sub(r"(?i)\s+(?:enthalten|drin|drinnen|hat|have|has|contain|haben|(?:pro|per|je|auf|in|auf) (?:100 ?(?:g|gramm|grams|ml)|dose|flasche|glas|portion|stück|can|bottle|glass|serving|piece|liter|litre)|bitte|please|eigentlich)\b.*$", '', name)
         name = re.sub(r'^(?:100 ?(?:g|ml|gramm) )', '', re.sub(r'[?!.,;:„“"”]+', ' ', name).strip(), flags=re.I).strip()
+        name = re.sub(r'(?i)(?<=\w) (?:von|vom|by|from) (?=\w)', ' ', name)                 # "Haferdrink von Oatly": the service looks for every word
         if not 2 <= len(name) <= 60 or re.match(r'(?i)(?:mir|dir|(?:dem |the )?(?:körper|body|meer|meerwasser|sea|seawater|ocean|toten meer|dead sea|blut|blood|urin|schweiß|erde|boden|mond)$|der welt|einem tag|my |mein)', name):
             return None
         return {'code': '', 'name': name, 'asks': asks, 'inside': bool(re.search(r'(?i)zutaten|inhaltsstoffe|ingredients|(?<!\w)drin(?!\w)|vegan|allergen', text)), 'vegan': bool(re.search(r'(?i)vegan', text))}

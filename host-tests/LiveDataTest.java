@@ -66,7 +66,7 @@ public final class LiveDataTest {
         LiveData.door = url -> { opened.add(url.toString()); return (HttpURLConnection) new URL("http://127.0.0.1:" + port + url.getFile()).openConnection(); };
 
         ok(LiveData.read(base + "/good", 0).equals("{\"name\":\"Köln\"}"), "a plain answer");
-        ok(agent.equals("GENESIS/78 (Android; private use)") && !agent.contains("@"), "the name of the app, no address of a person");
+        ok(agent.equals("LiveData/1.0 (Android; private use)"), "a plain name, nothing about the owner");
         LiveData.read(base + "/good", 0); ok(cookie.equals("null"), "no cookie goes back");
         ok(LiveData.read(base + "/latin", 0).contains("Köln") && LiveData.read(base + "/header", 0).contains("Köln"), "other alphabets of bytes");
         ok(LiveData.read(base + "/moved", 0).contains("Köln"), "a move on the same service");

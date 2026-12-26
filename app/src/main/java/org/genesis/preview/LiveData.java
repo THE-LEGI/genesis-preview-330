@@ -134,7 +134,7 @@ final class LiveData {
             HttpURLConnection c = door.open(url);
             try {
                 c.setInstanceFollowRedirects(false); c.setConnectTimeout(CONNECT); c.setReadTimeout(READ); c.setUseCaches(false);
-                c.setRequestProperty("User-Agent", "GENESIS/78 (Android; private use)"); c.setRequestProperty("Accept", "application/json, application/rss+xml, application/atom+xml, text/xml, */*;q=0.5");
+                c.setRequestProperty("User-Agent", "LiveData/1.0 (Android; private use)"); c.setRequestProperty("Accept", "application/json, application/rss+xml, application/atom+xml, text/xml, */*;q=0.5");
                 int code = c.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) { String to = c.getHeaderField("Location"); if (to == null) throw new Refused("HTTP " + code); url = new URL(url, to); continue; }
                 String type = String.valueOf(c.getContentType()).toLowerCase(Locale.ROOT);

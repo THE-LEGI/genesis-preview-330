@@ -17,7 +17,7 @@ _NO = re.compile(r"(?i)(?<!\w)(?:was ist (?:das )?wetter|what is (?:the )?weathe
                  r"im (?:" + time.MONTH + r"|sommer|winter|frühling|herbst)|in (?:summer|winter|spring|autumn|fall|" + time.MONTH + r")|1\d{3}|20[01]\d|202[0-4]|normalerweise|usually|typically|durchschnitt\w*|average|rekord\w*|record|jemals|ever)(?!\w)")
 _ASPECTS = (
     ('pollen', r'pollen\w*|heuschnupfen\w*|hay ?fever|birkenpollen|gräserpollen'),
-    ('air', r'luftqualität|luftverschmutzung|feinstaub\w*|ozonwerte?|air quality|air pollution|smog|aqi'),
+    ('air', r"luftqualität|luftverschmutzung|feinstaub\w*|ozonwerte?|air quality|air pollution|smog|aqi|wie (?:gut |schlecht |sauber )?ist (?:heute |gerade |jetzt |aktuell )?die luft(?=(?: (?:heute|gerade|jetzt|aktuell))?(?: in (?!de[rmn] |eine[rmn] )| hier| draußen| bei (?:mir|uns)|\W*$))|how(?:'s| is) the air(?=(?: (?:today|right now))?(?: in (?!the |an? )| here| outside|\W*$))"),
     ('uv', r'uv[- ]?(?:index|wert|strahlung)|sonnenbrand|sunburn|sonnencreme|sunscreen'),
     ('sun', r'sonnenuntergang\w*|sonnenaufgang\w*|sunset|sunrise|sonne (?:heute |morgen )?(?:auf|unter)|sun (?:go down|set|rise|come up)|geht (?:\w+ ){0,3}die sonne|does the sun|wird es (?:heute |morgen )?(?:dunkel|hell)|(?:get|gets) (?:dark|light)'),
     ('umbrella', r'(?:regen)?schirm|umbrella|regenjacke|raincoat|rain jacket'),
