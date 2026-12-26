@@ -13,7 +13,7 @@ SOURCE = 'https://open-meteo.com/'
 # ---- what is asked ---------------------------------------------------------------------------------------------------
 
 _NO = re.compile(r"(?i)(?<!\w)(?:was ist (?:das )?wetter|what is (?:the )?weather\W*$|unterschied|difference|entsteh\w*|warum|wieso|weshalb|why|wie kommt es|app|apps|programm\w*|code|script|skript|website|webseite|widget|funktion|api|gedicht|geschichte|poem|story|lied|song|witz|joke|"
-                 r"mars|venus|jupiter|saturn|planet\w*|klima\w*|climate|übersetz\w*|translate|bedeutet|heißt|meaning|mag|magst|liebe|love|liebst|hasse|hate|prefer|erklär\w*|explain|bauernregel\w*|bild|picture|male?|draw|wetterfrosch|"
+                 r"mars|venus|jupiter|saturn|planet\w*|klima\w*|climate|übersetz\w*|translate|bedeutet|heißt|meaning|word|wort|mag|magst|liebe|love|liebst|hasse|hate|prefer|erklär\w*|explain|bauernregel\w*|bild|picture|male?|draw|wetterfrosch|"
                  r"im (?:" + time.MONTH + r"|sommer|winter|frühling|herbst)|in (?:summer|winter|spring|autumn|fall|" + time.MONTH + r")|1\d{3}|20[01]\d|202[0-4]|normalerweise|usually|typically|durchschnitt\w*|average|rekord\w*|record|jemals|ever)(?!\w)")
 _ASPECTS = (
     ('pollen', r'pollen\w*|heuschnupfen\w*|hay ?fever|birkenpollen|gräserpollen'),

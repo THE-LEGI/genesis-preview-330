@@ -267,6 +267,17 @@ NO = '''-|de|Hallo, wie geht es dir?
 -|de|Was gibt es Neues bei dir?
 -|en|What's new with you?
 -|de|Was gibt's Neues?
+-|en|Google the euro dollar rate
+-|de|Recherchiere die Bundesliga-Tabelle
+-|en|Please search on the internet for the weather in Berlin
+-|en|research earthquakes in Japan
+-|de|Lerne im Internet über das Wetter
+-|de|Such bitte mal im Netz nach dem Wetter in Köln
+-|en|Look up the word weather
+-|en|Check this text for mistakes
+-|de|Schau dir das Bild an
+-|en|Tell me a joke about the weather
+-|de|Prüfe, ob die Milch noch gut ist
 '''
 YES = '''weather|de|Wie ist das Wetter?
 football|en|Who plays football today?
@@ -483,6 +494,20 @@ food|en|Does Oreo contain milk? ingredients of Oreo
 news|de|Was läuft heute in den Nachrichten?
 news|de|Nachrichten auf Deutsch bitte
 news|de|Was gibt es Neues in der Politik? Nachrichten
+weather|de|Schau mal nach, wie das Wetter wird
+weather|de|Schau im Internet, wie das Wetter wird
+weather|en|Look up the weather in Berlin on the internet
+weather|de|Schau nach, wie das Wetter morgen wird
+weather|de|Kannst du mal nachsehen, ob es morgen regnet?
+weather|de|Sieh nach, ob es heute noch regnet
+weather|en|Can you check the weather for tomorrow?
+weather|en|Check if it will rain tomorrow
+weather|en|Check the weather
+money|en|Check the euro dollar rate
+football|de|Schau mal nach, wie Bayern gespielt hat
+holidays|de|Finde heraus, wann die Sommerferien in NRW sind
+quakes|en|Check whether there was an earthquake in Japan
+food|en|Can you check how many calories are in Nutella?
 '''
 
 # ---- the parts -------------------------------------------------------------------------------------------------------
@@ -520,7 +545,7 @@ def questions():
         job = live.wanted(text, NOW, lang == 'de')
         ok((job['kind'] if job else '-') == kind, '%s → %s instead of %s' % (text, job, kind))
     for text, place in (('Wetter Köln', 'Köln'), ('wie wird das wetter in frankfurt am main', 'frankfurt am main'), ('Wetter in Bad Homburg vor der Höhe am Sonntag', 'Bad Homburg vor der Höhe'), ('weather in Paris, Texas', 'Paris, Texas'), ('Wetterbericht für St. Peter-Ording', 'St. Peter-Ording'), ('Kannst du mir sagen, wie das Wetter wird?', ''), ('7-Tage-Wetter Bremen', 'Bremen'),
-                        ('What time does it get dark?', ''), ('Wetter 50667', '50667'), ('Wie ist das Wetter in New York gerade?', 'New York'), ('How is the weather today?', ''), ('Wetter bei mir', ''), ('Brauch ich morgen früh in Ulm ne Jacke?', 'Ulm'), ('Wetter in der Schweiz', 'Schweiz'), ('weather at 6 pm in Dublin', 'Dublin')):
+                        ('What time does it get dark?', ''), ('Schau nach, wie das Wetter morgen wird', ''), ('Can you check the weather for tomorrow?', ''), ('Look up the weather in Paris', 'Paris'), ('Schau im Internet nach, wie das Wetter wird', ''), ('Look up the weather in Berlin on the internet', 'Berlin'), ('Schau mal, ob es morgen in Kiel regnet', 'Kiel'), ('Wetter 50667', '50667'), ('Wie ist das Wetter in New York gerade?', 'New York'), ('How is the weather today?', ''), ('Wetter bei mir', ''), ('Brauch ich morgen früh in Ulm ne Jacke?', 'Ulm'), ('Wetter in der Schweiz', 'Schweiz'), ('weather at 6 pm in Dublin', 'Dublin')):
         ok(live.wanted(text, NOW, True)['place'] == place, 'the place in: ' + text + ' → ' + live.wanted(text, NOW, True)['place'])
     ok(live.wanted('Local only: Wetter in Köln', NOW, True) is None and live.wanted('Search the web for weather in Cologne', NOW, False) is None and live.wanted('Task: weather report', NOW, False) is None, 'an order for the web or for the phone alone stays what it is')
     for text in ('Wetter in Köln', 'Wie steht der Bitcoin?', 'Wann spielt Bayern?', 'Was sind die Schlagzeilen?', 'Gab es heute ein Erdbeben?'):

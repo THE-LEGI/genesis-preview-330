@@ -59,13 +59,27 @@ def _state_of(place):
 _MINE = re.compile(r'(?i)(?<!\w)(?:in|aus|from) (?:my|meine[nmr]?|deine[nmr]?|your) (?:notes?|notizen?|berichte?n?|reports?|memory|gedächtnis|diary|tagebuch)(?!\w)|^\W*(?:never|always|niemals|von jetzt an|ab jetzt|from now on)(?!\w)')
 
 
+# The owner orders a search or a study in words: that stays one. "… on the internet" alone is no such order: the service is there too.
+_WEB = re.compile(r'(?i)(?<!\w)(?:im|aus dem|in the|on the|from the|across the) (?:internet|web|netz)(?!\w)')
+_ORDER = re.compile(r"(?i)^\W*(?:(?:bitte|please|hey|hi|hallo|gen)\W+)*(?:google\w*|recherchier\w*|research|lern\w*|learn|studier\w*|study)(?!\w)|(?<!\w)(?:such\w*|search\w*)(?!\w).{0,24}" + _WEB.pattern[4:])
+# "Schau mal nach, wie …", "Can you check if …": how it is asked, not what. What follows is the question.
+_LEAD = re.compile(r"(?i)^\W*(?:(?:bitte|please|hey|hi|hallo|gen|ok|okay)\W+)*(?:"
+                   r"(?:kannst|könntest|würdest) du\W+(?:(?:bitte|mal|kurz|mir|schnell|eben|einmal)\W+)*(?:nach(?:sehen|schauen|gucken)|schauen|gucken|sehen|prüfen|herausfinden|sagen|checken)"
+                   r"|(?:schau|guck|sieh|check|prüf)e?(?:\W+(?:doch|bitte|mal|kurz|eben|schnell|einmal))*(?:\W+nach)?|finde?\W+(?:(?:bitte|mal)\W+)*(?:raus|heraus)|(?:weißt|weisst) du|ich (?:will|möchte)(?: gern\w*| mal)* wissen"
+                   r"|(?:(?:can|could|would) you\W+(?:(?:please|quickly)\W+)*)?(?:check|look up|find out|tell me)|do you know|i(?: want|\W?d like| would like| need) to know)(?!\w)\W*(?:for me\W+)?(?:(?:if|whether|ob)\W+)?")
+
+
 def wanted(text, now, german, place=None):
     """What the owner asks a live service for: {'kind': …} or None."""
     text = ' '.join(str(text or '').split())
     if not 3 <= len(text) <= 200 or '://' in text or re.match(r'(?i)^\W*(?:local only|nur lokal|search the web|suche? (?:im|das) (?:web|internet|netz)|task|aufgabe|auftrag)\b', text):
         return None
-    if _MINE.search(text):
+    if _MINE.search(text) or _ORDER.search(text):
         return None
+    text = ' '.join(_WEB.sub(' ', text).split())
+    lead = _LEAD.match(text)
+    if lead and len(text) - lead.end() >= 5:
+        text = text[lead.end():].rstrip(' .!?') + '?'
     if _AGAIN.match(text) and _last['job'] and clock.monotonic() - _last['at'] < 600 and len(text) < 60:
         rest = _AGAIN.sub(' ', text)
         w = when.when(rest, now)
