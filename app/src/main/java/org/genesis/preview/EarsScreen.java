@@ -153,12 +153,12 @@ final class EarsScreen {
             status = new LinearLayout(a); status.setGravity(Gravity.CENTER_VERTICAL); status.setMinimumHeight(px(52)); panel.addView(status);
             says = Cards.text(a, "", Cards.DETAIL, k.text); says.setLineSpacing(0, 1.1f); says.setPadding(px(4), px(6), px(8), px(6)); status.addView(says, new LinearLayout.LayoutParams(0, -2, 1f));
             act = Cards.text(a, "", Cards.DETAIL, k.text); act.setTypeface(Cards.medium()); act.setGravity(Gravity.CENTER); act.setPadding(px(18), 0, px(18), 0); act.setMinHeight(px(44)); act.setBackground(Cards.touch(a, k, k.raised, 22)); act.setFocusable(true); status.addView(act, new LinearLayout.LayoutParams(-2, px(44)));
-            LinearLayout row = new LinearLayout(a); row.setGravity(Gravity.CENTER_VERTICAL); panel.addView(row, new LinearLayout.LayoutParams(-1, px(56)));
+            LinearLayout row = new LinearLayout(a); row.setGravity(Gravity.CENTER_VERTICAL); row.setMinimumHeight(px(56)); panel.addView(row, new LinearLayout.LayoutParams(-1, -2));
             play = key(R.drawable.ic_play_on, Lang.t("Play", "Abspielen"), v -> toggle()); play.setBackground(Cards.touch(a, k, k.accent, 24)); play.setImageDrawable(Icons.of(a, R.drawable.ic_play_on, k.onAccent, Icons.MID)); row.addView(play, new LinearLayout.LayoutParams(px(48), px(48)));
             wave = new EarsWave(a, k); LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, px(48), 1f); wl.setMarginStart(px(12)); wl.setMarginEnd(px(10)); row.addView(wave, wl);
-            LinearLayout side = new LinearLayout(a); side.setOrientation(LinearLayout.VERTICAL); side.setGravity(Gravity.CENTER); row.addView(side, new LinearLayout.LayoutParams(-2, px(48)));
+            LinearLayout side = new LinearLayout(a); side.setOrientation(LinearLayout.VERTICAL); side.setGravity(Gravity.CENTER); side.setMinimumHeight(px(48)); row.addView(side, new LinearLayout.LayoutParams(-2, -2));      // grows with large text
             clock = Cards.text(a, "0:00", Cards.LABEL, k.soft); clock.setFontFeatureSettings("tnum"); clock.setGravity(Gravity.CENTER); clock.setMinWidth(px(44)); side.addView(clock);
-            speed = Cards.text(a, "1×", Cards.LABEL, k.text); speed.setTypeface(Cards.medium()); speed.setGravity(Gravity.CENTER); speed.setMinWidth(px(44)); speed.setMinHeight(px(26)); speed.setBackground(Cards.touch(a, k, k.raised, 13)); speed.setOnClickListener(v -> faster()); side.addView(speed, new LinearLayout.LayoutParams(-2, px(26)));
+            speed = Cards.text(a, "1×", Cards.LABEL, k.text); speed.setTypeface(Cards.medium()); speed.setGravity(Gravity.CENTER); speed.setMinWidth(px(44)); speed.setMinHeight(px(26)); speed.setBackground(Cards.touch(a, k, k.raised, 13)); speed.setOnClickListener(v -> faster()); side.addView(speed, new LinearLayout.LayoutParams(-2, -2));
             wave.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar b, int at, boolean user) { if (user) clock.setText(Transcript.clock(at)); }
                 @Override public void onStartTrackingTouch(SeekBar b) { drags = true; } @Override public void onStopTrackingTouch(SeekBar b) { drags = false; if (player != null) seek(b.getProgress()); else from(b.getProgress()); }
@@ -329,7 +329,8 @@ final class EarsScreen {
             } catch (IOException | RuntimeException e) { silent(); }
         }
         private void silent() { free(); toast(Lang.t("This cannot be played here.", "Das lässt sich hier nicht abspielen.")); refresh(); }
-        private void seek(int ms) { try { if (ready) { if (Build.VERSION.SDK_INT >= 26) player.seekTo(ms, MediaPlayer.SEEK_CLOSEST); else player.seekTo(ms); } wanted = ms; wave.at(ms); place(ms, true); } catch (RuntimeException ignored) {} }
+        /** The time of a word can be a little late, so the sound begins a moment earlier and no syllable is missing. The chosen line stays marked meanwhile. */
+        private void seek(int ms) { try { if (ready) { int early = Math.max(0, ms - 250); if (Build.VERSION.SDK_INT >= 26) player.seekTo(early, MediaPlayer.SEEK_CLOSEST); else player.seekTo(early); } wanted = ms; wave.at(ms); place(ms, true); } catch (RuntimeException ignored) {} }
         private void start() {
             AudioManager am = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
             try { if (am != null) am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT); player.start(); if (pace != 1f) player.setPlaybackParams(player.getPlaybackParams().setSpeed(pace)); } catch (RuntimeException e) { silent(); return; }
@@ -341,7 +342,7 @@ final class EarsScreen {
         private void toggle() { if (playing()) pause(); else if (player != null && ready) start(); else from(Math.max(0, wanted)); }
         private void faster() { pace = pace < 1.2f ? 1.5f : pace < 1.7f ? 2f : 1f; speed.setText(pace == 1f ? "1×" : pace == 2f ? "2×" : Lang.t("1.5×", "1,5×")); speed.setContentDescription(Lang.t("Speed ", "Tempo ") + speed.getText()); try { if (playing()) player.setPlaybackParams(player.getPlaybackParams().setSpeed(pace)); } catch (RuntimeException ignored) {} }
 
-        private final Runnable beat = new Runnable() { @Override public void run() { if (gone || player == null) return; if (playing()) { int ms = position(); if (!drags) { wave.at(ms); clock.setText(Transcript.clock(ms)); } place(ms, false); } ui.postDelayed(this, playing() ? 60 : 400); } };
+        private final Runnable beat = new Runnable() { @Override public void run() { if (gone || player == null) return; if (playing()) { int ms = position(); if (!drags) { wave.at(ms); clock.setText(Transcript.clock(ms)); } if (ms >= wanted) place(ms, false); } ui.postDelayed(this, playing() ? 60 : 400); } };
         private void tick() { ui.removeCallbacks(beat); ui.post(beat); }
         /** Finds the line and the word that are heard now; the list goes along unless the owner has just moved it. */
         void place(int ms, boolean jump) {
