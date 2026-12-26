@@ -64,11 +64,6 @@ final class Guests {
         if (words < 40 || ms <= 0) return; SharedPreferences p = prefs(c); float now = words * 1000f / ms, old = p.getFloat("speed_" + id, 0); p.edit().putFloat("speed_" + id, old <= 0 ? now : old * 0.8f + now * 0.2f).apply();
     }
 
-    /** A second opinion for the open window. */
-    static Opinion opinion(Context c, Opinion.Core head, BooleanSupplier stopped, java.util.function.Consumer<String> line) {
-        return new Opinion(head, new QuietHands(c) { @Override public boolean windowOpen() { return true; } }, stopped, line);
-    }
-
     /** The weights of a guest, every byte checked when they lie on the card. Null: they are not what they were. */
     static File ready(Context c, GuestStore.Guest g, File weights, BooleanSupplier stop) throws IOException { return GuestStore.sound(dir(c), g, weights, !onPhone(c, weights), stop) ? weights : null; }
 

@@ -12,7 +12,7 @@ import org.json.JSONObject;
  *
  * A new message of the owner goes first and never waits for a guest: {@link #giveWay} ends this after the current word, and she gets the rest by herself later.
  * Everything runs on the thread that calls {@link #words}; giveWay and stop may come from any thread and return at once.
- * Made by {@link Guests#opinion}. No Android in here, so it is tested on a computer.
+ * No Android in here, so it is tested on a computer.
  */
 final class Opinion {
     /** Her head: the Python side. */

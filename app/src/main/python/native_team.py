@@ -516,7 +516,7 @@ def outcome(core, o, leader=None, look=False, shown=True):
     if end in ('differ', 'open') and look:
         import native_research as research
         try:
-            out['look'] = research.query_text(core, o['q']); text += w(' I look it up.', ' Ich schaue nach.')
+            out['look'] = research.query_text(core, o['q']); text += ('\n' if '\n' in text else ' ') + w('I look it up.', 'Ich schaue nach.')
         except ValueError:
             pass
     return {**out, 'start': start, 'end': end, 'text': text}

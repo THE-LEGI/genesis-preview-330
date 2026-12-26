@@ -223,7 +223,7 @@ def opinion_checks():
     ok('error' in call('team', op='right', n=999, who='guest') and 'error' in call('team', op='right', n=top['n'], who='me'), 'nothing else is taken')
     # Web access is on: a disagreement is looked up.
     assert call('research_online', enabled=True, confirmed=True).get('research_online'); r = run_opinion(Models(['Sydney'], ['Canberra']), text='Bist du sicher?', can={**CAN, 'web': True})
-    ok(r['look'] == 'Wie heißt die Hauptstadt von Australien?' and 'Ich schaue nach' in r['text'], 'with web access the open question goes to the web: ' + r['look'])
+    ok(r['look'] == 'Wie heißt die Hauptstadt von Australien?' and r['text'].endswith(' Mal)\nIch schaue nach.'), 'with web access the open question goes to the web: ' + r['look'])
     import native_look as look
     turn = r['doubt']['turn']; ok(r['doubt'] == {'turn': turn, 'alone': True} and team.notes(core, turn)[look.UNSURE] == 5 and [x for x in b._native_history(9) if x['id'] == turn][0]['unsure'] == 5, 'the answer it is about is marked as not sure: right in about 5 of 10 cases')
     a = call('look', op='begin', turn=turn); ok(a['op'] == 'web' and a['queries'] == ['Wie heißt die Hauptstadt von Australien?'], 'so the window can look it up like every answer she is not sure of'); call('look', op='drop')
