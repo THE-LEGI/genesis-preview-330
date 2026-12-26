@@ -5,9 +5,12 @@ public final class Update37Test {
     static int n;
     static void ok(boolean value, String label) { if (!value) throw new AssertionError(label); n++; System.out.println("PASS " + label); }
     public static void main(String[] a) {
-        for (String t : new String[]{"Show me all videos", "Zeig mir alle Videos", "Welche Sounds gibt es auf der Seite?", "Zeig mir die Musik der Seite", "list the audio of this page", "Gib mir alle Lieder", "Finde die Videos auf der Seite", "Which songs are on the page?", "Zeig mir alle Medien"})
+        for (String t : new String[]{"Show me all videos", "Zeig mir alle Videos", "Welche Sounds gibt es auf der Seite?", "Zeig mir die Musik der Seite", "list the audio of this page", "Gib mir alle Lieder", "Finde die Videos auf der Seite", "Which songs are on the page?", "Zeig mir alle Medien",
+            "Show me the videos", "Zeig mir die Videos", "Find all videos", "List the sounds", "Welche Videos sind auf dieser Seite?"})
             ok(PagePictures.wantsMedia(t), "asks for the video and sound list: " + t);
-        for (String t : new String[]{"Erstelle ein Video über Katzen", "Mach mir Musik", "Zeig mir alle Bilder", "Wie geht es dir?", "Zeig mir Kochvideos auf YouTube", "Suche auf YouTube nach Musik", "show me https://example.org/videos", "Was ist ein Video?", ""})
+        for (String t : new String[]{"Erstelle ein Video über Katzen", "Mach mir Musik", "Zeig mir alle Bilder", "Wie geht es dir?", "Zeig mir Kochvideos auf YouTube", "Suche auf YouTube nach Musik", "show me https://example.org/videos", "Was ist ein Video?", "",
+            // Update 78: questions about the world, although a page was read before
+            "What music is good for studying?", "Which movies should I watch?", "Welche Filme sind gut?", "Welche Musik hilft beim Lernen?", "What are the best songs of all time?", "Show me a funny video", "Find a good movie for tonight", "Give me music", "Gib mir Musik zum Lernen", "What is media literacy?", "Suche Lieder für eine Hochzeit", "Show me videos about cooking", "Which song is this?", "What sound does a fox make?"})
             ok(!PagePictures.wantsMedia(t), "is not a request for the list: " + t);
         ok(!PagePictures.wantsGallery("Zeig mir alle Videos") && !PagePictures.wantsMedia("Zeig mir alle Bilder"), "pictures and videos are separate lists");
         ok(PagePictures.mediaNumber("2", 5, true) == 2 && PagePictures.mediaNumber("#4", 5, true) == 4 && PagePictures.mediaNumber("2", 5, false) == 0, "a bare number counts only right after the list");

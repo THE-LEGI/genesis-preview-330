@@ -14,8 +14,8 @@ final class OneNotice {
     private OneNotice() {}
     static final int ID = 27001;
     /** Most important first. */
-    static final int STUDIO = 0, WORK = 1, SESSION = 2;
-    private static final Notification[] SLOTS = new Notification[3];
+    static final int STUDIO = 0, WORK = 1, SESSION = 2, OWN = 3;      // Update 78: OWN = her own work while Gen is closed
+    private static final Notification[] SLOTS = new Notification[4];
 
     /** Remembers what this part wants to show and returns what is shown now (for startForeground). */
     static synchronized Notification top(int slot, Notification mine) {
@@ -80,5 +80,7 @@ final class OneNotice {
         } catch (RuntimeException ignored) {}
     }
 
+    /** Update 78: she is making or finishing something for the owner. Her own work waits for that. */
+    static synchronized boolean busy() { return SLOTS[STUDIO] != null || SLOTS[WORK] != null; }
     static synchronized int active() { int n = 0; for (Notification x : SLOTS) if (x != null) n++; return n; }
 }

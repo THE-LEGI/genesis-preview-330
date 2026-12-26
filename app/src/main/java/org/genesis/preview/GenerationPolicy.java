@@ -52,6 +52,8 @@ final class GenerationPolicy {
     /** Fixed settings for the speed test so results are comparable between models and phones. */
     /** Update 31 creations (documents, game and video plans, tools): long output, moderate creativity, no private reasoning. */
     static GenerationPolicy creation(int tokens,int seconds){return new GenerationPolicy(Math.max(128,Math.min(2048,tokens)),Math.max(60,Math.min(1200,seconds)),Task.CREATIVE,0.6f,0);}
+    /** Update 78, her own work: her head decides about room, time, temperature and private reasoning for every step; here only the limits of the engine hold. */
+    static GenerationPolicy work(int tokens,int seconds,float temperature,int think){return new GenerationPolicy(Math.max(16,Math.min(2048,tokens)),Math.max(30,Math.min(1200,seconds)),Task.GENERAL,Float.isNaN(temperature)?0.6f:Math.max(0f,Math.min(1.5f,temperature)),Math.max(0,Math.min(4096,think)));}
     static GenerationPolicy benchmark(){return new GenerationPolicy(128,180,Task.GENERAL,0.2f,0);}
     // Measured on Qwen3-0.6B: fills all 128 tokens; a comma list let small models stop after ~18 tokens.
     static final String BENCHMARK_PROMPT="Write the numbers from 1 to 60 as words, one per line, without skipping any.";

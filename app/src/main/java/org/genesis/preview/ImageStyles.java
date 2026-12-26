@@ -122,17 +122,16 @@ final class ImageStyles {
     }
 
     /**
-     * Combines the description, the style and the model. Checks run on the owner's own words together with the style,
-     * so a style can never hide a blocked request and a harmless description stays suitable for everyone unless a mature style
-     * was chosen.
+     * Combines the description, the style and the model. Checks run on the owner's own words together with the style and the
+     * "Avoid" text ({@code extraNegative}), so neither can hide a blocked request, and a harmless description stays suitable for
+     * everyone unless a mature style was chosen.
      */
     static Recipe recipe(ImageCatalog.Pack pack, Style style, String prompt, String extraNegative, boolean fromPhoto) {
         Style st = style == null ? STYLES.get(0) : style;
         String text = prompt == null ? "" : prompt.trim();
-        String refusal = ImagePolicy.refusal(text, fromPhoto, st.adult);
-        if (refusal != null) return new Recipe(refusal, "", "", st.adult);
-        boolean adult = st.adult || ImagePolicy.mature(text);
-        StringBuilder pos = new StringBuilder(ImagePolicy.positive(text, adult));
+        ImagePolicy.Verdict checked = ImagePolicy.check(text, extraNegative, fromPhoto, st.adult);
+        if (checked.refusal != null) return new Recipe(checked.refusal, "", "", checked.grown());
+        StringBuilder pos = new StringBuilder(ImagePolicy.positive(text, checked.grown()));
         if (!st.positive.isEmpty()) pos.append(", ").append(st.positive);
         StringBuilder extra = new StringBuilder(st.negative);
         if (pack != null && pack.anime()) {
@@ -140,11 +139,8 @@ final class ImageStyles {
             if (extra.length() > 0) extra.append(", ");
             extra.append(ANIME_NEGATIVE);
         }
-        if (extraNegative != null && !extraNegative.trim().isEmpty()) {
-            if (extra.length() > 0) extra.append(", ");
-            extra.append(extraNegative.trim());
-        }
-        return new Recipe(null, pos.toString(), ImagePolicy.negative(text, extra.toString(), adult), adult);
+        if (!checked.avoid.isEmpty()) { if (extra.length() > 0) extra.append(", "); extra.append(checked.avoid); }
+        return new Recipe(null, pos.toString(), ImagePolicy.negative(checked.level, checked.young, extra.toString()), checked.grown());
     }
 
     /** The pack a style should use: the anime model for anime styles when it is installed, otherwise the photo model. */

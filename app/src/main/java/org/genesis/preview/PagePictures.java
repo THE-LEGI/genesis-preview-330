@@ -13,16 +13,34 @@ final class PagePictures {
     private static final String WORD = "(?:pictures?|images?|photos?|pics?|bilder[n]?|bild|fotos?|grafiken|abbildungen)";
     private static final String WORDS = "(?:pictures|images|photos|pics|bilder[n]?|fotos|grafiken|abbildungen)";
     private static final Pattern PAGE = Pattern.compile("\\b(?:page|site|website|link|seite|webseite|internetseite)\\b");
-    private static final Pattern SHOW = Pattern.compile("(?:^|\\b)(?:show|list|give|display|zeig\\w*|liste\\w*|gib\\w*|welche|which|what)\\b.{0,40}\\b" + WORDS + "\\b");
+    private static final Pattern SHOW = asking("show|list|give|display|zeig\\w*|liste\\w*|gib\\w*|welche|which|what", WORDS);
     private static final Pattern LOOK = Pattern.compile("(?:^|\\b)(?:look at|describe|analy[sz]e|sieh\\w*|schau\\w*|beschreib\\w*|analysier\\w*)\\b.{0,30}\\b(?:all|alle|every|jedes|sämtliche)\\b.{0,20}\\b" + WORD + "\\b");
     private static final Pattern NUMBER = Pattern.compile("^(?:(?:please|bitte|gib mir|give me|show me|zeig mir|send me|schick mir|ich will|i want|and|und)\\s+)*(?:(?:the|das|die|den)\\s+)?(?:(?:picture|image|photo|pic|bild|foto|number|nummer|nr\\.?|no\\.?|#)\\s*)*#?(\\d{1,3})\\.?(?:\\s+(?:please|bitte))?[.!]?$");
+
+    private static Pattern asking(String verbs, String words) { return Pattern.compile("(?:^|\\b)(" + verbs + ")\\b(.{0,40}?)\\b" + words + "\\b(.*)$"); }
+    private static final Pattern PAGE_WORD = Pattern.compile("\\b(?:page|site|website|webpage|link|article|seite|webseite|internetseite|artikels?)\\b");
+    /** Words that may still follow the request: "Zeig mir die Bilder bitte noch mal an", "… you saw", "…, die du gesehen hast". */
+    private static final Pattern END = Pattern.compile("(?:[\\s,]*(?:please|bitte|now|jetzt|here|hier|again|noch\\s?mal|nochmal|mal|auf|an|there|da|dort|(?:that\\s+)?you\\s+(?:saw|found|have\\s+seen)|(?:die\\s+)?du\\s+(?:gesehen|gefunden)\\s+hast))*\\s*[.!?]*");
+    /** Update 78: the list of the page she read, or a question about the world? "What pictures did Van Gogh paint?" and "Show me pictures of cats" are the latter,
+     *  "Show me all pictures", "Zeig mir die Bilder" and "Which pictures did you see?" the former. */
+    private static boolean meansPage(Matcher m, String text, boolean seen) {
+        String verb = m.group(1), between = " " + m.group(2) + " ", after = m.group(3); boolean question = verb.matches("welche\\w*|which|what");
+        if (PAGE_WORD.matcher(question ? after : text).find()) return true;
+        boolean remembered = seen && text.matches(".*\\b(?:gesehen|gefunden|seen|saw|found|did\\s+you\\s+see)\\b.*");
+        boolean ofOther = after.matches("\\s+(?:of|von|vom|about|über|with|mit|from|aus|by|for|für|zum|zur|zu|to|where|in|im|on|auf|at|that|which|die|der|das|den|wo)\\s+\\S.*");
+        if (between.matches(".*\\s(?:all|alle|every|jedes|sämtliche|saemtliche)\\s.*")) return !ofOther || remembered;
+        if (question) return remembered;
+        if (verb.matches("find|finde?|such\\w*") || !END.matcher(after).matches()) return false;
+        if (verb.matches("give|gib\\w*")) return between.matches(".*\\s(?:the|these|those|its|die|diese|ihre)\\s.*");
+        return !between.matches(".*\\s(?:a|an|ein|eine|einen|another|noch)\\s.*");
+    }
 
     private static String norm(String text) { return text == null ? "" : text.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " "); }
 
     /** "Show me all pictures", "Zeig mir die Bilder", "Welche Bilder hast du gesehen?" */
     static boolean wantsGallery(String text) {
         String t = norm(text);
-        return t.length() <= 120 && !t.contains("http") && SHOW.matcher(t).find() && !wantsLookAll(text) && !t.matches(".*\\b(?:create|make|generate|draw|erstell\\w*|mal\\w*|generier\\w*|zeichne\\w*)\\b.*");
+        Matcher m = SHOW.matcher(t); return t.length() <= 120 && !t.contains("http") && m.find() && meansPage(m, t, true) && !wantsLookAll(text) && !t.matches("(?:bitte )?mal\\b.*|.*\\b(?:create|make|generate|draw|erstell\\w*|mal(?:e|en|st|t)|generier\\w*|zeichne\\w*)\\b.*");
     }
 
     /** The request names a web page, so a hint is better than a guess when no page was read yet. */
@@ -79,13 +97,13 @@ final class PagePictures {
     }
 
     private static final String MEDIA = "(?:videos?|clips?|filme?|movies?|sounds?|töne|ton|audios?|audiodateien|lieder|songs?|musik|music|tracks?|medien|media|aufnahmen|recordings?)";
-    private static final Pattern SHOW_MEDIA = Pattern.compile("(?:^|\\b)(?:show|list|give|display|find|zeig\\w*|liste\\w*|gib\\w*|finde?|such\\w*|welche|which|what)\\b.{0,40}\\b" + MEDIA + "\\b");
+    private static final Pattern SHOW_MEDIA = asking("show|list|give|display|find|zeig\\w*|liste\\w*|gib\\w*|finde?|such\\w*|welche|which|what", MEDIA);
     private static final Pattern MEDIA_NUMBER = Pattern.compile("^(?:(?:please|bitte|gib mir|give me|show me|zeig mir|send me|schick mir|ich will|i want|lade|lad|download|öffne|open|spiel|spiele|play|and|und)\\s+)*(?:(?:the|das|die|den)\\s+)?(?:(?:video|clip|film|sound|ton|audio|lied|song|track|titel|datei|file|eintrag|entry|number|nummer|nr\\.?|no\\.?|#)\\s*)*#?(\\d{1,3})\\.?(?:\\s+(?:herunter|runter|ab|please|bitte))*[.!]?$");
 
     /** "Show me all videos", "Welche Sounds gibt es auf der Seite?", "Zeig mir die Musik". */
     static boolean wantsMedia(String text) {
         String t = norm(text);
-        return t.length() <= 120 && !t.contains("http") && SHOW_MEDIA.matcher(t).find() && !t.matches(".*\\b(?:create|make|generate|erstell\\w*|generier\\w*|mach\\w*)\\b.*") && !t.matches(".*\\b(?:auf|on|bei|in)\\s+youtube\\b.*");
+        Matcher m = SHOW_MEDIA.matcher(t); return t.length() <= 120 && !t.contains("http") && m.find() && meansPage(m, t, false) && !t.matches(".*\\b(?:create|make|generate|erstell\\w*|generier\\w*|mach\\w*)\\b.*") && !t.matches(".*\\b(?:auf|on|bei|in)\\s+youtube\\b.*");
     }
 
     /** The entry of the video and sound list the owner named, 0 for none, -1 for a number outside the list. */

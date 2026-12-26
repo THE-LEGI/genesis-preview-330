@@ -65,6 +65,22 @@ public final class GenSocketTest {
         new Thread(() -> { try (Socket s = not.accept()) { s.getInputStream().read(new byte[2048]); s.getOutputStream().write("HTTP/1.1 403 Forbidden\r\n\r\n".getBytes()); s.getOutputStream().flush(); Thread.sleep(300); } catch (Exception ignored) {} }).start();
         refused = false; try (GenSocket ws = new GenSocket("127.0.0.1", not.getLocalPort(), "/", false)) { ws.connect(3000); } catch (java.io.IOException e) { refused = true; }
         ok(refused, "a server that says no is not treated as connected");
+        // Update 78: another thread can end a waiting connection at once, and nothing stays open when the start fails.
+        final ServerSocket quiet = new ServerSocket(0); final boolean[] ended = {false};
+        Thread q = new Thread(() -> { try (Socket s = quiet.accept()) {
+            StringBuilder head = new StringBuilder(); int c; while ((c = s.getInputStream().read()) >= 0) { head.append((char) c); if (head.toString().endsWith("\r\n\r\n")) break; }
+            String key = null; for (String l : head.toString().split("\r\n")) if (l.startsWith("Sec-WebSocket-Key:")) key = l.substring(18).trim();
+            s.getOutputStream().write(("HTTP/1.1 101 X\r\nSec-WebSocket-Accept: " + GenSocket.accept(key) + "\r\n\r\n").getBytes()); s.getOutputStream().flush(); s.setSoTimeout(5000); ended[0] = s.getInputStream().read() < 0;
+        } catch (Exception ignored) {} }); q.start();
+        final GenSocket waiting = new GenSocket("127.0.0.1", quiet.getLocalPort(), "/", false); waiting.connect(3000); waiting.timeout(20000);
+        final long begin = System.nanoTime(); new Thread(() -> { try { Thread.sleep(200); } catch (InterruptedException ignored) {} waiting.cut(); }).start();
+        boolean woke = false; try { waiting.read(); } catch (java.io.IOException e) { woke = true; } long took = (System.nanoTime() - begin) / 1000000L; waiting.close(); q.join(6000);
+        ok(woke && took < 3000, "cut() wakes a waiting read (" + took + " ms)"); ok(ended[0], "the other side sees the end");
+        final ServerSocket plain = new ServerSocket(0); final boolean[] gone = {false};
+        Thread p = new Thread(() -> { try (Socket s = plain.accept()) { s.setSoTimeout(5000); byte[] b = new byte[4096]; int k = s.getInputStream().read(b); s.getOutputStream().write("this is no certificate".getBytes()); s.getOutputStream().flush(); while (k >= 0) k = s.getInputStream().read(b); gone[0] = true; } catch (Exception e) { gone[0] = e instanceof java.net.SocketException; } }); p.start();
+        refused = false; GenSocket tls = new GenSocket("127.0.0.1", plain.getLocalPort(), "/", true); try { tls.connect(3000); } catch (java.io.IOException e) { refused = true; }
+        p.join(6000); ok(refused && gone[0], "a failed start of the encryption closes the connection");
+        refused = false; GenSocket early = new GenSocket("127.0.0.1", quiet.getLocalPort(), "/", false); early.cut(); try { early.connect(3000); } catch (java.io.IOException e) { refused = true; } ok(refused, "stopped before it began: no connection is made");
         System.out.println("PASS GenSocket " + n + " checks");
     }
 }

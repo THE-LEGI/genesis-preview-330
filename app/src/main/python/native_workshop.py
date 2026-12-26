@@ -100,9 +100,16 @@ _RULES = ('Rules: plain JavaScript, one function run(input) that takes a string 
           'Write exactly 3 different tests, then the word END. Work each expected output out by hand, step by step, before you write it down.')
 
 
-def program_prompt(request, owner_tests=(), language='en'):
+def _head(request, owner_tests=(), language='en', known=None, hint=''):
+    """The same beginning for the first answer, every repair and every fresh try, so the engine reads it only once (Update 78)."""
     fixed = ('\nThe person gave these examples. They must pass exactly; do not change them:\n' + _tests_text(owner_tests) + '\n') if owner_tests else ''
-    return ('Write a small program.\n' + _FORMAT + _RULES + fixed + '\nWrite NAME and ABOUT in ' + _lang(language) + '.\nTask: ' + _request(request))
+    shown = ('\nA program of yours that is proven to work for this similar task: ' + _show(str(known.get('task', '')))[:300] + '\n```js\n' + known['code'][:3000] + '\n```\nUse what fits and change what is different.\n') if known and known.get('code') else ''
+    return ('Write a small program.\n' + _FORMAT + _RULES + ('\n' + ' '.join(str(hint).split())[:300] if hint else '') + shown + fixed
+            + '\nWrite NAME and ABOUT in ' + _lang(language) + '.\nTask: ' + _request(request))
+
+
+def program_prompt(request, owner_tests=(), language='en', known=None, hint=''):
+    return _head(request, owner_tests, language, known, hint)
 
 
 def _code(draft, tag):
@@ -220,9 +227,9 @@ def program_html(spec):
     """The page for the sealed box. A syntax error in her code is caught and reported as a failed run, with its message."""
     code = spec['code'].replace('</', '<\\/')
     return ('<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + creations._CSP + '"></head><body>'
-            '<script>"use strict";window.__genesisErr="";window.onerror=function(m,s,l){window.__genesisErr=String(m)+(l?" (line "+l+")":"");return true;};'
+            '<script>"use strict";window.__genesisErr="";window.onerror=function(m,s,l){window.__genesisErr=String(m)+(l>1?" (line "+(l-1)+")":"");return true;};'
             'window.__genesisRun=function(input){if(typeof run!=="function")return JSON.stringify({ok:false,out:"The code did not load: "+(window.__genesisErr||"function run is missing")});'
-            'try{var r=run(String(input));return JSON.stringify({ok:true,out:String(r)});}catch(e){return JSON.stringify({ok:false,out:"Error: "+String(e&&e.message||e)});}};</script>'
+            'try{var r=run(String(input));return JSON.stringify({ok:true,out:String(r)});}catch(e){var q=String(e&&e.stack||"").match(/:(\\d+):\\d+/);return JSON.stringify({ok:false,out:"Error: "+String(e&&e.message||e)+(q&&q[1]>1?" (line "+(q[1]-1)+")":"")});}};</script>'
             '<script>\n' + code + '\n</script></body></html>')
 
 
@@ -240,7 +247,7 @@ def judge(spec, results):
     return {'passed': len(tests) - len(failures), 'total': len(tests), 'rows': rows, 'failures': failures}
 
 
-def program_repair_prompt(request, spec, failures=(), problem='', owner_tests=(), language='en', again=False):
+def program_repair_prompt(request, spec, failures=(), problem='', owner_tests=(), language='en', again=False, known=None, hint=''):
     """What failed, with her own code, so the next answer fixes it."""
     lines = []
     for f in list(failures)[:6]:
@@ -253,11 +260,10 @@ def program_repair_prompt(request, spec, failures=(), problem='', owner_tests=()
                 + ('What went wrong before:\n' + '\n'.join(lines[:3]) + '\n' if lines else '') + _FORMAT + _RULES
                 + ('\nThe person gave these examples. They must pass exactly; do not change them:\n' + _tests_text(owner_tests) if owner_tests else '')
                 + '\nWrite NAME and ABOUT in ' + _lang(language) + '.\nTask: ' + _request(request))
-    code = ('\nYour program so far:\n```js\n' + spec['code'][:9000] + '\n```\n') if spec and spec.get('code') else '\n'
-    fixed = ('The person gave these examples. They must pass exactly; do not change them:\n' + _tests_text(owner_tests) + '\n') if owner_tests else ''
-    return ('You wrote a program and it was run. It is not right yet.\n' + what + '\n' + code + fixed +
-            'Find the cause. If the program is wrong, fix the program. If one of your own tests expected the wrong output, correct that test; do not bend the program to a wrong test. '
-            'Then write the whole corrected answer again.\n' + _FORMAT + _RULES + '\nWrite NAME and ABOUT in ' + _lang(language) + '.\nTask: ' + _request(request))
+    code = ('Your program so far:\n```js\n' + spec['code'][:9000] + '\n```\n') if spec and spec.get('code') else ''
+    return (_head(request, owner_tests, language, known, hint) + '\n\nYou already wrote a program for this task, and it is not right yet.\n' + code + what
+            + '\nFind the cause. If the program is wrong, fix the program. If one of your own tests expected the wrong output, correct that test; do not bend the program to a wrong test. '
+            'Then write the whole corrected answer again, in the same form.')
 
 
 def program_change_prompt(spec, wish, language='en'):

@@ -1,0 +1,185 @@
+package org.genesis.preview;
+
+import android.content.Context;
+import android.os.Process;
+import android.os.SystemClock;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Update 78: her hands while no window of Gen is open: the local model, public pages read as text, and a sealed page for her
+ * own programs. Each call blocks the thread of her loop. While the model works a watcher looks after the phone every second,
+ * because the engine itself says nothing while it loads or reads.
+ *
+ * While the owner uses the phone she is quiet: two threads that always give way to other apps, and weights that stay in the file.
+ * Only when the owner wrote to her and waits for the reply, she is as fast as in the chat.
+ */
+class QuietHands implements Hands {
+    private static final long WEB_MS = 5 * WorkRules.MINUTE, LAST_PAGE_MS = 20_000L;
+    private static final long MB = 1024 * 1024;
+    /** Android's scale from -20 to 19: 0 is normal; with 9 other apps get about seven times as much computing time when both want it. */
+    private static final int POLITE = 9;
+
+    /** The model in memory was loaded the gentle way. That is slower when it reads, so the chat loads it anew. */
+    private static volatile boolean loadedGently;
+    static boolean loadedGently() { return loadedGently && NativeChat.AVAILABLE; }
+    static void forgotten() { loadedGently = false; }
+
+    final Context c;
+    Head head = Head.PYTHON;                    // only asked which model is installed
+    private final QuietBox box;
+    private final Object step = new Object();
+    private boolean stopped, modelRuns;         // guarded by step
+    private volatile boolean owner;             // the owner waits for this step
+    private String cut = "";                    // guarded by step: why the watcher ended the model
+    private AtomicBoolean reading;              // guarded by step: true ends the pages that are being read
+    private String checked = "", called = ""; private boolean usable;
+
+    QuietHands(Context context) { c = context.getApplicationContext(); box = new QuietBox(c); }
+
+    @Override public void ready(boolean forOwner) { synchronized (step) { stopped = false; cut = ""; } owner = forOwner; box.ready(); }
+    @Override public void stop() {
+        synchronized (step) { stopped = true; if (modelRuns) NativeChat.cancel(); if (reading != null) reading.set(true); step.notifyAll(); }
+        box.stop();
+    }
+    @Override public JSONObject can() {
+        try { return new JSONObject().put("ask", file() != null).put("web", SelfWork.web(c)).put("run", android.os.Build.VERSION.SDK_INT < 26 || android.webkit.WebView.getCurrentWebViewPackage() != null); }
+        catch (JSONException e) { return new JSONObject(); }
+    }
+
+    // ---- the model ----
+
+    @Override public String model() { return file() == null ? "" : called; }
+    /** The installed model, or null. Her head is asked once per file, not before every step. */
+    private File file() {
+        if (!NativeChat.AVAILABLE) return null;
+        File file = ModelStore.slot(new File(new File(c.getFilesDir(), "genesis-preview"), "native-model")); if (!file.isFile()) return null;
+        String mark = file.length() + ":" + file.lastModified();
+        if (!mark.equals(checked)) try {
+            JSONObject m = head.ask("model_info", new JSONObject());
+            usable = !m.has("error") && m.optBoolean("installed") && m.optBoolean("compatible_candidate"); called = m.optString("name"); if (called.isEmpty()) called = file.getName(); checked = mark;
+        } catch (Exception e) { return null; }
+        return usable ? file : null;
+    }
+
+    @Override public Answer ask(JSONObject s) throws Failed {
+        File file = file(); if (file == null) throw new Failed("no_model", "no usable model is installed");
+        String path = file.getAbsolutePath(); WorkRules.Now now = SelfWork.now(c); boolean quiet = now.screenOn && !owner;
+        boolean gentle = quiet || now.heat >= WorkRules.WARM || SelfWork.gentle(c), warm = NativeChat.cached(path);
+        if (warm && loadedGently && !gentle) { NativeChat.release(); warm = false; now = SelfWork.now(c); }       // the phone is free now: the fast way is worth loading it again
+        if (now.memoryShort || !warm && !WorkRules.roomFor(file.length() / MB, now.freeMb, now.screenOn)) { NativeChat.release(); throw new Failed("memory", now.freeMb + " MB free"); }
+        boolean tight = now.freeMb < 768; int[] threads = GenerationPolicy.threads(SelfWork.allowedCores(), quiet, now.heat >= WorkRules.WARM, tight);
+        GenerationPolicy policy = GenerationPolicy.work(s.optInt("tokens", 400), s.optInt("seconds", 300), (float) s.optDouble("temperature", 0.6), s.optInt("think", 0));
+        int kv = GenerationPolicy.kvBudgetMb(now.freeMb * MB, file.length(), warm, tight); String[] before = history(s.optJSONArray("history"), tight);
+        if (!warm) loadedGently = gentle;
+        final int[] last = {3, 0}; long start = SystemClock.elapsedRealtime(); Thread watcher = new Thread(this::watch, "genesis-watch");
+        synchronized (step) {
+            if (stopped) throw new Failed("stopped", "");
+            NativeChat.resetCancel(); modelRuns = true;                                  // from here on stop() and the watcher end the model
+        }
+        String mine = name(); int polite = quiet ? POLITE : 0; pace(mine, polite); worker = mine; manner = polite;
+        watcher.start();
+        try {
+            NativeChat.next(s.optInt("seed", 0), gentle);
+            NativeChat.Progress note = (bytes, stage, tokens, millis, reused, cached) -> { if (stage >= 2) { last[0] = stage; last[1] = tokens; } };
+            String raw = NativeChat.askForm(path, s.optString("prompt"), before, s.optString("system", NativeChat.DEFAULT_SYSTEM), threads[0], threads[1], policy, kv, s.optString("grammar"), note);
+            Answer a = new Answer(); a.text = Reasoning.answer(raw).trim(); a.finish = last[0] >= 3 ? GenerationPolicy.finish(last[0]) : ""; a.tokens = last[1];
+            a.millis = SystemClock.elapsedRealtime() - start; a.sure = NativeChat.sureness();
+            return a;
+        } catch (IllegalStateException e) {
+            synchronized (step) { if (stopped) throw new Failed("stopped", ""); if (!cut.isEmpty()) { if (cut.equals("memory")) NativeChat.release(); throw new Failed(cut, "after " + (SystemClock.elapsedRealtime() - start) / 1000 + " s"); } }
+            String why = String.valueOf(e.getMessage());                                 // a fixed sentence of the engine, never content
+            throw new Failed(why.contains("time limit") || why.contains("Time limit") ? "time" : why.contains("RAM") || why.contains("allocation") ? "memory" : "error", why);
+        } finally {
+            synchronized (step) { modelRuns = false; NativeChat.resetCancel(); step.notifyAll(); }
+            if (manner != 0) pace(mine, 0);
+        }
+    }
+
+    /**
+     * What was said before, in whole pairs of question and answer. The oldest ones go first when it gets too long. A list that
+     * names who speaks (user, text, assistant, text …) is understood too.
+     */
+    static String[] history(JSONArray a, boolean tight) {
+        List<String> all = new ArrayList<>(); int size = a == null ? 0 : a.length(); boolean named = size > 1;
+        for (int i = 0; i < size; i += 2) named &= "user".equals(a.optString(i)) || "assistant".equals(a.optString(i));
+        for (int i = named ? 1 : 0; i < size; i += named ? 2 : 1) if (!named || "user".equals(a.optString(i - 1)) == (all.size() % 2 == 0)) all.add(a.optString(i));
+        int n = all.size() / 2 * 2; String[] h = all.subList(Math.max(0, n - 32), n).toArray(new String[0]);
+        return GenerationPolicy.trimBytes(h, GenerationPolicy.historyBudget("adaptive", false, false, tight));
+    }
+
+    private volatile String worker = ""; private volatile int manner;
+
+    /** Every second while the model works: does the phone still have room, is it cool enough, does the owner need it? */
+    private void watch() {
+        while (true) {
+            synchronized (step) {
+                if (modelRuns) try { step.wait(1000); } catch (InterruptedException e) { return; }
+                if (!modelRuns) return;
+            }
+            WorkRules.Now now = SelfWork.now(c);
+            String why = !windowOpen() && now.open || now.heat >= WorkRules.TOO_HOT ? "stopped" : now.memoryShort ? "memory" : "";
+            synchronized (step) {
+                if (!modelRuns) return;
+                if (!why.isEmpty() && cut.isEmpty()) { cut = why; NativeChat.cancel(); }
+                // The owner took the phone in the middle of a step: she gives way at once and does not lose what she has written.
+                int polite = now.screenOn && !owner ? POLITE : 0; if (polite != manner) { manner = polite; pace(worker, polite); }
+            }
+        }
+    }
+
+    /** Sets the priority of the thread that works and of all threads the engine made for it; those carry its name. */
+    private static void pace(String name, int priority) {
+        String[] all = new File("/proc/self/task").list();
+        for (int i = 0; all != null && i < all.length; i++) try (BufferedReader r = new BufferedReader(new FileReader("/proc/self/task/" + all[i] + "/comm"))) {
+            if (name.equals(r.readLine())) Process.setThreadPriority(Integer.parseInt(all[i]), priority);
+        } catch (java.io.IOException | RuntimeException ignored) {}
+    }
+    /** The name of this thread as the system knows it, at most 15 letters. */
+    private static String name() { try (BufferedReader r = new BufferedReader(new FileReader("/proc/self/task/" + Process.myTid() + "/comm"))) { return String.valueOf(r.readLine()); } catch (java.io.IOException | RuntimeException e) { return "?"; } }
+
+    // ---- pages ----
+
+    @Override public JSONArray web(List<String> queries, int perQuery) throws Failed {
+        if (!SelfWork.web(c)) throw new Failed("network", "");
+        final AtomicBoolean end = new AtomicBoolean(); final JSONArray[] pages = new JSONArray[1];
+        synchronized (step) { if (stopped) throw new Failed("stopped", ""); reading = end; }
+        // A thread of its own: a page that does not answer can take half a minute, and Stop must not wait for it.
+        Thread t = new Thread(() -> {
+            JSONArray got; try { got = pages(queries, perQuery, end); } catch (RuntimeException | LinkageError e) { got = new JSONArray(); }
+            synchronized (step) { pages[0] = got; step.notifyAll(); }
+        }, "genesis-read");
+        t.start();
+        long limit = SystemClock.elapsedRealtime() + WEB_MS;
+        synchronized (step) {
+            try {
+                while (pages[0] == null && !stopped) {
+                    long left = limit - SystemClock.elapsedRealtime();
+                    if (left <= 0) { if (end.getAndSet(true)) break; limit += LAST_PAGE_MS; continue; }      // the time is over: what was read so far still counts
+                    step.wait(left);
+                }
+            } catch (InterruptedException e) { Thread.currentThread().interrupt(); stopped = true; }
+            finally { end.set(true); reading = null; }
+            if (stopped) throw new Failed("stopped", "");
+            if (pages[0] == null) throw new Failed("time", "");
+        }
+        if (pages[0].length() == 0 && !SelfWork.web(c)) throw new Failed("network", "");
+        return pages[0];
+    }
+    /** Pages as text. The network is looked at before every page: when Wi-Fi goes away she does not go on with mobile data on her own. */
+    JSONArray pages(List<String> queries, int perQuery, AtomicBoolean end) { return Viewer.lightResearch(c, queries, perQuery, () -> end.get() || !SelfWork.web(c)); }
+
+    // ---- her own programs ----
+
+    @Override public JSONArray run(String html, List<String> inputs) throws Failed { room(); return box.run(html, inputs); }
+    @Override public JSONArray open(String html) throws Failed { room(); return box.open(html); }
+    /** The page engine needs memory of its own. When that is short, the model makes room and is loaded again later. */
+    private void room() { WorkRules.Now n = SelfWork.now(c); if (n.freeMb < 1024 && NativeChat.AVAILABLE) NativeChat.release(); }
+}

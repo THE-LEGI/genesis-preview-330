@@ -18,7 +18,8 @@ import java.security.SecureRandom;
 final class GenSocket implements AutoCloseable {
     static final int MAX_MESSAGE = 4 * 1024 * 1024;
     private final String host, path; private final int port; private final boolean tls;
-    private Socket socket; private DataInputStream in; private OutputStream out;
+    /** {@code line} is the bare TCP connection; with TLS {@code socket} lies on top of it. */
+    private volatile Socket line, socket; private volatile boolean closed; private DataInputStream in; private OutputStream out;
     private final SecureRandom random = new SecureRandom();
     private final Object writing = new Object();
     /** The close code the other side gave, or -1. */
@@ -26,12 +27,17 @@ final class GenSocket implements AutoCloseable {
 
     GenSocket(String host, int port, String path, boolean tls) { this.host = host; this.port = port; this.path = path; this.tls = tls; }
 
+    /** Opens the connection. When anything goes wrong on the way (also a certificate that does not fit), nothing stays open. */
     void connect(int timeoutMillis) throws IOException {
-        Socket plain = new Socket(); plain.connect(new InetSocketAddress(host, port), timeoutMillis); plain.setSoTimeout(timeoutMillis);
+        try { open(timeoutMillis); } catch (IOException | RuntimeException e) { close(); throw e; }
+    }
+    private void open(int timeoutMillis) throws IOException {
+        Socket plain = new Socket(); line = plain; if (closed) throw new IOException("Closed.");      // close() may come before or while the connection is made
+        plain.connect(new InetSocketAddress(host, port), timeoutMillis); plain.setSoTimeout(timeoutMillis);
         if (tls) {
             javax.net.ssl.SSLSocket s = (javax.net.ssl.SSLSocket) ((javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault()).createSocket(plain, host, port, true);
             javax.net.ssl.SSLParameters p = s.getSSLParameters(); p.setEndpointIdentificationAlgorithm("HTTPS"); s.setSSLParameters(p);      // the certificate must belong to this host
-            s.startHandshake(); socket = s;
+            socket = s; s.startHandshake();
         } else socket = plain;
         in = new DataInputStream(new java.io.BufferedInputStream(socket.getInputStream())); out = socket.getOutputStream();
         byte[] nonce = new byte[16]; random.nextBytes(nonce); String key = b64(nonce);
@@ -106,5 +112,9 @@ final class GenSocket implements AutoCloseable {
     }
 
     void close(int code) { try { frame(8, new byte[]{(byte) (code >> 8), (byte) code}); } catch (IOException | RuntimeException ignored) {} close(); }
-    @Override public void close() { try { if (socket != null) socket.close(); } catch (IOException ignored) {} }
+    /** Ends the connection at once, from any thread: a waiting read() or connect() of the other thread stops. Closing the TLS layer writes to the network,
+     *  which Android forbids on the main thread, so only the bare connection is closed here; the thread that uses the socket calls close() itself. */
+    void cut() { closed = true; Socket s = line; try { if (s != null) s.close(); } catch (IOException | RuntimeException ignored) {} }
+    /** Ends the connection and frees everything. The bare connection goes first, so nothing waits for the other side. */
+    @Override public void close() { cut(); Socket s = socket; try { if (s != null && s != line) s.close(); } catch (IOException | RuntimeException ignored) {} }
 }

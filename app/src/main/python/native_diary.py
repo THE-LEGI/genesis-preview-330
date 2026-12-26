@@ -30,6 +30,7 @@ KINDS = {                      # (English, German)
     'app': ('Small app', 'Kleine App'),
     'task': ('Task for you', 'Aufgabe für dich'),
     'job': ('Big task for you', 'Großauftrag für dich'),
+    'second': ('Wrote a program a second time to check it', 'Ein Programm zur Probe ein zweites Mal geschrieben'),
     'practice': ('Practised programming', 'Programmieren geübt'),
     'trial': ('Tried a better way of working', 'Bessere Arbeitsweise ausprobiert'),
     'exam': ('Took my exam', 'Prüfung abgelegt'),
@@ -50,6 +51,8 @@ RESULTS = {                    # (English, German, 1 = something came of it, 0 =
     'works': ('works, all its tests passed', 'läuft, alle Tests bestanden', 1),
     'fails': ('does not work properly yet', 'läuft noch nicht richtig', -1),
     'refused': ('was not usable, dropped', 'war nicht brauchbar, verworfen', -1),
+    'agree': ('both give the same results', 'beide liefern dasselbe', 1),
+    'corrected': ('found a mistake and corrected it', 'einen Fehler gefunden und verbessert', 1),
     'better': ('better, I keep it', 'besser, ich behalte es', 1),
     'worse': ('not better, dropped', 'nicht besser, verworfen', 0),
 }
