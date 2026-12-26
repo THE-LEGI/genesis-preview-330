@@ -98,5 +98,5 @@ ok('this::researchLibrary' in MAIN and 'call("library_clear",new JSONObject().pu
 # Thumbs on reports and the memory retry
 FB=src('app','src','main','python','native_feedback.py')
 ok("row[0] not in ('chat', 'chat_system')" in FB and 'Ratings never change how I write.' in FB,'reports can be rated; a rating still never changes how she writes')
-ok(MAIN.count('local.optString("error").contains("RAM")&&!IMPORT_CANCELLED.get()')==2 and 'NativeChat.release();System.gc();try{Thread.sleep(9000);}' in MAIN,'two more tries for the summary when memory is short')
+ok(MAIN.count('local.optString("error").contains("RAM")&&!IMPORT_CANCELLED.get()')==2 and 'NativeChat.release();System.gc();pause(9000);' in MAIN and 'while(!IMPORT_CANCELLED.get()&&' in MAIN,'two more tries for the summary when memory is short')
 print('PASS update74',n,'checks')

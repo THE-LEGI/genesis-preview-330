@@ -98,7 +98,7 @@ final class DialogStyle {
             if (made.yesDoes != null) made.yesDoes.onClick(dialog, AlertDialog.BUTTON_POSITIVE);
             bar.postDelayed(() -> { try { dialog.dismiss(); } catch (RuntimeException ignored) {} }, 430);   // so the owner sees that it happened
         });
-        h.tick(sure).shape(4, 22); bar.addView(h, bar.indexOfChild(b) + 1, new android.widget.LinearLayout.LayoutParams(-2, -2)); b.setVisibility(View.GONE);
+        h.asked().tick(sure).shape(4, 22); bar.addView(h, bar.indexOfChild(b) + 1, new android.widget.LinearLayout.LayoutParams(-2, -2)); b.setVisibility(View.GONE);
     }
 
     static void apply(AlertDialog dialog) {

@@ -152,6 +152,28 @@ def cite_check(answer,numbers):
     if not used:problem='The summary cites no source. Rely on the evidence below.'
     return text,sorted(used),problem
 
+# Update 78: a figure in her summary must stand on a page she read (or in the question). Small models invent figures, and those are the worst mistakes.
+_FIGURE=re.compile(r'\d[\d.,]*\d|\d')
+def figures(text):
+    """All numbers of a text, comparable: 1,440 = 1.440 = 1440 and 3,5 = 3.5."""
+    plain=re.sub(r"(?<=\d)[.,\s\u00a0\u202f'](?=\d{3}(?!\d))",'',str(text or ''))
+    return {re.sub(r'\D','.',f) for f in _FIGURE.findall(plain)}
+_PIECE=re.compile(r'(?:(?<=[.!?])|(?<=[.!?]["“”)]))(?:\s*\[[\d,;\s–-]+\])*\s+(?=[^\W\d_a-zäöüß]|["„“(])')
+def proven(summary,rows,question=''):
+    """(her summary without the sentences whose figures stand on none of the pages, how many were left out). Single digits count things and are not checked."""
+    there=figures(question)
+    for r in rows:there|=figures(str(r.get('text',''))+' '+str(r.get('title','')))
+    out=[];gone=0
+    for line in str(summary or '').split('\n'):
+        if _OPEN.match(line) or _ANSWERED.match(line):out.append(line);continue
+        mark=re.match(r'^\s*(?:[-*•]|\d{1,2}[.)])\s+|^\s*',line).group(0);rest=line[len(mark):];ends=[m.end() for m in _PIECE.finditer(rest)]+[len(rest)];kept='';a=0
+        for z in ends:
+            piece=rest[a:z];a=z;said={f for f in figures(_CITATION.sub('',piece)) if len(f)>1}
+            if said-there:gone+=1
+            else:kept+=piece
+        if kept.strip() or not rest.strip():out.append(mark+kept.rstrip())
+    return re.sub(r'\n{3,}','\n\n','\n'.join(out)).strip(),gone
+
 # Update 38: one page the owner sent is summarised as a page, not answered like a search over many sources.
 def page_rows(rows):
     return [x for x in rows if x['kind']!='Metadata only' and len(x['text'])>=80]

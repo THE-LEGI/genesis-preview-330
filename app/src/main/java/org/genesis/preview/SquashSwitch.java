@@ -37,6 +37,7 @@ final class SquashSwitch extends CompoundButton {
     }
 
     private boolean advance(float s) { return move.step(s); }
+    @Override public boolean performClick() { boolean done = super.performClick(); Motion.toggleTick(this, isChecked()); return done; }
     private void say() { if (Build.VERSION.SDK_INT >= 30) setStateDescription(isChecked() ? Lang.t("On", "An") : Lang.t("Off", "Aus")); }
 
     @Override public void setChecked(boolean on) {
