@@ -32,7 +32,7 @@ public final class LangPageTest {
     static String row(JSONArray all, int i) { JSONArray r = all.getJSONArray(i); return r.getString(0) + "|" + r.getString(1) + "|" + r.getString(2); }
     static String why(java.util.concurrent.Callable<?> c) { try { c.call(); return "nothing"; } catch (Hands.Failed e) { return e.why + ": " + e.getMessage(); } catch (Exception e) { return e.toString(); } }
 
-    public static void main(String[] a) throws Exception { Lang.set("en", "en"); requests(); runs(); faults(); owner(); System.out.println(passed + " language page checks passed"); }
+    public static void main(String[] a) throws Exception { Lang.set(Lang.ENGLISH); requests(); runs(); faults(); owner(); System.out.println(passed + " language page checks passed"); }
 
     static LangPacks shipped(File store) { File at = new File("app/src/main/assets/langs"); return new LangPacks(() -> store, path -> new FileInputStream(new File(at, path)), null); }
 
@@ -86,7 +86,7 @@ public final class LangPageTest {
 
     static void owner() throws Exception {
         LangPacks.Pack p = shipped(new File("/nowhere")).pack("lua"); String[] marks = {"stopped", "timeout", "flood", "crashed"}; Set<String> all = new HashSet<>();
-        for (String m : marks) { Lang.set("en", "en"); String e = LangPage.said(new JSONObject().put(m, true), p); Lang.set("de", "en"); String g = LangPage.said(new JSONObject().put(m, true), p); ok(!e.isEmpty() && !g.isEmpty() && !e.equals(g) && all.add(e) && all.add(g), m + ": " + g); }
-        ok(LangPage.said(new JSONObject().put("ok", false).put("out", "main.lua:1: x"), p).isEmpty(), "a fault of the program is told by the language itself"); Lang.set("en", "en"); ok(LangPage.said(new JSONObject().put("timeout", true), p).contains(" " + p.limitMs / 1000 + " seconds"), "the time it had is named");
+        for (String m : marks) { Lang.set(Lang.ENGLISH); String e = LangPage.said(new JSONObject().put(m, true), p); Lang.set(Lang.GERMAN); String g = LangPage.said(new JSONObject().put(m, true), p); ok(!e.isEmpty() && !g.isEmpty() && !e.equals(g) && all.add(e) && all.add(g), m + ": " + g); }
+        ok(LangPage.said(new JSONObject().put("ok", false).put("out", "main.lua:1: x"), p).isEmpty(), "a fault of the program is told by the language itself"); Lang.set(Lang.ENGLISH); ok(LangPage.said(new JSONObject().put("timeout", true), p).contains(" " + p.limitMs / 1000 + " seconds"), "the time it had is named");
     }
 }

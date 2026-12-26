@@ -55,11 +55,11 @@ final class LangBox {
     /** box: the one whose stop() ends the work. */
     LangBox(Context context, QuietBox box) { c = context.getApplicationContext(); this.box = box; }
 
-    /** Runs every input once: [[input, "ok" or "error", output], …]. For whoever has only a question for Stop. */
+    /** Runs every input once for the owner: [[input, "ok" or "error", output], …]. For whoever has only a question for Stop. Her own work beside the window ends first. */
     static JSONArray run(Context c, String lang, String code, List<String> inputs, BooleanSupplier stop) throws Hands.Failed {
         QuietBox box = new QuietBox(c); AtomicBoolean over = new AtomicBoolean();
         new Thread(() -> { while (!over.get()) { if (stop.getAsBoolean()) { box.stop(); return; } SystemClock.sleep(100); } }, "genesis-stop").start();
-        try { LangBox b = new LangBox(c, box); room(c, b.pack(lang, code)); return b.run(lang, code, inputs, 1); } finally { over.set(true); }
+        try { GenSide.stopAndWait(5000); LangBox b = new LangBox(c, box); room(c, b.pack(lang, code)); return b.run(lang, code, inputs, 1); } finally { over.set(true); }
     }
     /** The chat model makes room when too little memory is free for this language; the next question loads it again. While she is writing an answer nobody takes it from her: then this waits only a moment. */
     static void room(Context c, LangPacks.Pack p) {

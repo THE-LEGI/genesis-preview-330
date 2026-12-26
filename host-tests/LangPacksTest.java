@@ -65,7 +65,7 @@ public final class LangPacksTest {
     static final String NPM = "https://registry.npmjs.org/";
 
     public static void main(String[] a) throws Exception {
-        archives(); lists(); real();
+        Lang.set(Lang.GERMAN); archives(); lists(); real();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> { Thread t = new Thread(r); t.setDaemon(true); return t; }));
         server.createContext("/", ex -> {
@@ -192,7 +192,10 @@ public final class LangPacksTest {
         AtomicInteger looks = new AtomicInteger(); e = fault(() -> q.load("go", List.of(), () -> { LangPacks.Load l = LangPacks.loading(); return l != null && l.opening() && looks.incrementAndGet() > 2; }));
         ok(e != null && e.startsWith("Stopped") && !q.installed("go"), "Stop while unpacking"); requests.set(0); q.load("go", List.of(), GO); ok(requests.get() == 1 && q.installed("go"), "goes on without loading that archive again");
         q.delete("go"); cut.set(50_000); cuts.set(2); requests.set(0); q.load("go", List.of(), GO); ok(q.installed("go") && requests.get() >= 3, "a short loss of the network is bridged without asking");
-        q.delete("go"); cut.set(1); cuts.set(99); e = fault(() -> q.load("go", List.of(), GO)); cuts.set(0); ok(e != null && e.contains("verbindung") | e.contains("Verbindung") && q.begun("go"), "a longer loss is said in plain words: " + e);
+        for (String speech : new String[]{Lang.ENGLISH, Lang.GERMAN}) {
+            Lang.set(speech); q.delete("go"); cut.set(1); cuts.set(99); e = fault(() -> q.load("go", List.of(), GO)); cuts.set(0);
+            ok(e != null && e.contains(speech.equals(Lang.GERMAN) ? "Verbindung" : "connection was lost") && q.begun("go"), "a longer loss is said in plain words, in both languages: " + e);
+        }
         AtomicReference<String> other = new AtomicReference<>(); slow.set(true); Thread u = new Thread(() -> other.set(String.valueOf(fault(() -> packs(root, wire).load("go", List.of(), GO))))); u.start(); while (LangPacks.loading() == null) Thread.yield();
         ok(!LangPacks.moving(), "nothing is moved while a language is loaded"); slow.set(false); q.load("go", List.of(), GO); u.join(); ok(other.get().equals("null") && q.installed("go"), "two who want the same language do not disturb each other");
     }
@@ -234,8 +237,8 @@ public final class LangPacksTest {
 
     /** What the owner reads about sizes and faults. */
     static void sizes(ModelDownload.Opener wire) throws Exception {
-        String now = Lang.german() ? "," : "."; Lang.set("en", "en"); String e = LangPacks.mb(0) + "|" + LangPacks.mb(160_431) + "|" + LangPacks.mb(1_594_114) + "|" + LangPacks.mb(2L << 20) + "|" + LangPacks.mb(6_487_361) + "|" + LangPacks.mb(10_440_000) + "|" + LangPacks.mb(59_046_954); Lang.set("de", "en");
-        ok(e.equals("1 KB|157 KB|1.5 MB|2 MB|6.2 MB|10 MB|56 MB") && LangPacks.mb(6_487_361).equals("6,2 MB"), "sizes are short and right, in both languages: " + e); if (now.equals(".")) Lang.set("en", "en");
+        Lang.set(Lang.ENGLISH); String e = LangPacks.mb(0) + "|" + LangPacks.mb(160_431) + "|" + LangPacks.mb(1_594_114) + "|" + LangPacks.mb(2L << 20) + "|" + LangPacks.mb(6_487_361) + "|" + LangPacks.mb(10_440_000) + "|" + LangPacks.mb(59_046_954); Lang.set(Lang.GERMAN);
+        ok(e.equals("1 KB|157 KB|1.5 MB|2 MB|6.2 MB|10 MB|56 MB") && LangPacks.mb(6_487_361).equals("6,2 MB"), "sizes are short and right, in both languages: " + e);
         byte[] both = gz(tar(new Entry("package/a", A), new Entry("package/b", B))), more = gz(tar(new Entry("package/c", C))), num = random(30, 20_000); SERVED.put("/both.tgz", both); SERVED.put("/more.tgz", more); SERVED.put("/pyodide/v2/num.whl", num);
         JSONObject x = archive(NPM + "both.tgz", both, file(A, "pack/clang", "package/a"), file(B, "pack/lib", "package/b")); LISTS.put("c", list("c", x)); LISTS.put("cpp", list("cpp", x, archive(NPM + "more.tgz", more, file(C, "pack/cxx", "package/c"))));
         JSONObject o = list("python", archive(NPM + "more.tgz", more, file(C, "pack/py", "package/c"))); o.put("modules", new JSONArray().put(module(archive("https://cdn.jsdelivr.net/pyodide/v2/num.whl", num, file(num, "pack/wheels/num.whl", null)), "numpy", List.of("numpy"), List.of()))); LISTS.put("python", o);

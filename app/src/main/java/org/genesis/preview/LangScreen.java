@@ -58,6 +58,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.json.JSONObject;
 
 /**
@@ -94,6 +95,9 @@ final class LangScreen {
     static boolean working() { return !JOBS.isEmpty(); }
     /** The same, for the app when it goes to the background. over: runs once when the last load has ended. */
     static boolean working(Runnable over) { rest = working() ? over : null; return working(); }
+    private static final AtomicInteger PLAYING = new AtomicInteger();
+    /** True while a program runs for the owner: her own work beside the window waits so long, because a language needs much memory. Asked on any thread. */
+    static boolean playing() { return PLAYING.get() > 0; }
     /** For "Stop" in the notification. What is loaded stays. */
     static void stopAll() { for (String id : new ArrayList<>(JOBS.keySet())) stop(id); }
 
@@ -440,15 +444,15 @@ final class LangScreen {
 
         private void run() {
             if (busy || closed || p == null) return; busy = true; enough = false; began = 0; InputMethodManager m = (InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE); if (m != null) m.hideSoftInputFromWindow(input.getWindowToken(), 0); input.clearFocus();
-            run.start(); run.progress(-1f); stop.setEnabled(true); stop.setVisibility(View.VISIBLE); tell(); String text = input.getText().toString();
-            worker.execute(() -> { JSONObject r = null; Hands.Failed why = null; try { r = once(text); } catch (Hands.Failed e) { why = e; } catch (RuntimeException e) { why = new Hands.Failed("error", String.valueOf(e.getMessage())); } JSONObject got = r; Hands.Failed no = why; ui.post(() -> { if (!closed) over(got, no); }); });
+            run.start(); run.progress(-1f); stop.setEnabled(true); stop.setVisibility(View.VISIBLE); tell(); String text = input.getText().toString(); PLAYING.incrementAndGet();
+            worker.execute(() -> { JSONObject r = null; Hands.Failed why = null; try { r = once(text); } catch (Hands.Failed e) { why = e; } catch (RuntimeException e) { why = new Hands.Failed("error", String.valueOf(e.getMessage())); } finally { PLAYING.decrementAndGet(); } JSONObject got = r; Hands.Failed no = why; ui.post(() -> { if (!closed) over(got, no); }); });
         }
         /** What happens now, with the seconds that have really passed. */
         private void tell() { if (!busy || closed) return; long t = began; run.note(enough ? Lang.t("Stopping…", "Stoppt…") : t == 0 ? Lang.t("Starting " + name() + "…", name() + " startet…") : Lang.t("Working · ", "Arbeitet · ") + (SystemClock.elapsedRealtime() - t) / 1000 + " s"); ui.postDelayed(this::tell, 250); }
         /** Worker thread. Android may have ended the page while Gen was away, to get its memory: then a new one does the work. */
         private JSONObject once(String text) throws Hands.Failed {
             for (boolean again = warm; ; again = false) try {
-                box.ready(); if (enough) throw new Hands.Failed("stopped", ""); LangBox.room(a, p);
+                box.ready(); if (enough) throw new Hands.Failed("stopped", ""); GenSide.stopAndWait(5000); LangBox.room(a, p);
                 JSONObject r = langs.play(lang, code, text, new LangPage.Look() { @Override public void running() { began = SystemClock.elapsedRealtime(); } @Override public boolean enough() { return enough; } }); warm = true; return r;
             } catch (Hands.Failed e) { warm = false; began = 0; if (!again || !e.why.equals("memory")) throw e; }
         }
