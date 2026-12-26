@@ -547,6 +547,7 @@ def weather_part():
     ok(ask('und morgen?', core=core, keep=True) == {'wanted': False}, 'after ten minutes a follow-up begins anew')
     night = samples.Net(dt.datetime(2026, 10, 14, 23, 20))
     out = says('Wie ist das Wetter?', 'Gerade sind es', core=at_home(), net=night)
+    ok(ask('Wetter in Köln')['card']['ahead'] is False and ask('Wetter morgen in Köln')['card']['ahead'] is True and ask('Wetter in Köln diese Woche')['card']['ahead'] is True, 'the card begins with the hours or with the days')
     ok('Rest des Tages' not in out['answer'] and out['card']['night'] is True and out['card']['hours'][0]['at'] == '00', 'late in the evening')
     section('The place the owner names once')
     core, net = Core(), samples.Net(NOW)

@@ -323,10 +323,10 @@ def answer(job, place, data, german):
         if h and h['temp'] is not None:
             text = time.day_word(days[0], today, german) + T(' at %d:00 ', ' um %d Uhr ') % hour + IN + ': ' + deg(h['temp']) + (', ' + words(h['code'], german) if words(h['code'], german) else '')
             text += (', ' + T('chance of rain %s %%', 'Regenrisiko %s %%') % N(h['chance']) if h['chance'] is not None else '') + (', ' + T('wind %s km/h', 'Wind %s km/h') % N(h['wind']) if h['wind'] is not None else '') + '.'
-            return text, _card(r, place, german)
+            return text, _card(r, place, german, job)
     if job['week'] and aspect in ('general', 'temperature', 'rain', 'umbrella', 'jacket', 'wind', 'snow', 'storm'):
         lines = [x for x in (day_line(d, False) for d in days) if x]
-        return T('The weather ', 'Das Wetter ') + IN + ':\n' + '\n'.join('• ' + x for x in lines), _card(r, place, german)
+        return T('The weather ', 'Das Wetter ') + IN + ':\n' + '\n'.join('• ' + x for x in lines), _card(r, place, german, job)
     for day in days:
         d, hours = r.days[day], r.between(day, part)
         if day < today and aspect in ('rain', 'umbrella', 'storm', 'snow', 'jacket', 'wind'):
@@ -394,7 +394,7 @@ def answer(job, place, data, german):
         return None
     if alone and aspect == 'general' and r.days[days[0]]['down'] and not part:
         text += ' ' + T('Sunset: ', 'Sonnenuntergang: ') + time.clock(r.days[days[0]]['down'], german) + '.'
-    return text, _card(r, place, german)
+    return text, _card(r, place, german, job)
 
 
 def _main(codes):
@@ -414,7 +414,7 @@ def _strength(speed, german):
     return 'Sturm: Bleib lieber drinnen und beachte die Warnungen des Wetterdienstes.' if german else 'A gale: better stay inside and follow the warnings of the weather service.'
 
 
-def _card(r, place, german):
+def _card(r, place, german, job):
     """The values for the drawn card: now, the next hours, the next days."""
     n, today = r.now, r.at.date()
     if n['temp'] is None:
@@ -426,6 +426,7 @@ def _card(r, place, german):
             'wind': None if n['wind'] is None else round(n['wind']), 'humidity': None if n['humidity'] is None else round(n['humidity']), 'up': d['up'].strftime('%H:%M') if d.get('up') else '', 'down': d['down'].strftime('%H:%M') if d.get('down') else '',
             'hours': [{'at': '%02d' % h['t'].hour, 'temp': round(h['temp']), 'sign': sign(h['code']), 'night': h['night'], 'rain': None if h['chance'] is None else round(h['chance'])} for h in hours],
             'days': [{'name': ('Heute' if german else 'Today') if x == today else (time.DAYS_DE[x.weekday()][:2] if german else time.DAYS_EN[x.weekday()][:3]), 'low': round(v['low']), 'high': round(v['high']), 'sign': sign(v['code']), 'rain': None if v['chance'] is None else round(v['chance'])} for x, v in days],
+            'ahead': job['days'] not in ([], [today.isoformat()]),    # asked about another day: the card begins with the days, not with the next hours
             'note': 'Open-Meteo · ' + r.at.strftime('%H:%M')}
 
 

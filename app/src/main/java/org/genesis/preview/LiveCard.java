@@ -9,7 +9,11 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.transition.ChangeBounds;
+import android.transition.TransitionManager;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -18,7 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Update 78: the weather as a card under her answer: now, the next hours, the next seven days. The values come from native_liveweather.
+ * Update 78: the weather as a card under her answer: now, and the next hours or the next seven days. A tap shows both; so the card stays
+ * small enough that her words above it can still be seen. The values come from native_liveweather.
  * Every sign is drawn here with a few lines, so the card needs no pictures and fits the dark and the light look.
  */
 final class LiveCard extends View {
@@ -27,7 +32,7 @@ final class LiveCard extends View {
 
     private final Motion.Look k; private final float dp, sp; private final boolean de = "de".equals(Lang.code());
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG); private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG); private final Path path = new Path(), bite = new Path();
-    private final String place, words, sun, note, sign; private final List<String> facts = new ArrayList<>(); private final boolean night; private final int temp; private final List<Hour> hours = new ArrayList<>(); private final List<Day> days = new ArrayList<>();
+    private final String place, words, sun, note, sign; private final List<String> facts = new ArrayList<>(); private final boolean night; private final int temp; private final List<Hour> hours = new ArrayList<>(); private final List<Day> days = new ArrayList<>(); private final boolean ahead; private boolean all;
     private static final int NONE = -1;
 
     /** The card for the values, or null when they are none. */
@@ -42,11 +47,24 @@ final class LiveCard extends View {
         if (!o.isNull("feels")) facts.add((de ? "gefühlt " : "feels like ") + degrees(o.optInt("feels")));
         if (!o.isNull("wind")) facts.add("Wind " + o.optInt("wind") + " km/h");
         if (!o.isNull("humidity")) facts.add((de ? "Luftfeuchte " : "humidity ") + o.optInt("humidity") + " %");
-        sun = o.optString("up").isEmpty() || o.optString("down").isEmpty() ? "" : o.optString("up") + " – " + o.optString("down");
+        ahead = o.optBoolean("ahead"); sun = o.optString("up").isEmpty() || o.optString("down").isEmpty() ? "" : o.optString("up") + " – " + o.optString("down");
         JSONArray h = o.optJSONArray("hours"), d = o.optJSONArray("days");
         for (int i = 0; h != null && i < Math.min(12, h.length()); i++) { JSONObject x = h.optJSONObject(i); if (x == null) continue; Hour a = new Hour(); a.at = x.optString("at"); a.sign = x.optString("sign"); a.temp = x.optInt("temp"); a.rain = x.isNull("rain") ? NONE : x.optInt("rain"); a.night = x.optBoolean("night"); hours.add(a); }
         for (int i = 0; d != null && i < Math.min(7, d.length()); i++) { JSONObject x = d.optJSONObject(i); if (x == null) continue; Day a = new Day(); a.name = x.optString("name"); a.sign = x.optString("sign"); a.low = x.optInt("low"); a.high = Math.max(a.low, x.optInt("high")); a.rain = x.isNull("rain") ? NONE : x.optInt("rain"); days.add(a); }
-        setBackground(Cards.shape(c, k.surface, Cards.CARD)); setContentDescription(spoken());
+        setBackground(Cards.touch(c, k, k.surface, Cards.CARD)); setContentDescription(spoken()); if (!folds()) return;
+        setOnClickListener(v -> unfold()); setAccessibilityDelegate(new AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) { super.onInitializeAccessibilityNodeInfo(host, info); info.addAction(new AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, more())); }
+        });
+    }
+
+    // ---- folding ----
+    private boolean folds() { return !hours.isEmpty() && !days.isEmpty(); }
+    private boolean showsHours() { return !hours.isEmpty() && (all || !ahead || days.isEmpty()); }
+    private boolean showsDays() { return !days.isEmpty() && (all || ahead || hours.isEmpty()); }
+    private String more() { return all ? (de ? "Weniger" : "Less") : ahead ? (de ? "Die nächsten Stunden" : "The next hours") : (de ? "Die nächsten Tage" : "The next days"); }
+    private void unfold() {
+        all = !all; if (!Motion.off(getContext()) && getParent() instanceof ViewGroup) TransitionManager.beginDelayedTransition((ViewGroup) getParent(), new ChangeBounds().setDuration(220).addTarget(this));
+        requestLayout(); invalidate();
     }
 
     private static String degrees(int t) { return (t < 0 ? "−" + -t : String.valueOf(t)) + "°"; }
@@ -62,11 +80,12 @@ final class LiveCard extends View {
     // ---- size ----
     private float pad() { return 16 * dp; }
     private float head() { return pad() + 18 * sp + 52 * sp + 20 * sp + (facts.isEmpty() ? 0 : 20 * sp) + 12 * dp; }
-    private float strip() { return hours.isEmpty() ? 0 : 12 * dp + 16 * sp + 6 * dp + 26 * dp + 20 * sp + 16 * sp + 10 * dp; }
+    private float strip() { return !showsHours() ? 0 : 12 * dp + 16 * sp + 6 * dp + 26 * dp + 20 * sp + 16 * sp + 10 * dp; }
     private float line() { return Math.max(34 * dp, 26 * sp); }
-    private float list() { return days.isEmpty() ? 0 : 8 * dp + line() * days.size() + 4 * dp; }
+    private float list() { return !showsDays() ? 0 : 8 * dp + line() * days.size() + 4 * dp; }
+    private float handle() { return folds() ? 26 * dp + 14 * sp : 0; }
     private float foot() { return 8 * dp + 16 * sp + 14 * dp; }
-    @Override protected void onMeasure(int w, int h) { setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), w), Math.round(head() + strip() + list() + foot())); }
+    @Override protected void onMeasure(int w, int h) { setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), w), Math.round(head() + strip() + list() + handle() + foot())); }
 
     // ---- drawing ----
     @Override protected void onDraw(Canvas c) {
@@ -78,9 +97,10 @@ final class LiveCard extends View {
         if (!words.isEmpty()) say(c, words.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + words.substring(1), left, y + 14 * sp, 16, k.text, false, right - left); y += 20 * sp;
         String line = ""; for (String f : facts) { String more = line.isEmpty() ? f : line + "  ·  " + f; if (width(more, 13) <= right - left) line = more; }      // what has no room is left out whole
         say(c, line, left, y + 14 * sp, 13, k.soft, false, right - left); y = head();
-        if (!hours.isEmpty()) { rule(c, left, right, y); hours(c, left, right, y + 12 * dp); y += strip(); }
-        if (!days.isEmpty()) { rule(c, left, right, y); days(c, left, right, y + 8 * dp); y += list(); }
-        rule(c, left, right, y); y += 8 * dp + 13 * sp;
+        float under = getHeight() - foot() - handle(); int whole = c.save(); c.clipRect(0, 0, w, under);                              // while the card grows, the end moves down over the days
+        if (showsHours()) { rule(c, left, right, y); hours(c, left, right, y + 12 * dp); y += strip(); }
+        if (showsDays()) { rule(c, left, right, y); days(c, left, right, y + 8 * dp); }
+        c.restoreToCount(whole); rule(c, left, right, under); if (folds()) handle(c, left, right, under + handle() / 2 + 2 * dp); y = getHeight() - foot() + 8 * dp + 13 * sp;
         float end = right - width(note, 12);
         if (!sun.isEmpty() && left + 26 * dp + width(sun, 12) < end - 12 * dp) { horizon(c, left + 9 * dp, y - 4 * sp, 18 * dp); say(c, sun, left + 24 * dp, y, 12, k.soft, false, room); }
         say(c, note, Math.max(left, end), y, 12, k.soft, false, right - left);
@@ -93,6 +113,11 @@ final class LiveCard extends View {
         c.drawText(TextUtils.ellipsize(s, text, Math.max(0, room), TextUtils.TruncateAt.END).toString(), x, y, text);
     }
     private void put(Canvas c, String s, float x, float y, int size, int color, boolean medium, Paint.Align side) { text.setTypeface(medium ? Cards.medium() : Typeface.DEFAULT); text.setTextSize(size * sp); text.setColor(color); text.setTextAlign(side); c.drawText(s, x, y, text); }
+
+    private void handle(Canvas c, float left, float right, float mid) {
+        String s = more(); float arrow = 5 * dp, x = left; put(c, s, x, mid + 5 * sp, 14, k.accent, true, Paint.Align.LEFT); x += text.measureText(s) + 8 * dp + arrow;
+        stroke(k.accent, 2 * dp); path.reset(); path.moveTo(x - arrow, mid + (all ? 2.5f : -2.5f) * dp); path.lineTo(x, mid + (all ? -2.5f : 2.5f) * dp); path.lineTo(x + arrow, mid + (all ? 2.5f : -2.5f) * dp); paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND); c.drawPath(path, paint);
+    }
 
     private void hours(Canvas c, float left, float right, float top) {
         int n = Math.max(4, Math.min(hours.size(), (int) ((right - left) / Math.max(40 * dp, 36 * sp)))); n = Math.min(n, hours.size()); float step = (right - left) / n;
