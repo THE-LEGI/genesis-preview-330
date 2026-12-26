@@ -1979,8 +1979,7 @@ def _command(command,payload):
                             row=c.execute('SELECT body FROM turn_provenance210 WHERE turn_id=?',(item['id'],)).fetchone()
                             meta=json.loads(row[0]) if row else _core.response_meta210('unknown')
                             meta['native_problem']='Owner marked this answer incorrect; exclude it from automatic context.'
-                            cur=c.execute('INSERT INTO notes(body) VALUES(?)',(_core.compact_text(note),))
-                            _core.set_note_origin(c,cur.lastrowid,'owner');_core.save_meta210(c,item['id'],meta)
+                            _core.set_note_origin(c,_core.new_note(c,note),'owner');_core.save_meta210(c,item['id'],meta)
                         _cloud_history.clear()
                         return json.dumps({'answer':'Correction saved in encrypted memory and the previous answer marked for review. It is not independently verified or used to train model weights. Use Recall correction: followed by the original question to retrieve this correction locally.','origin':'GENESIS owner correction'})
                     if re.match(r'(?i)^(?:correct last answer|korrigiere letzte antwort)\s*:',text.strip()):raise ValueError('Enter a non-secret correction (3–1500 characters).')
