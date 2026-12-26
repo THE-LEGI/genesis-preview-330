@@ -51,7 +51,7 @@ def load(core):
     if not isinstance(s, dict):
         s = {}
     s['job'] = s['job'] if isinstance(s.get('job'), dict) else None
-    for key, empty in (('n', 0), ('mail', []), ('parked', []), ('rest', {}), ('web', []), ('mine', []), ('depth', {}), ('days', {}), ('since', {}),
+    for key, empty in (('n', 0), ('mail', []), ('parked', []), ('rest', {}), ('web', []), ('mine', []), ('depth', {}), ('days', {}), ('since', {}), ('shelf', {}),
                        ('wonders', []), ('wishes', []), ('used', []), ('can', {}), ('model', '')):
         if type(s.get(key)) is not type(empty):
             s[key] = empty
@@ -85,7 +85,7 @@ class Work:
         s['web'] = [t for t in s['web'] if t > self.now - 3600][-200:]
         s['rest'] = {k: t for k, t in s['rest'].items() if t > self.now}
         s['mine'] = s['mine'][-300:]; s['used'] = s['used'][-300:]
-        s['depth'] = dict(list(s['depth'].items())[-300:])
+        s['depth'] = dict(list(s['depth'].items())[-300:]); s['shelf'] = dict(list(s['shelf'].items())[-200:])
         mind.save(self.core, self.m)
         store(self.core, s)
 
@@ -364,9 +364,33 @@ def _parked(w):
 
 # ---- looking things up ----------------------------------------------------------------------------------------------
 
+def _books(w):
+    """Update 78: the books on the memory card, or None. Reading them needs no network."""
+    try:
+        import native_books
+        return native_books if native_books.has_books(w.core) else None
+    except Exception:
+        return None
+
+
+def _in_books(w, thoughts, looks=3):
+    """Without a network she only takes up what her books can answer; the rest waits for the network. Each point is looked up once a day, a few at a time."""
+    books = _books(w); shelf = len(books.shelf(w.core)); out = []
+    for t in thoughts:
+        d = t['data']['d']; seen = w.s['shelf'].get(t['key'])
+        if not isinstance(seen, list) or seen[0] < w.now - 86400 or seen[2] != shelf:
+            if looks < 1:
+                continue
+            looks -= 1
+            seen = w.s['shelf'][t['key']] = [w.now, books.look_up(w.core, d['fact']['fact'] if 'fact' in d else d['goal'])['points'] >= books.CLEAR, shelf]
+        if seen[1]:
+            out.append(t)
+    return out
+
+
 def _studies(w):
     """Learning goals, open points of reports and key facts without a second source, as thoughts."""
-    if not (w.able('ask') and w.able('web')):
+    if not (w.able('ask') and (w.able('web') or _books(w))):
         return []
     core = w.core; state = research.study_state(core); out = []
     busy = {j['key'] for j in w.s['parked']}
@@ -428,7 +452,7 @@ def _studies(w):
                     'be': ('two pages disagree about it', 'zwei Seiten widersprechen sich darin') if f.get('settle') else ('I told you this and have not checked it yet', 'ich habe dir das gesagt und noch nicht geprüft') if told else ('so far only one page says so', 'bisher sagt das nur eine Seite'),
                     'urgency': 0.4 if told else 0.15, 'relevance': 0.85 if told else 0.45, 'surprise': 0.6 if f.get('settle') else 0.0, 'drive': 'certainty', 'novelty': 0.3, 'cost': 0.3,
                     'data': {'kind': 'check', 'stage': 'plan', 'd': {'id': f['id'], 'fact': f, 'told': told}}})
-    return out
+    return out if w.able('web') else _in_books(w, out)
 
 
 def _study_over(w, j, result, note=None):
@@ -490,8 +514,22 @@ def study_simplified(w, j, r):
 
 
 def study_read(w, j):
-    d = j['d']
-    return w.web((d.get('now') or d['queries'])[:max(1, min(5, w.web_left()))], 4 if j['kind'] == 'check' else 3)
+    """Books first: they are at hand, exact and need no network. She goes to the web only for what they do not have."""
+    d = j['d']; books = _books(w); asked = (d.get('now') or d['queries'])[:5]; looked = d.setdefault('looked', []); check = j['kind'] == 'check'
+    if books:
+        subject = d['fact']['fact'] if check else d['goal']; new = [q for q in asked if q not in looked]
+        rows, points = books.work_rows(w.core, ([] if looked else [subject]) + new[:3]) if new else ([], 0.0)
+        looked += new; have = {x['url'] for x in rows}; rows += [x for x in d.get('rows') or [] if x['url'] not in have]
+        sure = points >= books.CLEAR or (research.coverage(subject, rows) or 0.0) >= 0.67
+        if rows and (not w.able('web') or sure and (len(rows) > 1 or check) and (not check or research.check_rows(d['fact'], rows))):
+            _study_rows(w, j, rows, sure=sure); return None
+        if not w.able('web'):
+            if d.get('best'):
+                _keep_report(w, j, d['best']); return None         # nothing more is at hand: the report stays as it is
+            if not d.get('simpler'):
+                j['stage'] = 'simpler'; return None
+        d['rows'] = rows
+    return w.web(asked[:max(1, w.web_left())], 4 if check else 3)
 
 
 def rows_of(w, pages):
@@ -513,12 +551,17 @@ def rows_of(w, pages):
 
 
 def study_pages(w, j, r):
-    d = j['d']; rows = rows_of(w, r.get('pages')); subject = d['fact']['fact'] if j['kind'] == 'check' else d['goal']
-    cover = research.coverage(subject, rows) or 0.0
-    if (not rows or cover < 0.34 and j['kind'] != 'check') and not d.get('simpler'):
-        d['rows'] = rows; j['stage'] = 'simpler'; return
+    d = j['d']; rows = rows_of(w, r.get('pages'))
     have = {x['url'] for x in rows}
-    rows += [x for x in d.get('rows') or [] if x['url'] not in have]
+    _study_rows(w, j, rows + [x for x in d.get('rows') or [] if x['url'] not in have], rows)
+
+
+def _study_rows(w, j, rows, fresh=None, sure=False):
+    """Takes the pages she read. fresh: those of this round; they show whether the search words were right. sure: a book has the answer."""
+    d = j['d']; subject = d['fact']['fact'] if j['kind'] == 'check' else d['goal']; fresh = rows if fresh is None else fresh
+    cover = research.coverage(subject, rows if any(x['kind'] == 'Offline page' for x in rows) else fresh) or 0.0
+    if (not fresh or cover < 0.34 and not sure and j['kind'] != 'check') and not d.get('simpler'):
+        d['rows'] = rows; j['stage'] = 'simpler'; return
     if rows:
         research.library_save(w.core, [x for x in rows if x['kind'] == 'Page excerpt'], subject[:200])
     if j['kind'] == 'check':
@@ -570,7 +613,7 @@ def study_written(w, j, r):
     best = d.get('best')
     if not best or value >= best['value']:
         best = d['best'] = {'value': round(value, 2), 'summary': summary, 'used': used, 'facts': facts, 'verdict': verdict, 'open': still, 'sources': d['sources'], 'excerpts': d['excerpts'], 'gone': gone}
-    if (still or verdict == 'no') and not d.get('more') and w.able('web') and w.web_left() >= 3:
+    if (still or verdict == 'no') and not d.get('more') and (w.able('web') and w.web_left() >= 3 or not w.able('web') and _books(w)):
         d['more'] = still or d['goal']; j['stage'] = 'more'; return        # she reads on at once, while the subject is still in her mind
     _keep_report(w, j, best)
 
@@ -1170,6 +1213,11 @@ def reply_think(w, j):
         if isinstance(tool.get('answer'), str) and tool['answer'].strip() and not tool.get('needs_model') and not tool.get('research_action') and not tool.get('error'):
             _answer(w, j, tool['answer'].strip(), 'tool', str(tool.get('origin', ''))); return None
         w.save()                                                                  # a note she kept for the owner is never kept twice
+    books = _books(w)
+    if books and books.wanted(text) and not d.get('read'):
+        rows = books.look_up(core, text, w.lang)['rows']                          # Update 78: a fact that stands in a book is read there, also without a network
+        if rows:
+            d.update(rows=rows, question=text, read=True, book=True); j['stage'] = 'write'; return None
     if research.needs_fresh(text) and w.able('web') and not d.get('read'):
         try:
             d['queries'] = [research.query_text(core, text)]; d['question'] = text; j['stage'] = 'read'; return None
@@ -1237,6 +1285,8 @@ def reply_written(w, j, r):
     out = research.checked(summary, d['rows'], d['question'], w.lang); summary = out['text']
     if out['again'] and not d.get('again'):
         d['again'] = out['again']; return                         # she mixed something up: a second look at the same pages
+    if d.pop('book', False) and _books(w) and _books(w).says_nothing(summary):
+        d.pop('rows'); d.pop('again', None); j['stage'] = 'think'; return      # the book does not say it: she answers as she did without one
     if not summary.strip():
         raise ValueError('Empty summary.')
     _answer(w, j, _plain(summary, 1500), 'model', full=research.web_text(summary, used, p['sources'], p['excerpts'], german=w.de))

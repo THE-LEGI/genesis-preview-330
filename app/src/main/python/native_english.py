@@ -687,6 +687,19 @@ GERMAN={
     'Saved NEXUS configuration could not be decrypted. Reconnect.':'Die gespeicherten NEXUS-Einstellungen lassen sich nicht öffnen. Verbinde neu.',
     'There is no job open.':'Es ist kein Auftrag offen.',
     'There is nothing to change.':'Es gibt nichts zu ändern.',
+    # Update 78: books on the memory card
+    'This page is not in the book.':'Diese Seite steht nicht in dem Buch.',
+    'Invalid folder.':'Dieser Ordner ist ungültig.',
+    'This book is not there any more.':'Dieses Buch ist nicht mehr da.',
+    'This book cannot be read.':'Dieses Buch lässt sich nicht lesen.',
+    'This book is damaged.':'Dieses Buch ist beschädigt. Lösche es und lade es neu.',
+    'This book is packed in a way I do not know.':'Dieses Buch ist auf eine Art gepackt, die ich nicht kenne.',
+    'A page in this book is too large.':'Eine Seite in diesem Buch ist zu groß.',
+    'This book was closed.':'Dieses Buch wurde gerade geschlossen. Versuch es noch einmal.',
+    'This file is not a book in the ZIM format.':'Diese Datei ist kein Buch im ZIM-Format.',
+    'This book is not complete. Load it again.':'Dieses Buch ist nicht vollständig. Lade es noch einmal.',
+    'I do not know the search index of this book.':'Das Suchverzeichnis dieses Buches kenne ich nicht.',
+    'This search takes too long.':'Diese Suche dauert zu lange.',
 }
 
 def german(message):
