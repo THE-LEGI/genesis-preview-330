@@ -17,9 +17,9 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
@@ -56,7 +56,9 @@ final class LiveData {
     private static final int CONNECT = 5000, READ = 8000, ROUND = 18000, MOST = 4 << 20;
     /** Replaced by the test, which has a server of its own. */
     static Door door = url -> (HttpURLConnection) url.openConnection();
-    private static final ExecutorService LINES = Executors.newFixedThreadPool(6, r -> { Thread t = new Thread(r, "live-data"); t.setDaemon(true); return t; });
+    /** At most six lines at once; they end by themselves when nothing was asked for a while. */
+    private static final ThreadPoolExecutor LINES = new ThreadPoolExecutor(6, 6, 20, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> { Thread t = new Thread(r, "live-data"); t.setDaemon(true); return t; });
+    static { LINES.allowCoreThreadTimeOut(true); }
     private static final Map<String, Kept> KEPT = new LinkedHashMap<>();
     private static JSONObject card; private static String cardFor = "";
 
