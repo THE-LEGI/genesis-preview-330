@@ -1325,8 +1325,11 @@ final class Viewer {
     static void play(Activity a, Host h, Uri uri, String kindOrMime, String title, Map<String, String> headers) { play(a, h, uri, kindOrMime, title, headers, null); }
 
     /** The same with a three-dot menu that downloads what is playing. */
-    static void play(final Activity a, final Host h, final Uri uri, String kindOrMime, String title, final Map<String, String> headers, final Runnable download) {
-        if (uri == null || a.isFinishing()) return;
+    static void play(Activity a, Host h, Uri uri, String kindOrMime, String title, Map<String, String> headers, Runnable download) { play(a, h, uri, kindOrMime, title, headers, download, null); }
+
+    /** @param closed Update 78: runs when the player is closed (her own videos are decrypted only for as long as they play). */
+    static void play(final Activity a, final Host h, final Uri uri, String kindOrMime, String title, final Map<String, String> headers, final Runnable download, final Runnable closed) {
+        if (uri == null || a.isFinishing()) { if (closed != null) closed.run(); return; }
         final boolean video = kindOrMime != null && kindOrMime.startsWith("video");
         final Handler ticks = new Handler(Looper.getMainLooper()); final Runnable[] tick = new Runnable[1]; final boolean[] ready = {false};
         final TextView name = new TextView(a); name.setText(title == null ? "" : title); name.setTextSize(14); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
@@ -1352,12 +1355,23 @@ final class Viewer {
             final Dialog d = fullScreen(a, root, Color.BLACK);
             if (d.getWindow() != null) d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             close.setOnClickListener(v -> d.dismiss());
-            view.setOnPreparedListener(mp -> { ready[0] = true; note.setVisibility(View.GONE); view.start(); });
+            // Update 78: Android takes the picture area away while Gen is in the background and gives a fresh one afterwards. The video then goes on where it was, and stays paused when it was paused.
+            final int[] kept = {0}; final boolean[] plays = {true};
+            view.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+                @Override public void surfaceCreated(android.view.SurfaceHolder s) {} @Override public void surfaceChanged(android.view.SurfaceHolder s, int f, int w, int t) {}
+                @Override public void surfaceDestroyed(android.view.SurfaceHolder s) { ready[0] = false; }
+            });
+            final Runnable[] keep = new Runnable[1]; keep[0] = () -> { if (keep[0] == null) return; if (ready[0]) { kept[0] = Math.max(0, view.getCurrentPosition()); plays[0] = view.isPlaying(); } ticks.postDelayed(keep[0], 200); };
+            view.setOnPreparedListener(mp -> {
+                ready[0] = true; note.setVisibility(View.GONE);
+                if (kept[0] > 0 && kept[0] < view.getDuration() - 500) view.seekTo(kept[0]);
+                if (plays[0]) view.start();
+            });
             view.setOnErrorListener((mp, what, extra) -> { note.setVisibility(View.VISIBLE); note.setTextColor(Face.COLOR[Face.SAD]); note.setText(Lang.t("This video cannot be played here.", "Dieses Video lässt sich hier nicht abspielen.")); return true; });
-            d.setOnDismissListener(x -> { OPEN.remove(d); tick[0] = null; ticks.removeCallbacksAndMessages(null); try { view.stopPlayback(); } catch (RuntimeException ignored) {} });
+            d.setOnDismissListener(x -> { OPEN.remove(d); tick[0] = null; keep[0] = null; ticks.removeCallbacksAndMessages(null); try { view.stopPlayback(); } catch (RuntimeException ignored) {} if (closed != null) closed.run(); });
             d.show();
             if (headers != null) view.setVideoURI(uri, headers); else view.setVideoURI(uri);
-            ticks.post(tick[0]);
+            ticks.post(tick[0]); ticks.post(keep[0]);
             return;
         }
         final MediaPlayer player = new MediaPlayer();
@@ -1381,7 +1395,7 @@ final class Viewer {
         close.setOnClickListener(v -> d.dismiss());
         player.setOnPreparedListener(mp -> { ready[0] = true; note.setVisibility(View.GONE); mp.start(); });
         player.setOnErrorListener((mp, what, extra) -> { ready[0] = false; note.setVisibility(View.VISIBLE); note.setTextColor(Face.COLOR[Face.SAD]); note.setText(Lang.t("This sound cannot be played here.", "Dieser Ton lässt sich hier nicht abspielen.")); return true; });
-        d.setOnDismissListener(x -> { OPEN.remove(d); tick[0] = null; ready[0] = false; ticks.removeCallbacksAndMessages(null); try { player.release(); } catch (RuntimeException ignored) {} });
+        d.setOnDismissListener(x -> { OPEN.remove(d); tick[0] = null; ready[0] = false; ticks.removeCallbacksAndMessages(null); try { player.release(); } catch (RuntimeException ignored) {} if (closed != null) closed.run(); });
         d.show();
         try { if (headers != null) player.setDataSource(a, uri, headers); else player.setDataSource(a, uri); player.prepareAsync(); }
         catch (Exception e) { note.setTextColor(Face.COLOR[Face.SAD]); note.setText(Lang.t("This sound cannot be played here.", "Dieser Ton lässt sich hier nicht abspielen.")); }
