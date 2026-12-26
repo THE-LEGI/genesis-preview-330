@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- Update 78: asked once with an explanation, so that her own work can go on for hours. She also works without it, in shorter runs. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <!-- Update 52 (body check): only works after the owner switches on "Usage access" for Gen in Android's own settings. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" xmlns:tools="http://schemas.android.com/tools" tools:ignore="ProtectedPermissions"/>
@@ -45,12 +47,32 @@
         <service android:name=".PendingBuildJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
         <service android:name=".UpdateJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
         <service android:name=".BodyJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
-        <service android:name=".SoloJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
-        <receiver android:name=".SoloJob$Stop" android:exported="false"/>
+        <!-- Update 78: her own work while Gen is closed, and the answers she gives in a notice. -->
+        <service android:name=".SelfWorkJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
+        <service android:name=".SelfWorkService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="The assistant studies and works on her own projects with a model on the phone, and answers the owner's replies in a notification. The owner switched it on, sees a notification all the time and can stop it there."/>
+        </service>
+        <receiver android:name=".SelfWorkReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
+        </receiver>
+        <receiver android:name=".SelfWorkNotice$Buttons" android:exported="false"/>
+        <receiver android:name=".Say$Swiped" android:exported="false"/>
+        <service android:name=".GenTile" android:exported="true" android:icon="@drawable/ic_stat_gen" android:label="@string/work_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true"/>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true"/>
+        </service>
+        <activity android:name=".AskTextActivity" android:exported="true" android:label="@string/work_ask" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:taskAffinity="">
+            <intent-filter><action android:name="android.intent.action.PROCESS_TEXT"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
+        </activity>
+        <activity android:name=".AssistActivity" android:exported="true" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:taskAffinity="">
+            <intent-filter><action android:name="android.intent.action.ASSIST"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+        </activity>
         <provider android:name=".UpdateProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true"/>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|uiMode|density|fontScale|locale|layoutDirection|mcc|mnc|colorMode" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
             <intent-filter android:label="GENESIS update"><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="application/octet-stream"/><data android:mimeType="application/x-gupdate"/><data android:mimeType="application/zip"/></intent-filter>
         </activity>
     </application>

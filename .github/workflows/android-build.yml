@@ -110,6 +110,8 @@ jobs:
           mkdir -p /tmp/genesis-u78-tests
           javac -encoding UTF-8 -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/MotionMath.java host-tests/MotionMathTest.java
           java -cp /tmp/genesis-u78-tests org.genesis.preview.MotionMathTest
+          javac -encoding UTF-8 -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/{WorkRules,SayRules}.java host-tests/WorkRulesTest.java
+          java -cp /tmp/genesis-u78-tests org.genesis.preview.WorkRulesTest
       - name: Test Update 31 studio (picture catalog, content policy, encrypted media vault)
         run: |
           set -euo pipefail
@@ -177,6 +179,7 @@ jobs:
           python3.11 host-tests/update76_test.py
           python3.11 host-tests/update77_test.py
           python3.11 host-tests/update78_test.py
+          python3.11 host-tests/update78_box_test.py
           node host-tests/download_icon_test.js
       - name: Test JNI finish and recovery handling (mock engine)
         run: bash scripts/test-native-mock.sh

@@ -60,8 +60,12 @@ ok(cr.tool_spec(dict(good,code='function run(input){ return input.map ? "" : "Fe
 for code,label in [('function run(i){ return fetch("x"); }','network'),('function run(i){ return eval(i); }','eval'),('function run(i){ return window.name; }','window'),
   ('function run(i){ return i["constructor"]; }','constructor by string'),('function run(i){ return [].map.constructor("x"); }','constructor'),
   ('function run(i){ return `${i}` + Function("a")(); }','Function'),('function run(i){ return localStorage.x; }','storage'),('function go(i){return i;}','no run'),
-  ('function run(i){ return "\\u0065val"; }','escape sequences')]:
+  ('function run(i){ return "\\u0065val"; }','escape sequences'),('function run(i){ return i["con\\u0073tructor"]; }','a hidden name'),('function run(i){ return i[`\\x63onstructor`]; }','a hidden name in a template'),
+  ('function run(i){ const k="\\u{63}onstructor"; return i[k]; }','a hidden name with braces'),('function run(i){ let fetch=1; return window.fetch; }','her own name does not open the network'),('function run(i){ {let eval1=1} return `a${eval(i)}`; }','eval inside a template')]:
  fails(lambda c=code:cr.tool_spec(dict(good,code=c)),'tool refused: '+label)
+for code,label in [('function run(i){ return i.replace(/\\u00e4/g,"\\u00c4")+"\\u{1F600}"; }','umlauts and an emoji written as escapes'),('function run(i){ return "a\\\\u0065"+i; }','a backslash followed by text'),
+  ('function run(i){ let window=[],top=0; for(const x of i.split(" ")){window.push(x);top++} return window.join(",")+top; }','a variable called window'),('function run(i){ return i.replace(/[\\x41-\\x5A]/g,""); }','escapes in a pattern')]:
+ ok(cr.tool_spec(dict(good,code=code))['name'],'tool accepted: '+label)
 fails(lambda:cr.tool_spec(dict(good,tests=[{'input':'a','expect':'1'}])),'tool needs two tests')
 if node:
  with tempfile.TemporaryDirectory() as d:

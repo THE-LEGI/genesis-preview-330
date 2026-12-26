@@ -25,6 +25,8 @@ import android.widget.TextView;
 final class TicTacScreen {
     private TicTacScreen() {}
     private static final int TEXT = 0xFFF1EEFB, SECOND = 0xFFB3ABDD, INK = 0xFF1D1546, GOLD = 0xFFFFD75A, CROSS = 0xFFB39DFF, RING = 0xFF5BE3B0;
+    /** Update 78: the colours of the gliding choices: a dark hollow in the violet page, and the colour of her crosses. */
+    private static final Motion.Look LOOK = new Motion.Look(false, 0xFF1C1740, 0xFF3A3170, 0x33FFFFFF, TEXT, 0xFFD9D2FF, CROSS, INK, 0x3DFFFFFF);
 
     static void open(final Activity a) {
         if (a == null || a.isFinishing()) return;
@@ -34,53 +36,58 @@ final class TicTacScreen {
         Window w = dialog.getWindow();
         if (w != null) { w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF0E0B22)); }
         Viewer.immerse(w); Viewer.track(dialog, true);
-        dialog.setOnDismissListener(d -> { g.closed = true; g.token++; g.ui.removeCallbacksAndMessages(null); Viewer.track(dialog, false); });
+        Motion.quiet = true;   // Update 78: no vibration in Tic Tac Toe
+        dialog.setOnDismissListener(d -> { Motion.quiet = false; g.closed = true; g.token++; g.ui.removeCallbacksAndMessages(null); Viewer.track(dialog, false); });
         Origin.page(dialog); dialog.show(); g.round(false);
     }
 
     private static final class Game {
         final Activity a; final Dialog dialog; final FrameLayout frame; final SharedPreferences prefs; final Handler ui = new Handler(Looper.getMainLooper()); final java.util.Random random = new java.util.Random();
         TicTacRules t; boolean friend, closed, thinking, counted; int level, size, starter = 1, token, last = -1; long lastAt, wonAt;
-        final TextView status, score; final Board board; final TextView[] who = new TextView[2], levels = new TextView[3], sizes = new TextView[3]; final LinearLayout levelRow; final TextView levelWord;
+        final TextView status, score; final Board board; final PillTabs who, levels, sizes; final TextView levelWord; final HoldButton clear;
 
         Game(Activity a, Dialog dialog) {
             this.a = a; this.dialog = dialog; prefs = a.getSharedPreferences("genesis_tictac", Activity.MODE_PRIVATE);
             friend = prefs.getBoolean("friend", false); level = Math.max(0, Math.min(2, prefs.getInt("level", 1))); size = Math.max(3, Math.min(5, prefs.getInt("size", 3)));
             frame = new FrameLayout(a); frame.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF2E2566, 0xFF1A1540, 0xFF0E0B22}));
-            LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(14), dp(10), dp(14), dp(12)); frame.addView(root);
+            LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(14), dp(10), dp(14), dp(12)); root.setClipChildren(false); root.setClipToPadding(false); frame.addView(root);
             LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL); top.addView(label("Tic Tac Toe", 26, TEXT, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             GenIcon close = new GenIcon(a, GenIcon.CLOSE, TEXT).inset(0.27f); close.setBackground(glass(dp(23))); close.setContentDescription(Lang.t("Close", "Schließen")); close.setOnClickListener(v -> dialog.dismiss()); top.addView(close, new LinearLayout.LayoutParams(dp(46), dp(46))); root.addView(top);
 
             root.addView(word(Lang.t("Opponent", "Gegner")));
-            who[0] = chip("Gen", v -> { friend = false; changed(); }); who[1] = chip(Lang.t("Friend on this phone", "Freund an diesem Handy"), v -> { friend = true; changed(); }); root.addView(row(new float[]{1, 1.6f}, who));
+            // Update 78: each choice is made once and stays; a tap only lets the pill glide. A tap on what is already chosen no longer starts the round again.
+            who = new PillTabs(a, LOOK, new String[]{"Gen", Lang.t("Friend on this phone", "Freund an diesem Handy")}, friend ? 1 : 0, i -> { friend = i == 1; changed(); }); root.addView(who);
             levelWord = word(Lang.t("Her strength", "Ihre Stärke")); root.addView(levelWord);
             String[] names = {Lang.t("Easy", "Leicht"), Lang.t("Medium", "Mittel"), Lang.t("Hard", "Schwer")};
-            for (int i = 0; i < 3; i++) { final int index = i; levels[i] = chip(names[i], v -> { level = index; changed(); }); }
-            levelRow = row(new float[]{1, 1, 1}, levels); root.addView(levelRow);
+            levels = new PillTabs(a, LOOK, names, level, i -> { level = i; changed(); }); root.addView(levels);
             root.addView(word(Lang.t("Board", "Brett")));
-            for (int i = 0; i < 3; i++) { final int n = i + 3; sizes[i] = chip(n + "×" + n + " · " + (n == 3 ? 3 : 4) + Lang.t(" in a row", " in Reihe"), v -> { size = n; changed(); }); sizes[i].setTextSize(13); }
-            root.addView(row(new float[]{1, 1, 1}, sizes));
+            String[] boards = new String[3]; for (int i = 0; i < 3; i++) { int n = i + 3; boards[i] = n + "×" + n + " · " + (n == 3 ? 3 : 4) + Lang.t(" in a row", " in Reihe"); }
+            sizes = new PillTabs(a, LOOK, boards, size - 3, i -> { size = i + 3; changed(); }); root.addView(sizes);
 
             score = label("", 15, TEXT, true); score.setGravity(Gravity.CENTER); score.setPadding(0, dp(14), 0, dp(2)); root.addView(score);
             status = label("", 16, SECOND, false); status.setGravity(Gravity.CENTER); status.setMinLines(2); status.setPadding(0, dp(2), 0, dp(6)); root.addView(status);
             FrameLayout room = new FrameLayout(a); board = new Board(this); room.addView(board, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
             root.addView(room, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-            LinearLayout keys = new LinearLayout(a); keys.setPadding(0, dp(10), 0, 0);
+            LinearLayout keys = new LinearLayout(a); keys.setPadding(0, dp(10), 0, 0); keys.setBaselineAligned(false); keys.setClipChildren(false); keys.setClipToPadding(false);      // both keys at one height, with room for the small bounce of the held one
             TextView again = chip(Lang.t("New round", "Neue Runde"), v -> round(true)); GradientDrawable gold = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFFFFE98A, 0xFFF2C230, 0xFFD99A12}); gold.setCornerRadius(dp(26)); again.setBackground(gold); again.setTextColor(0xFF3A2800); again.setTextSize(16);
-            TextView clear = chip(Lang.t("Reset score", "Bilanz löschen"), v -> { prefs.edit().remove(key("x")).remove(key("o")).remove(key("d")).apply(); refresh(); });
-            keys.addView(again, new LinearLayout.LayoutParams(0, dp(52), 1.5f)); LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(52), 1); cl.setMargins(dp(10), 0, 0, 0); keys.addView(clear, cl); root.addView(keys);
+            // Update 78: a score that is gone stays gone, so this one is held.
+            clear = new HoldButton(a, LOOK, Lang.t("Hold to reset score", "Halten: Bilanz löschen"), Lang.t("Score reset", "Bilanz gelöscht"), this::forgetScore).icon(false).shape(0, 26); clear.setPadding(dp(12), 0, dp(12), 0); clear.setContentDescription(Lang.t("Reset score", "Bilanz löschen"));
+            float wide = a.getResources().getDisplayMetrics().widthPixels - dp(38), need = Math.min(wide * 0.6f, clear.getPaint().measureText(clear.getText().toString()) * 0.8f + dp(26));      // big writing on a small phone: the longer words get more of the row
+            keys.addView(again, new LinearLayout.LayoutParams(0, dp(52), 1)); LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(52), Math.max(1f, need / (wide - need))); cl.setMargins(dp(10), 0, 0, 0); keys.addView(clear, cl); root.addView(keys);
         }
 
         int dp(float n) { return Math.round(n * a.getResources().getDisplayMetrics().density); }
         TextView label(String text, float size, int colour, boolean bold) { TextView v = new TextView(a); v.setText(text); v.setTextSize(size); v.setTextColor(colour); if (bold) v.setTypeface(Typeface.DEFAULT_BOLD); return v; }
-        TextView word(String text) { TextView v = label(text.toUpperCase(java.util.Locale.ROOT), 11, SECOND, true); v.setLetterSpacing(0.12f); v.setPadding(dp(4), dp(12), 0, dp(6)); return v; }
+        TextView word(String text) { TextView v = label(text.toUpperCase(java.util.Locale.ROOT), 11, SECOND, true); v.setLetterSpacing(0.12f); v.setPadding(dp(4), dp(10), 0, dp(4)); return v; }
         GradientDrawable glass(float radius) { GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x26FFFFFF, 0x0DFFFFFF}); d.setCornerRadius(radius); d.setStroke(Math.max(1, dp(1)), 0x26FFFFFF); return d; }
         TextView chip(String text, View.OnClickListener tap) { TextView v = label(text, 14, TEXT, true); v.setGravity(Gravity.CENTER); v.setSingleLine(true); v.setPadding(dp(8), 0, dp(8), 0); v.setOnClickListener(tap); v.setBackground(glass(dp(22))); return v; }
-        void paint(TextView v, boolean on) { if (on) { GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFFCDBFFF, 0xFF9C85FF}); d.setCornerRadius(dp(22)); v.setBackground(d); v.setTextColor(INK); } else { v.setBackground(glass(dp(22))); v.setTextColor(TEXT); } }
-        LinearLayout row(float[] weights, TextView[] items) { LinearLayout l = new LinearLayout(a); for (int i = 0; i < items.length; i++) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), weights[i]); lp.setMargins(i == 0 ? 0 : dp(8), 0, 0, 0); l.addView(items[i], lp); } return l; }
         /** The score is kept apart for each opponent, strength and board. */
         String key(String what) { return what + (friend ? "f" : "g" + level) + size; }
-        void changed() { prefs.edit().putBoolean("friend", friend).putInt("level", level).putInt("size", size).apply(); starter = 1; round(false); }
+        boolean scored() { return prefs.getInt(key("x"), 0) + prefs.getInt(key("o"), 0) + prefs.getInt(key("d"), 0) > 0; }
+        void forgetScore() { prefs.edit().remove(key("x")).remove(key("o")).remove(key("d")).apply(); refresh(); ui.postDelayed(this::resetReady, 1500); }
+        /** The button has said long enough that the score is gone: its own words come back. */
+        void resetReady() { if (closed || !clear.confirmed()) return; clear.again(); clear.setContentDescription(Lang.t("Reset score", "Bilanz löschen")); refresh(); }
+        void changed() { resetReady(); prefs.edit().putBoolean("friend", friend).putInt("level", level).putInt("size", size).apply(); starter = 1; round(false); }
 
         /** Starts a round. The one who begins changes from round to round. */
         void round(boolean swap) {
@@ -99,11 +106,11 @@ final class TicTacScreen {
         }
         void refresh() {
             if (closed || t == null) return;
-            paint(who[0], !friend); paint(who[1], friend); for (int i = 0; i < 3; i++) { paint(levels[i], level == i); paint(sizes[i], size == i + 3); }
-            levelRow.setVisibility(friend ? View.GONE : View.VISIBLE); levelWord.setVisibility(friend ? View.GONE : View.VISIBLE);
+            levels.setVisibility(friend ? View.GONE : View.VISIBLE); levelWord.setVisibility(friend ? View.GONE : View.VISIBLE);
             int w = t.winner();
             if (t.over() && !counted) { counted = true; String k = key(w == 1 ? "x" : w == -1 ? "o" : "d"); prefs.edit().putInt(k, prefs.getInt(k, 0) + 1).apply(); }
             score.setText((friend ? "X " : Lang.t("You ", "Du ")) + prefs.getInt(key("x"), 0) + "   ·   " + Lang.t("Draws ", "Remis ") + prefs.getInt(key("d"), 0) + "   ·   " + (friend ? "O " : "Gen ") + prefs.getInt(key("o"), 0));
+            clear.setEnabled(clear.confirmed() || scored());      // nothing to reset: the button rests
             String line;
             if (w != 0) line = friend ? (w == 1 ? Lang.t("X wins!", "X gewinnt!") : Lang.t("O wins!", "O gewinnt!")) : w == 1 ? Lang.t("You won!", "Du hast gewonnen!") : Lang.t("I won this round.", "Diese Runde geht an mich.");
             else if (t.full()) line = Lang.t("Draw.", "Unentschieden.") + (size == 3 && !friend && level == TicTacRules.HARD ? "\n" + Lang.t("On 3×3 a draw is the best anyone can get against careful play.", "Auf 3×3 ist ein Remis das Beste, was man gegen sorgfältiges Spiel erreichen kann.") : "");

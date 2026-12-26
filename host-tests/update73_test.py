@@ -14,7 +14,9 @@ ok('KeyStore.getInstance("AndroidKeyStore")' in BOT and 'Cipher.getInstance("AES
 ok('if (!DiscordRules.tokenShape(t)) throw new IOException(' in BOT,'only something shaped like a bot token is stored')
 ok(not re.search(r'DiagLog\.add\([^;]*token\b(?!\()',BOT.replace('"commands','')) and 'DiagLog.add("discord", "connection: " + e.getClass().getSimpleName())' in BOT,'the token and message texts never reach the log')
 ok('setContentText(line)' in BOT and 'Never contains the token' in BOT,'nor the notification')
-ok('ks.deleteEntry(KEY)' in BOT and 'prefs(c).edit().clear().apply()' in BOT,'forgetting deletes the token and its key')
+forget=BOT[BOT.index('static void forget(Context c) {'):];forget=forget[:forget.index('\n    }')]
+ok(forget.index('prefs(c).edit().clear().commit()')<forget.index('ks.deleteEntry(KEY)')<forget.index('stop(c);') and forget.count('prefs(c).edit().clear().commit()')==2 and 'games(c).delete()' in forget,'forgetting deletes the token and its key first, then stops the bot; nothing that fails later can keep them (Update 78)')
+ok('s.close()' not in BOT.replace('ws.close()','') and BOT.count('s.cut();')==2 and 'NetworkOnMainThread' not in BOT and 'void cut()' in SOCK,'the main thread only cuts the line; closing the encrypted layer there would fail (Update 78)')
 ok('TYPE_TEXT_VARIATION_PASSWORD' in MAIN and 'field.setText("");' in MAIN,'the token field is hidden and emptied')
 # Only Discord, only TLS, nothing switched off
 ok('private static final String CHANNEL = "genesis_discord", KEY = "genesis_discord_bot", API = "https://discord.com/api/v10";' in BOT,'REST goes to discord.com')
@@ -28,7 +30,7 @@ ok('static final int INTENTS = 1;' in RULES,'no message reading is asked for')
 ok('It only answers slash commands and its own buttons' in RULES and 'never run or passed to a model' in RULES,'the rule is written down')
 ok('NativeChat' not in BOT and 'NativeChat' not in RULES and 'bridge' not in BOT.lower() and 'Runtime.getRuntime' not in BOT+RULES and 'ProcessBuilder' not in BOT+RULES,'no model, no memory, no commands on the phone')
 ok('.put("allowed_mentions", new JSONObject().put("parse", new JSONArray()))' in RULES,'the bot pings nobody')
-ok('if (!owner.equals(user)) return say("Only my owner controls the music.' in RULES and 'java.security.MessageDigest.isEqual(' in RULES and 'claimCode = ""; return say("That code is not right.' in RULES,'music control only after the owner proved it with a one-try code from the app')
+ok('if (!owner.equals(user)) return say(t("Only my owner controls the music.' in RULES and 'java.security.MessageDigest.isEqual(' in RULES and 'claimCode = ""; return say(t("That code is not right.' in RULES,'music control only after the owner proved it with a one-try code from the app')
 ok('new java.security.SecureRandom().nextInt(1000000)' in BOT,'the code is random')
 ok('is_music != 0 AND (title LIKE ? ESCAPE' in BOT and 'new String[]{like, like}' in BOT,'the song search is a bound query, not built from text')
 # A visible, owner-switched service
@@ -42,11 +44,17 @@ ok('if (!hasToken(c)) return false; prefs(c).edit().putBoolean("on", true).apply
 ok('if (closed > 0 && DiscordRules.fatal(closed)) {' in BOT and 'prefs(this).edit().putBoolean("on", false).apply();' in BOT,'a refused token stops the bot instead of trying for ever')
 ok('long wait = DiscordRules.backoff(attempt++, random);' in BOT and 'if (!acked[0]) { ws.close(); return; }' in BOT,'reconnects wait longer each time; a dead line is noticed')
 ok('if (!application.matches("\\\\d{5,25}") || version.equals(prefs(this).getString("registered", ""))) return;' in BOT,'commands are registered once per version of Gen')
+# Update 78: the phone may sleep when there is no connection, and running games survive a restart
+ok('wake.acquire();' not in BOT and BOT.count('wake.acquire(')==1 and 'if (wake != null && !stopped) wake.acquire(millis);' in BOT and 'awake(interval + 60000); acked[0] = false;' in BOT,'the wake lock always ends by itself and is renewed only by a living heartbeat')
+ok('rest(); say(Lang.t("No internet right now.' in BOT and 'while (!stopped && watched && network == null) net.wait();' in BOT and 'cm.registerDefaultNetworkCallback(netWatch)' in BOT and 'cm.unregisterNetworkCallback(netWatch)' in BOT,'without internet no attempts and no wake lock; back with the network')
+ok('reply(interaction);' in BOT and 'keep();' in BOT and 'takeUp(); final java.util.Random random' in BOT and 'if (!hasToken(this)) return; java.io.File to' in BOT and 'half.renameTo(to)' in BOT,'games are written down after the answer and taken up before the connection')
+ok('de = i.optString("locale").startsWith("de");' in RULES and '"description_localizations"' in RULES and BOT.count('return "!')==0,'answers in the language of the person\'s own Discord app')
+ok('PendingIntent show = Places.open(this, Places.DISCORD);' in BOT,'a tap on the notice leads to the bot')
 # The screen
 ok('p.addView(row("🤖",Lang.t("Discord bot","Discord-Bot"),discordLine(),this::discordMenu));' in MAIN and 'DiscordBot.resume(this);' in MAIN,'settings row; the bot comes back when Gen opens and the switch is on')
 for word in ('Lang.t("Owner code for /gen claim","Besitzer-Code für /gen claim")','Lang.t("Invite the bot to a server","Bot auf einen Server einladen")','Lang.t("Forget the token","Token vergessen")','Lang.t("How to set it up","So richtest du es ein")'):ok(word in MAIN,word)
 # The chess pad: a picture with Gen's own board and pieces, eight directions and a few action keys
-ok('private static final String[] DIRS = {"nw", "n", "ne", "w", "e", "sw", "s", "se"};' in RULES and 'key(id, "ok", "✔", 3, false)' in RULES and '"🏳 Resign", 4, false)' in RULES and 'key(id, "pq", "♛ Queen", 1, false)' in RULES,'eight directions, pick, next, cancel, resign, and the four pieces for a pawn')
+ok('private static final String[] DIRS = {"nw", "n", "ne", "w", "e", "sw", "s", "se"};' in RULES and 'key(id, "ok", "✔", 3, false)' in RULES and '"🏳 Resign", "🏳 Aufgeben"), 4, false)' in RULES and 'key(id, "pq", t(de, "♛ Queen", "♛ Dame"), 1, false)' in RULES,'eight directions, pick, next, cancel, resign, and the four pieces for a pawn')
 ok('ChessArt.piece(this, set, original ? ChessArt.ORIGINAL : board, v)' in BOT and 'getSharedPreferences(ChessScreen.PREF, MODE_PRIVATE)' in BOT,'the picture uses the board and pieces chosen in Gen')
 ok('name=\\"payload_json\\"' in BOT and 'name=\\"files[0]\\"; filename=\\"" + FILE' in BOT and '"attachment://" + file' in RULES,'the picture travels with the answer')
 ok('static final int LAYOUT_V2 = 1 << 15;' in RULES and 'if (big && code == 400) {' in BOT and 'DiscordRules.classic(data, FILE)' in BOT and '.remove("classic")' in BOT,'the large layout first; when Discord refuses it, the classic one at once')

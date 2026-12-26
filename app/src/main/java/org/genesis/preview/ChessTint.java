@@ -15,6 +15,12 @@ final class ChessTint {
     static final int[] LIGHT = {0xFFEBDCFF, 0xFFE6F2B8, 0xFFFFD9A0, 0xFFC4F1FF, 0xFFDCE6F5, 0xFF9FB0FF, 0xFFFFE0EC, 0xFFCFFBE6, 0xFFC9CBD6, 0xFFFFF0C9, 0xFFF0FCFF, 0xFFFFF0A8, 0xFFFFD6D6, 0xFFFFFFFF};
     static final int[] DARK = {0xFF8B3DFF, 0xFF5E9A1F, 0xFFC7651A, 0xFF0A84D6, 0xFF4F6FA8, 0xFF2B2FA8, 0xFFFF4F93, 0xFF00B37A, 0xFF3B3D4D, 0xFFE3A857, 0xFF4FC3F7, 0xFFFFA800, 0xFFE01B2F, 0xFF3A3A3A};      // Classic: a very dark grey, not pure black, so black pieces stay visible on it
     static final int BOARDS = 14;      // Update 61: Ruby (red) and Classic (black and white) joined the twelve
+    /**
+     * Update 78: the colour of the controls on the chess pages (switch, pills, sliders, chosen frames). A tone between the dark and the light
+     * squares of the board: bright enough for the dark page, dark enough for the white thumb of a switch. Charcoal and Classic have no colour
+     * of their own and keep the violet of the pages, because a grey switch looks switched off.
+     */
+    static final int[] CONTROL = {0xFFB47FFF, 0xFF82B145, 0xFFD88640, 0xFF4CACE5, 0xFF7C9CD4, 0xFF8490EA, 0xFFFF62A0, 0xFF38C898, 0xFFB39DFF, 0xFFE3A857, 0xFF4FC3F7, 0xFFFFA800, 0xFFEF6C78, 0xFFB39DFF};
     static final String[] SETS = {"heraldry", "space", "forest", "royal"};
     static final String[] SET_EN = {"Heraldry", "Space", "Forest", "Royal"};
     static final String[] SET_DE = {"Wappen", "Weltraum", "Wald", "Königlich"};

@@ -158,6 +158,15 @@ public final class StudioService extends Service {
                 "Gerade ist zu wenig Speicher frei. Schließe andere Apps und versuche es erneut."));
     }
 
+    /** Update 78: the chat model stays loaded for minutes after an answer. Together with a picture model it is too much for most phones, and Android would close Gen.
+     *  An answer that is being written is finished first; the chat model loads again with the next message. Phones with 16 GB can hold both. */
+    private void makeRoom(StudioJobs.Job j) throws IOException {
+        ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo(); getSystemService(ActivityManager.class).getMemoryInfo(mi);
+        if (!NativeChat.AVAILABLE || mi.totalMem > 13L * 1024 * 1024 * 1024) return;
+        JOBS.progress(j, Lang.t("Making room in the memory…", "Mache Platz im Speicher…"), -1); NativeChat.release();
+        if (j.cancel.get()) throw new IOException("cancelled");
+    }
+
     private void picture(StudioJobs.Job j, PictureTask t, MediaVault vault) throws IOException {
         ImageModels models = new ImageModels(modelDir(this));
         ImageCatalog.Pack p = pack(models, t.packId);
@@ -165,7 +174,7 @@ public final class StudioService extends Service {
         ImageStyles.Style style = ImageStyles.find(t.styleId);
         ImageStyles.Recipe recipe = ImageStyles.recipe(p, style, t.prompt, t.negative, t.sourceRgb != null);
         if (!recipe.allowed()) throw new IOException(recipe.refusal);
-        checkMemory(p);
+        makeRoom(j); checkMemory(p);
         JOBS.progress(j, Lang.t("Loading the picture model…", "Lade das Bildmodell…"), -1);
         String problem = ImageEngine.load(models.dir());
         if (problem != null) throw new IOException(problem);
@@ -232,7 +241,7 @@ public final class StudioService extends Service {
         boolean unsharpened = false;
         if (t.upscale == 2 || t.upscale == 4) {
             ImageCatalog.Pack up = ImageCatalog.find(t.upscale == 4 ? "upscaler-x4" : "upscaler-x2");
-            if (up != null && models.installed(up) && (long) pic.width * t.upscale * pic.height * t.upscale <= 4096L * 4096) pic = upscale(j, models, pic, t.upscale, l);
+            if (up != null && models.installed(up) && (long) pic.width * t.upscale * pic.height * t.upscale <= 4096L * 4096) { pic = upscale(j, models, pic, t.upscale, l); if (j.cancel.get()) throw new IOException("cancelled"); }
             else unsharpened = true;
         }
         JSONObject extra = new JSONObject();
@@ -268,7 +277,8 @@ public final class StudioService extends Service {
         b.getPixels(argb, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
         ImageEngine.Picture in = new ImageEngine.Picture(ImageEngine.rgb(argb), b.getWidth(), b.getHeight());
         b.recycle();
-        ImageEngine.Picture out = upscale(j, new ImageModels(modelDir(this)), in, t.factor, null);
+        makeRoom(j); ImageEngine.Picture out = upscale(j, new ImageModels(modelDir(this)), in, t.factor, null);
+        if (j.cancel.get()) throw new IOException("cancelled");      // sharpening itself cannot be broken off; its result is not kept then
         if (web) {
             // Update 71: a sharpened website picture is saved like any download: Pictures/GENESIS/Web/<website> on the phone's storage, not in the Create gallery.
             Bitmap big = Bitmap.createBitmap(ImageEngine.argb(out.rgb, out.width, out.height), out.width, out.height, Bitmap.Config.ARGB_8888);

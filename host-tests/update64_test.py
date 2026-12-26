@@ -15,6 +15,7 @@ ok('score()' not in GAME and 'Not counted' not in GAME,'the score and the clean-
 ok('final TextView tally = label(score()' in SCREEN,'the score stays on the start page')
 ok('"Clean games", "Saubere Partien"' in GUIDE and 'Take back or Hint even once' in GUIDE,'the clean-game rule is a page of the rules')
 ok('lineScroll = new HorizontalScrollView(a)' in SCREEN and 'line.setSingleLine(true)' in SCREEN and 'lineScroll.smoothScrollTo(' in SCREEN,'the moves stand in one line that is moved sideways and follows the game')
+ok('lineScroll.setHorizontalFadingEdgeEnabled(true)' in SCREEN and 'movesScroll.setVerticalFadingEdgeEnabled(true)' in SCREEN,'Update 78: soft edges show that there are more moves or words, instead of cut letters')
 ok('BackgroundColorSpan' in SCREEN and '@Override public void onClick(View v) { stopReplay(); lookBack(to); }' in SCREEN,'the move on the board is marked; after the game a tap on a move shows it')
 ok('static String face(String icon, String word) { return icon + "\\n" + word; }' in SCREEN and 'keys[i].setMaxLines(2)' in SCREEN,'buttons carry the icon above the word')
 for icon,word in (('↩️','Take back'),('💡','Hint'),('🏠','Menu'),('🔄','Rematch'),('🗃️','Last games'),('✅','Solution')):
@@ -36,5 +37,11 @@ ok('static int lead(ChessRules b, int human)' in SCREEN and 'lamps[1].setVisibil
 ok('view.setClipToOutline(true); view.setElevation(dp(10));' in SCREEN,'the board has round corners and a shadow')
 ok('class Meter extends View' in SCREEN and 'Lang.t("Earned", "Geschafft")' in SCREEN and 'Lang.t("Next: ", "Als Nächstes: ")' in SCREEN,'achievements: a ring, the closest open one, three filters, bars')
 ok('eloChange = elo - was; gained = have.size() - had;' in SCREEN,'after a counted game the Elo change and new achievements are shown')
+# Update 78: achievements and rules with a search
+ok('new PillTabs(a, tint, names, 0, i -> { which[0] = i; fill.run(); })' in SCREEN and 'if (which[0] == 1 && !got || which[0] == 2 && got) continue;' in SCREEN and 'if (got != (pass == 0)) continue;       // earned ones first' in SCREEN,'the three filters of the achievements glide, and earned ones come first')
+ok('old instanceof AwardRow ? (AwardRow) old : new AwardRow(Game.this)' in SCREEN and 'list.setAdapter(rows);' in SCREEN,'only the achievements on the screen are built, not all 250')
+ok('ChessGuide.find(w.name() + " " + w.text(), words) != null' in SCREEN and 'ChessGuide.find(title + "\\n" + text, words)' in SCREEN and SCREEN.count('searchPage("')==2 and SCREEN.count('noHit()')==3,'both pages have a search and a friendly line when nothing is found')
+ok('if (g.closeSearch()) return true;' in SCREEN and 'if (search != null) { search.open(false); search = null; } writing(false);' in SCREEN,'back closes the search first; leaving the page closes it too')
+ok('(g.writing ? android.view.WindowInsets.Type.ime() : 0)' in SCREEN and 'SOFT_INPUT_ADJUST_RESIZE : android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING' in SCREEN,'only a page with a search makes room for the keyboard; the board never shrinks behind a window')
 ok('update64_test.py' in CI,'this test runs on GitHub')
 print('PASS update64 %d checks'%count)

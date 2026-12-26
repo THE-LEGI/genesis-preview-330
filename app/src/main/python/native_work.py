@@ -142,7 +142,7 @@ class Work:
             self.s['n'] += 1
             j = {'n': self.s['n'], 'kind': x['kind'], 'key': thought['key'], 'stage': x['stage'], 'step': 0, 't': self.now, 'ms': 0, 'tokens': 0, 'tries': 0, 'p': 0.6,
                  'en': thought.get('en', ''), 'de': thought.get('de', ''), 'd': x.get('d') or {}}
-            what = JUDGED.get(j['kind'])
+            what = judged(j)
             if what:
                 known = record.standing(self.core, what, model=self.model)
                 if known['n'] >= 5:
@@ -178,7 +178,7 @@ class Work:
             self.s['job'] = None
         if self._leave(j, 'nothing'):
             return
-        what = JUDGED.get(j['kind'], 'plan')
+        what = judged(j) or 'plan'
         record.note(self.core, what, model=self.model, ms=j['ms'], tokens=j['tokens'], done=False, text=why, now=self.now)
         mind.finished(self.core, self.m, what, None, j['p'], 0, now=self.now)
         mind.think(self.core, self.m, 'I could not finish this now: ' + j['en'] + '. I will come back to it later.', 'Das konnte ich gerade nicht beenden: ' + j['de'] + '. Ich komme später darauf zurück.', 'open', self.now)
@@ -960,6 +960,7 @@ def reflect_asked(w, j, r):
 
 def clock(w):
     """The daily report in the morning, and promises whose time has come. No model writes these."""
+    making.tidy(w)
     t = time.localtime(w.now); today = time.strftime('%Y-%m-%d', t)
     for p in record.promises(w.core, True, 60):
         if p['due'] < w.now and w.s['days'].get('late:%d' % p['id']) is None:
@@ -981,7 +982,7 @@ def _n(n, one, many):
 def daily_text(w):
     """What she did since the last report, put together from her record. Nothing in it is written by a model, so nothing is invented. '' when there is nothing."""
     since = max(int(w.s['days'].get('daily_t', 0)), w.now - 2 * 86400); got = [r for r in record.rows(w.core, limit=1000) if r['t'] > since]
-    did = [r for r in got if r['kind'] in ('search', 'fact', 'program', 'app', 'plan', 'write', 'exam')]
+    did = [r for r in got if r['kind'] in ('search', 'fact', 'program', 'app', 'plan', 'write', 'exam') and r['subject'] != making.WINDOW]      # not what the owner watched
     if not did:
         return ''
     w.s['days']['daily_t'] = w.now
@@ -1117,7 +1118,7 @@ def _bridge(command, data):
 
 
 def agreed(w, message, text):
-    """A yes or no to a question of hers. Only harmless things she can do anyway hang on it: a learning goal, a wish to work on. Returns her answer or ''."""
+    """The owner's answer to a question of hers. Only harmless things she can do anyway hang on it: a learning goal, an example for a program. Returns what she says or ''."""
     do = (message or {}).get('do') or {}
     if do.get('do') == 'goal' and not _YES.match(text) and not _NO.match(text):
         # She had asked for other words or a link: what the owner writes is the new goal.
@@ -1127,26 +1128,16 @@ def agreed(w, message, text):
         return ''
     if not do or not message.get('question'):
         return ''
-    if _NO.match(text):
-        if do.get('do') == 'wish':
+    if _NO.match(text) and not (do.get('do') == 'choice' and text.strip().casefold() in [str(o).strip().casefold() for o in (do.get('options') or {}).values()]):
+        if do.get('do') in ('choice', 'example'):
             w.s['wishes'] = [x for x in w.s['wishes'] if x['id'] != do.get('id')]
         return w.words('All right, I leave it.', 'In Ordnung, ich lasse es.')
-    if _YES.match(text):
-        if do.get('do') == 'learn' and do.get('text'):
-            research.goal_add(w.core, do['text'])
-            return w.words('Good, I am on it. I tell you when I have something.', 'Gut, ich bin dran. Ich sage dir, wenn ich etwas habe.')
-        if do.get('do') == 'wish':
-            for x in w.s['wishes']:
-                if x['id'] == do.get('id'):
-                    x['tries'] = 0; x['rest'] = 0
-            return w.words('Good, I keep working on it.', 'Gut, ich arbeite weiter daran.')
-    if do.get('do') == 'choice':
-        for key, option in (do.get('options') or {}).items():
-            if text.strip().casefold() in (key.casefold(), str(option).strip().casefold()):
-                for x in w.s['wishes']:
-                    if x['id'] == do.get('id'):
-                        x['examples'] = (x.get('examples', '') + '\n' + do.get('input', '') + ' => ' + str(option)).strip(); x['tries'] = 0; x['rest'] = 0
-                return w.words('Thank you, now I know what you mean. I go on.', 'Danke, jetzt weiß ich, was du meinst. Ich mache weiter.')
+    if do.get('do') in ('choice', 'example'):
+        import native_making as making
+        return making.told(w, do, text)
+    if _YES.match(text) and do.get('do') == 'learn' and do.get('text'):
+        research.goal_add(w.core, do['text'])
+        return w.words('Good, I am on it. I tell you when I have something.', 'Gut, ich bin dran. Ich sage dir, wenn ich etwas habe.')
     return ''
 
 
@@ -1314,7 +1305,27 @@ def clear(core):
 JOBS = {'goal': _STUDY, 'gap': _STUDY, 'check': _STUDY, 'project': {'plan': (project_plan, project_planned)}, 'result': {'write': (result_write, result_written)}, 'topic': {'ask': (topic_ask, topic_asked), 'take': (topic_take, None)},
         'idea': {'ask': (idea_ask, idea_asked)}, 'page': {'ask': (page_ask, page_asked)}, 'reflect': {'ask': (reflect_ask, reflect_asked)},
         'reply': {'think': (reply_think, reply_thought), 'read': (reply_read, reply_pages), 'write': (reply_write, reply_written)}}
-ENDS = {'goal': _study_ends, 'gap': _study_ends, 'check': _study_ends, 'result': _project_ends, 'reply': _reply_ends}
+def _makes(w):
+    return making.offers(w)
+
+
+def _make_go(w, j):
+    return making.go(w, j)
+
+
+def _make_went(w, j, r):
+    making.went(w, j, r)
+
+
+def judged(j):
+    """Which kind of result in her record a job is about."""
+    return j['d'].get('kind', 'program') if j['kind'] == 'make' else JUDGED.get(j['kind'], '')
+
+
+JOBS['make'] = {'go': (_make_go, _make_went), 'close': (lambda w, j: making.close(w, j), None)}
+ENDS = {'make': lambda w, j, why: making.ends(w, j, why), 'goal': _study_ends, 'gap': _study_ends, 'check': _study_ends, 'result': _project_ends, 'reply': _reply_ends}
 diary.LIMITED = False           # her work has no daily number any more, so nothing she says speaks of one
 JUDGED = {'goal': 'search', 'gap': 'search', 'check': 'fact', 'project': 'plan', 'result': 'write', 'reply': 'reply'}
-SOURCES = [_parked, _studies, _plans]
+SOURCES = [_parked, _studies, _plans, _makes]
+
+import native_making as making  # noqa: E402  (at the end: it builds on everything above)

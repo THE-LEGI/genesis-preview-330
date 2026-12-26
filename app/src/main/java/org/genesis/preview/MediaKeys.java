@@ -7,7 +7,7 @@ import javax.crypto.SecretKey;
 final class MediaKeys {
     private MediaKeys() {}
     /** Phone key: AES-256-GCM in the Android Keystore, never leaves secure hardware where available. */
-    static SecretKey androidKey() throws IOException {
+    static synchronized SecretKey androidKey() throws IOException {      // two threads at the very first use must not create two keys
         try {
             java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore"); ks.load(null);
             final String alias = "genesis-media-v31";

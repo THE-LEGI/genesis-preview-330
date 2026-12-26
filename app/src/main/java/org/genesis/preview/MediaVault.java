@@ -76,21 +76,45 @@ final class MediaVault {
         return save(kind, title, mime, prompt, extra, new ByteArrayInputStream(data));
     }
 
+    /** What is known of an item, as long as its file stays the same. */
+    private static final class Known {
+        final long changed, size; final Item item;
+        Known(long changed, long size, Item item) { this.changed = changed; this.size = size; this.item = item; }
+    }
+    /** Update 78: reading an entry asks the phone's key store, which takes a moment each time. With hundreds of creations the Create screen stood still for seconds at every visit,
+     *  so entries that were read once are remembered (at most 12 MB, the newest first) until Gen locks. */
+    private static final long REMEMBERED = 12L * 1024 * 1024;
+    private final java.util.HashMap<String, Known> known = new java.util.HashMap<>();
+    /** Gen locks: nothing that was read stays in the memory. */
+    void forget() { synchronized (known) { known.clear(); } }
+
     /** All items, newest first. Damaged entries are skipped. */
     List<Item> list(String kindOrNull) {
-        List<Item> out = new ArrayList<>();
-        File[] files = dir().listFiles((d, name) -> name.endsWith(".gmeta"));
-        if (files == null) return out;
-        for (File f : files) {
-            String id = f.getName().substring(0, f.getName().length() - 6);
-            if (!validId(id)) continue;
-            try {
-                Item i = meta(id);
-                if (kindOrNull == null || kindOrNull.equals(i.kind)) out.add(i);
-            } catch (IOException ignored) {}
+        List<Item> out = new ArrayList<>(); List<String> ids = new ArrayList<>();
+        String[] names = dir().list((d, name) -> name.endsWith(".gmeta"));
+        if (names == null) return out;
+        for (String name : names) { String id = name.substring(0, name.length() - 6); if (validId(id)) ids.add(id); }
+        ids.sort((a, b) -> b.substring(b.indexOf('-')).compareTo(a.substring(a.indexOf('-'))));      // the time is part of the name
+        synchronized (known) { known.keySet().retainAll(new java.util.HashSet<>(ids)); }
+        final SecretKey[] key = {null};
+        MediaVault reader = new MediaVault(dir, () -> key[0] == null ? key[0] = keys.key() : key[0]);      // the key is fetched once for the whole list
+        for (String id : ids) {
+            if (kindOrNull != null && !id.startsWith(kindOrNull + "-")) continue;      // so is the kind: other kinds need not be read
+            try { out.add(entry(reader, id)); } catch (IOException ignored) {}
         }
         out.sort((a, b) -> Long.compare(b.created, a.created));
         return out;
+    }
+
+    private Item entry(MediaVault reader, String id) throws IOException {
+        File f = new File(dir(), id + ".gmeta"); long changed = f.lastModified(), size = f.length(), held = size;
+        synchronized (known) { Known k = known.get(id); if (k != null && k.changed == changed && k.size == size) return k.item; }
+        Item i = reader.meta(id);
+        synchronized (known) {
+            known.remove(id); for (Known k : known.values()) held += k.size;
+            if (held <= REMEMBERED) known.put(id, new Known(changed, size, i));
+        }
+        return i;
     }
 
     Item meta(String id) throws IOException {
@@ -120,11 +144,13 @@ final class MediaVault {
         File tmp = new File(dir(), id + ".mpart");
         try (OutputStream out = new FileOutputStream(tmp)) { encrypt(new ByteArrayInputStream(m.toString().getBytes(StandardCharsets.UTF_8)), out, id, "meta"); }
         if (!tmp.renameTo(new File(dir(), id + ".gmeta"))) { tmp.delete(); throw new IOException("Cannot rename."); }
+        synchronized (known) { known.remove(id); }      // the new file may have the same time and size
         return item(m);
     }
 
     boolean delete(String id) {
         if (!validId(id)) return false;
+        synchronized (known) { known.remove(id); }
         boolean a = new File(dir(), id + ".gm").delete(), b = new File(dir(), id + ".gmeta").delete();
         return a || b;
     }
@@ -137,8 +163,8 @@ final class MediaVault {
 
     /** Removes interrupted writes left by a crash. */
     void cleanup() {
-        File[] files = dir().listFiles((d, n) -> n.endsWith(".part") || n.endsWith(".mpart"));
-        if (files != null) for (File f : files) f.delete();
+        File[] files = dir().listFiles((d, n) -> n.endsWith(".part") || n.endsWith(".mpart")); long hourAgo = System.currentTimeMillis() - 3600000L;
+        if (files != null) for (File f : files) if (f.lastModified() < hourAgo) f.delete();      // a younger one may belong to a creation that is being saved right now
     }
 
     private static Item item(JSONObject m) throws IOException {

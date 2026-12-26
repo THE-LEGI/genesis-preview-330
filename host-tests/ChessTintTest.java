@@ -5,6 +5,9 @@ public final class ChessTintTest {
     static int n;
     static void ok(boolean c, String name) { if (!c) throw new AssertionError(name); n++; }
     static float value(int c) { return ChessTint.hsv(c)[2]; }
+    /** How well two colours can be told apart, 1 (not at all) to 21 (black on white), as in the rules for readable pages. */
+    static double contrast(int a, int b) { double x = bright(a), y = bright(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+    static double bright(int c) { double sum = 0; double[] part = {0.2126, 0.7152, 0.0722}; for (int i = 0; i < 3; i++) { double v = ((c >> (16 - 8 * i)) & 255) / 255.0; sum += part[i] * (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); } return sum; }
     static float hueGap(float a, float b) { float d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); }
 
     public static void main(String[] args) {
@@ -39,6 +42,12 @@ public final class ChessTintTest {
         }
         for (int b = 0; b < ChessTint.BOARDS; b++) { int[] t = ChessTint.tones(b); ok(ChessTint.light(t[0]) - ChessTint.light(t[1]) >= 0.3f, "taken pieces: bright and dark rows differ clearly on " + ChessTint.EN[b] + " " + (ChessTint.light(t[0]) - ChessTint.light(t[1])));
             ok(ChessTint.hsv(t[1])[1] < 0.08f || hueGap(ChessTint.hsv(t[1])[0], ChessTint.hsv(ChessTint.DARK[b])[0]) < 4, "the dark tone keeps the colour of the board " + b); }
+        // Update 78: the controls of the chess pages wear the colour of the board and stay readable on all fourteen
+        ok(ChessTint.CONTROL.length == ChessTint.BOARDS, "a control colour for every board");
+        for (int b = 0; b < ChessTint.BOARDS; b++) { int c = ChessTint.CONTROL[b]; String on = " on " + ChessTint.EN[b] + " "; boolean plain = b == 8 || b == 13;
+            ok((c >>> 24) == 255 && contrast(c, 0xFF484179) >= 3, "seen on a card of the page" + on + contrast(c, 0xFF484179)); ok(contrast(c, 0xFF1D1546) >= 4.5, "dark words on it can be read" + on + contrast(c, 0xFF1D1546));
+            ok(contrast(c, 0xFFF8F7FC) >= 1.7, "the white thumb is seen on it" + on + contrast(c, 0xFFF8F7FC)); ok(ChessTint.hsv(c)[1] >= 0.35f, "never grey, or a switch looks switched off" + on);
+            ok(plain ? c == 0xFFB39DFF : hueGap(ChessTint.hsv(c)[0], ChessTint.hsv(ChessTint.DARK[b])[0]) < 12, plain ? "a board without a colour keeps the violet" : "the colour of the board" + on); }
         int[] px = {0x00000000, cloth, stone, outline}, mk = {0xFFFFFFFF, 0xFFFFFFFF, 0xFF808080, 0xFF000000};
         ChessTint.apply(px, mk, true, ChessTint.DARK[7]);
         ok(px[0] == 0 && px[3] == outline && px[1] != cloth && px[2] != stone, "a whole picture: empty and outline untouched, the rest coloured");

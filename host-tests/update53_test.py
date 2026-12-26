@@ -8,7 +8,7 @@ def ok(cond,name):
     global n
     assert cond,name
     n+=1
-ok('static final int STUDIO = 0, WORK = 1, SESSION = 2;' in ONE and 'for (Notification n : SLOTS) if (n != null) return n;' in ONE,'the most important active part is the one shown')
+ok('static final int STUDIO = 0, WORK = 1, SESSION = 2, OWN = 3;' in ONE and 'new Notification[4]' in ONE and 'for (Notification n : SLOTS) if (n != null) return n;' in ONE,'the most important active part is the one shown')
 for name,text,slot in (('work',WORK,'WORK'),('session',SESSION,'SESSION'),('studio',STUDIO,'STUDIO')):
     ok(re.search(r'startForeground\(OneNotice\.ID, ?OneNotice\.top\(OneNotice\.'+slot,text) and 'startForeground(NOTICE' not in text,name+' uses the shared notification place')
     ok('OneNotice.post(' in text and re.search(r'OneNotice\.clear\(this, ?OneNotice\.'+slot+r'\)',text),name+' updates the shared place and frees it when over')
