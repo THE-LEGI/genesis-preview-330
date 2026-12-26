@@ -77,14 +77,14 @@ final class CreateStudio {
         sub.setTextColor(h.secondary()); page.addView(sub);
 
         GridLayout tiles = new GridLayout(a); tiles.setColumnCount(2); tiles.setUseDefaultMargins(false);
-        tile(tiles, "🖼", Lang.t("Picture", "Bild"), Lang.t("Photo, art, anime", "Foto, Kunst, Anime"), v -> pictureDialog(null));
-        tile(tiles, "📄", Lang.t("Document", "Dokument"), "Word · Excel · PowerPoint · PDF", v -> h.createDocument());
-        tile(tiles, "🎮", Lang.t("Game", "Spiel"), Lang.t("Playable HTML5 game", "Spielbares HTML5-Spiel"), v -> h.createGame());
-        tile(tiles, "♟", Lang.t("Chess", "Schach"), Lang.t("Play against Gen, offline", "Gegen Gen spielen, offline"), v -> ChessScreen.open(a));
-        tile(tiles, "🎬", Lang.t("Video", "Video"), Lang.t("Slides, text, narration", "Folien, Text, Sprecher"), v -> h.createVideo());
-        tile(tiles, "🛠", Lang.t("Program", "Programm"), Lang.t("She writes, tests and fixes it", "Sie schreibt, testet und repariert es"), v -> h.createTool());
-        tile(tiles, "📱", Lang.t("Mini app", "Mini-App"), Lang.t("A page with its own interface", "Eine Seite mit eigener Oberfläche"), v -> h.createApp());
-        tile(tiles, "⬇", Lang.t("Picture models", "Bildmodelle"), Lang.t("Download or import", Veil.text("0b242a203d693c491317490540435b35312720212c3d")), v -> modelsDialog());
+        tile(tiles, R.drawable.ic_image, Lang.t("Picture", "Bild"), Lang.t("Photo, art, anime", "Foto, Kunst, Anime"), v -> pictureDialog(null));
+        tile(tiles, R.drawable.ic_file_text, Lang.t("Document", "Dokument"), "Word · Excel · PowerPoint · PDF", v -> h.createDocument());
+        tile(tiles, R.drawable.ic_game_controller, Lang.t("Game", "Spiel"), Lang.t("Playable HTML5 game", "Spielbares HTML5-Spiel"), v -> h.createGame());
+        tile(tiles, R.drawable.ic_chess, Lang.t("Chess", "Schach"), Lang.t("Play against Gen, offline", "Gegen Gen spielen, offline"), v -> ChessScreen.open(a));
+        tile(tiles, R.drawable.ic_film_slate, Lang.t("Video", "Video"), Lang.t("Slides, text, narration", "Folien, Text, Sprecher"), v -> h.createVideo());
+        tile(tiles, R.drawable.ic_code, Lang.t("Program", "Programm"), Lang.t("She writes, tests and fixes it", "Sie schreibt, testet und repariert es"), v -> h.createTool());
+        tile(tiles, R.drawable.ic_app_window, Lang.t("Mini app", "Mini-App"), Lang.t("A page with its own interface", "Eine Seite mit eigener Oberfläche"), v -> h.createApp());
+        tile(tiles, R.drawable.ic_download_simple, Lang.t("Picture models", "Bildmodelle"), Lang.t("Download or import", Veil.text("0b242a203d693c491317490540435b35312720212c3d")), v -> modelsDialog());
         page.addView(tiles);
 
         page.addView(section(Lang.t("In progress", "In Arbeit")));
@@ -127,11 +127,11 @@ final class CreateStudio {
         return t;
     }
 
-    private void tile(GridLayout grid, String icon, String title, String detail, View.OnClickListener l) {
+    private void tile(GridLayout grid, int icon, String title, String detail, View.OnClickListener l) {
         LinearLayout t = new LinearLayout(a); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(h.dp(14), h.dp(12), h.dp(14), h.dp(12));
         t.setBackground(h.card()); t.setMinimumHeight(h.dp(88)); t.setClickable(true); t.setFocusable(true); t.setOnClickListener(l);
-        TextView i = h.label(icon, 22); i.setPadding(0, 0, 0, 0); t.addView(i);
-        TextView n = h.label(title, 15); n.setPadding(0, h.dp(2), 0, 0); t.addView(n);
+        t.addView(Icons.view(a, icon, h.accent(), Icons.BIG), new LinearLayout.LayoutParams(h.dp(24), h.dp(24)));
+        TextView n = h.label(title, 15); n.setPadding(0, h.dp(8), 0, 0); t.addView(n);
         TextView d = h.label(detail, 12); d.setTextColor(h.secondary()); d.setPadding(0, 0, 0, 0); t.addView(d);
         t.setContentDescription(title + ". " + detail);
         GridLayout.LayoutParams p = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f));

@@ -86,7 +86,7 @@ final class ProgressButton extends Button {
             String under = !note.isEmpty() ? note : move.endless ? "" : percent;
             if (!under.isEmpty()) { p.setTextSize(12.5f * getResources().getDisplayMetrics().scaledDensity); p.setColor(MotionMath.alpha(look.soft, move.percent)); c.drawText(under, cx - p.measureText(under) / 2f, cy + 9 * d - p.ascent(), p); }
         }
-        if (move.label > 0f) { p.setTextSize(size == 0 ? normal : size); p.setColor(MotionMath.alpha(look.onAccent, move.label * seen)); c.drawText(shown, cx - words / 2f, cy - (p.ascent() + p.descent()) / 2f, p); }
+        if (move.label > 0f) { p.setTextSize(size == 0 ? normal : size); p.setColor(MotionMath.alpha(look.onAccent, move.label * seen)); Icons.draw(getContext(), c, shown, cx - words / 2f, cy - (p.ascent() + p.descent()) / 2f, p); }
         p.setTextSize(normal); p.setColor(before);
     }
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {

@@ -201,7 +201,7 @@ final class Creations extends LinearLayout {
         /** The sign of its kind with room for the name below. */
         private void sign() {
             LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL); box.setGravity(Gravity.CENTER); box.setPadding(h.dp(6), h.dp(6), h.dp(6), h.dp(6));
-            TextView icon = h.label(CreateStudio.icon(kindOf(id)), 26); icon.setGravity(Gravity.CENTER); box.addView(icon);
+            box.addView(Icons.view(a, Icons.forSign(CreateStudio.icon(kindOf(id))), h.secondary(), 28));
             name = h.label("", 12); name.setGravity(Gravity.CENTER); name.setMaxLines(2); name.setMinLines(2); name.setEllipsize(TextUtils.TruncateAt.END); box.addView(name); addView(box, new LayoutParams(-1, -1));
         }
         void fill(MediaVault.Item it, Bitmap b) {

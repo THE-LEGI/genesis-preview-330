@@ -38,16 +38,18 @@ final class PillTabs extends LinearLayout {
     private View alive, late; private int aliveAt, aliveSide;
 
     /** A short choice. {@code labels} stand side by side and share the width. */
-    PillTabs(Context c, Motion.Look look, String[] labels, int selected, Pick pick) { this(c, look, labels, null, selected, pick); }
+    PillTabs(Context c, Motion.Look look, String[] labels, int selected, Pick pick) { this(c, look, labels, null, null, selected, pick); }
 
     /** The bottom bar when {@code icons} is given: a drawable resource per entry, shown above its word (0 = none, for the place of a {@link #living} view). */
-    PillTabs(Context c, Motion.Look look, String[] labels, int[] icons, int selected, Pick pick) {
+    PillTabs(Context c, Motion.Look look, String[] labels, int[] icons, int selected, Pick pick) { this(c, look, labels, icons, null, selected, pick); }
+    /** @param full the filled twin of every sign; it is drawn where the pill covers the entry */
+    PillTabs(Context c, Motion.Look look, String[] labels, int[] icons, int[] full, int selected, Pick pick) {
         super(c);
         this.look = look; this.pick = pick; bar = icons != null; at = Math.max(0, Math.min(selected, labels.length - 1)); d = c.getResources().getDisplayMetrics().density; paint.setColor(look.accent);
         // The entries reach from the upper to the lower edge, so a finger finds them easily; only the pill keeps its distance.
         setOrientation(HORIZONTAL); setWillNotDraw(false); setBaselineAligned(false); in = Math.round((bar ? 5 : 4) * d); setPadding(in, 0, in, 0); high = Math.round((bar ? 60 : 48) * d);
         GradientDrawable ground = new GradientDrawable(); ground.setColor(look.surface); ground.setCornerRadius((bar ? 25 : 100) * d); ground.setStroke(Math.max(1, Math.round(d)), look.edge); setBackground(ground);
-        tabs = new Tab[labels.length]; for (int i = 0; i < labels.length; i++) { final int index = i; Tab t = tabs[i] = new Tab(c, labels[i], bar ? icons[i] : 0); t.setOnClickListener(v -> tapped(index)); addView(t, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1)); }
+        tabs = new Tab[labels.length]; for (int i = 0; i < labels.length; i++) { final int index = i; Tab t = tabs[i] = new Tab(c, labels[i], bar ? icons[i] : 0, full == null ? 0 : full[i]); t.setOnClickListener(v -> tapped(index)); addView(t, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1)); }
         mark();
     }
     PillTabs repeat(boolean on) { repeat = on; return this; }
@@ -116,9 +118,9 @@ final class PillTabs extends LinearLayout {
     /** One entry. It draws itself, so the row can draw it a second time in the colour that stands on the pill. */
     private final class Tab extends TextView {
         final String word; private String shown; private float size; private final Drawable rest, over;
-        Tab(Context c, String word, int icon) {
+        Tab(Context c, String word, int icon, int full) {
             super(c);
-            this.word = word; shown = word; rest = icon == 0 ? null : c.getDrawable(icon); over = icon == 0 ? null : c.getDrawable(icon);
+            this.word = word; shown = word; rest = icon == 0 ? null : c.getDrawable(icon); over = icon == 0 ? null : c.getDrawable(full == 0 ? icon : full);
             if (rest != null) { rest.mutate().setTint(look.soft); over.mutate().setTint(look.onAccent); }
             setText(word); setTextSize(bar ? 12 : 14); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); setMaxLines(1); setGravity(android.view.Gravity.CENTER); setClickable(true); setFocusable(true);
             int side = Math.round(6 * d); setPadding(side, 0, side, 0);
@@ -128,7 +130,7 @@ final class PillTabs extends LinearLayout {
         /** The size of its word from now on. Only a word that has no room even in the smallest writing ends in "…". */
         void write(float size) { this.size = size; shown = Motion.cut(getPaint(), word, size, getWidth() - 2 * SIDE * d); }
         /** Where the sign stands: in the middle, above the word. */
-        void sign(Rect out) { float s = 23 * d, top = (getHeight() - s - 2 * d - high(size == 0 ? getTextSize() : size)) / 2f; int il = Math.round((getWidth() - s) / 2f), it = Math.round(top); out.set(il, it, il + Math.round(s), it + Math.round(s)); }
+        void sign(Rect out) { float s = 24 * d, top = (getHeight() - s - 2 * d - high(size == 0 ? getTextSize() : size)) / 2f; int il = Math.round((getWidth() - s) / 2f), it = Math.round(top); out.set(il, it, il + Math.round(s), it + Math.round(s)); }
         @Override protected void onMeasure(int w, int h) { super.onMeasure(w, h); if (getMeasuredHeight() < high) setMeasuredDimension(getMeasuredWidth(), resolveSize(high, h)); }
         @Override protected void drawableStateChanged() { super.drawableStateChanged(); if (alive != null && this == tabs[aliveAt]) alive.setAlpha(isPressed() ? 0.6f : 1f); }
         @Override protected void onDraw(Canvas c) {
@@ -139,7 +141,7 @@ final class PillTabs extends LinearLayout {
         void paint(Canvas c, int color, float alpha, boolean covered) {
             TextPaint p = getPaint(); float normal = getTextSize(); int before = p.getColor(); if (bar) sign(sign); p.setTextSize(size == 0 ? normal : size); p.setColor(MotionMath.alpha(color, alpha)); p.setTextAlign(Paint.Align.LEFT);
             float x = (getWidth() - p.measureText(shown)) / 2f;
-            if (!bar) c.drawText(shown, x, getHeight() / 2f - (p.ascent() + p.descent()) / 2f, p);
+            if (!bar) Icons.draw(getContext(), c, shown, x, getHeight() / 2f - (p.ascent() + p.descent()) / 2f, p);
             else {
                 Drawable icon = alive != null && this == tabs[aliveAt] ? null : covered ? over : rest;
                 if (icon != null) { icon.setBounds(sign); icon.setAlpha(Math.round(255 * alpha)); icon.draw(c); }

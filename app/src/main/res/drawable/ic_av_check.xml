@@ -1,0 +1,13 @@
+<!-- Done: the tick draws itself once, 260 ms. It starts at full speed, so there is no empty moment. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256">
+            <path android:name="tick" android:strokeColor="#FFFFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M40,144L96,200L224,72" />
+        </vector>
+    </aapt:attr>
+    <target android:name="tick">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd" android:duration="260" android:valueFrom="0.06" android:valueTo="1" android:interpolator="@android:interpolator/linear_out_slow_in" android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+</animated-vector>

@@ -73,7 +73,7 @@ public final class ScreenLearnService extends AccessibilityService {
                 .setContentText(paused ? Lang.t("Tap Continue to let her learn from the screen again.", "Tippe auf Weiter, damit sie wieder vom Bildschirm lernt.")
                     : Lang.t("Visible text in allowed apps. Never passwords. Stays on this phone.", "Sichtbarer Text in erlaubten Apps. Nie Passwörter. Bleibt auf diesem Handy."))
                 .setContentIntent(open).setOngoing(!paused).setOnlyAlertOnce(true)
-                .addAction(android.R.drawable.ic_media_pause, paused ? Lang.t("Continue", "Weiter") : Lang.t("Pause", "Pause"), toggle).build());
+                .addAction(paused ? R.drawable.ic_play_on : R.drawable.ic_pause_on, paused ? Lang.t("Continue", "Weiter") : Lang.t("Pause", "Pause"), toggle).build());
         } catch (RuntimeException ignored) {}
     }
 

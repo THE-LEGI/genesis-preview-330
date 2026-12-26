@@ -29,7 +29,7 @@ final class Motion {
             danger = light ? 0xFFC62A47 : 0xFFD9364F; dangerSoft = light ? 0xFFFBE8EB : 0xFF2B1219; dangerEdge = light ? 0xFFE7B4BD : 0xFF61232F; dangerText = light ? 0xFFA81F39 : 0xFFFF9BAC;
         }
         static final Look DARK = new Look(false, 0xFF16151C, 0xFF24222D, 0xFF322F3E, 0xFFF2F1F7, 0xFFB5B4C4, 0xFFA991F7, 0xFF171222, 0xFF3A3842);
-        static final Look LIGHT = new Look(true, 0xFFECE9F2, 0xFFFFFFFF, 0xFFD5D0E0, 0xFF23212C, 0xFF514E61, 0xFF6946B7, 0xFFFFFFFF, 0xFFBFBACB);
+        static final Look LIGHT = new Look(true, 0xFFECE9F2, 0xFFFFFFFF, 0xFFD5D0E0, 0xFF23212C, 0xFF514E61, 0xFF6946B7, 0xFFFFFFFF, 0xFF837E92);
         static Look of(boolean light) { return light ? LIGHT : DARK; }
         /** The same look with another accent, for example the colours of the chosen chess board. */
         Look accent(int accent, int onAccent) { return new Look(light, surface, raised, edge, text, soft, accent, onAccent, off); }

@@ -155,7 +155,7 @@ public final class DiscordBot extends Service {
         String line = state.isEmpty() ? Lang.t("Connecting…", "Verbinde…") : state;
         return b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("Gen's Discord bot is on", "Gens Discord-Bot ist an")).setContentText(line)
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, Lang.t("Stop", "Stopp"), stop).build();
+            .addAction(R.drawable.ic_x, Lang.t("Stop", "Stopp"), stop).build();
     }
     private void notice() { try { NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE); if (nm != null && !stopped) nm.notify(NOTICE, notification()); } catch (RuntimeException ignored) {} }
     private void say(String now, String trouble) { state(now, trouble); notice(); }

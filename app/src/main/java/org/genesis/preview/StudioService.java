@@ -374,7 +374,7 @@ public final class StudioService extends Service {
         if (waiting > 0) detail += Lang.t(" · " + waiting + " waiting", " · " + waiting + " wartend");
         b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("GENESIS · " + what).setContentText(detail)
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, Lang.t("Cancel", "Abbrechen"), stop);
+            .addAction(R.drawable.ic_x, Lang.t("Cancel", "Abbrechen"), stop);
         if (r != null) { if (r.progress >= 0) b.setProgress(1000, Math.round(r.progress * 1000), false); else b.setProgress(0, 0, true); }
         return b.build();
     }
