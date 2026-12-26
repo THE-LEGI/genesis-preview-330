@@ -151,8 +151,8 @@ final class WorkRules {
 
     // ---- why Android ended her last time ----
 
-    /** OWNER: the owner ended the whole app in the phone's settings or in Android's list of active apps. MEMORY: Android needed the memory. */
-    enum End { NORMAL, OWNER, MEMORY, TOO_MUCH_WORK, UPDATED, OTHER }
+    /** OWNER: the owner ended the whole app in the phone's settings or in Android's list of active apps. MEMORY: Android needed the memory. RESTARTED: the phone itself went off. */
+    enum End { NORMAL, OWNER, MEMORY, TOO_MUCH_WORK, UPDATED, RESTARTED, OTHER }
 
     /** reason: the number in Android's ApplicationExitInfo. text: Android's own description, used only where the number says too little. */
     static End end(int reason, String text, boolean updated) {

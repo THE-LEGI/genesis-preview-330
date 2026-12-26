@@ -175,6 +175,8 @@ final class SelfWork {
         try { JobScheduler js = c.getSystemService(JobScheduler.class); if (js != null) { js.cancel(WorkRules.JOB_A); js.cancel(WorkRules.JOB_B); } } catch (RuntimeException ignored) {}
         prefs(c).edit().remove("next").apply();
     }
+    /** She rests inside the service for a while; the owner sees why and until when. */
+    static void resting(Context c, Why why, long ms) { prefs(c).edit().putLong("next", System.currentTimeMillis() + ms).putString("next_why", why.name()).apply(); changed(c); }
     /** Plans the next look. ended: why the last run ended. wish: how long her head wants to wait when it had nothing to do. */
     static void plan(Context c, int job, Why ended, long wish) {
         if (!on(c)) return;
@@ -203,6 +205,17 @@ final class SelfWork {
     static boolean running() { synchronized (RUN) { return loop != null; } }
     /** Takes the place of the one run. False: another run has it, or Gen was just opened. */
     static boolean claim(SelfWorkLoop mine) { synchronized (RUN) { if (loop != null || MainActivity.alive()) return false; loop = mine; return true; } }
+    /** The same, but waits for a run that is just ending. */
+    static boolean claim(SelfWorkLoop mine, long ms) {
+        long end = android.os.SystemClock.elapsedRealtime() + ms;
+        synchronized (RUN) {
+            while (!claim(mine)) {
+                long left = end - android.os.SystemClock.elapsedRealtime(); if (left <= 0 || MainActivity.alive()) return false;
+                try { RUN.wait(Math.min(left, 500)); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
+            }
+            return true;
+        }
+    }
     /** Gives the owner's answer to the run that is going on. False: there is none. */
     static boolean pass(String id, String text) { synchronized (RUN) { if (loop == null || loop.stopped()) return false; loop.message(id, text); return true; } }
     /** Ends the run without waiting for it. */
@@ -250,7 +263,7 @@ final class SelfWork {
     static void visit(Context c, Visit v) {
         SelfWorkLoop place = maker.make(c); if (!claim(place)) return;
         try { if (opener.open(c) == Why.NONE) v.with(place.head); } catch (Exception | LinkageError e) { DiagLog.add("own", "visit: " + e.getClass().getSimpleName()); }
-        finally { synchronized (RUN) { if (loop == place) loop = null; RUN.notifyAll(); } }
+        finally { synchronized (RUN) { if (loop == place) loop = null; RUN.notifyAll(); } look(c, false); }     // a run that wanted to begin meanwhile gets its turn
     }
     /** Frees the memory of the model, unless Gen was opened and needs it for the chat. */
     static void letGo() { try { if (NativeChat.AVAILABLE && !MainActivity.alive()) NativeChat.release(); } catch (RuntimeException ignored) {} }
@@ -336,8 +349,9 @@ final class SelfWork {
         boolean today = new SimpleDateFormat("yyyyDDD", Locale.ROOT).format(new Date(t)).equals(new SimpleDateFormat("yyyyDDD", Locale.ROOT).format(new Date()));
         return new SimpleDateFormat(today ? "HH:mm" : Lang.t("d MMM HH:mm", "d. MMM HH:mm"), Lang.german() ? Locale.GERMAN : Locale.ENGLISH).format(new Date(t));
     }
-    /** Tile and widget show the new state. */
-    static void changed(Context c) { GenTile.refresh(c); GenesisWidget.updateAll(c); }
+    /** Tile and widget show the new state; the tile only knows three of them. */
+    static void changed(Context c) { int now = state(c); if (now != told) { told = now; GenTile.refresh(c); } GenesisWidget.updateAll(c); }
+    private static volatile int told = -1;
 
     // ---- diary ----
 
@@ -381,10 +395,12 @@ final class SelfWork {
         if (Build.VERSION.SDK_INT >= 30) try {
             boolean updated = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).lastUpdateTime > start;
             ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+            boolean known = false;
             for (ApplicationExitInfo x : am.getHistoricalProcessExitReasons(c.getPackageName(), 0, 16)) {
                 if (x.getTimestamp() < start) break;                                                 // the newest comes first; the run was cut off by the oldest one after its start
-                if (c.getPackageName().equals(x.getProcessName())) { at = x.getTimestamp(); end = WorkRules.end(x.getReason(), x.getDescription(), updated); }
+                if (c.getPackageName().equals(x.getProcessName())) { known = true; at = x.getTimestamp(); end = WorkRules.end(x.getReason(), x.getDescription(), updated); }
             }
+            if (!known && System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime() > start) end = End.RESTARTED;
         } catch (Exception ignored) {}
         SharedPreferences.Editor e = p.edit().putLong("cut_at", at).putString("cut", end.name());
         if (end == End.MEMORY) e.putBoolean("gentle", true);
@@ -403,6 +419,7 @@ final class SelfWork {
             case "END_OWNER": return Lang.t("I was stopped in the phone's settings", "ich wurde in den Handy-Einstellungen gestoppt");
             case "END_TOO_MUCH_WORK": return Lang.t("Android ended me because I used too much computing time", "Android hat mich beendet, weil ich zu viel Rechenzeit brauchte");
             case "END_UPDATED": return Lang.t("an update of Gen ended the run", "ein Update von Gen hat den Lauf beendet");
+            case "END_RESTARTED": return Lang.t("the phone was switched off or restarted", "das Handy wurde ausgeschaltet oder neu gestartet");
             case "END_NORMAL": return Lang.t("the run ended when Gen was closed", "der Lauf endete, als Gen geschlossen wurde");
             case "END_OTHER": return Lang.t("Android ended my work without a clear reason", "Android hat meine Arbeit ohne klaren Grund beendet");
             default: return "";

@@ -26,8 +26,7 @@ public final class GenTile extends TileService {
     }
     private void on() {
         if (!SelfWorkNotice.allowed(this)) { open(); return; }                       // she never works unseen; the window of Gen explains it and asks
-        SelfWork.set(this, true); show();
-        // On Android 14 a tap on a tile does not count as a reason to start the service, a tap that opens Gen does.
+        SelfWork.set(this, true); show();                                            // when Android refuses the service here, as Android 14 does, the job does the work
     }
 
     private void show() {

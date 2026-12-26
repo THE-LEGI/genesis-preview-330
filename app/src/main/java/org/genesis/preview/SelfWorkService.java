@@ -29,7 +29,9 @@ public final class SelfWorkService extends Service {
     /** After a reply she stays ready for a moment, because the owner often writes again. */
     private static final long LISTEN = 3 * WorkRules.MINUTE;
     /** One step never takes longer; the lock is renewed with every step. */
-    private static final long AWAKE = 20 * WorkRules.MINUTE;
+    private static final long AWAKE = 40 * WorkRules.MINUTE;
+    /** A run that is just ending gives its place back within this time. */
+    private static final long ENDING = 30_000L;
 
     private static volatile SelfWorkService live;
     private static volatile long asked = -60_000L;
@@ -88,7 +90,7 @@ public final class SelfWorkService extends Service {
                 });
                 for (String[] m; (m = mail.poll()) != null; ) l.message(m[0], m[1]);
                 if (!l.owes() && (why = SelfWork.why(this)) != Why.NONE) { pause = WorkRules.pause(why, SelfWork.now(this).heat, 0); if (!shortBreak(why, pause)) break; continue; }
-                if (!SelfWork.claim(l)) { giveBack(l); why = Why.OPEN; break; }
+                if (!SelfWork.claim(l, ENDING)) { giveBack(l); why = Why.OPEN; break; }
                 stayAwake(true);
                 pause = SelfWork.work(this, l, SystemClock.elapsedRealtime() + LONG_RUN, wait -> l.replied || wait < 2 * WorkRules.MINUTE);
                 why = l.why;
@@ -108,7 +110,7 @@ public final class SelfWorkService extends Service {
     /** A break that is worth staying for. False: the service ends, the next look is planned. */
     private boolean shortBreak(Why why, long ms) {
         if (closed || ms > SHORT_BREAK || !SelfWork.on(this) || why == Why.OPEN || why == Why.STOPPED) return false;
-        SelfWork.letGo();
+        SelfWork.letGo(); SelfWork.resting(this, why, ms);
         String until = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(System.currentTimeMillis() + ms));
         say(Lang.t("Short break until ", "Kurze Pause bis ") + until + ": " + SelfWork.reason(why, SelfWork.now(this)));
         rest(ms); return !closed;
