@@ -12,6 +12,7 @@ import native_nexus as nexus
 import native_workspace as workspace
 import native_development as development
 import native_backup as backup
+import native_search as finder
 import native_diary as diary
 import native_free as free
 import native_cognition as cognition
@@ -100,6 +101,7 @@ def configure(root, source=None):
                     else:sys.modules['genesis_core']=previous
                     raise
                 _core=module
+            finder.attach(_core)
         return _status()
 
 def startup_json(root, source):
@@ -535,7 +537,7 @@ def _other_data(protect=True):
     whatever was chosen for the data that was here before."""
     global _unlocked,_session_action,_recall_authorized,_model_metadata,_conversations_ready,_CONTEXT_START
     _unlocked=_session_action=_recall_authorized=_conversations_ready=False;_model_metadata=None;_CONTEXT_START=None
-    _core._VAULT_KEY=None;_core._SCHEMA_READY=None
+    _core._VAULT_KEY=None;_core._SCHEMA_READY=None;finder.forget(_core)
     lab.clear();cloud_revoke();remember._fresh.clear()
     for kept in (_task,_last_research,_last_read,_study,_gallery,_media,_waiting_notes,_waiting_rules):kept.clear()
     if protect:_set_app_password_required(True)
@@ -787,6 +789,7 @@ def _command(command,payload):
                 _auth()
                 if not _conversations_ready:
                     conversations.migrate(_core,'de');_conversations_ready=True
+                    finder.warm(_core,_lock)      # Update 78: her notes are read in the background, so the first question finds everything at once
                 if command=='free_auto_setting':
                     if data.get('confirmed') is not True or type(data.get('enabled')) is not bool:raise ValueError('Confirm free-tier automatic chat setting.')
                     if data['enabled']:

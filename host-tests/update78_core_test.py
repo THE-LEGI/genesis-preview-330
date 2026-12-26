@@ -359,8 +359,65 @@ def copies_that_open(folder):
  finally:B.hashlib.scrypt=real
  ok(key['kdf']=='pbkdf2-sha512' and key['key']==B.hashlib.pbkdf2_hmac('sha512',PW.encode(),bytes.fromhex(key['salt']),B.PBKDF2,32).hex(),'where Python has no scrypt another strong key is made')
 
+def fast_memory(folder):
+ section('F4, F13: one fast search over all notes, places for the owner, fast saving')
+ import native_search as F,random,sqlite3
+ core=fresh(folder);rnd=random.Random(78)
+ call('remember',text='Der Ersatzschlüssel liegt bei Tim im blauen Topf.')
+ words=('Fahrrad Fahrräder Keller Garten Gärten Speicher Sicherung Update Forschung Motor Motoren Wasser Wärme Wärmepumpe Preis Preise Stadt Städte Rose Rosen Haus Häuser Licht Akku Datenschutz Modell Straße Strasse offline Benchmark '
+        'Temperatur Druck Energie Kraft Planet Musik Farbe Zahl System Brücke Fluss Berg Handel').split()
+ def bulk(texts,origin):
+  with core.db() as c:
+   for t in texts:core.set_note_origin(c,c.execute('INSERT INTO notes(body) VALUES(?)',(core.compact_text(t),)).lastrowid,origin)
+ bulk(['Seite %d: '%i+' '.join(rnd.choice(words) for _ in range(rnd.choice((6,20,60,400))))+' und Ende.' for i in range(500)],'native_research')
+ bulk(['Kurze Notiz Nummer %d über %s.'%(i,rnd.choice(words)) for i in range(1900)],'native_research')
+ bulk(['Der Schlüssel zum Verständnis von %s, Teil %d.'%(rnd.choice(words),i) for i in range(60)],'native_research')
+ found=call('native_context',text='Wo liegt der Ersatzschlüssel?',budget=6400,owner_profile=True).get('owner_note_context','')
+ ok('blauen Topf' in found and 'Verständnis' not in found,'a note of the owner is found behind 2,460 newer ones, and only the owner is quoted')
+ def slowly(text,limit,kind=None):
+  score=core.knowledge_scorer(core.knowledge_terms(text));rows=[];seen=set()
+  with core.db() as c:every=c.execute('SELECT id,body FROM notes').fetchall()
+  for i,body in every:
+   if kind and core.note_detail(i)['origin']['kind']!=kind:continue
+   best=max(score(body[k:k+720]) for k in range(0,len(body),480))
+   if best>0:rows.append((round(best,3),i,core.memory_text_key(body)))
+  out=[]
+  for v,i,key in sorted(rows,reverse=True):
+   if key not in seen:seen.add(key);out.append((i,v))
+  return out[:limit]
+ for text in ('Fahrrad im Keller','Welche Wärmepumpen sparen Energie?','Strasse','Datenschutz und Sicherung der Modelle offline','Preise der Häuser in der Stadt am Fluss','Nummer 77'):
+  ok([(n['id'],n['score']) for n in core.lexical_relevant_notes(text,12)]==slowly(text,12),'same notes, same order, same points as reading every note: '+text)
+ ok([n['id'] for n in core.lexical_relevant_notes('Schlüssel Topf',5,kinds=('owner',))]==[i for i,_ in slowly('Schlüssel Topf',5,'owner')],'and the same within one kind of note')
+ # Saving
+ started=time.perf_counter();new=[core.save_memory_text('Neue Notiz %d über den Dachboden.'%i) for i in range(40)];took=(time.perf_counter()-started)/40
+ ok(len(set(new))==40 and took<0.05,'saving one note among 2,500: %.0f ms'%(took*1000))
+ ok(core.save_memory_text('neue  NOTIZ 7 über den\nDachboden.')==new[7],'the same words are not kept twice, whatever the case and the spaces')
+ # Changes made elsewhere, taken back, or after a deletion
+ with core.db() as c:
+  c.execute('UPDATE notes SET body=? WHERE id=?',(core.compact_text('Jetzt steht hier etwas über einen Leuchtturm.'),new[3]));c.execute('DELETE FROM notes WHERE id=?',(new[4],))
+ hits=[h['id'] for h in core.lexical_relevant_notes('Dachboden',60)];ok(core.lexical_relevant_notes('Leuchtturm',3)[0]['id']==new[3] and hits==[i for i in reversed(new) if i not in new[3:5]],'a changed and a deleted note are followed at once')
+ c=core.db();c.execute('BEGIN IMMEDIATE');gone=c.execute('INSERT INTO notes(body) VALUES(?)',(core.compact_text('Ein Zeppelin über dem See.'),)).lastrowid
+ ok(core.find_note(c,'Neue Notiz 9 über den Dachboden.')==new[9],'the check for doubles works inside an open transaction');c.rollback();c.close()
+ kept=core.save_memory_text('Ein Ballon über dem See.');ok([h['id'] for h in core.lexical_relevant_notes('Zeppelin Ballon See',3)]==[kept],'a note that was taken back never appears, the next one does')
+ # The sealed file
+ core.NOTE_INDEX.unsaved=F.SAVE_AFTER;core.NOTE_INDEX.step(1);file=core.VAULT_KEY.parent/F.FILE;raw=file.read_bytes()
+ ok(raw.startswith(F.MAGIC) and b'owner' not in raw and b'native_research' not in raw,'between two starts the numbers wait in a sealed file')
+ with core.db() as c:ok(c.execute('SELECT count(*) FROM note_changes').fetchone()[0]==0,'what it contains need not be remembered twice')
+ late=core.save_memory_text('Der Leuchtturm hat 210 Stufen.');again=F.Index(core);read=[];real=again._read
+ again._read=lambda c,ids:(read.extend(ids),real(c,ids));core.NOTE_INDEX=again
+ ok(core.lexical_relevant_notes('Leuchtturm Stufen',3)[0]['id']==late and read==[late],'the next start reads only the note that is new since then')
+ other=sqlite3.connect(core.DB);[other.execute('DROP TRIGGER note_changes_%s_delete'%x) for x in ('note','origin')];other.execute('DELETE FROM notes WHERE id=?',(new[11],));other.commit();other.close()
+ again._save();core.NOTE_INDEX=third=F.Index(core);third._read=lambda c,ids:(read.extend(ids),F.Index._read(third,c,ids));read.clear()
+ ok(new[11] not in [h['id'] for h in core.lexical_relevant_notes('Dachboden',60)] and len(read)>2400,'numbers that do not fit the database are thrown away and made anew')
+ # After unlocking, in the background
+ core.NOTE_INDEX=None;file.unlink(missing_ok=True);call('unlock',password=PW);started=time.time();call('own_work_facts')
+ while (core.NOTE_INDEX.seq is None or core.NOTE_INDEX.todo) and time.time()-started<20:time.sleep(.01)
+ ok(core.NOTE_INDEX.seq is not None and not core.NOTE_INDEX.todo,'after unlocking she reads her notes in the background')
+ F.forget(core);ok(not file.exists() and core.NOTE_INDEX.seq is None,'other data, other numbers')
+ ok(len({F._code('@concept%d'%i) for i in range(len(core.KNOWLEDGE_TAXONOMY))})==len(core.KNOWLEDGE_TAXONOMY),'no two concepts share a number')
+
 # ---- run -----------------------------------------------------------------------------------------------------------
-PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections,her_studies,her_diary,second_round,copies_that_open]
+PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections,her_studies,her_diary,second_round,copies_that_open,fast_memory]
 with tempfile.TemporaryDirectory() as folder:
  wanted=sys.argv[1:]
  for part in PARTS:

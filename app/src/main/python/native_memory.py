@@ -8,6 +8,7 @@ import native_cognition as cognition
 import native_evolution as evolution
 import native_maintenance as maintenance
 import native_phrases as phrases
+import native_search as finder
 
 ORIGIN='GENESIS unified local memory'
 GENERIC={'topic','title','source','date','url','correction','status','summary','note','author','question'}
@@ -46,9 +47,9 @@ def provenance(detail):
     return label+(' · edited' if origin.get('edited') else '')+' · unverified'
 
 
-def candidates(core,topic,limit=16):
+def candidates(core,topic,limit=16,**only):
     rows=[]
-    for hit in core.lexical_relevant_notes(topic,limit):
+    for hit in core.lexical_relevant_notes(topic,limit,**only):
         if not safe(core,hit['text']):continue
         detail=core.note_detail(hit['id'])
         if not safe(core,detail['text']) or detail['text']!=hit['text']:continue
@@ -102,7 +103,8 @@ def owner_context(core,query,semantic=(),local=False,skip=()):
     if not safe(core,query) or (len(words)<(1 if local else 2) and not semantic):return ''
     shared_words=(lambda text:words & phrases.stems(text)) if local else (lambda text:words & evolution.terms(text))
     refs=references(objectives(core));sample=[];seen_ids=set(skip);by_meaning={i for i,_ in semantic}
-    found=semantic_candidates(core,query,semantic)+candidates(core,query,24)
+    finder.index(core)
+    found=semantic_candidates(core,query,semantic)+candidates(core,query,24,kinds=('owner',))      # Update 78: only among the owner's notes, however many others there are
     owned=[(detail,excerpt) for detail,excerpt in found if (detail.get('origin') or {}).get('kind')=='owner']
     # An uncommon word: long enough, and in at most three of the notes that were found.
     common=collections.Counter(w for _,excerpt in owned for w in shared_words(excerpt)) if local else {}

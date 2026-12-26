@@ -3,6 +3,7 @@ import json, re, threading, time
 from urllib.parse import urlencode, urlsplit, quote, parse_qsl
 from html import unescape
 import native_lab as lab
+import native_search as finder
 
 CANCEL=threading.Event()
 _ARXIV_LAST=None
@@ -418,7 +419,7 @@ def followup_prompt(goal,still_open,language='en'):
 def own_reports(core,question,limit=2):
     """Earlier task reports that fit the question, as source rows. They are her own notes and are marked as such."""
     rows=[]
-    for n in core.relevant_notes(question,6):
+    for n in finder.fitting(core,question,6,REPORT_HEAD,JOB_HEAD):
         text=n.get('text') or ''
         task=report_title(text)
         if task is None:continue
@@ -429,14 +430,7 @@ def own_reports(core,question,limit=2):
     return rows
 
 def report_list(core,limit=60):
-    out=[]
-    with core.db() as c:
-        for ident,body,created in c.execute('SELECT id,body,created FROM notes ORDER BY id DESC LIMIT 2000'):
-            task=report_title(body)
-            if task is None:continue
-            out.append({'id':ident,'task':task[:400],'created':str(created or '')[:16],'open':open_points(body)})
-            if len(out)>=limit:break
-    return out
+    return [{'id':ident,'task':report_title(body)[:400],'created':created[:16],'open':open_points(body)} for ident,body,created in finder.notes(core,REPORT_HEAD,JOB_HEAD,limit=limit)]
 
 def report_text(core,ident):
     if type(ident) is not int:raise ValueError('Unknown report.')
@@ -550,12 +544,11 @@ def fact_parts(text):
 
 def fact_list(core,limit=200):
     out=[]
-    with core.db() as c:
-        for ident,body,created in c.execute('SELECT id,body,created FROM notes ORDER BY id DESC LIMIT 4000'):
-            parts=fact_parts(body)
-            if not parts:continue
-            parts.update(id=ident,created=str(created or '')[:16]);out.append(parts)
-            if len(out)>=limit:break
+    for ident,body,created in finder.notes(core,KEY_FACT_HEAD):
+        parts=fact_parts(body)
+        if not parts:continue
+        parts.update(id=ident,created=created[:16]);out.append(parts)
+        if len(out)>=limit:break
     return out
 
 def fact_context(core,question,limit=3):
@@ -563,7 +556,7 @@ def fact_context(core,question,limit=3):
     keys={k.casefold() for k in key_words(question)}
     if not keys:return []
     need=1 if len(keys)<3 else 2;out=[]
-    for n in core.relevant_notes(question,10):
+    for n in finder.fitting(core,question,10,KEY_FACT_HEAD):
         parts=fact_parts(n.get('text'))
         if not parts:continue
         words={k.casefold() for k in key_words(parts['task']+' '+parts['fact'])}
@@ -833,12 +826,10 @@ GOALS_OPEN=5
 GOALS_OWNER=60      # Update 74: goals the owner writes himself may fill a longer list, enough for many days of 27 studies
 def goal_list(core):
     out=[]
-    with core.db() as c:
-        for ident,body,created in c.execute('SELECT id,body,created FROM notes ORDER BY id DESC LIMIT 4000'):
-            if not isinstance(body,str) or not body.startswith(GOAL_HEAD):continue
-            lines=body.split('\n')
-            goal=lines[1][6:].strip() if len(lines)>1 and lines[1].startswith('Goal: ') else ''
-            if goal:out.append({'id':ident,'goal':goal[:200],'state':'done' if len(lines)>2 and lines[2].strip()=='State: done' else 'open','created':str(created or '')[:16]})
+    for ident,body,created in finder.notes(core,GOAL_HEAD):
+        lines=body.split('\n')
+        goal=lines[1][6:].strip() if len(lines)>1 and lines[1].startswith('Goal: ') else ''
+        if goal:out.append({'id':ident,'goal':goal[:200],'state':'done' if len(lines)>2 and lines[2].strip()=='State: done' else 'open','created':created[:16]})
     return out
 
 def goal_candidates(core,questions,limit=3):
