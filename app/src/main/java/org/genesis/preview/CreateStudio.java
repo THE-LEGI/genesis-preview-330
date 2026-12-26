@@ -176,13 +176,6 @@ final class CreateStudio {
     }
     private static LinearLayout.LayoutParams line(int top, int bottom) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.setMargins(0, top, 0, bottom); return p; }
 
-    /** Long words get more room than short ones, so a row of choices fits without cutting a word. */
-    static PillTabs fit(PillTabs row) {
-        float d = row.getResources().getDisplayMetrics().density;
-        for (int i = 0; i < row.getChildCount(); i++) { TextView t = (TextView) row.getChildAt(i); t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, t.getPaint().measureText(t.getText().toString()) + 16 * d)); }
-        return row;
-    }
-
     /** A place for a picture that knows its proportions before the picture is there, so nothing jumps when it arrives. */
     @SuppressLint("ViewConstructor")
     static final class Place extends ImageView {
@@ -500,7 +493,7 @@ final class CreateStudio {
 
     /** One line that explains, and the choices below it. */
     private PillTabs choice(LinearLayout box, TextView says, String[] names, int now, PillTabs.Pick pick) {
-        PillTabs row = fit(new PillTabs(a, WINDOW, names, now, pick)); says.setPadding(0, h.dp(12), 0, h.dp(5)); box.addView(says); box.addView(row, line(0, 0)); return row;
+        PillTabs row = new PillTabs(a, WINDOW, names, now, pick); says.setPadding(0, h.dp(12), 0, h.dp(5)); box.addView(says); box.addView(row, line(0, 0)); return row;
     }
 
     interface StylePick { void picked(ImageStyles.Style s); }
@@ -521,7 +514,7 @@ final class CreateStudio {
             }
         }
         final int[] goal = {-1};
-        final PillTabs tabs = fit(new PillTabs(a, WINDOW, brief, start, i -> { goal[0] = i; sv.smoothScrollTo(0, heads[i].getTop()); })).repeat(true);
+        final PillTabs tabs = new PillTabs(a, WINDOW, brief, start, i -> { goal[0] = i; sv.smoothScrollTo(0, heads[i].getTop()); }).repeat(true);
         sv.setOnTouchListener((v, e) -> { if (e.getActionMasked() == MotionEvent.ACTION_DOWN) goal[0] = -1; return false; });
         sv.setOnScrollChangeListener((v, x, y, ox, oy) -> {
             int at = 0; for (int g = 0; g < heads.length; g++) if (heads[g].getTop() <= y + h.dp(24)) at = g;

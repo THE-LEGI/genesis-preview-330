@@ -85,7 +85,7 @@ final class SquashSwitch extends CompoundButton {
 
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
-        float w = WIDE * d, h = HIGH * d, left = getWidth() - getPaddingRight() - w, top = getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom() - h) / 2f;
+        float w = WIDE * d, h = HIGH * d, left = getScrollX() + getWidth() - getPaddingRight() - w, top = getScrollY() + getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom() - h) / 2f;
         float pad = h * 0.085f, size = h - 2 * pad, seen = isEnabled() ? 1f : 0.45f;
         if (isFocused() && !isInTouchMode()) { paint.setColor(MotionMath.alpha(look.accent, 0.45f)); box.set(left - 3 * d, top - 3 * d, left + w + 3 * d, top + h + 3 * d); c.drawRoundRect(box, h, h, paint); }
         paint.setColor(MotionMath.alpha(MotionMath.mixColor(look.off, look.accent, move.tone()), seen)); box.set(left, top, left + w, top + h); c.drawRoundRect(box, h / 2, h / 2, paint);

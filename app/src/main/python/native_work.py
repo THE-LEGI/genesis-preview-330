@@ -150,7 +150,8 @@ class Work:
                 if known['n'] >= 5:
                     j['p'] = known['p']
         self.s['job'] = j
-        if j['kind'] != 'reply':
+        if j['kind'] != 'reply' and self.now - j.get('said', 0) >= 3600:          # back at it after a short break: she has already said so
+            j['said'] = self.now
             mind.think(self.core, self.m, mind.thought_line(self.m), mind.thought_line(self.m, True), 'focus', self.now)
         return j
 
