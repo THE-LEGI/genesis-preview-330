@@ -80,16 +80,12 @@ struct Slot {
     int n_ctx = 0;
     std::string path;
     struct stat st{};
-    // Update 78: the worker threads stay alive between two words instead of being made new for every word.
-    ggml_threadpool_t pool = nullptr, pool_batch = nullptr;
-    int pool_threads = 0, pool_batch_threads = 0; bool pool_gentle = false;
-    void drop_pools() {
-        if (ctx && (pool || pool_batch)) llama_detach_threadpool(ctx.get());
-        if (pool_batch && pool_batch != pool) ggml_threadpool_free(pool_batch);
-        if (pool) ggml_threadpool_free(pool);
-        pool = pool_batch = nullptr; pool_threads = pool_batch_threads = 0;
-    }
-    void drop_context() { drop_pools(); batch.reset(); ctx.reset(); tokens.clear(); n_ctx = 0; }
+    // Update 78: the worker threads stay alive between two words instead of being made new for every word. The engine keeps the group it
+    // used last in mind and still touches it when the next word is calculated by another one (a warm phone gets fewer threads). So a group
+    // is never freed before its context; until then it sleeps and is used again when its number of threads is wanted.
+    struct Crew { ggml_threadpool_t pool; int threads; bool gentle; };
+    std::vector<Crew> crews;
+    void drop_context() { batch.reset(); ctx.reset(); for (auto &c : crews) ggml_threadpool_free(c.pool); crews.clear(); tokens.clear(); n_ctx = 0; }
     void release() { drop_context(); model.reset(); path.clear(); }
     bool matches(const std::string &p, const struct stat &s) const {
         return model && path == p && st.st_dev == s.st_dev && st.st_ino == s.st_ino && st.st_size == s.st_size && st.st_mtime == s.st_mtime;
@@ -181,20 +177,18 @@ void ensure_chat_context(int n_ctx) {
 
 // The threads of the chat context. Without a pool the engine would start and end them for every single word.
 void ensure_pools(int threads, int batch_threads, bool gentle) {
-    llama_set_n_threads(chat.ctx.get(), threads, batch_threads);
-    if (chat.pool && chat.pool_threads == threads && chat.pool_batch_threads == batch_threads && chat.pool_gentle == gentle) return;
-    chat.drop_pools();
-    auto make = [gentle](int n, bool paused) {
+    auto crew = [gentle](int n) {
+        for (const auto &c : chat.crews) if (c.threads == n && c.gentle == gentle) return c.pool;
         auto p = ggml_threadpool_params_default(n);
-        p.poll = gentle ? 0 : 50; p.prio = GGML_SCHED_PRIO_NORMAL; p.paused = paused;
-        return ggml_threadpool_new(&p);
+        p.poll = gentle ? 0 : 50; p.prio = GGML_SCHED_PRIO_NORMAL; p.paused = true;     // it sleeps until its first work
+        auto *pool = ggml_threadpool_new(&p);
+        if (pool) chat.crews.push_back({pool, n, gentle});
+        return pool;
     };
-    const bool two = batch_threads != threads;
-    chat.pool_batch = two ? make(batch_threads, false) : nullptr;
-    chat.pool = make(threads, two);
-    if (!chat.pool || (two && !chat.pool_batch)) { chat.drop_pools(); return; }   // the engine then makes its own threads, as before
-    llama_attach_threadpool(chat.ctx.get(), chat.pool, two ? chat.pool_batch : nullptr);
-    chat.pool_threads = threads; chat.pool_batch_threads = batch_threads; chat.pool_gentle = gentle;
+    llama_set_n_threads(chat.ctx.get(), threads, batch_threads);
+    auto *writing = crew(threads), *reading = crew(batch_threads);
+    if (writing && reading) llama_attach_threadpool(chat.ctx.get(), writing, reading);
+    else llama_detach_threadpool(chat.ctx.get());     // the engine then makes its own threads, as before
 }
 
 // Evaluate tokens [from, to) at positions from..to-1; only the last token of the final chunk outputs logits.
