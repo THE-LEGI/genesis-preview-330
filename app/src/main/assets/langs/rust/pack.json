@@ -1,0 +1,50 @@
+{
+ "id": "rust",
+ "name": "Rust",
+ "engine": "Rust 1.78.0-dev, Miri",
+ "about": {
+  "en": "Fast. Finds many mistakes before the start.",
+  "de": "Schnell. Findet viele Fehler vor dem Start."
+ },
+ "licence": "MIT · Rust: MIT / Apache-2.0",
+ "home": "https://github.com/live-codes/rust-wasm",
+ "webview": 130,
+ "csp": "default-src 'none'; script-src https://pack.invalid 'wasm-unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",
+ "limit_ms": 60000,
+ "memory_mb": 1091,
+ "compile": "(?m)^error(?:\\[E\\d+\\])?: ",
+ "example": {
+  "input": "apple 3\npear 5\n\napple 4\n",
+  "code": "use std::collections::BTreeMap;\nuse std::io::{self, Read};\n\nfn main() {\n    let mut text = String::new();\n    io::stdin().read_to_string(&mut text).unwrap();\n    let mut totals: BTreeMap<String, i64> = BTreeMap::new();\n    let mut sum = 0;\n    let mut count = 0;\n    for line in text.lines() {\n        let parts: Vec<&str> = line.split_whitespace().collect();\n        if parts.len() < 2 {\n            continue;\n        }\n        let amount: i64 = parts[1].parse().unwrap();\n        *totals.entry(parts[0].to_string()).or_insert(0) += amount;\n        sum += amount;\n        count += 1;\n    }\n    for (name, total) in &totals {\n        println!(\"{} {}\", name, total);\n    }\n    println!(\"total {}, average {:.2}\", sum, sum as f64 / count as f64);\n}\n",
+  "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
+ },
+ "downloads": [
+  {
+   "url": "https://registry.npmjs.org/@live-codes/wasm-rustc/-/wasm-rustc-0.2.0.tgz",
+   "size": 59046954,
+   "sha256": "70f0fa6ae107b0b3f5e913b46a52cc36d5105734437b46682b7f2fe9ae9a4a82",
+   "files": [
+    [17386509, "09c4eef024a6d861f6ff25fe338d2600ea0a81a096265899e81a62778e9d1708", "pack/package/bin/miri.opt.1718474653.wasm.gz", "package/bin/miri.opt.1718474653.wasm.gz"],
+    [222678, "a0034551fdd7bbea637b955a4d891b82ad38d7c0f6d84e3cf469d59c1fbdc4cc", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libaddr2line-b8754aeb03c02354.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libaddr2line-b8754aeb03c02354.rlib.gz"],
+    [28501, "184ff02495e35f16b2aa8e984dda22d706c039fff160232bb38c8dae25a35da5", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libadler-05c3545f6cd12159.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libadler-05c3545f6cd12159.rlib.gz"],
+    [2413042, "d1ea489b2b5fc96be29a2fba8a2938c30bdc4da0a954a4f88b48a6ff25722925", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/liballoc-0dab879bc41cd6bd.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/liballoc-0dab879bc41cd6bd.rlib.gz"],
+    [5575, "0bb9ac92702eb88aa4350921ab2cd0629210770e76756da822f96945e546934e", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcfg_if-c7fd2cef50341546.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcfg_if-c7fd2cef50341546.rlib.gz"],
+    [462202, "1b608024ee8adab863e1c012fdda5466326e98d7bd3ea14f846b271b485f3d1a", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcompiler_builtins-a99947d020d809d6.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcompiler_builtins-a99947d020d809d6.rlib.gz"],
+    [16104772, "28d782818c42ee767fda2c6b601901842e63f564f63a386fad3fa51446657ddf", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-4b8e8a815d049db3.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-4b8e8a815d049db3.rlib.gz"],
+    [2720511, "d1c453e5bd2a6750dbf1ef1546fd4aaaea6199be28b2cf6750bfbc1e54ca29cb", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libgimli-598847d27d7a3cbf.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libgimli-598847d27d7a3cbf.rlib.gz"],
+    [648851, "eb08c0c79e2e711455c48197a22a9fbe91afc611697c083ddc415d830eed7f93", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libhashbrown-d2ff91fdf93cacb2.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libhashbrown-d2ff91fdf93cacb2.rlib.gz"],
+    [1129348, "db586e06cbc37f57a74fe69878d272944d0f564b088878e8f60db346579e641f", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/liblibc-dc63949c664c3fce.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/liblibc-dc63949c664c3fce.rlib.gz"],
+    [445464, "a948dbed4183bedbb1e34ad6609397538d754c8dec72df969925b2143040798d", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libmemchr-2d3a423be1a6cb96.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libmemchr-2d3a423be1a6cb96.rlib.gz"],
+    [223230, "662f3f3b10391cf910624e672739d662ee4ab5f1f3bc3ce1e8bf651aaef8f134", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libminiz_oxide-b109506a0ccc4c6a.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libminiz_oxide-b109506a0ccc4c6a.rlib.gz"],
+    [3311493, "cd9e4084557c48171c1e9d68cabac6645e821914b413b34900f1c02d3f4ba54a", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libobject-7b48def7544c748b.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libobject-7b48def7544c748b.rlib.gz"],
+    [16866, "26ac1d8484eae4d7e1cce3884950a49e4e0f7fd817d9a6a6215412115a2a1fef", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libpanic_unwind-11d9ba05b60bf694.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libpanic_unwind-11d9ba05b60bf694.rlib.gz"],
+    [331397, "d3a4167a431c4be57c40e4d9880d028c9762813c4e80ddb29b0a586cebeb4c2d", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/librustc_demangle-59342a335246393d.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/librustc_demangle-59342a335246393d.rlib.gz"],
+    [3341, "a749d886d995c165478039f6f92ef195f5c36ef262d5bb7d12b455323c47d94b", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/librustc_std_workspace_alloc-552b185085090ff6.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/librustc_std_workspace_alloc-552b185085090ff6.rlib.gz"],
+    [4473, "a60f780a19be4ab6e6f344ee161a30127a1324bd0e4201dd8281ea8acffe6630", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/librustc_std_workspace_core-5d8a121daa7eeaa9.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/librustc_std_workspace_core-5d8a121daa7eeaa9.rlib.gz"],
+    [5635299, "b1e801ccfa35e47d47c10ae19f1a381901c8a8f59b693fb0c35757419de84c6b", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libstd-bdedb7706a556da2.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libstd-bdedb7706a556da2.rlib.gz"],
+    [168744, "5484bd596f143ce5a2b64b643b0bf6de8ee66aa4eb5ca47875003a22512e65ef", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libstd_detect-cca21eebc4281add.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libstd_detect-cca21eebc4281add.rlib.gz"],
+    [17685, "b226f06122663d8ecc0b9c812ce0288760204663c68352300e52db8cbfcdb216", "pack/package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libunwind-747b693f90af9445.rlib.gz", "package/lib/rustlib/x86_64-unknown-linux-gnu/lib/libunwind-747b693f90af9445.rlib.gz"]
+   ]
+  }
+ ]
+}
