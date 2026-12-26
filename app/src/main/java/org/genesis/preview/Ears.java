@@ -3,8 +3,10 @@ package org.genesis.preview;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import java.io.File;
 import java.io.FileInputStream;
@@ -130,8 +132,8 @@ final class Ears {
         static final int LOADS = 0, HEARS = 1, STOPPED = 2, DONE = 3, FAILED = 4;
         final String id, title; private final Context app; private final Uri uri; private final File file; volatile Transcript text;
         volatile int state = LOADS; volatile String error = ""; private volatile boolean stop, held; private final Turn turn = new Turn();
-        /** She answers something else first and listens on afterwards. */
-        volatile boolean waits;
+        /** She answers something else first and listens on afterwards · the phone is too hot and gets a break. */
+        volatile boolean waits, rests;
         /** Where she is, and how long the recording is, in milliseconds (0 = the file does not say it). How long it will still take, -1 = not known yet. */
         volatile int at, length; volatile long left = -1;
         final List<Watcher> watchers = new CopyOnWriteArrayList<>(); private long told, asked, read, from, since; private boolean took;      // when the page heard of it last · when she asked for the notice last · samples that were read · the sample where she began, and when
@@ -189,8 +191,15 @@ final class Ears {
             while (guests > 0 && !stop) SystemClock.sleep(100);
             waits = false; since += SystemClock.elapsedRealtime() - began; if (!stop) { take(app); took = true; say(HEARS, -1); }
         }
+        /** Hours of listening make a phone hot. When Android calls it too hot, she takes a break, half a minute at a time. */
+        private void cool() {
+            if (stop || !hot()) return; long began = SystemClock.elapsedRealtime(); rests = true; say(HEARS, -1);
+            do for (int i = 0; i < 300 && !stop && guests == 0; i++) SystemClock.sleep(100); while (!stop && guests == 0 && hot());
+            rests = false; since += SystemClock.elapsedRealtime() - began; say(HEARS, -1);
+        }
+        private boolean hot() { if (Build.VERSION.SDK_INT < 29) return false; PowerManager p = (PowerManager) app.getSystemService(Context.POWER_SERVICE); return p != null && p.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_SEVERE; }
         private void hear(EarsRules.Cutter c, EarsRules.Piece p) throws IOException {
-            polite(); if (stop) return;
+            cool(); polite(); if (stop) return;
             final int begins = (int) EarsRules.ms(p.from), ends = (int) EarsRules.ms(p.to()); int until = ends;
             String language = p.sound.length < 4 * EarsRules.RATE ? EarsRules.language(text.text(false)) : "";                     // a very short piece is easier to understand when the language is known
             List<Transcript.Word> words = EarsRules.placed(NativeEars.words(p.sound, EarsRules.task(false, language), begins, part -> show(begins + (long) (ends - begins) * part / 1000)), p);

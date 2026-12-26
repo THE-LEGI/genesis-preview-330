@@ -410,7 +410,7 @@ std::string ears_words(const Writer &w, const std::vector<int> &ids, const std::
     std::vector<Part> words;
     for (size_t i = 0; i < ids.size(); ++i) {
         std::string piece = w.pieces[static_cast<size_t>(ids[i])];
-        if (piece.rfind("<|", 0) == 0) continue;                                            // a control sign
+        if (piece.rfind("<|", 0) == 0 || piece == "<unk>" || piece == "<pad>") continue;     // a control sign
         if (piece.size() == 6 && piece.rfind("<0x", 0) == 0) piece.assign(1, static_cast<char>(std::stoi(piece.substr(3, 2), nullptr, 16)));      // a single byte of a rare character
         for (size_t at; (at = piece.find("\xE2\x96\x81")) != std::string::npos;) piece.replace(at, 3, " ");
         for (char &c : piece) if (static_cast<unsigned char>(c) < 32) c = ' ';
