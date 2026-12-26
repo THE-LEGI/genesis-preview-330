@@ -94,4 +94,8 @@ ok('MusicService.remembered(c)' in TUNES and 'MusicService.rememberedAt(c)' in T
 ok('getNoBackupFilesDir()' in MUSIC and 'title' not in re.sub(r'(?s)/\*.*?\*/|//[^\n]*','',java('MusicMemory')),'only numbers are kept, in the private storage')
 for end_ in ('private void quit() {','@Override public void onDestroy() {'):ok('keep(this);' in body(MUSIC,end_) and body(MUSIC,end_).index('keep(this);')<body(MUSIC,end_).index('release();'),'the place is kept before the player is gone')
 
+# --- the widget: a word is never cut, and the keys stay large enough ---
+NAMES=re.findall(r'<TextView android:id="@\+id/widget_(?:ask|speak|create)_name"[^>]*/>',open(os.path.join(ROOT,'app/src/main/res/layout/genesis_widget.xml'),encoding='utf-8').read())
+ok(len(NAMES)==3 and all('android:autoSizeTextType="uniform"' in x and 'android:maxLines="1"' in x and 'singleLine' not in x and 'wrap_content' not in x for x in NAMES),'a long word on a small widget gets smaller (Android ignores that with singleLine or wrap_content)')
+ok('return lines>1||letters<=1.15f;' in java('GenesisWidget') and '||!room(lines,' in java('GenesisWidget'),'with large letters on a flat widget the keys get the height')
 print('PASS update78 fix',n,'checks')

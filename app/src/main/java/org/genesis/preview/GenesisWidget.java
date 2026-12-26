@@ -22,7 +22,7 @@ public final class GenesisWidget extends AppWidgetProvider {
     static RemoteViews views(Context c,int id,int lines){
         RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.genesis_widget);boolean open=CreatorService.widgetActive(id);
         String state=open?Lang.t("Open in the background","Im Hintergrund offen"):SelfWork.state(c)==SelfWork.OFF?"":SelfWork.stateLine(c);
-        v.setTextViewText(R.id.widget_state,state);v.setInt(R.id.widget_state,"setMaxLines",lines);v.setViewVisibility(R.id.widget_state,state.isEmpty()?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.widget_close,open?View.VISIBLE:View.GONE);
+        v.setTextViewText(R.id.widget_state,state);v.setInt(R.id.widget_state,"setMaxLines",lines);v.setViewVisibility(R.id.widget_state,state.isEmpty()||!room(lines,c.getResources().getConfiguration().fontScale)?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.widget_close,open?View.VISIBLE:View.GONE);
         v.setContentDescription(R.id.widget_open,Lang.t("Open Gen","Gen öffnen")+(state.isEmpty()?"":". "+state));v.setContentDescription(R.id.widget_close,Lang.t("Close the open session","Offene Sitzung schließen"));
         Intent show=new Intent(c,MainActivity.class).setAction("org.genesis.preview.widget.OPEN").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(CreatorService.WIDGET,id);
         Intent close=new Intent(c,GenesisWidget.class).setAction(CLOSE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id);
@@ -31,6 +31,8 @@ public final class GenesisWidget extends AppWidgetProvider {
         key(c,v,R.id.widget_ask,R.id.widget_ask_name,Lang.t("Ask","Fragen"),Places.ASK);key(c,v,R.id.widget_speak,R.id.widget_speak_name,Lang.t("Speak","Sprechen"),Places.SPEAK);key(c,v,R.id.widget_create,R.id.widget_create_name,Lang.t("Create","Erstellen"),Places.CREATE);
         return v;
     }
+    /** On a flat widget with large letters the three keys need the height of the line about her; the screen reader still says it. */
+    static boolean room(int lines,float letters){return lines>1||letters<=1.15f;}
     private static void key(Context c,RemoteViews v,int key,int name,String text,String place){v.setTextViewText(name,text);v.setContentDescription(key,text);v.setOnClickPendingIntent(key,Places.open(c,place));}
     @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){for(int id:ids)update(c,m,id);}
     @Override public void onDeleted(Context c,int[] ids){for(int id:ids)CreatorService.closeWidget(id);super.onDeleted(c,ids);}
