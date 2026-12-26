@@ -83,6 +83,8 @@ final class GalleryScreen {
     }
     /** True when the owner allowed at least a part (on newer phones the owner may allow only chosen pictures). */
     static boolean allowed(Context c) { for (String p : wanted()) if (c.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) return true; return false; }
+    /** Newer phones have a third answer: only chosen pictures. */
+    static boolean part(Context c) { return Build.VERSION.SDK_INT >= 34 && allowed(c) && c.checkSelfPermission("android.permission.READ_MEDIA_IMAGES") != PackageManager.PERMISSION_GRANTED && c.checkSelfPermission("android.permission.READ_MEDIA_VIDEO") != PackageManager.PERMISSION_GRANTED; }
     /** Android answered the permission question. */
     static void answered() { Page p = live; if (p != null && !p.closed) p.start(); }
 
@@ -137,7 +139,7 @@ final class GalleryScreen {
         /** Everything on the phone, what stands in the grid right now, and what the owner has chosen. */
         final List<Item> all = new ArrayList<>(); Tiles now; final Map<String, Item> chosen = new LinkedHashMap<>();
         int tab = GalleryRules.ALL, pictures; String album, query = "", flying = ""; volatile boolean closed; boolean ready, loaded, choosing, asking; Parcelable albumsAt; Big big; float fromX, fromY;
-        final TextView title, count, close; final SearchExpand find; final PillTabs tabs; View content; Grid grid; TextView none, every; View askKey; LinearLayout bar;
+        final TextView title, count, close; final LinearLayout some; final SearchExpand find; final PillTabs tabs; View content; Grid grid; TextView none, every; View askKey; LinearLayout bar;
         /** How far the marks for choosing are visible; one movement for all squares. */
         final MotionMath.Spring ring = new MotionMath.Spring(0f, 26f, 1f, 0.004f); final Motion.Loop rings; final Paint fill = Motion.paint(), line; final Path path = new Path();
         final Runnable again = this::read; final ContentObserver eye = new ContentObserver(ui) { @Override public void onChange(boolean self) { ui.removeCallbacks(again); ui.postDelayed(again, 600); } };
@@ -154,6 +156,9 @@ final class GalleryScreen {
             count = label("", 13, SECOND, false); count.setPadding(dp(4), 0, 0, 0); count.setSingleLine(true); count.setEllipsize(android.text.TextUtils.TruncateAt.END); count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); root.addView(count);      // TalkBack says how many are found or chosen
             tabs = new PillTabs(a, LOOK, new String[]{Lang.t("All", "Alle"), Lang.t("Pictures", "Bilder"), Lang.t("Videos", "Videos"), Lang.t("Albums", "Alben")}, tab, this::pick).repeat(true);
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); tl.setMargins(0, dp(9), 0, dp(9)); root.addView(tabs, tl);
+            // Update 78: who allowed only chosen pictures sees why the others are missing, and can choose more.
+            some = new LinearLayout(a); some.setGravity(Gravity.CENTER_VERTICAL); some.setPadding(dp(4), 0, 0, dp(9)); some.addView(label(Lang.t("You see only what you chose.", "Du siehst nur deine Auswahl."), 13, SECOND, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            TextView choose = chip(Lang.t("Choose more", "Mehr auswählen"), v -> permit()); choose.setPadding(dp(16), 0, dp(16), 0); some.addView(choose, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44))); some.setVisibility(View.GONE); root.addView(some, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             body = new FrameLayout(a); root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             body.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) ui.post(this::columns); });      // the phone was turned
             frame.getViewTreeObserver().addOnWindowFocusChangeListener(has -> { if (has) returned(); });
@@ -171,7 +176,7 @@ final class GalleryScreen {
 
         /** Asks for the permission when it is missing, otherwise reads the list. The places of the pictures are there at once. */
         void start() {
-            if (closed) return;
+            if (closed) return; some.setVisibility(part(a) ? View.VISIBLE : View.GONE);
             if (!allowed(a)) { explain(); return; }
             if (!ready) {
                 ready = true; show(0, null);
@@ -188,10 +193,11 @@ final class GalleryScreen {
             mode(); if (big != null) big.refresh(there);
         }
 
+        void permit() { try { a.requestPermissions(wanted(), PERMISSION); } catch (RuntimeException e) { toast(Lang.t("Android did not open the question.", "Android hat die Frage nicht geöffnet.")); } }
         void explain() {
             ready = false; grid = null; body.removeAllViews(); LinearLayout box = new LinearLayout(a); content = box; box.setOrientation(LinearLayout.VERTICAL); box.setGravity(Gravity.CENTER); box.setPadding(dp(18), 0, dp(18), 0);
             TextView why = label(Lang.t("To show your pictures and videos, Gen needs Android's permission to read them.\n\nShe only shows them. Sharing and deleting happen only when you choose it, and Android asks you again before anything is deleted.", "Um deine Bilder und Videos zu zeigen, braucht Gen von Android die Erlaubnis, sie zu lesen.\n\nSie zeigt sie nur. Geteilt oder gelöscht wird nur, was du selbst auswählst, und vor dem Löschen fragt Android dich noch einmal."), 15, TEXT, false); why.setGravity(Gravity.CENTER); why.setLineSpacing(0, 1.2f); box.addView(why);
-            TextView allow = chip(Lang.t("Allow", "Erlauben"), v -> { try { a.requestPermissions(wanted(), PERMISSION); } catch (RuntimeException e) { toast(Lang.t("Android did not open the question.", "Android hat die Frage nicht geöffnet.")); } });
+            TextView allow = chip(Lang.t("Allow", "Erlauben"), v -> permit());
             GradientDrawable gold = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFFFFE98A, 0xFFF2C230, 0xFFD99A12}); gold.setCornerRadius(dp(28)); allow.setBackground(gold); allow.setTextColor(0xFF3A2800); allow.setMinWidth(dp(180));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(52)); lp.setMargins(0, dp(22), 0, dp(12)); box.addView(allow, lp);
             TextView later = label(Lang.t("If Android no longer asks: phone Settings → Apps → Gen → Permissions → Photos and videos.", "Falls Android nicht mehr fragt: Handy-Einstellungen → Apps → Gen → Berechtigungen → Fotos und Videos."), 12, SECOND, false); later.setGravity(Gravity.CENTER); box.addView(later);
@@ -324,7 +330,7 @@ final class GalleryScreen {
             catch (android.content.IntentSender.SendIntentException | RuntimeException e) { DiagLog.add("gallery", "delete question not opened: " + e.getClass().getSimpleName()); toast(Lang.t("Android did not open its question. Nothing was deleted.", "Android hat seine Frage nicht geöffnet. Es wurde nichts gelöscht.")); }
         }
         /** Back from Android's question: read the list again, also on phones that do not announce changes. */
-        void returned() { if (asking) { asking = false; ui.removeCallbacks(again); ui.postDelayed(again, 250); } }
+        void returned() { if (!ready && allowed(a)) start(); else if (asking) { asking = false; ui.removeCallbacks(again); ui.postDelayed(again, 250); } }
 
         Cell cell(String key) { if (grid != null) for (int i = 0; i < grid.getChildCount(); i++) { Cell c = (Cell) grid.getChildAt(i); if (c.showing.equals(key)) return c; } return null; }
         /** The picture that is open now leaves its square empty, so there is only one of it. */
@@ -363,9 +369,7 @@ final class GalleryScreen {
                 try (java.io.InputStream in = a.getContentResolver().openInputStream(it.uri())) { android.graphics.BitmapFactory.decodeStream(in, null, size); }
                 android.graphics.BitmapFactory.Options read = new android.graphics.BitmapFactory.Options(); read.inSampleSize = GalleryRules.sample(size.outWidth, size.outHeight, want); Bitmap src;
                 try (java.io.InputStream in = a.getContentResolver().openInputStream(it.uri())) { src = android.graphics.BitmapFactory.decodeStream(in, null, read); }
-                int turn = 0; try (java.io.InputStream in = a.getContentResolver().openInputStream(it.uri())) { int o = new android.media.ExifInterface(in).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1); turn = o == 6 ? 90 : o == 3 ? 180 : o == 8 ? 270 : 0; } catch (java.io.IOException | RuntimeException ignored) {}
-                if (src != null && turn != 0) { Matrix m = new Matrix(); m.postRotate(turn); src = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, true); }
-                return src;
+                return Upright.turn(src, Upright.way(() -> a.getContentResolver().openInputStream(it.uri())));
             } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) { DiagLog.add("gallery", "picture not read: " + e.getClass().getSimpleName()); return null; }
         }
     }

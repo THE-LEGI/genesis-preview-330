@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Update 78: the widget on the home screen takes the light or the dark colours of Gen, like the phone. -->
+<resources>
+    <color name="widget_ground">#FFECE9F2</color>
+    <color name="widget_key">#FFFFFFFF</color>
+    <color name="widget_text">#FF23212C</color>
+    <color name="widget_soft">#FF514E61</color>
+    <color name="widget_accent">#FF6946B7</color>
+    <color name="widget_touch">#226946B7</color>
+</resources>

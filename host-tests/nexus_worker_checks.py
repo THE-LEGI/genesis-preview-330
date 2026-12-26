@@ -7,7 +7,7 @@ for name in py_tests:
     subprocess.run([sys.executable,str(root/'host-tests'/(name+'.py'))],cwd=root,check=True,timeout=100)
 java=root/'app/src/main/java/org/genesis/preview' 
 with tempfile.TemporaryDirectory() as d:
-    sources=['GenerationPolicy','MediaFiles','StoragePolicy','ReleasePolicy','ChatLayoutPolicy','AutomaticUpdatePolicy']
+    sources=['NativeChat','GenerationPolicy','MediaFiles','StoragePolicy','ReleasePolicy','ChatLayoutPolicy','AutomaticUpdatePolicy','Lang','UiGerman']
     tests=['GenerationPolicyTest','MediaFilesTest','StoragePolicyTest','ReleasePolicyTest','NeuralVoicePolicyTest','ChatLayoutPolicyTest','AutomaticUpdatePolicyTest']
     subprocess.run(['javac','-d',d,*[str(java/(x+'.java')) for x in sources],*[str(root/'host-tests'/(x+'.java')) for x in tests]],check=True,timeout=60)
     for t in tests:subprocess.run(['java','-cp',d,'org.genesis.preview.'+t],check=True,timeout=60)

@@ -14,7 +14,8 @@ import java.io.ByteArrayOutputStream;
 final class ScreenShots {
     private ScreenShots() {}
 
-    static void take(final AccessibilityService service, final String app) {
+    /** @param still asked when the picture is there, before it is kept: the owner may have gone on to a page that is none of her business */
+    static void take(final AccessibilityService service, final String app, final java.util.function.BooleanSupplier still) {
         try {
             service.takeScreenshot(Display.DEFAULT_DISPLAY, service.getMainExecutor(), new AccessibilityService.TakeScreenshotCallback() {
                 @Override public void onSuccess(AccessibilityService.ScreenshotResult result) {
@@ -28,6 +29,7 @@ final class ScreenShots {
                         int[] size = VisionPolicy.fit(soft.getWidth(), soft.getHeight(), ScreenPolicy.PICTURE_SIDE);
                         Bitmap small = Bitmap.createScaledBitmap(soft, size[0], size[1], true);
                         if (small != soft) soft.recycle();
+                        if (!still.getAsBoolean()) { small.recycle(); return; }
                         ByteArrayOutputStream out = new ByteArrayOutputStream();
                         small.compress(Bitmap.CompressFormat.JPEG, 78, out);
                         small.recycle();

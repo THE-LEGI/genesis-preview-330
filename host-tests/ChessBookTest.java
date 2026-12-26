@@ -47,7 +47,10 @@ public final class ChessBookTest {
         ChessReview.Move gift = r.moves.get(4); ok(gift.label == ChessReview.BLUNDER && gift.loss >= 500 && gift.why.length() > 20 && !gift.bestSan.equals(gift.san), "giving the queen away: " + gift.why);
         ok(r.moves.get(0).label <= ChessReview.GOOD && r.moves.get(0).why.isEmpty(), "a normal first move is fine and needs no words");
         Lang.set(Lang.GERMAN, "de"); ChessRules de = new ChessRules(); for (int m : game("e2e4 c7c5")) de.make(m); ok(ChessBook.name(de).equals("Sizilianische Verteidigung"), "German name");
-        ok(ChessReview.run(game("e2e4 e7e5 d1h5 b8c6 h5f7"), 3, 0, null, null).moves.get(4).why.contains("war besser"), "German words"); Lang.set(Lang.ENGLISH, "en");
+        ok(ChessReview.run(game("e2e4 e7e5 d1h5 b8c6 h5f7"), 3, 0, null, null).moves.get(4).why.contains("war besser"), "German words");
+        ok(ChessReview.taken(-ChessRules.P).equals("den Bauern") && ChessReview.taken(ChessRules.Q).equals("die Dame") && ChessReview.taken(ChessRules.R).equals("den Turm") && ChessReview.taken(ChessRules.N).equals("den Springer"), "a captured piece in German: " + ChessReview.taken(ChessRules.P));
+        ChessReview.Move better = ChessReview.run(game("e2e4 d7d5 a2a3 a7a6"), 3, 0, null, null).moves.get(2); ok(!better.bestSan.equals("exd5") || better.why.contains("schlägt den Bauern auf d5"), "a pawn that could be taken: " + better.why);
+        Lang.set(Lang.ENGLISH, "en"); ok(ChessReview.taken(ChessRules.P).equals("the pawn"), "and in English");
         // numbers
         ok(Math.abs(ChessReview.chance(0) - 50) < 0.01 && ChessReview.chance(300) > 70 && ChessReview.chance(-300) < 30, "chance curve");
         ok(ChessReview.accuracy(0) > 99.9 && ChessReview.accuracy(50) < 15, "accuracy curve");

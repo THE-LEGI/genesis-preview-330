@@ -40,6 +40,12 @@ public final class MusicRulesTest {
         for (long seed = 0; seed < 20; seed++) { int[] r = MusicRules.reshuffle(base, 1, 4, true, seed); ok(r[0] == 4 && r[1] == 9, "the running song and the chosen next stay"); int sum = 0; for (int v : r) sum += v; ok(sum == 45 && r.length == 10, "no song is lost by shuffling"); }
         ok(java.util.Arrays.equals(MusicRules.reshuffle(new int[]{4, 9, 8, 0, 7, 1, 6, 2, 5, 3}, 1, 4, false, 0L), new int[]{4, 9, 5, 6, 7, 8, 0, 1, 2, 3}), "without shuffle the rest follows in list order after the running song");
         ok(MusicRules.waiting(3, 2, 4) == 1 && MusicRules.waiting(3, 2, 5) == 0 && MusicRules.waiting(3, 2, 9) == 0 && MusicRules.waiting(3, 2, 2) == 0 && MusicRules.waiting(3, 2, 3) == 2 && MusicRules.waiting(3, 0, 4) == 0, "the count of waiting songs follows the player");
+        // Update 78: songs that cannot be played
+        ok(MusicRules.pass(1, 3, MusicRules.REPEAT_OFF) == 2 && MusicRules.pass(2, 3, MusicRules.REPEAT_OFF) == -1 && MusicRules.pass(2, 3, MusicRules.REPEAT_ALL) == 0 && MusicRules.pass(1, 3, MusicRules.REPEAT_ONE) == 2 && MusicRules.pass(0, 0, MusicRules.REPEAT_ALL) == -1, "a broken song leads to the next one, and the list does not start over by itself");
+        Lang.set(Lang.GERMAN, "de"); java.util.List<String> one = java.util.Collections.singletonList("Mein Lied"), three = java.util.Arrays.asList("a", "b", "c");
+        ok(MusicRules.skipped(one).equals("„Mein Lied“ ließ sich nicht abspielen, ich habe es übersprungen.") && MusicRules.skipped(three).startsWith("3 Titel ließen sich nicht abspielen") && MusicRules.silent(three).contains("Speicherkarte") && !MusicRules.silent(one).contains("Speicherkarte"), "one message for skipped songs");
+        String longOne = MusicRules.skipped(java.util.Collections.singletonList("x".repeat(38) + "🎵🎵 and more")); ok(longOne.contains("x…“") && longOne.length() < 100, "a long title is shortened, never inside a sign: " + longOne);
+        Lang.set(Lang.ENGLISH, "en"); ok(MusicRules.skipped(one).equals("“Mein Lied” could not be played, so I skipped it.") && MusicRules.silent(three).startsWith("3 songs in a row"), "English too");
         System.out.println("PASS music rules " + n + " checks");
     }
 }

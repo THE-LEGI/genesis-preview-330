@@ -29,6 +29,9 @@ final class ChessReview {
         switch (Math.abs(kind)) { case ChessRules.P: return Lang.t("pawn", "Bauer"); case ChessRules.N: return Lang.t("knight", "Springer"); case ChessRules.B: return Lang.t("bishop", "Läufer"); case ChessRules.R: return Lang.t("rook", "Turm"); case ChessRules.Q: return Lang.t("queen", "Dame"); default: return Lang.t("king", "König"); }
     }
 
+    /** The same piece when it is captured, with its article: "den Bauern", "die Dame". */
+    static String taken(int kind) { int k = Math.abs(kind); String word = piece(kind); return Lang.t("the " + word, (k == ChessRules.Q ? "die " : "den ") + word + (k == ChessRules.P ? "n" : "")); }
+
     /** The chance to win in percent for a score in hundredths of a pawn (the curve Lichess publishes for its accuracy numbers). */
     static double chance(int score) { double cp = Math.max(-2000, Math.min(2000, score)); return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1); }
     static double accuracy(double lost) { return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * Math.max(0, lost)) - 3.1669)); }
@@ -60,7 +63,7 @@ final class ChessReview {
         for (int i = 0; i < r.moves.size(); i++) {
             Move m = r.moves.get(i); replay.make(m.move);
             if (m.label >= MISTAKE && i + 1 < r.moves.size()) { Move next = r.moves.get(i + 1); int victim = replay.sq[ChessRules.to(next.best)];
-                if (victim != 0 && Math.abs(victim) != ChessRules.P && !ChessBrain.mate(m.score)) m.why += " " + Lang.t("The strongest answer is " + next.bestSan + ", which takes the " + piece(victim) + " on " + ChessRules.name(ChessRules.to(next.best)) + ".", "Die stärkste Antwort ist " + next.bestSan + " und schlägt den " + piece(victim) + " auf " + ChessRules.name(ChessRules.to(next.best)) + ".").replace("den Dame", "die Dame"); }
+                if (victim != 0 && Math.abs(victim) != ChessRules.P && !ChessBrain.mate(m.score)) m.why += " " + Lang.t("The strongest answer is " + next.bestSan + ", which takes " + taken(victim) + " on " + ChessRules.name(ChessRules.to(next.best)) + ".", "Die stärkste Antwort ist " + next.bestSan + " und schlägt " + taken(victim) + " auf " + ChessRules.name(ChessRules.to(next.best)) + "."); }
         }
         double w = 0, b = 0; int wn = 0, bn = 0;
         for (Move m : r.moves) { if (m.white) { w += m.accuracy; wn++; } else { b += m.accuracy; bn++; } }
@@ -75,7 +78,7 @@ final class ChessReview {
         else if (ChessBrain.mate(played) && played < 0) out.append(Lang.t("This move allows a forced checkmate. " + m.bestSan + " would have held on.", "Dieser Zug erlaubt ein erzwungenes Schachmatt. " + m.bestSan + " hätte noch gehalten."));
         else {
             int victim = board.sq[ChessRules.to(m.best)]; boolean passing = (ChessRules.flags(m.best) & ChessRules.F_EP) != 0;
-            if (victim != 0 || passing) out.append(Lang.t(m.bestSan + " was better: it takes the " + piece(passing ? ChessRules.P : victim) + " on " + ChessRules.name(ChessRules.to(m.best)) + ".", m.bestSan + " war besser: Der Zug schlägt den " + piece(passing ? ChessRules.P : victim) + " auf " + ChessRules.name(ChessRules.to(m.best)) + ".").replace("den Dame", "die Dame"));
+            if (victim != 0 || passing) out.append(Lang.t(m.bestSan + " was better: it takes " + taken(passing ? ChessRules.P : victim) + " on " + ChessRules.name(ChessRules.to(m.best)) + ".", m.bestSan + " war besser: Der Zug schlägt " + taken(passing ? ChessRules.P : victim) + " auf " + ChessRules.name(ChessRules.to(m.best)) + "."));
             else if (m.bestSan.endsWith("+")) out.append(Lang.t(m.bestSan + " was better: it gives check and keeps the pressure on.", m.bestSan + " war besser: Der Zug gibt Schach und hält den Druck aufrecht."));
             else if ((ChessRules.flags(m.best) & ChessRules.F_CASTLE) != 0) out.append(Lang.t("Castling (" + m.bestSan + ") was better: it brings the king to safety and the rook into play.", "Die Rochade (" + m.bestSan + ") war besser: Sie bringt den König in Sicherheit und den Turm ins Spiel."));
             else out.append(Lang.t(m.bestSan + " was better.", m.bestSan + " war besser."));

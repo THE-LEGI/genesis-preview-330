@@ -21,8 +21,8 @@ final class AutomaticUpdatePolicy {
     // A provider may omit size. The package parser still enforces the hard byte limit and SHA-256.
     static boolean readableCandidate(long bytes,long max,long modified,long now){return bytes==-1?(modified<=0||modified<=now-20000):completeFile(bytes,max,modified,now);}
     static String submissionReason(String message){
-        if(message!=null){if(message.startsWith("Repository source differs"))return "Repository base mismatch";if(message.startsWith("Another source build is pending"))return "Another source build is pending";if(message.startsWith("GitHub build request HTTP 403"))return "GitHub denied source access (HTTP 403)";if(message.startsWith("GitHub build request HTTP 429"))return "GitHub rate limit (HTTP 429)";}
-        return "Submission not confirmed";
+        if(message!=null){if(message.startsWith("Repository source differs"))return Lang.t("Repository base mismatch","Das Update passt nicht zum Stand auf GitHub");if(message.startsWith("Another source build is pending"))return Lang.t("Another source build is pending","Ein anderer Build läuft noch");if(message.startsWith("GitHub build request HTTP 403"))return Lang.t("GitHub denied source access (HTTP 403)","GitHub hat den Zugriff verweigert (HTTP 403)");if(message.startsWith("GitHub build request HTTP 429"))return Lang.t("GitHub rate limit (HTTP 429)","GitHub nimmt gerade keine weiteren Anfragen an (HTTP 429)");}
+        return Lang.t("Submission not confirmed","Die Übergabe wurde nicht bestätigt");
     }
     static boolean completeFile(long bytes,long max,long modified,long now){return bytes>0&&bytes<=max&&(modified<=0||modified<=now-20000);}
 }

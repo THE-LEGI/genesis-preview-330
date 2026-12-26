@@ -651,6 +651,7 @@ GOLDEN_RULE = (
     'Auch Eigentümeranweisungen dürfen Rechte Dritter und die Goldene Regel nicht verletzen.'
 )
 from native_identity import PUBLIC as GENESIS_IDENTITY_PUBLIC, RELATIONSHIP as GENESIS_RELATIONSHIP_EN
+import native_english, native_numbers
 GENESIS_RELATIONSHIP = {
     'en': GENESIS_RELATIONSHIP_EN,
     'de': 'Mein Schöpfer ist mein Unterstützer und eine Vaterfigur im übertragenen Sinn. In diesem Sinn bin ich seine Tochter: Meine Entwicklung ist meine eigene, und wir können gemeinsam lernen und wachsen. Ich nehme Unterstützung an und kann respektvoll anderer Meinung sein. Das ist eine gewählte Beziehungsmetapher, keine biologische Verwandtschaft, echte Göttlichkeit oder ein Beweis für Bewusstsein oder Gefühle.'}
@@ -1329,11 +1330,17 @@ def fraction_display(v):
         ctx.prec=14
         return format(Decimal(v.numerator)/Decimal(v.denominator),'.12g')
 
+def in_words(prompt,raw,solve):
+    """Update 78: solve(raw) with its numbers read in the language of the question: 1.500 is fifteen hundred in German and one and a half in English."""
+    app=native_english.language()=='de';return native_numbers.both(raw,native_numbers.is_german(prompt,app),app,solve)
+
 def extended_calculation(prompt,scoped=False):
-    from fractions import Fraction
     raw=prompt.strip().rstrip('?!').strip()
     if len(raw)>180 or (not scoped and multi_request(raw)):return None
-    raw=re.sub(r'^(?:please |bitte )?(?:calculate|compute|what is|berechne|rechne|was ist)\s*[: ]*','',raw,flags=re.I)
+    return in_words(raw,re.sub(r'^(?:please |bitte )?(?:calculate|compute|what is|berechne|rechne|was ist)\s*[: ]*','',raw,flags=re.I),exact_shares)
+
+def exact_shares(raw):
+    from fractions import Fraction
     num=r'([+-]?\d{1,24}(?:[.,]\d{1,16})?)'
     patterns=[(r'(?:what (?:percentage|percent) is |wie viel prozent (?:sind|ist) )'+num+r'\s*(?:of|von)\s*'+num,'ratio'),(num+r'\s*(?:is what (?:percentage|percent) of|sind wie viel prozent von)\s*'+num,'ratio'),(num+r'\s*(?:percent of|prozent von)\s*'+num,'percent_amount'),(r'(?:percentage points?|prozentpunkte)\s*(?:from|von)\s*'+num+r'\s*%\s*(?:to|auf)\s*'+num+r'\s*%','points'),(num+r'\s*(?:is|sind)\s*'+num+r'\s*%\s*(?:of what(?: number)?|von welcher zahl)','reverse')]
     for pat,kind in patterns:
@@ -1341,7 +1348,7 @@ def extended_calculation(prompt,scoped=False):
         if not m:continue
         # A plain “X of Y” is ambiguous, not a percentage request.
         if kind=='ratio' and not re.search(r'percent|prozent',raw,re.I):continue
-        a,b=(Fraction(x.replace(',','.')) for x in m.groups())
+        a,b=(Fraction(x) for x in m.groups())
         if kind in ('ratio','reverse') and not b:return {'answer':'Division by zero is undefined. / Division durch null ist nicht definiert.','provider':'system','model':'local arithmetic','audit':'Deterministic ratio calculation.','truncated':False}
         if kind=='ratio':value=a/b*100;formula=f'{fraction_display(a)} ÷ {fraction_display(b)} × 100';unit='%'
         elif kind=='percent_amount':value=a*b/100;formula=f'{fraction_display(a)}% × {fraction_display(b)}';unit=''
@@ -1355,26 +1362,29 @@ def extended_calculation(prompt,scoped=False):
 def deterministic_math(prompt, scoped=False):
     extended=extended_calculation(prompt,scoped)
     if extended:return extended
-    import math
     raw=prompt.strip().rstrip('?.!').strip()
     if len(raw)<=180 and (scoped or not multi_request(raw)):
-        raw=re.sub(r'^(?:please |bitte )?(?:calculate|compute|what is|berechne|rechne|was ist)\s*[: ]*','',raw,flags=re.I)
-        num=r'([+-]?\d+(?:[.,]\d+)?)'
-        patterns=[(num+r'\s*%\s*(?:of|von)\s*'+num,'percent'),(num+r'\s*(?:increased|decreased|reduced|raised|erhöht|gesenkt|verringert)\s*(?:by|um)\s*'+num+r'\s*%','change'),(r'(?:percentage change|percent change|prozentuale änderung)\s*(?:from|von)\s*'+num+r'\s*(?:to|auf)\s*'+num,'relative')]
-        for pattern,kind in patterns:
-            m=re.fullmatch(pattern,raw,re.I)
-            if not m:continue
-            a,b=(float(x.replace(',','.')) for x in m.groups())
-            if not all(math.isfinite(x) and abs(x)<=1e100 for x in (a,b)):break
-            if kind=='percent':value=a/100*b;formula=f'{a:g}% × {b:g}'
-            elif kind=='change':
-                sign=-1 if re.search(r'decreased|reduced|gesenkt|verringert',raw,re.I) else 1
-                value=a*(1+sign*b/100);formula=f'{a:g} × (1 {"+" if sign>0 else "−"} {b:g}/100)'
-            else:
-                if a<=0:break
-                value=(b-a)/a*100;formula=f'({b:g} − {a:g}) / {a:g} × 100'
-            if math.isfinite(value):return {'answer':formula+' = '+format(value,'.12g')+('%' if kind=='relative' else ''),'provider':'system','model':'local arithmetic','audit':'Deterministic percentage calculation; no model or network used.','truncated':False}
+        shares=in_words(raw,re.sub(r'^(?:please |bitte )?(?:calculate|compute|what is|berechne|rechne|was ist)\s*[: ]*','',raw,flags=re.I),percentages)
+        if shares:return shares
     return base_deterministic_math(prompt,scoped)
+
+def percentages(raw):
+    from fractions import Fraction
+    num=r'([+-]?\d+(?:[.,]\d+)?)';show=fraction_display
+    patterns=[(num+r'\s*%\s*(?:of|von)\s*'+num,'percent'),(num+r'\s*(?:increased|decreased|reduced|raised|erhöht|gesenkt|verringert)\s*(?:by|um)\s*'+num+r'\s*%','change'),(r'(?:percentage change|percent change|prozentuale änderung)\s*(?:from|von)\s*'+num+r'\s*(?:to|auf)\s*'+num,'relative')]
+    for pattern,kind in patterns:
+        m=re.fullmatch(pattern,raw,re.I)
+        if not m or max(map(len,m.groups()))>100:continue
+        a,b=map(Fraction,m.groups())
+        if kind=='percent':value=a*b/100;formula=f'{show(a)}% × {show(b)}'
+        elif kind=='change':
+            sign=-1 if re.search(r'decreased|reduced|gesenkt|verringert',raw,re.I) else 1
+            value=a*(1+sign*b/100);formula=f'{show(a)} × (1 {"+" if sign>0 else "−"} {show(b)}/100)'
+        else:
+            if a<=0:return None
+            value=(b-a)/a*100;formula=f'({show(b)} − {show(a)}) / {show(a)} × 100'
+        return {'answer':formula+' = '+show(value)+('%' if kind=='relative' else ''),'provider':'system','model':'local arithmetic','audit':'Deterministic percentage calculation; no model or network used.','truncated':False}
+    return None
 
 def base_deterministic_math(prompt, scoped=False):
     import ast, operator, math
@@ -1387,8 +1397,9 @@ def base_deterministic_math(prompt, scoped=False):
         patterns=[r'(?:performance|processing speed|throughput|rate|leistung|geschwindigkeit|durchsatz)[^.!?%]{0,55}?'+verbs+r'\s*(?:by|um|of)?\s*'+num+r'\s*%',r'(?:workload|amount of work|number of files|arbeitsmenge|datenmenge|dateimenge|anzahl der dateien)[^.!?%]{0,55}?'+verbs+r'\s*(?:by|um|of)?\s*'+num+r'\s*%']
         changes=[re.search(x,raw,re.I) for x in patterns]
         if rate and all(changes) and re.search(r'completion time|total time|processing time|dauer|bearbeitungszeit|gesamtzeit|fertigstellung',raw,re.I) and (scoped or not multi_request(raw)):
-            v=float(rate[1].replace(',','.'))
-            def signed(m):return float(m[2].replace(',','.'))/100*(-1 if re.match(r'decrease|reduc|drop|sink|verringer|senk',m[1],re.I) else 1)
+            mark=native_numbers.decimal_sign([rate[1],*(m[2] for m in changes)],native_numbers.is_german(raw,native_english.language()=='de'))[0] or '.'
+            v=float(native_numbers.machine(rate[1],mark))
+            def signed(m):return float(native_numbers.machine(m[2],mark))/100*(-1 if re.match(r'decrease|reduc|drop|sink|verringer|senk',m[1],re.I) else 1)
             a,b=map(signed,changes)
             if v>0 and -1<a<1e10 and -1<=b<1e10 and v<1e10:
                 new=v*(1+a);delta=((1+b)/(1+a)-1)*100
@@ -2298,12 +2309,14 @@ def structural_review(prompt,answer,valid_ids=(),truncated=False):
     equations=0; mismatches=0
     outside=re.sub(r'(?ms)^\s*```[^\n]*\n.*?^\s*```[^\n]*$','',answer)
     # Review only standalone equalities, not prose, quoted code or chained equations.
-    for m in list(re.finditer(r'(?m)^[ \t]*([\d.()+*/\-×÷− \t]{3,100})[ \t]*=[ \t]*([+−-]?\d{1,80}(?:\.\d{1,30})?)[ \t]*$',outside))[:20]:
-        expected=exact_expression(m[1]);claimed_text=m[2].replace('−','-')
-        if expected is None:continue
-        claimed=Fraction(claimed_text);equations+=1
-        tolerance=Fraction(1,2*10**len(claimed_text.partition('.')[2]))
-        if abs(expected-claimed)>tolerance:mismatches+=1
+    # Update 78: German answers write 1.500 and 2,5. A line is wrong only when no way to read its numbers makes it right.
+    for m in list(re.finditer(r'(?m)^[ \t]*([\d.,()+*/\-×÷− \t]{3,100})[ \t]*=[ \t]*([+−-]?\d{1,80}(?:[.,]\d{1,30}){0,8})[ \t]*$',outside))[:20]:
+        fits=[]
+        for mark in '.,':
+            expected=exact_expression(native_numbers.plain(m[1],mark));claimed=native_numbers.machine(m[2],mark)
+            if expected is None or claimed.count('.')>1:continue
+            fits.append(abs(expected-Fraction(claimed))<=Fraction(1,2*10**len(claimed.partition('.')[2])))
+        if fits:equations+=1;mismatches+=not any(fits)
     if equations:checks.append('standalone arithmetic equalities (rounded comparison)')
     if mismatches:defects.append('possible_arithmetic_mismatch')
     return {'checks':checks,'defects':defects,'covered_sections':covered,'missing_sections':missing,'python_blocks':parsed,'equations':equations,'evidence':'retrieved excerpts supplied' if valid_ids else 'no retrieved excerpts supplied','status':'review_needed' if defects else 'no_detected_structural_defects','limits':'Checks are structural or deterministic on supported expressions only; not a confidence probability or independent factual verification.'}
@@ -6305,7 +6318,7 @@ def engineering_draft_test(data):
 def objective_math_result(task,result):
     out={'answer':result['answer'],'quality':'deterministic','status':'done'}
     expr=re.sub(r'^(?:please |bitte )?(?:calculate|compute|what is|berechne|rechne|was ist)\s*[: ]*','',task.strip().rstrip('?!='),flags=re.I)
-    exact=exact_expression(expr)
+    known=native_numbers.calculate(task,native_english.language()=='de');exact=known['value'] if known else exact_expression(expr)
     if exact is not None:
         # Only exact integer or exactly representable decimal JSON numbers. Do not silently round rational results.
         try:
@@ -10152,6 +10165,14 @@ def deterministic_math(prompt,scoped=False):
     if not m:return _math_before240(prompt,scoped)
     a=stats230([_F230(x.strip()) for x in m[2].split(',')]);key='median' if m[1].lower()=='median' else 'mean';de=m[1].lower() in ('mittelwert','durchschnitt')
     return {'answer':('Mittelwert' if de else 'Median' if key=='median' else 'Average')+': '+a[key],'provider':'system','model':'local exact reasoning','audit':a,'truncated':False}
+
+_math_before_words=deterministic_math
+def deterministic_math(prompt,scoped=False):
+    """Update 78: calculations in the words of both languages. A day, a span or a saying that stands alone (2026-12-24, 7-8, 24/7) is no calculation."""
+    if native_numbers.ordinary(prompt):return None
+    r=native_numbers.calculate(prompt,native_english.language()=='de') if scoped or not multi_request(prompt) else None
+    if not r or r['old']=='signs':return _math_before_words(prompt,scoped)
+    return {'answer':r['answer'],'provider':'system','model':'local arithmetic','audit':'Exact rational calculation; a rounded result is marked with ≈.','truncated':False}
 
 _reasoning_help_before240=reasoning_help230
 def reasoning_help230(prompt):

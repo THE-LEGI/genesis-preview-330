@@ -9,7 +9,8 @@ import java.util.function.BooleanSupplier;
 final class StoragePolicy {
     static final long RESERVE=512L*1024*1024;
     static final long RESOURCE_LIMIT=16L*1024*1024*1024;
-    static final long VAULT_LIMIT=32L*1024*1024+256;
+    /** Update 78: copies of her memory are written and read in pieces, so they may be larger than the 32 MB of before. What limits them is the free space. */
+    static final long VAULT_LIMIT=RESOURCE_LIMIT;
     static boolean fits(long bytes,long free,long limit){return bytes>0&&bytes<=limit&&free>=RESERVE&&bytes<=free-RESERVE;}
     static boolean folderId(String id,String volume){
         if(id==null||volume==null||!volume.matches("[A-Za-z0-9-]{1,80}"))return false;
@@ -43,5 +44,11 @@ final class StoragePolicy {
         }
         if(cancelled.getAsBoolean())throw new IOException("Transfer cancelled.");if(total==0)throw new IOException("Empty file.");
         if(out!=null)out.flush();return new Result(total,hex(hash.digest()));
+    }
+    /** Brings a copy the owner has picked into the app. It stops before the phone is full (a wrong file may be a whole film) and leaves nothing half behind. */
+    static void bring(InputStream in,File target,BooleanSupplier cancelled)throws IOException{
+        boolean whole=false;
+        try(FileOutputStream out=new FileOutputStream(target)){transfer(in,out,VAULT_LIMIT,cancelled,()->target.getAbsoluteFile().getParentFile().getUsableSpace()>RESERVE);out.getFD().sync();whole=true;}
+        finally{if(!whole)target.delete();}
     }
 }

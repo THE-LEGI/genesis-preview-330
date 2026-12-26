@@ -42,4 +42,55 @@ ok('dress(v, ROW)' in STYLE and 'dress(v, CARD)' in STYLE and 'addOnGlobalLayout
 CLOSE=body(STYLE,'static void closeOpen() {');ok('MADE' in CLOSE and 'isShowing()' in CLOSE and '.dismiss()' in CLOSE,'also a window that was opened in the moment of locking closes')
 ok('Viewer.closeAll()' in java('MainActivity') and 'DialogStyle.closeOpen()' in java('MainActivity') and not re.search(r'new\s+PopupMenu|new\s+PopupWindow',''.join(java(x) for x in ('GalleryScreen','MusicScreen','ChessScreen','TicTacToe','Viewer') if os.path.exists(os.path.join(ROOT,'app','src','main','java','org','genesis','preview',x+'.java')))),'no menu that the shared style does not know')
 
+# ---- B · privacy and storage ----
+# What the screen shows is cleaned a second time before it becomes a note (the first time: ScreenPagesTest)
+import native_screen as screen
+for text in ('Passwort\nSommer2026!','Kennwort:\nhund und katze','Dein Code: 483 921','Your verification code is 77 12 93','TAN 183746','PIN 4711','Sicherheitscode 123','IBAN: DE89 3704 0044 0532 0130 00','api_key = 9fA7'):
+    left=screen.scrub(text);ok(not re.search(r'\d',left) and 'Sommer' not in left and 'katze' not in left or left=='hund und katze','a secret stays behind: '+repr((text,left)))
+for text in ('4111 1111 1111 1111','4111111111111111','DE89 3704 0044 0532 0130 00','AT61 1904 3002 3457 3201','•••• •••• •••• 4242','**** 4242','sk9aB3kd8Zq0pL2mN4vX7cR1tY6u'):
+    left=screen.scrub('Bezahlt mit '+text+' am Montag');ok(left.startswith('Bezahlt mit [') and left.endswith('] am Montag'),'numbers of cards and accounts, and keys: '+left)
+for text in ('Der Berg ist 2962 m hoch.','Am 12.03.2026 um 18:30 Uhr, Gleis 7','Der Film dauert 128 Minuten und kostet 12,99 Euro.','Rezept: 250 g Mehl, 3 Eier, 80 g Zucker','She learned to code in Berlin and wrote about it for years.'):
+    ok(screen.scrub(text)==text,'ordinary text stays: '+text)
+LEARN,SHOTS=java('ScreenLearnService'),java('ScreenShots')
+ok('ScreenPages.page(' in body(LEARN,'private Look look(') and 'ScreenPages.words(text)' in LEARN and 'ScreenPages.privateTab(' in LEARN and LEARN.index('look(root, pkg, due)')<LEARN.index('ScreenInbox.add('),'the page decides, not only the app, and it decides before anything is kept')
+ok(SHOTS.index('still.getAsBoolean()')<SHOTS.index('ScreenInbox.addPicture(') and 'alone()' in LEARN,'a picture is asked for again before it is kept')
+ok('VAULT_LIMIT=RESOURCE_LIMIT;' in java('StoragePolicy') and 'StoragePolicy' not in src('app','src','main','python','native_backup.py'),'a large memory can be copied, checked and brought back')
+
+# ---- C · single faults ----
+MUSIC,TUNES=java('MusicService'),java('MusicScreen')
+ok('quiet()' in body(MUSIC,'void onAudioFocusChange(') if 'void onAudioFocusChange(' in MUSIC else 'AUDIOFOCUS_LOSS' in MUSIC and 'private void quiet()' in MUSIC,'music that lost the sound for good gives it back')
+ok('MusicRules.pass(' in body(MUSIC,'private void failed(') and 'skipped(' in MUSIC,'songs that cannot be played are named, and the list ends')
+ok(re.search(r'LruCache<Long',MUSIC) and '.get(t.id)' in MUSIC,'the cover in the notice belongs to the song, not to its folder')
+STUDIO,JOBS=java('StudioService'),java('StudioJobs')
+ok("JOBS.progressFrom(" in STUDIO and '"tiling"' in STUDIO and '0.95f' not in STUDIO,'enlarging shows the squares that are done')
+ok('StudioJobs.State.FAILED) announce(j);' in STUDIO and 'unfinished(' in STUDIO and 'failed ? FAILED_NOTICE : DONE_NOTICE' in STUDIO,'a creation that failed is announced, and it does not cover a finished one')
+ok('notify(j)' in body(JOBS,'boolean cancel(') if 'boolean cancel(' in JOBS else 'else notify(j)' in JOBS,'stopping shows at once')
+for name in ('Eyes','NativeMedia','ChessScreen','GalleryScreen','Viewer'):ok('Upright.' in java(name),name+': a photo stands the way it was taken')
+VIEW=java('Viewer')
+ok(VIEW.count('if (!dialog.isShowing()) return;')>=5 and 'private boolean over() { return closed || !dialog.isShowing(); }' in VIEW and 'if (closed || mine' not in VIEW,'an answer that comes after the window was closed opens nothing')
+GALLERY=java('GalleryScreen')
+ok('static boolean part(Context c)' in GALLERY and 'if (!ready && allowed(a)) start();' in GALLERY and 'if (has && !ready && allowed(a)) start();' in TUNES,'first visit: a permission given later is seen, and chosen pictures only are explained')
+MANIFEST=src('app','src','main','AndroidManifest.xml')
+ok('android:name=".GenApp"' in MANIFEST and 'SelfWork.language(' in java('GenApp') and 'onConfigurationChanged' in java('GenApp'),'the language is known before any service or job runs')
+# Every notice leads to the place it speaks about: none opens the plain start screen
+LEAD={'AutomaticUpdateJob':'Places.update(','UpdateJob':'Places.update(','BodyJob':'Places.BODY','CreatorService':'creator','ScreenLearnService':'Places.LEARN','StudioService':'Places.CREATE','WorkService':'Places.CHAT','SelfWorkNotice':'Places.STUDY','GenTile':'Places.STUDY','MusicService':'Places.MUSIC'}
+for name,place in LEAD.items():ok(place in java(name),name+' leads to '+place)
+for name in LEAD:
+    if name not in ('CreatorService',):ok('new Intent(this, MainActivity.class)' not in java(name) and 'new Intent(this,MainActivity.class)' not in java(name) and 'new Intent(c,MainActivity.class)' not in java(name),name+' has no plain start screen')
+WIDGET=java('GenesisWidget');ok(all('Places.'+x in WIDGET for x in ('ASK','SPEAK','CREATE')),'the widget opens what its keys say')
+# Every reason a creation can fail with has its German words (friendly() translates through ErrorsGerman)
+ERRORS=java('ErrorsGerman');ENGINE=src('app','src','main','cpp','image_engine.cpp');CORE=java('ImageEngine')
+said=set(re.findall(r'throw_engine\(env, (?:g_error\.empty\(\) \? )?"([^"]+)"',ENGINE))|set(re.findall(r'g_error = "([^"]+)"',ENGINE))
+said|={a or b for a,b in re.findall(r'\? "([A-Z][^"]+)"|loadProblem = "([^"]+)"',CORE)}
+for name in ('ImageEngine','ImageModels','MediaVault'):said|=set(re.findall(r'new (?:IOException|IllegalStateException)\("([^"]+)"\)',java(name)))
+ok(len(said)>30,'the reasons are found')
+for m in sorted(said-{'cancelled','out of memory'}):ok('m.put("'+m+'", "' in ERRORS,'German words for: '+m)
+
+# ---- D · music goes on where it stopped ---- (what is kept and what a damaged file does: MusicMemoryTest)
+HEARD=body(MUSIC,'static Track remembered(Context c) {')
+ok('m.read()' in HEARD and HEARD.index('disk(app, m -> {')<HEARD.index('m.read()') and '.post(() -> {' in HEARD and 'DISK.execute(' in body(MUSIC,'private static void disk('),'the question is answered from the memory; the files are read by a worker')
+ok('MusicService.remembered(c)' in TUNES and 'MusicService.rememberedAt(c)' in TUNES and 'MusicService.resume(c)' in TUNES and 'Lang.t("Continue: ", "Weiter: ")' in TUNES,'the page shows it as one row')
+ok('getNoBackupFilesDir()' in MUSIC and 'title' not in re.sub(r'(?s)/\*.*?\*/|//[^\n]*','',java('MusicMemory')),'only numbers are kept, in the private storage')
+for end_ in ('private void quit() {','@Override public void onDestroy() {'):ok('keep(this);' in body(MUSIC,end_) and body(MUSIC,end_).index('keep(this);')<body(MUSIC,end_).index('release();'),'the place is kept before the player is gone')
+
 print('PASS update78 fix',n,'checks')

@@ -84,6 +84,11 @@ public final class BodyRulesTest {
         ok(!BodyRules.asksAboutBody("Which phone should I buy?") && !BodyRules.asksAboutBody("Why is the sky blue?") && !BodyRules.asksAboutBody("Tell me about lithium battery chemistry"), "other questions are left alone");
         Lang.set(Lang.GERMAN, "de");
         ok(find(BodyRules.judge(hot, null, NOW), "temp").text.startsWith("Akkutemperatur"), "German too");
+        // Update 78: two serious findings are told together, and a new one is told although another was told an hour ago
+        List<BodyRules.Finding> pair = java.util.Arrays.asList(new BodyRules.Finding(BodyRules.SERIOUS, "temp", "Der Akku ist sehr warm."), new BodyRules.Finding(BodyRules.SERIOUS, "storage", "Der Speicher ist fast voll.")); java.util.Map<String, Long> told = new java.util.HashMap<>(); java.util.function.ToLongFunction<String> when = k -> told.getOrDefault(k, 0L);
+        ok(BodyRules.worth(pair, when, NOW).size() == 2 && BodyRules.lines(pair).equals("• Der Akku ist sehr warm.\n• Der Speicher ist fast voll.") && BodyRules.lines(pair.subList(0, 1)).equals("Der Akku ist sehr warm."), "every serious finding is told");
+        told.put("temp", NOW - H); ok(BodyRules.worth(pair, when, NOW).size() == 2, "a new finding is told, and the old one stays in the notice"); told.put("storage", NOW - 11 * H); ok(BodyRules.worth(pair, when, NOW).isEmpty(), "nothing new: no notice");
+        ok(BodyRules.worth(pair, when, NOW + 2 * H).size() == 2 && BodyRules.worth(new java.util.ArrayList<>(), when, NOW).isEmpty(), "after twelve hours again; nothing serious: no notice");
         System.out.println("BodyRulesTest: " + n + " checks passed");
     }
 }

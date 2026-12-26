@@ -5,6 +5,7 @@ The bridge explicitly approves the only network and note-write paths.
 """
 import collections, re, json, math
 import native_phrases as phrases
+import native_numbers as numbers
 
 
 def local_plan(text):
@@ -174,7 +175,7 @@ def prime_reply(text):
 # Detect narrow textual patterns. Quoted examples, rhetoric and hypothetical statements
 # can trigger review as well. This is a review signal, not universal fact checking.
 _PRIME_CLAIM=re.compile(r'(?i)(?<![\w.+\-])(?:the number\s+|die zahl\s+)?(-?\d{1,9})\s+(?:is(?:\s+considered)?\s+(?:a\s+)?prime(?:\s+number|(?!\s+\w))|ist\s+(?:eine\s+)?primzahl)\b')
-_EQ_CLAIM=re.compile(r'(?<![\w.\d+\-])(-?\d{1,9})\s*([+×*−-])\s*(-?\d{1,9})\s*=\s*(-?\d{1,18})(?![\w\d]|\.\d)')
+_EQ_CLAIM=re.compile(r'(?<![\w.,\d+\-])(-?\d{1,9})\s*([+×*−-])\s*(-?\d{1,9})\s*=\s*(-?\d{1,18})(?![\w\d]|[.,]\d)')      # Update 78: whole numbers only, never a part of 12,5
 
 # Exact bounded rational arithmetic; never evaluate user-supplied code.
 _NUMERIC = r'-?\d{1,9}(?:\.\d{1,8})?'
@@ -261,14 +262,15 @@ def compound_numeric_reply(text):
 
 # Check explicitly presented, standalone decimal equations. Skip approximate markers,
 # chained expressions and division (rounded quotients are often intentional).
-_DEC_EQ=re.compile(r'(?m)^\s*('+_NUMERIC+r')\s*([+×*−-])\s*('+_NUMERIC+r')\s*=\s*('+_NUMERIC+r')\s*\.?\s*$')
+_WRITTEN=r'-?\d{1,12}(?:[.,]\d{1,8}){0,4}'
+_DEC_EQ=re.compile(r'(?m)^\s*('+_WRITTEN+r')\s*([+×*−-])\s*('+_WRITTEN+r')\s*=\s*('+_WRITTEN+r')\s*\.?\s*$')
 def decimal_claim_problem(answer):
-    from fractions import Fraction
+    # Update 78: her German answers write 1.500 and 2,5. An equation is wrong only when no way to read its numbers makes it right.
     for m in _DEC_EQ.finditer(answer[:16000]):
         a,op,b,c=m.groups()
-        if '.' not in a+b+c:continue
-        x,y,z=map(Fraction,(a,b,c));v=x+y if op=='+' else x-y if op in ('-','−') else x*y
-        if v!=z:return f'Math review: {a} {op} {b} equals {v}, not {c}. A standalone decimal equation conflicts with exact arithmetic; review the model answer.'
+        if not re.search('[.,]',a+b+c) or None in (numbers.sign(a),numbers.sign(b),numbers.sign(c)):continue
+        v=numbers.wrong(a,op,b,c)
+        if v is not None:return f'Math review: {a} {op} {b} equals {numbers.write(v,numbers.decimal_sign((a,b,c),True)[0]==",")[0]}, not {c}. A standalone decimal equation conflicts with exact arithmetic; review the model answer.'
     return ''
 
 def math_claim_problem(answer):

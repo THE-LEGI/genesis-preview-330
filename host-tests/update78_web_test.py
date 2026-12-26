@@ -28,7 +28,7 @@ ok('told.compareAndSet(false, true)' in STUDIO,'many progress events lead to one
 side=body(JOBS,'private void side(')
 ok('stop.isPressed()' in side and 'new HoldButton(' in side and 'if (load) { cancel = CreateStudio.quiet(' in side,'the button under the finger stays; a picture wants to be held, a download stops with a tap')
 ok('StudioService.cancel(job.id)' in body(JOBS,'private void end()'),'holding really cancels the job')
-ok('!StudioJobs.UPSCALE.equals(job.kind)' in body(JOBS,'private void runs('),'the sharpener shows no invented percentage')
+ok('StudioJobs.UPSCALE.equals(job.kind) ? job.progress > 0f' in body(JOBS,'private void runs(') and '!first && j.progress <= 0f ? -1f' in body(src('Viewer.java'),'private void update(') and '* done / total' in body(SERVICE,'private ImageEngine.Picture upscale('),'the sharpener shows no invented percentage: only the squares that are really done count')
 # ---- creations ----
 ok('vault.list(' not in STUDIO and '.list(null' not in MADE and '.list(null' not in STUDIO,'the whole vault is never decrypted for the page')
 for name,code in (('CreateStudio',STUDIO),('Creations',MADE)):

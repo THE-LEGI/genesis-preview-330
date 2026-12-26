@@ -152,7 +152,7 @@ final class JobCards extends LinearLayout {
         // ---- running ----
 
         private void runs(boolean ends) {
-            boolean real = job.progress >= 0f && !ends && !StudioJobs.UPSCALE.equals(job.kind);   // the sharpener cannot say how far it is
+            boolean real = !ends && (StudioJobs.UPSCALE.equals(job.kind) ? job.progress > 0f : job.progress >= 0f);   // the sharpener can say how far it is once its first square is done
             bar.setVisibility(VISIBLE); bar.start(); bar.progress(real ? job.progress : -1f);
             long eta = real && job.progress < 0.9f ? job.etaSeconds(System.currentTimeMillis()) : -1;
             say(line, ends ? Lang.t("Stopping…", "Stoppe…") : job.stage + (eta >= 0 ? Lang.t(" · about ", " · noch etwa ") + StudioJobs.duration(eta) : ""));

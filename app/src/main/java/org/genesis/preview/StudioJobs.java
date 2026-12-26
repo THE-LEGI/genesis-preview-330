@@ -22,6 +22,8 @@ final class StudioJobs {
         volatile String stage = "", error = "", resultId = "";
         volatile float progress;           // 0..1, or -1 while unknown
         volatile long startedAt, finishedAt;
+        /** Where this stretch of the work began and when (Update 78): a download that goes on has a part already, and enlarging runs at another speed than painting. */
+        volatile float from; volatile long fromAt;
         volatile byte[] previewRgb; volatile int previewWidth, previewHeight;
         Job(long id, String kind, String title, Object payload, long created) {
             this.id = id; this.kind = kind; this.title = title; this.payload = payload; this.created = created;
@@ -29,9 +31,9 @@ final class StudioJobs {
         boolean finished() { return state == State.DONE || state == State.FAILED || state == State.CANCELLED; }
         /** Seconds left, estimated from the progress so far; -1 when unknown. */
         long etaSeconds(long now) {
-            if (state != State.RUNNING || progress <= 0.02f || progress >= 1f || startedAt <= 0) return -1;
-            double spent = (now - startedAt) / 1000.0;
-            return Math.max(0, Math.round(spent / progress - spent));
+            if (state != State.RUNNING || progress <= from + 0.02f || progress >= 1f || startedAt <= 0) return -1;
+            double spent = (now - Math.max(startedAt, fromAt)) / 1000.0;
+            return Math.max(0, Math.round(spent * (1 - progress) / (progress - from)));
         }
     }
 
@@ -78,6 +80,9 @@ final class StudioJobs {
         notify(j);
     }
 
+    /** From here on the time that is left is worked out anew: {@code progress} is what was done before. */
+    void progressFrom(Job j, String stage, float progress, long now) { if (j.finished()) return; j.from = Math.max(0f, progress); j.fromAt = now; progress(j, stage, progress); }
+
     void preview(Job j, byte[] rgb, int w, int h) {
         if (j.finished() || rgb == null || rgb.length != w * h * 3) return;
         j.previewRgb = rgb; j.previewWidth = w; j.previewHeight = h;
@@ -93,7 +98,7 @@ final class StudioJobs {
         Job j = find(id);
         if (j == null || j.finished()) return false;
         j.cancel.set(true);
-        if (j.state == State.QUEUED) finish(j, State.CANCELLED, "", "", now);
+        if (j.state == State.QUEUED) finish(j, State.CANCELLED, "", "", now); else notify(j);      // Update 78: every list says "Stopping…" at once, not only with the next step of the work
         return true;
     }
 

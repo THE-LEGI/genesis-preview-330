@@ -45,6 +45,19 @@ final class MusicRules {
         if (at + 1 < count) return at + 1;
         return repeat == REPEAT_ALL ? 0 : -1;
     }
+    /** Update 78: where to go on when a song cannot be played: the next one, also with "repeat one". At the end of the list it goes round only when the owner wants the list repeated; -1 means the music stops. */
+    static int pass(int at, int count, int repeat) { return repeat == REPEAT_OFF ? after(at, count, REPEAT_OFF) : step(at, 1, count); }
+    /** One message for the songs that were skipped before this one played. */
+    static String skipped(java.util.List<String> titles) {
+        if (titles.size() == 1) return Lang.t("“" + brief(titles.get(0)) + "” could not be played, so I skipped it.", "„" + brief(titles.get(0)) + "“ ließ sich nicht abspielen, ich habe es übersprungen.");
+        return Lang.t(titles.size() + " songs could not be played, so I skipped them.", titles.size() + " Titel ließen sich nicht abspielen, ich habe sie übersprungen.");
+    }
+    /** Why the music stopped: the last song could not be played, or several in a row. */
+    static String silent(java.util.List<String> titles) {
+        if (titles.size() == 1) return Lang.t("“" + brief(titles.get(0)) + "” could not be played.", "„" + brief(titles.get(0)) + "“ ließ sich nicht abspielen.");
+        return Lang.t(titles.size() + " songs in a row could not be played. Is the memory card with your music in the phone?", titles.size() + " Titel hintereinander ließen sich nicht abspielen. Steckt die Speicherkarte mit deiner Musik im Handy?");
+    }
+    private static String brief(String title) { String t = shown(title, "?"); return t.length() <= 40 ? t : t.substring(0, Character.isHighSurrogate(t.charAt(38)) ? 38 : 39).trim() + "…"; }
     /** The next or previous song when the owner taps the key; it goes round at both ends. */
     static int step(int at, int by, int count) { if (count <= 0) return -1; return ((at + by) % count + count) % count; }
     /** "Previous" starts the running song again when it has played for more than three seconds, as music players do. */

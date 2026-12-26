@@ -27,10 +27,8 @@ final class Places {
         p.edit().putString("key", s.toString()).commit(); return s.toString();
     }
     /** What a notice or a button starts. Every place has its own action: Android treats intents that differ only in their extras as the same one. */
-    static PendingIntent open(Context c, String place) {
-        Intent i = new Intent(c, MainActivity.class).setAction(GO + place).putExtra(KEY, key(c)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        return PendingIntent.getActivity(c, CODE, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-    }
+    static PendingIntent open(Context c, String place) { return PendingIntent.getActivity(c, CODE, to(c, place), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE); }
+    static Intent to(Context c, String place) { return new Intent(c, MainActivity.class).setAction(GO + place).putExtra(KEY, key(c)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP); }
     /** The notices about a new version: the update window, or straight to the finished installation. */
     static PendingIntent update(Context c, boolean install) {
         Intent i = new Intent(c, MainActivity.class).setAction(GO + UPDATE + (install ? ".install" : "")).putExtra("genesis_update_notice", true).putExtra("genesis_install_ready", install).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
