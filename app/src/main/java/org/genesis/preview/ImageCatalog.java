@@ -131,8 +131,8 @@ final class ImageCatalog {
                 new FileSpec(PROJECTOR, "ggml-org/SmolVLM2-500M-Video-Instruct-GGUF", "ccd7aae53bcb1997355c2f094959e72b3642ce17", "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
                     108785184L, "921dc7e259f308e5b027111fa185efcbf33db13f6e35749ddf7f5cdb60ef520b", "eyes-smolvlm2-500m-projector.gguf")),
             List.of()),
-        // Speech (Update 78). Sizes and checksums were checked on the downloaded files; measured with 240 recordings in German and English and with
-        // recordings of half an hour (see host-tests/update78_ears_test.py). Speed on a phone was not measured.
+        // Speech (Update 78). Sizes and checksums were checked on the downloaded files. Measured on the build computer with 120 German and 120 English
+        // recordings of FLEURS: 4.1 and 5.1 of 100 words differ from the written text. Speed on a phone was not measured.
         new Pack("ears", "Ears: Cohere Transcribe 2 Nano", "hearing", 4000, "Apache-2.0 · MIT",
             "Lets GENESIS understand speech: in sounds and videos and from the microphone, in German, English and twelve more languages. Works without internet.",
             "Damit versteht GENESIS Sprache: in Tönen und Videos und vom Mikrofon, auf Deutsch, Englisch und in zwölf weiteren Sprachen. Funktioniert ohne Internet.",

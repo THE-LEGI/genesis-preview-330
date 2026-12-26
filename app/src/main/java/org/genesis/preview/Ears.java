@@ -32,8 +32,8 @@ final class Ears {
     static boolean installed(Context c) { return new ImageModels(StudioService.modelDir(c)).installed(pack()); }
     static boolean ready(Context c) { return NativeEars.available() && installed(c); }
 
-    /** What the hearing model needs in the memory while it works (measured on the build computer), and what the phone needs besides. */
-    static final long NEED = 1000L * 1024 * 1024, SPARE = 500L * 1024 * 1024;
+    /** What the hearing model needs in the memory while it works (729 MB at most on the build computer, and a little more), and what the phone needs besides. */
+    static final long NEED = 800L * 1024 * 1024, SPARE = 500L * 1024 * 1024;
     private static final Object MODEL = new Object(); private static String loaded = ""; private static volatile int users;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Runnable LATER = () -> new Thread(Ears::free, "genesis-ears-rest").start();
