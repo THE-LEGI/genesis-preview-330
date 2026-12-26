@@ -369,16 +369,35 @@ class Index:
         root, level, empty, _ = self.tables[POSTS]
         if empty:
             return None
-        place = root
+        way, place = [], root
         for deep in range(level, 0, -1):
             data, _, count = self._block(POSTS, place, deep)
-            place = self._down(data, max(0, self._last(data, count, (want, 1), False)))
+            i = max(0, self._last(data, count, (want, 1), False))
+            way.append([data, i])
+            place = self._down(data, i)
         data, _, count = self._block(POSTS, place, 0)
         i = self._last(data, count, (want, 1), True)
-        while i >= 0 and self._key(data, i, True)[1] != 1:
-            i -= 1
-        if i < 0:
-            return None
+        for _ in range(100):
+            while i >= 0 and self._key(data, i, True)[1] != 1:
+                i -= 1
+            if i >= 0:
+                break
+            # The page lies between two blocks: its piece is the last one of the block before.
+            deep = len(way) - 1
+            while deep >= 0 and way[deep][1] == 0:
+                deep -= 1
+            if deep < 0:
+                return None
+            way[deep][1] -= 1
+            place = self._down(*way[deep])
+            for d in range(deep + 1, len(way)):
+                data, _, count = self._block(POSTS, place, level - d)
+                way[d] = [data, count - 1]
+                place = self._down(data, count - 1)
+            data, _, count = self._block(POSTS, place, 0)
+            i = count - 1
+        else:
+            raise Broken('This book is damaged.')
         found = self._key(data, i, True)[0]
         whole = self.value(POSTS, found)
         if whole is None:

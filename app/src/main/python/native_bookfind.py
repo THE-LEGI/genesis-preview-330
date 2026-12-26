@@ -2,7 +2,7 @@
 
 First the words: which of them name the thing, which say what is asked about it. Then the pages: titles written like a part of the
 question, titles with the same words, and pages that speak about them. The best of these are read, and every part of them gets points."""
-import collections, math, re, urllib.parse
+import collections, math, re, time, urllib.parse
 
 import native_booktext as booktext
 import native_evidence as evidence
@@ -49,6 +49,7 @@ ASKS = [(set(a.split()), set(b.split())) for a, b in (
     ('einwohner einwohnern bevölkerung einwohnerzahl leben menschen population people inhabitants live', 'einwohner bevölkerung einwohnerzahl population inhabitants people residents'),
     ('alt alter älter jünger older younger geboren geburtstag geburtsdatum geburtsort age old born birthday birth birthplace', 'geboren geburt geburtsdatum geburtsort alter born birth age gegründet gründung founded'),
     ('gestorben starb sterben tot tod todestag verstorben umgekommen died dead death die', 'gestorben tod starb todesdatum todesort todesursache verstorben died death killed'),
+    ('ermordet ermordete ermordeten tötete getötet umgebracht erschoss erschossen mörder attentäter killed murdered assassinated shot murderer assassin', 'mörder attentäter ermordet ermordete ermordeten erschoss erschossen getötet attentat mord killed murdered assassinated assassin assassination shot murder'),
     ('gegründet gründung gründer gründete gründeten founded founder founders established', 'gegründet gründung gründer gründungsjahr gründete founded founder founders established formation'),
     ('gebaut gebauten erbaut errichtet bauzeit baute built build builder constructed construction', 'bauzeit baujahr erbaut errichtet fertigstellung eröffnung bau architekt gebaut built construction completed opened architect'),
     ('eröffnet eröffnung opened opening', 'eröffnung eröffnet opened opening inaugurated'),
@@ -76,6 +77,7 @@ ASKS = [(set(a.split()), set(b.split())) for a, b in (
     ('warum wieso weshalb grund gründe ursache ursachen why cause causes caused reason reasons', 'weil grund ursache ursachen durch dadurch deshalb because due cause causes caused reason result'),
     ('symptom symptome anzeichen symptoms symptom signs', 'symptome symptom anzeichen beschwerden symptoms signs'),
     ('hilft behandlung behandelt therapie heilen treatment treat treated cure therapy', 'behandlung therapie behandelt medikamente treatment treated therapy management medication'),
+    ('grenzen grenzt angrenzend angrenzen nachbarländer nachbarland nachbarstaaten borders border bordering neighbours neighbors neighbouring neighboring', 'grenzt grenzen angrenzend nachbarstaaten nachbarländer anrainerstaaten borders bordered bordering neighbors neighbours'),
     ('fließt mündet mündung flow flows mouth', 'mündung mündet fließt mouth flows'),
     ('entspringt quelle ursprung source origin origins herkunft', 'quelle quellhöhe entspringt ursprung herkunft source origin originated'),
     ('begann beginn anfang angefangen began begin beginning start started', 'beginn begann anfang datum zeitraum began beginning started start date'),
@@ -86,8 +88,17 @@ ASKS = [(set(a.split()), set(b.split())) for a, b in (
     ('stadion stadium', 'stadion spielstätte stadium ground'),
     ('mitglieder mitglied members member', 'mitglieder mitgliedstaaten members member'),
     ('frisst fressen ernährung nahrung eat eats diet food', 'nahrung ernährung frisst fressen ernähren diet eat feeds feed food prey'),
+    ('erste erster erstes ersten first', 'erster erste ersten first inaugural amtsinhaber holder'),
     ('sehenswürdigkeiten sehenswürdigkeit attractions sights', 'sehenswürdigkeiten bauwerke sights attractions landmarks see'),
 )]
+SUPER = 11                         # so many of these rows, from the first one on, are about the greatest of its kind
+_TOP = re.compile(r"(?i)^(?:\w{3,}ste[nrsm]?|\w{3,}est|erste[nrsm]?|zweite[nrsm]?|dritte[nrsm]?|first|second|third|last|only|most|einzige[nrsm]?|letzte[nrsm]?|meiste[nrsm]?)$")
+_NOT_TOP = frozenset('interest forest harvest latest latest west southwest northwest budapest bucharest liste kiste küste wüste poste christen kosten osten westen posten kasten kisten listen fasten tasten test guest request quest gestern schwester fenster meister minister muster polyester september register semester'.split())
+# "In which state …", "how many bones …": the next word says what kind of answer is wanted, not what the question is about.
+_KIND = re.compile(r"(?i)\b(?:welche[nrsm]?|which|what|how many|wie ?viele?|was für (?:eine?[nrsm]?|)|(?:first|second|third|last|only|erste[nrsm]?|zweite[nrsm]?|dritte[nrsm]?|letzte[nrsm]?|einzige[nrsm]?)(?= (?:mann|frau|mensch|person|man|woman|human|people)\b)) +(?:(?:verschiedenen?|different|other|anderen?|sorts? of|kinds? of|types? of) +)?([^\W\d_]+)")
+_NUMBERS = frozenset('zwei drei vier fünf funf sechs sieben acht neun zehn elf zwölf zwolf dreizehn vierzehn fünfzehn sechzehn zwanzig dreißig hundert tausend two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen twenty thirty hundred thousand'.split())
+_PEOPLE = frozenset('person man woman human people men women mensch mann frau menschen männer frauen'.split())
+_GLOBE = frozenset('welt erde world earth global globe'.split())
 _WHEN = re.compile(r'(?i)\b(?:wann|when|in welchem jahr|welches jahr|what year|which year|seit wann|datum|date)\b')
 _WHO = re.compile(r'(?i)\b(?:wer|wem|wen|who|whom|whose|wessen)\b')
 _COUNT = re.compile(r'(?i)\b(?:wie ?viele?|wie (?:hoch|lang|groß|alt|schwer|tief|breit|weit|schnell|teuer|heiß|kalt|warm)|how (?:many|much|high|tall|long|old|big|large|heavy|deep|wide|far|fast|hot|cold))\b')
@@ -151,15 +162,20 @@ class Question:
         self.words = [w for w, _, _ in found]
         light = [w.lower() in LIGHT for w in self.words]
         low = [w.lower() for w in self.words]
-        self.asks = [i for i, (q, _) in enumerate(ASKS) if q & set(low)]
+        said = set(low) - ({'die'} if self.german else set())     # the German article is no English death
+        self.asks = [i for i, (q, _) in enumerate(ASKS) if q & said]
         # In German a name or a thing has a capital letter: "gebaut" is no title then.
         capitals = self.german and any(w[:1].isupper() for w in self.words[1:])
+        top = [w for w in low if _TOP.match(w) and w not in _NOT_TOP]
         asked = {w for i in self.asks for w in ASKS[i][0]}
         self.about = [w for w, l in zip(self.words, light) if not l and len(w) > 1]
         self.subject = [w for w in self.about if w.lower() not in asked and not (capitals and w[:1].islower() and not w[:1].isdigit())] or [w for w in self.about if w.lower() not in asked] or self.about
         # "The longest river in the world", "der Erde": every page says it in its own way.
-        if any(i < 11 for i in self.asks) and (less := [w for w in self.subject if w.lower() not in ('welt', 'erde', 'world', 'earth')]):
+        if any(i < SUPER for i in self.asks) and (less := [w for w in self.subject if w.lower() not in ('welt', 'erde', 'world', 'earth')]):
             self.subject = less
+        self.kinds = {m[1].lower() for m in _KIND.finditer(self.text)}
+        if not any(w.lower() not in self.kinds for w in self.subject):
+            self.kinds = set()                   # "Which planet is the largest?": there is nothing else
         subject = {w.lower() for w in self.subject}
         self.spans = []
         for m in re.finditer(r'[„“"»«‚‘]([^„“"»«‚‘’]{2,80})[“”"«»‘’]', self.text):
@@ -170,12 +186,16 @@ class Question:
                 ends = low[i], low[j - 1]
                 if light[i] and not (self.words[i][:1].isupper() and i and self.words[i].isalpha()) or light[j - 1] or ends[0] not in subject and j - i == 1 or ends[1] not in subject and ends[0] not in subject:
                     continue
-                if any(self.text[found[k][2]:found[k + 1][1]].strip(" -–'’") for k in range(i, j - 1)):
-                    break                       # a comma or a full stop ends a name
+                if any(self.text[found[k][2]:found[k + 1][1]].strip(" -–'’." if len(self.words[k]) <= 2 else " -–'’") for k in range(i, j - 1)):
+                    break                       # a comma or a full stop ends a name, but not "John F. Kennedy"
                 runs.append((sum(not x for x in light[i:j]), j - i, -i, self.text[found[i][1]:found[j - 1][2]]))
         self.spans += [r[3] for r in sorted(runs, reverse=True)]
         self.spans = list(dict.fromkeys(self.spans))[:24]
         self.compare = evidence.comparison(self.text)
+        # "The highest", "the first": how such a word begins, in all its forms and in the words a page may use for it.
+        after = {b for a, b in zip(low, low[1:]) if a in top and (b not in LIGHT and b not in self.kinds or b in _PEOPLE)}
+        self.top_of = _PEOPLE if after & _PEOPLE else after if len(after) == 1 else set()        # the highest mountain, the first president
+        self.top = tuple({re.sub(r'(?<=st)e[nrsm]?$|(?<=t)e[nrsm]?$|e[nrsm]?$', '', w) for w in top + [w for i in self.asks if i < SUPER for w in ASKS[i][1]]}) if top and not self.compare else ()
 
     def wants(self):
         """The words a page uses for what is asked."""
@@ -208,11 +228,11 @@ def spellings(phrase):
 
 class Found:
     """A page that may answer the question."""
-    __slots__ = ('entry', 'names', 'exact', 'rank', 'fit', 'source', 'title', 'points', 'best', 'parts', 'many', 'tells')
+    __slots__ = ('entry', 'names', 'exact', 'rank', 'fit', 'said', 'source', 'title', 'points', 'best', 'parts', 'many', 'tells')
 
     def __init__(self, entry):
         self.entry, self.names = entry, {entry.title or entry.path.replace('_', ' ')}
-        self.exact, self.rank, self.fit, self.points, self.best = 0, 0.0, 0.0, 0.0, 0.0
+        self.exact, self.rank, self.fit, self.said, self.points, self.best = 0, 0.0, 0.0, 0.0, 0.0, 0.0
         self.source, self.title, self.parts, self.many, self.tells = '', '', [], False, False
 
 
@@ -226,9 +246,12 @@ class Search:
         self.need = {}
         for w in question.subject:
             for k in _keys(w, self.german):
-                self.need[k] = max(self.need.get(k, 0), self.weight(k, w))
+                self.need[k] = max(self.need.get(k, 0), self.weight(k, w) * (0.25 if w.lower() in question.kinds else 1))
+        self.core = {k for w in question.subject if w.lower() not in question.kinds and not _TOP.match(w) for k in _keys(w, self.german)} or set(self.need)
         self.asked = {k for w in question.wants() for k in _keys(w, self.german)}
         self.extra = {k for w in question.about for k in _keys(w, self.german)} - set(self.need)
+        asking = {w for i in question.asks for w in ASKS[i][0]}
+        self.asking = {k for w in question.about if w.lower() in asking for k in _keys(w, self.german)} & self.extra
 
     def weight(self, key, word=''):
         """How much a word says: a rare one much, one that stands on every second page nearly nothing."""
@@ -281,6 +304,42 @@ class Search:
         for page, points, _ in rows:
             self._take(self.text, page, points / best)
 
+    def by_lead(self, words, look=60, seconds=1.0):
+        """Pages whose first lines say it themselves: "… is the highest mountain in Germany". One look at the beginning of many pages."""
+        words = [w for w in dict.fromkeys(words) if not self.text or self.text.often(self.text.form(w)[0])]
+        if not self.text or not words:
+            return
+        globe, best, until = {w.lower() for w in self.q.words} & _GLOBE, [], time.monotonic() + seconds
+        for place, (page, _, _) in enumerate(self.text.search(words, look, len({self.text.form(w)[0] for w in words}))):
+            kind, _, path = self.text.address(page).partition('/')
+            entry = self.book.follow(self.book.find(path, kind) if len(kind) == 1 else None)
+            if entry is None or not self.book.mime(entry).startswith('text/html'):
+                continue
+            for text in booktext.beginning(self.book.data(entry)[:300000].decode('utf-8', 'replace')):
+                if points := self.says_it(text, globe):
+                    best.append((points, -place, entry))
+                    break
+            if time.monotonic() > until:
+                break
+        for points, place, entry in sorted(best, key=lambda b: (-b[0], -b[1]))[:4]:
+            if hit := self.add(entry, entry.title, 0, 1.0):
+                hit.said = 0.45 + 0.1 * points
+
+    def says_it(self, text, globe):
+        """Whether a text says that something is the highest, first … of what was asked: all words near each other. 0 for no, up to 3."""
+        line = [w for w in zimfind.words(text) if w not in LIGHT or w in ('first', 'last', 'only', 'most', 'man')]
+        of, best = {k for w in self.q.top_of for k in _keys(w, self.german)}, 0
+        for i, w in enumerate(line):
+            if w.startswith(self._tops()):
+                after = [_stem(x, self.german) for x in line[i + 1:i + 6]]
+                near = {_stem(x, self.german) for x in line[max(0, i - 4):i]} | set(after)
+                if self.core <= near and (not of or of & set(after[:2])):
+                    best = max(best, 1 + (not globe or bool(near & {_stem(g, self.german) for g in _GLOBE})) + (not of or after[:1] != [] and after[0] in of))
+        return best
+
+    def _tops(self):
+        return tuple(zimfind.fold(w) for w in self.q.top)
+
     def _take(self, index, page, rank=0.0):
         kind, _, path = index.address(page).partition('/')
         entry = self.book.find(path, kind) if len(kind) == 1 else None
@@ -298,7 +357,7 @@ class Search:
             keys = [k for w in WORD.findall(core) if w.lower() not in LIGHT for k in _keys(w, self.german)] or _keys(core, self.german)
             if not keys:
                 continue
-            listed = _LIST.match(core) and not _LIST_WANTED.search(self.q.text)
+            listed = _LIST.match(core) and not self.q.top and not _LIST_WANTED.search(self.q.text)
             all_of = sum(self.weight(k) for k in keys)          # "Earth–Moon–Earth" is not the title for earth and moon
             inside = sum(self.weight(k) * min(n, max(1, often[k])) for k, n in collections.Counter(keys).items() if k in have)
             if not set(zimfind.words(core)) & written:
@@ -327,10 +386,13 @@ class Search:
                 self.by_title(part, 6)
         about = [w for s in q.about for w in zimfind.words(s)]
         self.by_text(list(dict.fromkeys(words + about))[:12])
+        if q.top and not names:
+            self.by_lead(words + about)
         for number, hit in self.found.items():
             self.judge(hit)
             if number in named:
                 hit.fit, hit.rank = max(hit.fit, 0.6), 1.0
+            hit.fit = max(hit.fit, hit.said)
         return sorted(self.found.values(), key=lambda h: -(h.fit * 3 + h.rank + min(h.exact, 4) * 0.15))
 
 
@@ -362,6 +424,10 @@ def _sentence(text):
     return text if text[-1:] in '.!?:' else text + '.'
 
 
+# "When was … founded": the chapter that tells the history of the thing itself.
+_PAST = re.compile(r'(?i)(?:^| – )(?:geschichte|history|gründung|foundation|founding|entstehung|origins?|ursprung|anfänge|early history)\b')
+
+
 class Part:
     """One paragraph, line or fact of a page, with its points for the question."""
     __slots__ = ('place', 'chapter', 'kind', 'text', 'points')
@@ -384,8 +450,8 @@ class Reader:
         words = [_keys(w, german) for w in search.q.words if w.lower() not in LIGHT and len(w) > 1]
         pairs = {(a[-1], b[0]): search.weight(a[-1]) + search.weight(b[0]) for a, b in zip(words, words[1:]) if a and b}
         self.pairs = {p: 1.8 * w / sum(pairs.values()) for p, w in pairs.items()}
-        m = re.search(r'(?i)\b(?:how many|wie ?viele?)\s+(?:[a-zäöüß]+\s+)?([^\W\d_]+)', text)
-        self.counted = set(_keys(m[1], german)) if m else set()
+        m = re.search(r'(?i)\b(?:how many|wie ?viele?)\s+([^\W\d_]+(?:\s+[^\W\d_]+)?)', text)
+        self.counted = {k for w in m[1].split() if w.lower() not in LIGHT for k in _keys(w, german)} if m else set()
         self.when, self.who, self.much = (bool(rule.search(text)) for rule in (_WHEN, _WHO, _COUNT))
         self.unit = next((unit for asked, unit in _UNITS if asked.search(text)), None) if self.much or not self.who and not self.when else None
         # A quick look first: a part in which none of these words even begins needs no closer look.
@@ -407,12 +473,14 @@ class Reader:
         about, lead = named & set(s.need), True
         for chapter, kind, text in lines:
             for piece in _pieces(text) if kind == 'p' else [text[:600]]:
-                points = self.value(chapter, kind, piece, about)
+                points = self.value(chapter, kind, piece, about) if piece != page.title else 0.0
                 if lead and kind == 'p' and len(piece) > 60:
                     points, lead = points + 0.8, False          # the first paragraph says what the thing is
                 hit.parts.append(Part(len(hit.parts), chapter, kind, piece, points))
             if len(hit.parts) > 6000:
                 break
+        for p in hit.parts:                      # what stands further up is more about the thing itself
+            p.points += 0.5 * (1 - p.place / len(hit.parts)) if p.points > 1 else 0
         top = sorted(hit.parts, key=lambda p: -p.points)[:12]
         said = {k for p in top for k in _keys(p.text, s.german)}
         covers = sum(w for k, w in s.need.items() if k in said or k in named) / self.total
@@ -435,11 +503,12 @@ class Reader:
             line = [k for k in keys if k not in LIGHT]
             points += sum(self.pairs.get(p, 0) for p in set(zip(line, line[1:])))
         if self.counted & have:                  # "206 bones"
-            points += 1.4 * any(k in self.counted and any(x[:1].isdigit() for x in keys[max(0, i - 3):i]) for i, k in enumerate(keys))
+            points += (2.2 if about else 1.2) * any(k in self.counted and any(x[:1].isdigit() or x in _NUMBERS for x in keys[max(0, i - 3):i]) for i, k in enumerate(keys))
         if s.extra:
-            points += 0.8 * sum(s.weight(k) for k in s.extra if k in have) / sum(s.weight(k) for k in s.extra)
+            also = have | s.asking if have & s.asked else have      # "founded": the page may say "founding year"
+            points += 0.8 * sum(s.weight(k) for k in s.extra if k in also) / sum(s.weight(k) for k in s.extra)
         head = set(_keys(chapter, s.german)) if chapter else set()
-        points += 0.7 * bool(head & (set(s.need) - about)) + 0.5 * bool(head & s.asked)
+        points += 0.7 * bool(head & (set(s.need) - about)) + 0.5 * bool(head & s.asked) + 0.7 * bool(self.when and _PAST.search(chapter))
         asked = len((set(_keys(text.split(':')[0], s.german)) if kind == 'f' else have) & s.asked)
         points += (2.2 if kind == 'f' else 1.0) * bool(asked) + 0.15 * min(3, asked)
         if self.when:
@@ -464,7 +533,9 @@ class Reader:
                 chosen.append(p)
                 long += len(p.text) + 2
         text = hit.title + ': ' + ' '.join(p.said() for p in sorted(chosen, key=lambda p: p.place))
-        return (max((p.points for p in chosen), default=0), text, 'facts', '') if len(chosen) > 1 or fits else None
+        # A fact with the very name that was asked for ("Height: 330 m") is the best answer a page can give.
+        named = any(p.points > 1.4 and set(_keys(p.text.split(':')[0], self.s.german)) & self.s.asked for p in chosen)
+        return (max((p.points for p in chosen), default=0) + 1.2 * named, text, 'facts', '') if len(chosen) > 1 or fits else None
 
     def _lead(self, hit, size, used):
         """The beginning of the page."""
@@ -511,7 +582,8 @@ class Reader:
                     all_of.append((part[0] + 0.6 * hit.fit - 0.05 * n, n, hit, part))
         all_of.sort(key=lambda x: (-x[0], x[1]))
         best, long, taken = all_of[0][0] if all_of else 0, 0, []
-        for x in all_of:
+        mine = next((x for x in all_of if x[2] is top), None)            # the best page always speaks first
+        for x in ([mine] if mine else []) + [x for x in all_of if x is not mine]:
             if len(taken) >= most or len(taken) >= 2 and x[0] < best * 0.5:
                 break
             if long + len(x[3][1]) > room or sum(t[2] is x[2] for t in taken) >= (most if x[2] is top else 2):

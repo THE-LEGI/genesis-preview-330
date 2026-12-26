@@ -312,6 +312,22 @@ def _tidy(blocks):
     return out
 
 
+def beginning(source, most=3):
+    """The first real paragraphs of a page, quickly and roughly: only for a look whether the page is worth reading."""
+    out, at = [], 0
+    for _ in range(16):
+        at = source.find('<p', at)
+        end = source.find('</p>', at) if at >= 0 else -1
+        if end < 0 or len(out) >= most:
+            break
+        if source[at + 2:at + 3] in ' >':
+            text = neat(html.unescape(re.sub(r'<style\b.*?</style>|<[^<>]*>', '', source[at:min(end, at + 6000)], flags=re.S)))
+            if len(text) >= 60:
+                out.append(text[:900])
+        at = end
+    return out
+
+
 def lines(page):
     """The blocks as text for a prompt: [(chapter, kind, text)]. Rows of a table carry the names of their columns, so each line can stand alone."""
     out, path, names = [], [], []

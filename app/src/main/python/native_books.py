@@ -179,6 +179,8 @@ def wanted(text):
     if not 3 <= len(text) <= 400 or '\n\n' in text or _SMALL.match(text) or _CODE.search(text):
         return False
     said = find.core_of(text)
+    said = re.sub(r'(?<=[a-zäöüß] )([A-ZÄÖÜ][a-zäöüß]+) I\b', r'\1', said)                                 # World War I, Elizabeth I
+    said = re.sub(r"(?i)\b(?:unterschied zwischen|difference between|was ist(?: das)?|what is(?: the)?|entsteht|how does) .{0,20}?\b(?:wetter|weather)\b", '', said) if re.search(r'(?i)\b(?:klima|climate|was ist wetter|what is weather|entsteht|come about|form)\b', said) else said
     asked_her = len(said) < len(' '.join(text.split())) - 3 or bool(_ASKING.search(said))
     if _NOW.search(said) or _OPINION.search(text) or _HERS.search(said):
         return False
