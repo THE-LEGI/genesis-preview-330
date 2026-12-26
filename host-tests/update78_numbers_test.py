@@ -99,7 +99,7 @@ import native_bridge as b
 def call(command,**data):return json.loads(b.dispatch(command,json.dumps(data)))
 with tempfile.TemporaryDirectory() as t:
  b.configure(t);b.set_language('de');PW='Numbers-owner-test-7800';assert call('create',password=PW,confirm=PW).get('unlocked')
- for text,want in {'Was ist 5 mal 3?':'5 × 3 = 15','Was ist 100 / 8?':'100 ÷ 8 = 12,5','15% von 2.500':'15 % von 2500 = 375','Wie viel ist 1.250 mal 3?':'1250 × 3 = 3750','Wurzel aus 144':'Wurzel aus 144 = 12','Calculate 2+3*4':'2+3*4 = 14','What is 12 plus 7?':'12 + 7 = 19.','Wie viel Prozent sind 500 von 2.000?':'500 ÷ 2000 × 100 = 25%','prozentuale Änderung von 1.000 auf 1.250':'(1250 − 1000) / 1000 × 100 = 25%','12,5 um 10% erhöht':None}.items():
+ for text,want in {'Was ist 5 mal 3?':'5 × 3 = 15','Was ist 100 / 8?':'100 ÷ 8 = 12,5','15% von 2.500':'15 % von 2500 = 375','Wie viel ist 1.250 mal 3?':'1250 × 3 = 3750','Wurzel aus 144':'Wurzel aus 144 = 12','Calculate 2+3*4':'2+3*4 = 14','What is 12 plus 7?':'12 + 7 = 19.','Wie viel Prozent sind 500 von 2.000?':'500 ÷ 2000 × 100 = 25%','prozentuale Änderung von 1.000 auf 1.250':'Von 1000 auf 1250 sind es 25 % mehr','12,5 um 10% erhöht':None}.items():
   got=call('ask',text=text)
   ok(got.get('needs_model') if want is None else got.get('answer','').startswith(want) and not got.get('needs_model'),(text,got))
  ok('Wenn du 2,5 meinst: 0,375.' in call('ask',text='15% von 2.500')['answer'] and '20.000%' in call('ask',text='Wie viel Prozent sind 500 von 2.500?')['answer'].replace('\n',' '),'both meanings also in the older percent questions')

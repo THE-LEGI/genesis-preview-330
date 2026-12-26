@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as d:
  check('error' in call('ask',text='Is 4 prime?'),'locked tools inaccessible')
  check(call('create',password=pw,confirm=pw)['unlocked'],'vault created')
  check('No previous' in call('ask',text='Review last answer')['answer'],'empty review')
- r=call('ask',text='Is 4 prime?');check(r['origin']=='Exact local integer verification' and '2 × 2' in r['answer'],'deterministic tool routes before model')
+ r=call('ask',text='Is 4 prime?');check(r['origin']=='Local exact answer' and '2 × 2' in r['answer'],'deterministic tool routes before model')
  r=call('record_chat',text='Say something',answer=wrong,kind='model',model='fixture');check('4 is not prime' in r['history'][-1]['problem'],'bad generated answer flagged at save')
  check(call('native_context')['messages']==[],'flagged answer excluded from future context')
  check('4 is not prime' in call('ask',text='Review last answer')['answer'],'previous answer review')

@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as d:
   ok('error' in call('free_auto_chat',text='Explain gravity',confirmed=False),'only explicitly submitted messages')
   before=b._core.setting('free_daily_requests','')
   r=call('free_auto_chat',text='Solve 2x+3=7',confirmed=True)
-  ok(r['answer'].startswith('x = 2.') and not seen and b._core.setting('free_daily_requests','')==before,'exact local reasoning skips cloud and quota')
+  ok(r['answer'].startswith('**x = 2**') and not seen and b._core.setting('free_daily_requests','')==before,'exact local reasoning skips cloud and quota')
   def response(answer):return {'answer':answer,'finish':'stop','model':c.MODELS['quality'],'millis':12,'first_ms':3}
   with patch.object(c,'stream_answer',side_effect=[response('20'),response('19')]) as fake:
    r=f.answer(b._core,b._root,'What is 12 plus 7?','reasoning',[])
