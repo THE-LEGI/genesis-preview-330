@@ -933,11 +933,11 @@ class Table:
         return any(y0 < y < y1 and x0 < b - 1 and x1 > a + 1 and x1 - x0 > 1.5 * self.size for y, x0, x1 in self.level)
 
     def goes_on(self, k, limit):
-        """Is line k the next line of the cells above it (and no row of its own)?"""
+        """Is line k the next line of the cells above it (more than 0), or a row of its own?"""
         up, now, old = self.rows[k - 1], self.cells[k], self.cells[k - 1]
         step = up[0].y - self.rows[k][0].y
         if step > 2.2 * self.size or self.lined(k):
-            return False
+            return -3.0
         filled = [i for i in range(self.nc) if now[i]]
         score = 0.8 + (1.2 if self.band[k] <= 3 else 0.5 if self.band[k] <= 5 else 0) if self.net else 0.0
         votes = []
@@ -981,7 +981,7 @@ class Table:
             score -= 1.6            # every column begins anew
         if len(filled) == 1 and filled[0] > 0:
             score += 0.6
-        return score > 0
+        return score
 
     def made(self):
         """[[(text, bold, is it the first place of this cell), …], …]: a text over several columns stands in each of them."""
@@ -994,9 +994,11 @@ class Table:
             if k == len(self.rows) or self.lined(k):
                 self.band[first:k] = [k - first] * (k - first)
                 first = k
-        groups = [[0]]
+        groups, on = [[0]], [0.0] + [self.goes_on(k, limit) for k in range(1, len(self.rows))]
+        away = [0.0] + [a[0].y - b[0].y for a, b in zip(self.rows, self.rows[1:])]
+        least = min((d for d, s in zip(away[1:], on[1:]) if s <= -1.5), default=1e9)      # so close together are lines that surely are rows
         for k in range(1, len(self.rows)):
-            if self.goes_on(k, limit):
+            if on[k] > (0.5 if away[k] > 0.93 * least and all(self.cells[k]) and all(self.cells[k - 1]) else 0.0):
                 groups[-1].append(k)
             else:
                 groups.append([k])

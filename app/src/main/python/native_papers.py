@@ -136,8 +136,16 @@ def _cell(cell):
     return cell[0] if isinstance(cell, list) else cell
 
 
-def _plain(rows):
-    return [[' '.join(_cell(c).split()) for c in r] for r in rows]
+def _plain(rows, again=True):
+    """The words of the cells. A merged cell repeats its neighbour: for her the names of columns and short words are said again, in a file they stand once."""
+    out = []
+    for i, row in enumerate(rows):
+        cells = [' '.join(_cell(c).split()) for c in row]
+        for j, c in enumerate(row):
+            if isinstance(c, list) and (not again or len(cells[j]) > (80 if i < 2 else 0 if j and _cell(row[j - 1]) == c[0] else 40)):
+                cells[j] = ''
+        out.append(cells)
+    return out
 
 
 # ---- words ------------------------------------------------------------------------------------------------------------
@@ -160,16 +168,26 @@ _LIGHT = frozenset('''der die das den dem des ein eine einen einem einer eines u
  the that this these those with from what which where when how who whom why are was were has have had does did do not you your yours can could would should will for into about our ours its his her their they them she him out please there here than then and or a an of to in on is it be at by as if my me i we
  document page much many any all some per'''.split())
 # Words of letters, contracts and manuals that ask for the same thing. Written as they are said; their common part counts.
-_SAME = [line.split() for line in '''zahlen bezahlen überweisen fällig betrag abgebucht nachzahlung zahlbar
+_SAME = [line.split() for line in '''zahlen bezahlen überweisen fällig betrag abgebucht nachzahlung nachforderung zahlbar
+schulden forderung nachzahlung betrag offen
+mehrwertsteuer umsatzsteuer mwst ust
+bankverbindung konto kontonummer iban
+rate abschlag vorauszahlung teilzahlung ratenzahlung monatsrate
+säumniszuschlag verspätungszuschlag mahngebühr verzugszinsen
+prämie beitrag
+eigenanteil selbstbehalt selbstbeteiligung zuzahlung
 kosten preis betrag gebühr beitrag teuer summe entgelt tarif
 kündigen kündigung beenden laufzeit widerruf
+laufzeit vertragsdauer dauer
 frist spätestens fällig termin datum
 telefon telefonnummer anrufen hotline kundendienst kundenservice erreichbar
+öffnungszeiten sprechzeiten servicezeiten geöffnet erreichbar
 kontaktieren melden wenden erreichbar benachrichtigen
-ansprechpartner ansprechpartnerin sachbearbeiter sachbearbeiterin auskunft zuständig
+ansprechpartner ansprechpartnerin sachbearbeiter sachbearbeiterin berater beraterin auskunft zuständig
+behörde amt finanzamt
 zurückgeben zurückschicken zurücksenden umtauschen rückgabe
 garantie gewährleistung garantiezeit
-haustier tier hund katze kleintier tierhaltung
+haustier tier hund katze kleintier tierhaltung vogel wellensittich hamster
 kaputt störung fehler defekt schaden mangel reparatur
 reinigen säubern putzen reinigung pflege
 erlaubt gestattet verboten untersagt zustimmung erlaubnis
@@ -183,14 +201,29 @@ unterschreiben unterschrift unterzeichnen
 kennwort passwort
 beginnen beginn anfang start
 enden ende schluss
-vermieter vermieterin
-kaution mietsicherheit
+vermieter vermieterin eigentümer eigentümerin hausbesitzer
+kaution mietsicherheit sicherheitsleistung
+einzug einziehen mietbeginn übergabe
+ruhezeit ruhezeiten nachtruhe mittagsruhe
+untervermietung untervermieten untermieter mitbewohner freund dritten
 strom energie verbrauch
 verdienen gehalt lohn arbeitslohn
+arbeitsplatz arbeitsort arbeitsstätte
+arbeitgeber chef chefin vorgesetzter
+beruf tätigkeit stelle eingestellt
+nebenjob nebentätigkeit nebenbeschäftigung
+weihnachtsgeld sonderzahlung monatsgehalt
 parkplatz stellplatz garage tiefgarage
 aufzug lift fahrstuhl
 auto fahrzeug pkw kfz
 müll abfall mülltonne
+überschwemmung hochwasser flut
+wertsachen schmuck
+sieb filter flusensieb
+waschmittel waschpulver
+kilo kg kilogramm
+unterlagen dokumente papiere
+anmeldung aufnahme
 zucker glukose blutzucker
 heizung heizkosten heizkörper
 handy mobiltelefon smartphone
@@ -203,11 +236,31 @@ rabatt skonto nachlass ermäßigung
 strafe bußgeld verwarnungsgeld
 lieferung lieferzeit versand zustellung
 versammlung besprechung sitzung treffen
+elternabend elternversammlung
+kind kinder sohn tochter schüler schülerin
+abreise abfahrt abreisen rückreise
+anreise ankunft anreisen
+treffpunkt abfahrt
+reiseziel ziel unterkunft
+kleidung jacke hose schuhe
+strand meer küste ostsee nordsee
 wlan wifi funknetz
 essen verpflegung mahlzeit
 übernachten unterkunft wohnen
 mitbringen mitnehmen einpacken
-pay payment due amount transfer
+pay payment due amount transfer debt owe
+vat tax
+contract agreement lease tenancy
+device router appliance machine
+landlord owner
+length long metre metres
+fine penalty
+object appeal challenge dispute
+dose dosage
+pill tablet capsule
+clothes clothing jacket shoes
+trip excursion journey visit
+electricity power energy
 cost price fee charge
 cancel cancellation terminate termination notice
 phone call number hotline contact
@@ -242,7 +295,7 @@ class Tongue:
 
     @functools.lru_cache(maxsize=60000)
     def stem(self, word):
-        return self.cut(word)
+        return self.cut(word.replace('ph', 'f'))         # "Fotosynthese" is "Photosynthese"
 
     def words(self, text):
         """The stems of the words that mean something, and names such as "E18" or "HbA1c". Plain numbers are compared elsewhere."""
@@ -266,12 +319,12 @@ class Tongue:
             return 0.5
         return 0.0
 
-    def near(self, stem):
-        """Words that ask for the same thing. "Grundgebühr" may be called "Grundpreis"."""
+    def near(self, stem, strict=False):
+        """Words that ask for the same thing. "Grundgebühr" may be called "Grundpreis". strict: "Geld" alone is not "Weihnachtsgeld", and "Kindergeld" has nothing to do with "Sohn"."""
         out = set()
         for row in self.same:
             for w in row:
-                if self.like(stem, w) >= 0.8 or self.like(w, stem) >= 0.8:
+                if self.like(w, stem) >= 0.9 or self.like(stem, w) >= 0.9 or (stem.endswith(w) and len(w) >= 4 if strict else self.like(w, stem) >= 0.8 or self.like(stem, w) >= 0.8):
                     out.update(row)
                     if len(stem) - len(w) >= 3 and stem.endswith(w):
                         out.update(stem[:-len(w)] + o for o in row)
@@ -304,7 +357,14 @@ class Paper:
             self.size += len(p.text) + 1
             for w in p.words | {'#' + n for n in re.findall(r'(?<![\w])\d+(?!\w)', p.text)}:
                 self.where.setdefault(w, []).append(i)
-        self.over = [set(self.tongue.words(h)) for h in self.heads]
+        self.over, tops = [set(self.tongue.words(h)) for h in self.heads], {}
+        for i, p in enumerate(self.pieces):
+            if p.over:
+                tops.setdefault((p.page, p.part, p.over), []).append(i)
+        self.tops = [(set(self.tongue.words(over)), rows) for (_, _, over), rows in tops.items()]      # the names of the columns, and the rows below them
+        for said, _ in self.tops:
+            for w in said:
+                self.where.setdefault(w, [])
 
     def _cut(self):
         said, head = set(), 0
@@ -438,6 +498,15 @@ def _matches(paper, stem):
     return {w: v for w, v in out.items() if v >= 0.4}
 
 
+def _alike(paper, stem):
+    """The words of the document that mean the same as this one: "Mehrwertsteuer" for "Umsatzsteuer"."""
+    if not hasattr(paper, 'means'):
+        paper.means = {}
+    if stem not in paper.means:
+        paper.means[stem] = {w for o in paper.tongue.near(stem, True) for w, v in _matches(paper, o).items() if v >= 0.8}
+    return paper.means[stem]
+
+
 def rank(paper, words, question='', skip=()):
     """[(score, piece)] for a question, the best first. words: [{word of the document: how well it fits}, …], one for every word of the question (asked_words)."""
     pieces, score, under = paper.pieces, {}, {}
@@ -456,6 +525,10 @@ def rank(paper, words, question='', skip=()):
             if v and h:
                 for i in under.get(h, ()):
                     hits[i] = max(hits.get(i, 0), v)
+        for said, rows in paper.tops:
+            v = 0.6 * max((value[w] for w in said if w in value), default=0)
+            for i in rows if v else ():
+                hits[i] = max(hits.get(i, 0), v)
         for i, v in hits.items():
             score[i] = score.get(i, 0) + v
     signs, out = [sign for ask, sign in _ASKS if ask.search(question)], []
@@ -527,7 +600,10 @@ class Place:
         like, whole, got = self.paper.tongue.like, 0.0, 0.0
         for w, weight in words.items():
             whole += weight
-            got += weight * max((f * like(w, o) for o, f in self.words.items() if o == w or len(w) >= 4), default=0)
+            best = max((f * like(w, o) for o, f in self.words.items() if o == w or len(w) >= 4), default=0)
+            if best < 0.6 and len(w) >= 3:
+                best = max(best, 0.85 * max((self.words[o] for o in _alike(self.paper, w) if o in self.words), default=0))
+            got += weight * best
         return got / whole if whole else 0.0
 
 
@@ -613,21 +689,38 @@ _VAGUE = frozenset('''geld sache sachen ding dinge ordnung quelle quellen art gr
  schritt schritte recht pflicht pflichten meister experte kunde kunden besitzer eigentümer euro cent franken dollar pfund prozent
  money thing things order source sources kind reason reasons part problem question person people help case example difference value values height name names place time date day days address number phone email info information company letter start beginning end way meaning content subject
  document page text list amount rest word sentence opinion consequence consequences advantage disadvantage rule rules note tip week weeks month months year years hour hours minute minutes moment price cost costs sum duration age weight size colour color deadline sender author step steps right rights duty
- long sure possible needed'''.split())
-_NAMING = re.compile(r"(?i)\b(?:the|a|an|my|your|our|any|this|that|for|of|about|with|without)\s+((?:[a-z][\w'-]*\s+){0,2}[a-z][\w'-]+)")
+ long sure possible needed period notice'''.split())
+_BETWEEN = frozenset('into onto during before after against between by without within because so if than like need needs mean means get take stay happen happens'.split())
+
+
+def _naming(question):
+    """The nouns of an English question: the last word of what stands behind "the", "my", "of" and so on. In "What does the doctor say?" the verb comes behind it, in "Is the delta important?" what it is like."""
+    out, does = [], re.search(r"(?i)\b(?:do|does|did|can|could|will|would|should|must|may)(?:n['’]t)?\b", question)
+    for m in re.finditer(r"(?i)\b(?:the|a|an|my|your|our|any|this|that|for|of|about|with|without)\s+(?=([a-z][^?.!,;:]*))", question):
+        phrase = []
+        for w in re.findall(r"[\w'-]+", m[1])[:4]:
+            if w.casefold() in _LIGHT or w.casefold() in _BETWEEN:
+                break
+            phrase.append(w)
+        ends = m[1].split()[-1:] == phrase[-1:]
+        if len(phrase) > 1 and ends and (does or re.search(r'(?i)(?:ant|ble|ous|ful|ive|[^aeiou]al|ed|ing|en)$', phrase[-1])):
+            phrase.pop()
+        if phrase:
+            out.append(phrase[-1])
+    return out
 
 
 def absent(paper, question):
     """The nouns of a question that stand nowhere in the document, nor a word that means the same. German writes its nouns large; in English they stand behind "the", "my", "of" and so on."""
     def there(stem):
-        return max(_matches(paper, stem).values(), default=0) >= 0.8 or any(max(_matches(paper, o).values(), default=0) >= 0.8 for o in paper.tongue.near(stem))
+        return max(_matches(paper, stem).values(), default=0) >= 0.8 or bool(_alike(paper, stem))
 
     def halves(stem):                                    # "Müllabfuhr" is there when "Müll" and "Abfuhr" are; "Vormieter" is not, although "Mieter" is
         return any(there(stem[:k]) and there(stem[k:]) or stem[k - 1] == 's' and there(stem[:k - 1]) and there(stem[k:]) for k in range(4, len(stem) - 3))
     if paper.language == 'de':
         words = [m.group() for m in re.finditer(r'(?<!^)(?<![.!?] )(?<![\w-])[A-ZÄÖÜ][\w-]+', question)]
     elif paper.language == 'en':
-        words = [w for m in _NAMING.finditer(question) for w in [next((x for x in reversed(m[1].split()) if x.casefold() not in _LIGHT), '')] if w]
+        words = _naming(question)
     else:
         return []
     out = []
@@ -688,10 +781,11 @@ def _source(paper, picked):
 
 
 def _there_task(paper, picked, question):
-    """Asked before the answer. A small model tells honestly that something is missing when it is asked just that; when it has to answer at once, it makes something up."""
+    """Asked before the answer. A small model tells honestly that something is missing when it is asked just that; when it has to answer at once, it makes something up.
+    She must not write "yes" or "no" here: she would mix it up with the answer itself ("Does it pay for a flood?")."""
     if _de():
-        return _source(paper, picked) + 'Frage: ' + question + '\nSteht die Antwort auf diese Frage im Text? Antworte nur mit „ja“ oder „nein“.'
-    return _source(paper, picked) + 'Question: ' + question + '\nIs the answer to this question in the text? Answer only "yes" or "no".'
+        return _source(paper, picked) + 'Frage: ' + question + '\nSteht die Antwort auf diese Frage im Text? Schreib nur „steht im Text“ oder „fehlt im Text“.'
+    return _source(paper, picked) + 'Question: ' + question + '\nIs the answer to this question in the text? Write only "in the text" or "not in the text".'
 
 
 def _question_task(paper, picked, question, foreign):
@@ -732,8 +826,9 @@ def answer(paper, draft, picked, question, foreign=False):
             s, yes = yes + ', ' + (s[0].lower() + s[1:] if re.match(r'(?:Du|Sie|Das|Die|Der|Für|Es|Eine?n?|You|The|It|This|A)\b', s) else s), ''
         out.append((s, places))
     if out and fits(question, ' '.join(s for s, _ in out)):
-        return {'text': _with_pages(paper, out), 'points': _shown(paper, [i for _, places in out for i in places]), 'found': True}
-    return {'found': False, 'nothing': nothing or not text}
+        at = [i for _, places in out for i in places]
+        return {'text': _with_pages(paper, out), 'points': _shown(paper, at), 'found': True, 'at': at}
+    return {'found': False, 'nothing': nothing or not text, 'at': []}
 
 
 def _with_pages(paper, rows):
@@ -753,8 +848,8 @@ def _shown(paper, picked, most=4):
     out = []
     for i in sorted(dict.fromkeys(picked))[:most]:
         p = paper.pieces[i]
-        part = paper.pages[p.page][p.part]
-        out.append({'page': p.page, 'mark': paper.mark(p.page), 'text': (p.text if len(p.text) <= 300 else p.text[:297] + '…').replace(' | ', ' · '), **({'x': part['x']} if 'x' in part else {})})
+        part, text = paper.pages[p.page][p.part], ' · '.join(c for c in p.text.split(' | ') if c.strip()) if p.kind == 'r' else p.text
+        out.append({'page': p.page, 'mark': paper.mark(p.page), 'text': text if len(text) <= 300 else text[:297] + '…', **({'x': part['x']} if 'x' in part else {})})
     return out
 
 
@@ -775,20 +870,22 @@ def _ask(paper, question, steps):
     first, close, seen = ranked[0][0] if ranked else 0, None, set()
     for look in range(1 if whole else 3):
         steps['left'] = 2
-        there = (yield _step(_there_task(paper, picked, question), 4, 120, grammar='root ::= "ja" | "nein"' if _de() else 'root ::= "yes" | "no"')).strip().casefold()
-        if there.startswith(('ja', 'yes')):
+        there = yield _step(_there_task(paper, picked, question), 6, 120, grammar='root ::= "steht im Text" | "fehlt im Text"' if _de() else 'root ::= "in the text" | "not in the text"')
+        if there.strip().casefold().startswith(('steht', 'in the')):
             steps['left'] = 1
             got = answer(paper, (yield _step(_question_task(paper, picked, question, foreign), 220)), picked, question, foreign)
-            if got['found']:
+            at = got.pop('at')
+            if got['found'] and not missing:
                 return got
-            close = close or (got['nothing'], picked)
+            # A noun of the question is nowhere in the document: "The previous tenant was …" can be a mix-up, so she shows the place and does not claim it.
+            close = close or (got.get('nothing', False), picked, at)
         seen |= set(picked)
         ranked = [r for r in ranked if r[1] not in seen]
         if not ranked or ranked[0][0] < 0.4 * first:      # nothing else in the document speaks about it
             break
         picked = gather(paper, ranked)
-    nothing, best = close or (True, None)
-    return _nowhere(paper, nothing, best, search, missing, whole)
+    nothing, best, at = close or (True, None, [])
+    return _nowhere(paper, nothing, best, search, missing, at)
 
 
 def _foreign(paper):
@@ -796,23 +893,29 @@ def _foreign(paper):
     return paper.language != native_english.language() and (bool(paper.language) or paper.size > 200)
 
 
-def _nowhere(paper, nothing, picked, question, missing, whole):
-    """She found no answer: she says so, names what does not stand in the document at all, and shows the places that come closest."""
+def _nowhere(paper, nothing, picked, question, missing, at=()):
+    """She found no answer: she says so, names what does not stand in the document at all, and shows the places that come closest. at: the place she thought of herself."""
     inside = set(picked if picked is not None else range(len(paper.pieces)))
-    near = [i for s, i in rank(paper, asked_words(paper, question), question) if i in inside and paper.pieces[i].kind != 'h'][:3]
-    if not nothing:
-        text = 'Darauf habe ich in diesem Dokument keine sichere Antwort gefunden.' if _de() else 'I found no reliable answer to this in the document.'
-    elif whole or missing:
-        text = 'Das steht nicht in diesem Dokument.' if _de() else 'This document does not say that.'
+    near = [i for s, i in rank(paper, asked_words(paper, question), question) if i in inside and paper.pieces[i].kind != 'h']
+    near = list(dict.fromkeys(list(at) + near))[:3]
+    asked = Proof(paper, near, question).asked if near else {}
+    de, text = _de(), []
+    if missing:                                          # this is certain: code has looked through all of it
+        words = [('„%s“' if de else '"%s"') % w for w in missing[:3]]
+        said = words[0] if len(words) == 1 else ', '.join(words[:-1]) + (' und ' if de else ' and ') + words[-1]
+        if nothing:
+            text.append('Das steht nicht in diesem Dokument.' if de else 'This document does not say that.')
+        if de:
+            text.append(('Das Wort %s kommt' if len(words) == 1 else 'Die Wörter %s kommen') % said + (' darin' if nothing else ' in diesem Dokument') + ' nicht vor.')
+        else:
+            text.append(('The word %s does' if len(words) == 1 else 'The words %s do') % said + ' not occur in ' + ('it.' if nothing else 'this document.'))
+    elif not nothing or near and any(Place(paper, i, inside).share(asked) >= 0.6 for i in near):      # a place speaks about just this: her model may have missed it
+        text.append('Darauf habe ich in diesem Dokument keine sichere Antwort gefunden.' if de else 'I found no reliable answer to this in the document.')
     else:
-        text = 'Dazu habe ich in diesem Dokument nichts gefunden.' if _de() else 'I found nothing about this in the document.'
-    if missing:
-        words = [('„%s“' if _de() else '"%s"') % w for w in missing[:3]]
-        said = words[0] if len(words) == 1 else ', '.join(words[:-1]) + (' und ' if _de() else ' and ') + words[-1]
-        text += (' Das Wort %s kommt darin nicht vor.' if len(words) == 1 else ' Die Wörter %s kommen darin nicht vor.') % said if _de() else (' The word %s does not occur in it.' if len(words) == 1 else ' The words %s do not occur in it.') % said
+        text.append('Dazu habe ich in diesem Dokument nichts gefunden.' if de else 'I found nothing about this in the document.')
     if near:
-        text += ' Diese Stellen passen am besten dazu:' if _de() else ' These places come closest:'
-    return {'text': text, 'points': _shown(paper, near), 'found': False}
+        text.append('Diese Stellen passen am besten dazu:' if de else 'These places come closest:')
+    return {'text': ' '.join(text), 'points': _shown(paper, near), 'found': False}
 
 
 def _spread(paper, size=PART):
@@ -948,12 +1051,13 @@ def facts(paper):
             after = sorted((abs(a - m.end()), a, b, v) for a, b, v, _ in amounts.amounts(text) if v > 0)
             if after:
                 a, b, v = after[0][1:]
-                sums.append((2 if re.search(r'(?i)nachzahl|zu\s+zahlen|überweisen|due|pay', m.group()) else 1, i, v, text[a:b]))
+                sign = re.search(r'([€$£])\s?$', text[:a])      # "£395.04" keeps its sign in front
+                sums.append((2 if re.search(r'(?i)nachzahl|zu\s+zahlen|überweisen|due|pay', m.group()) else 1, i, v, text[a:b], sign[1] if sign else ''))
     if sums:
         top = max(s[0] for s in sums)
-        for _, i, v, raw in [s for s in sums if s[0] == top][:3]:
+        for _, i, v, raw, sign in [s for s in sums if s[0] == top][:3]:
             unit = next(u for a, b, x, u in amounts.amounts(paper.pieces[i].text) if x == v)
-            add('sum', 'Zu zahlen' if de else 'To pay', raw + ' ' + (unit if unit != 'chf' else 'CHF'), i)
+            add('sum', 'Zu zahlen' if de else 'To pay', sign + raw if sign else raw + ' ' + (unit if unit != 'chf' else 'CHF'), i)
     for i, p in enumerate(paper.pieces):
         for a, b, raw, good in amounts.ibans(p.text):
             add('iban', 'IBAN', ' '.join(raw[k:k + 4] for k in range(0, len(raw), 4)), i, copy=raw, good=good)
@@ -1166,7 +1270,7 @@ def _blocks(paper):
             if k == 'h':
                 out.append({'type': 'heading', 'level': part['d'], 'text': part['t']})
             elif k == 't':
-                out.append({'type': 'table', 'rows': _plain(part['r'])})
+                out.append({'type': 'table', 'rows': _plain(part['r'], False)})
             elif k == 'i':
                 number = re.fullmatch(r'\(?(\d{1,4})[.)]', part['m'])
                 kind, text = ('numbered', part['t']) if number else ('bullets', part['t'] if layout._BULLET.match(part['m']) and part['m'] not in '☐☑☒✓✔✗' else part['m'] + ' ' + part['t'])
