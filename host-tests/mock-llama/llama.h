@@ -294,4 +294,3 @@ inline void llama_sampler_apply(llama_sampler *s, llama_token_data_array *p) {
     p->selected = 0; for (size_t i = 1; i < p->size; ++i) if (p->data[i].logit > p->data[static_cast<size_t>(p->selected)].logit) p->selected = static_cast<int64_t>(i);
 }
 inline void llama_sampler_accept(llama_sampler *s, llama_token t) { if (s->form) { if (!mock_fits(s, t)) std::abort(); if (t != mock::EOG) ++s->taken; } }   // the real one ends with an error as well
-inline llama_token llama_sampler_sample(llama_sampler *, llama_context *c, int32_t i) { const float *s = llama_get_logits_ith(c, i); return static_cast<llama_token>(std::max_element(s, s + 6000) - s); }

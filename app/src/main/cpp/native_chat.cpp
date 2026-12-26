@@ -271,6 +271,37 @@ std::vector<llama_token> tokenize(const llama_vocab *vocab, const std::string &t
     return out;
 }
 
+// Chooses one word after the other. The answer form is checked after the choice: most words fit by themselves, and checking one word is quick.
+// Only when the chosen one leaves the form, the whole vocabulary is filtered (150,000 words, slow) and the choice is made again. So no word
+// outside the form can come out, exactly as if all had been filtered first.
+struct Chooser {
+    SamplerPtr chain{nullptr, llama_sampler_free}, form{nullptr, llama_sampler_free};
+    std::vector<llama_token_data> words;
+    int filtered = 0;      // how often the slow way was needed
+    llama_token from(llama_token_data_array &p) {
+        llama_sampler_apply(chain.get(), &p);
+        require(p.selected >= 0 && static_cast<size_t>(p.selected) < p.size, "Sampling failed.");
+        return p.data[p.selected].id;
+    }
+    llama_token_data_array all(const float *score) {
+        for (size_t i = 0; i < words.size(); ++i) words[i] = {static_cast<llama_token>(i), score[i], 0.0f};
+        return {words.data(), words.size(), -1, false};
+    }
+    llama_token choose(const float *score) {
+        auto p = all(score);
+        llama_token word = from(p);
+        if (form) {
+            llama_token_data one{word, 0.0f, 0.0f};
+            llama_token_data_array alone{&one, 1, -1, false};
+            llama_sampler_apply(form.get(), &alone);
+            if (one.logit < 0.0f) { ++filtered; p = all(score); llama_sampler_apply(form.get(), &p); word = from(p); }   // refused words have the score -infinity
+            llama_sampler_accept(form.get(), word);
+        }
+        llama_sampler_accept(chain.get(), word);
+        return word;
+    }
+};
+
 // think_budget: < 0 this model never thinks (nothing about it is added to the prompt), 0 suppress reasoning (where the template supports it),
 // > 0 allow up to N reasoning tokens.
 std::string generate(const std::string &path, const std::string &question, const std::vector<std::string> &history,
@@ -364,19 +395,23 @@ std::string generate(const std::string &path, const std::string &question, const
     active_deadline.end = Clock::now() + std::chrono::seconds(600);
     evaluate(tokens, reuse, tokens.size());
 
-    SamplerPtr sampler(llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
-    require(bool(sampler), "Sampler initialization failed.");
+    Chooser chooser;
+    chooser.words.resize(static_cast<size_t>(llama_vocab_n_tokens(vocab)));
+    chooser.chain.reset(llama_sampler_chain_init(llama_sampler_chain_default_params()));
+    require(bool(chooser.chain), "Sampler initialization failed.");
     const float temp = std::clamp(std::isfinite(temperature) ? temperature : 0.7f, 0.0f, 1.5f);
     if (!active_grammar.empty()) {
-        // The grammar stands first: it removes every token that would leave the answer form. An unusable grammar is skipped; the answer is then free text as before.
-        if (llama_sampler *form = llama_sampler_init_grammar(vocab, active_grammar.c_str(), "root")) { llama_sampler_chain_add(sampler.get(), form); grammar_runs.fetch_add(1); }
+        // An unusable grammar is skipped; the answer is then free text as before.
+        chooser.form.reset(llama_sampler_init_grammar(vocab, active_grammar.c_str(), "root"));
+        if (chooser.form) grammar_runs.fetch_add(1);
     }
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, active_grammar.empty() ? 1.05f : 1.0f, 0.0f, 0.0f));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(40));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(temp <= 0.35f ? 0.9f : 0.95f, 1));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_min_p(0.05f, 1));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(temp));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(active_once.seed ? active_once.seed : LLAMA_DEFAULT_SEED));
+    auto add = [&](llama_sampler *part) { llama_sampler_chain_add(chooser.chain.get(), part); };
+    add(llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, active_grammar.empty() ? 1.05f : 1.0f, 0.0f, 0.0f));
+    add(llama_sampler_init_top_k(40));
+    add(llama_sampler_init_top_p(temp <= 0.35f ? 0.9f : 0.95f, 1));
+    add(llama_sampler_init_min_p(0.05f, 1));
+    add(llama_sampler_init_temp(temp));
+    add(llama_sampler_init_dist(active_once.seed ? active_once.seed : LLAMA_DEFAULT_SEED));
 
     active_deadline.end = Clock::now() + std::chrono::seconds(std::clamp(generation_seconds, 30, 1800));
     // When the template opened the reasoning block, the output starts inside it; mark that in the
@@ -404,12 +439,14 @@ std::string generate(const std::string &path, const std::string &question, const
         soft_require(!cancelled.load(), "Cancelled.");
         if (stopped(&active_deadline)) { finish = 5; break; }
         if (static_cast<int>(pos) + 2 >= n_ctx) { finish = 4; break; }
-        const llama_token token = llama_sampler_sample(sampler.get(), chat.ctx.get(), -1);
+        const float *score = llama_get_logits_ith(chat.ctx.get(), -1);
+        require(score != nullptr, "The engine gave no scores.");
+        const llama_token token = chooser.choose(score);
         if (llama_vocab_is_eog(vocab, token)) { finish = 3; break; }
         char piece[4096];
         const int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
         if (n < 0 || n > static_cast<int>(sizeof(piece))) { finish = 6; break; }
-        if (!in_reasoning) if (const float *score = llama_get_logits_ith(chat.ctx.get(), -1)) {
+        if (!in_reasoning) {
             const int count = llama_vocab_n_tokens(vocab);
             float top = -INFINITY, second = -INFINITY;
             for (int i = 0; i < count; ++i) { const float v = score[i]; if (v > top) { second = top; top = v; } else if (v > second) second = v; }
@@ -443,7 +480,7 @@ std::string generate(const std::string &path, const std::string &question, const
         if (!in_reasoning && answer_tokens >= answer_budget) { finish = 4; break; }
     }
     soft_require(!cancelled.load(), "Cancelled.");
-    last_sureness = sure;
+    last_sureness = sure; last_work.filtered = chooser.filtered;
     // The answer is the text after the reasoning block; an unfinished block means there is no answer yet.
     const size_t close_at = reasoning_seen ? out.find("</think>") : std::string::npos;
     const std::string answer = !reasoning_seen ? out : close_at == std::string::npos ? std::string() : out.substr(close_at + 8);

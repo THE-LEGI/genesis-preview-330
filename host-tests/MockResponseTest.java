@@ -141,6 +141,7 @@ public class MockResponseTest {
             int forms=NativeChat.grammarRuns();
             String formed=NativeChat.askForm(normal,"Q",NativeChat.DEFAULT_SYSTEM,2,2,GenerationPolicy.forText("Q",false),NativeChat.DEFAULT_KV_MB,"root ::= \"A\" | \"B\"",null);
             check(!formed.isEmpty()&&NativeChat.grammarRuns()==forms+1,"Update 78: an answer form (grammar) reaches the sampler");
+            check(formed.equals("AB")&&NativeChat.lastWork()[2]==1,"only the word that does not fit makes the engine look through all words, and it never gets into the answer");
             String loose=NativeChat.askForm(normal,"Q2",NativeChat.DEFAULT_SYSTEM,2,2,GenerationPolicy.forText("Q2",false),NativeChat.DEFAULT_KV_MB,"no rules here",null);
             check(!loose.isEmpty()&&NativeChat.grammarRuns()==forms+1,"an unusable grammar is skipped and the answer still comes");
             NativeChat.ask(normal,"Q3",2);check(NativeChat.grammarRuns()==forms+1,"a grammar holds for one answer only");
