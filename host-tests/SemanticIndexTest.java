@@ -73,6 +73,10 @@ public class SemanticIndexTest {
     SemanticIndex grown=big.with(late);JSONArray now=grown.hits(question,2,0.9f);
     check(grown.ids.length==many+1&&now.length()==2&&id(now,0)+id(now,1)==many+1+77&&big.hits(question,2,0.9f).length()==0,"new notes and new wordings are worked in without reading everything again");
     check(grown.matches(many+1)&&!grown.matches(many)&&!big.matches(many-5),"deleted notes are noticed by their number");
+    long memory=SemanticIndex.memory;SemanticIndex.memory=(2L*dim+24)*3000;SemanticIndex small=SemanticIndex.read("m",vault);asked.clear();
+    check(small.ids.length==3000&&small.ids[2999]==2001&&small.matches(many)&&!small.matches(2999),"little memory: the newest notes, the others are still found by their words");
+    SemanticIndex.Batch two=new SemanticIndex.Batch();two.add(new JSONObject().put("id",many+1),question);two.add(new JSONObject().put("id",4000),question);SemanticIndex next=small.with(two);int least=many;for(int i:next.ids)least=Math.min(least,i);
+    check(next.ids.length==3000&&least==2002&&next.hits(question,8,0.95f).length()==2&&small.ids.length==3000&&small.hits(question,8,0.95f).length()==0,"a new note takes the place of the oldest one");SemanticIndex.memory=memory;
     check(SemanticIndex.room(512)>=20000&&SemanticIndex.room(4096)*(2L*4096+24)<=48L<<20,"room for "+SemanticIndex.room(512)+" notes with 512 numbers, at most 48 MB");
     System.out.println(count+" semantic index checks passed");
   }

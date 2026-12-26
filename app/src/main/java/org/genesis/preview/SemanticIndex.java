@@ -67,12 +67,13 @@ final class SemanticIndex {
         }
     }
     /** So many notes fit: an eighth of the memory Android gives the app, at most 48 MB. */
-    static int room(int dim) { return (int) (Math.min(48L << 20, Runtime.getRuntime().maxMemory() / 8) / (2L * dim + 24)); }
+    static int room(int dim) { return (int) (memory / (2L * dim + 24)); }
+    static long memory = Math.min(48L << 20, Runtime.getRuntime().maxMemory() / 8);      // a test makes it smaller
 
     /** False when the vault holds another number of vectors than this index: notes were deleted, so it has to be read again. */
     boolean matches(int stored) { return ids.length == Math.min(stored, room(dim)); }
 
-    /** This index and the notes of the batch, which take the place of their older wording. */
+    /** This index and the notes of the batch, which take the place of their older wording. The oldest notes make room for new ones. */
     SemanticIndex with(Batch b) {
         if (b.n == 0) return this;
         if (b.dim != dim) throw new IllegalArgumentException("Mixed vector sizes.");
@@ -81,6 +82,11 @@ final class SemanticIndex {
         for (int i = 0; i < b.n; i++) {
             Integer old = places.get(b.ids[i]); int at = old != null ? old : n++; if (old == null) places.put(b.ids[i], at);
             id[at] = b.ids[i]; v[at] = b.vectors[i]; s[at] = b.scale[i]; k[at] = b.kinds[i];
+        }
+        int room = Math.max(1, room(dim));
+        if (n > room) {
+            int[] sorted = Arrays.copyOf(id, n); Arrays.sort(sorted); int oldest = sorted[n - room], all = n; n = 0;
+            for (int i = 0; i < all; i++) if (id[i] >= oldest) { id[n] = id[i]; v[n] = v[i]; s[n] = s[i]; k[n++] = k[i]; }
         }
         return new SemanticIndex(dim, Arrays.copyOf(id, n), Arrays.copyOf(v, n), Arrays.copyOf(s, n), Arrays.copyOf(k, n));
     }
