@@ -725,6 +725,7 @@ GERMAN={
     'This model does not belong to the team.':'Dieses Modell gehört nicht zum Team.',
     'Unknown exam task.':'Diese Prüfungsaufgabe kenne ich nicht.',
     'This opinion is not there any more.':'Diese Meinung gibt es nicht mehr.',
+    'Compare the answers first.':'Vergleiche zuerst die Antworten.',
     'The model gave no answer.':'Das Modell hat keine Antwort gegeben.',
 }
 

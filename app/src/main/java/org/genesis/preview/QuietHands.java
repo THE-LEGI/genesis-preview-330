@@ -61,7 +61,7 @@ class QuietHands implements Hands {
     @Override public JSONObject can() {
         try {
             boolean web = SelfWork.web(c), run = android.os.Build.VERSION.SDK_INT < 26 || android.webkit.WebView.getCurrentWebViewPackage() != null;
-            GuestStore.Guest first = file() == null ? null : Guests.leader(c);                                     // her own model as one of the team: the exam compares it with the guests
+            GuestStore.Guest first = file() == null ? null : Guests.leader(c); if (first != null && first.label.isEmpty()) first.label = called;                                     // her own model as one of the team: the exam compares it with the guests
             return new JSONObject().put("ask", file() != null).put("web", web).put("run", run).put("langs", run ? languages(web) : new JSONArray()).put("guests", NativeChat.AVAILABLE ? Guests.list(c) : new JSONArray())
                 .put("leader", first == null ? JSONObject.NULL : Guests.facts(c, first));
         } catch (JSONException e) { return new JSONObject(); }

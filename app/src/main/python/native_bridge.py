@@ -353,6 +353,7 @@ def _identity_reply(text):
     if not isinstance(text,str) or not text.strip() or len(text)>2000 or text.lstrip().startswith(('"',"'",'“','`')) or "\n" in text or "\r" in text:return None
     # Update 78: "Are you conscious?" gets what is open, and what goes on in her right now, measured.
     if research is not None and _talk().asked(text)=='inside':return {'answer':_talk().inside(_core,_de(text),_model_name()),'origin':_talk().ORIGIN}
+    if research is not None and _team().about(text):return {'answer':_team().told(_core,_de(text)),'origin':'My team · counted on this phone'}   # Update 78: who works for her, and who is better at what
     kind=identity.intent(intents.key(text))
     if kind=='review':
         c=_capabilities()

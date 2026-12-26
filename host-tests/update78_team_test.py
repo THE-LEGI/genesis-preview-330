@@ -376,6 +376,36 @@ def notice_checks():
     ok(len([x for x in ph.steps if x['op'] == 'ask']) == 1 and ph.messages[0]['text'] == 'The bridge was opened in 1931.', 'without a guest everything is as before')
 
 
+def page_checks():
+    """What the owner sees: the page of the team, the comparison without names, and the answer in the chat."""
+    core = quiet_core('de'); say = lambda t: call('ask', text=t); can = {'ask': True, 'run': True, 'web': False, 'guests': [], 'leader': LEADER}
+    d = call('team', op='show', can={**can, 'leader': None}); ok(d['leader'] is None and not d['guests'] and not d['kinds'] and not d['log'], 'an empty page invents nothing')
+    d = call('team', op='show', can=can); ok(d['leader']['label'] == 'Qwen3 4B' and d['leader']['done'] == 0 and d['leader']['all'] == 265 and d['leader']['short'] == [0, 0] and not d['kinds'], 'alone: only who leads, and no number before the exam')
+    r = say('Wer ist in deinem Team?'); ok('Ich arbeite gerade allein' in r['answer'] and not r.get('needs_model'), 'in the chat: ' + r['answer'])
+    can['guests'] = [GRANITE]; ph = Phone(core, {'': {**{k: 0.6 for k in ALL}, 'trap': 1.0}, GRANITE['id']: {**{k: 0.95 for k in ALL}, 'trap': 1.0}}); ph.live(3); d = call('team', op='show', can=can)
+    ok([g['id'] for g in d['guests']] == [GRANITE['id']] and d['guests'][0]['word'] == 'open' and not d['guests'][0]['may'] and d['testing'] in (GRANITE['id'], LEADER['id']) and d['on'], 'a new guest: the exam runs, nothing is said about it yet')
+    r = say('Wer kann was besser?'); ok('Meine Gäste: Granite 4.2 3B' in r['answer'] and 'Noch hat niemand' in r['answer'] or ' von ' in r['answer'], 'the chat says how far it is: ' + r['answer'].replace('\n', ' / '))
+    ph.live(1500, lambda: ph.messages); d = call('team', op='show', can=can); g = d['guests'][0]; ok(g['over'] and d['leader']['over'] and g['word'] == 'leads' and g['may'] and g['eyes'] and 'Es ist besser als mein jetziges Modell' in g['says'] and 'Mein Team' not in g['says'] and not g['says'].startswith('Granite'), 'after the exam: ' + g['says'].replace('\n', ' | '))
+    kinds = {k['kind']: k for k in d['kinds']}; ok([k['kind'] for k in d['kinds']] == ['sum', 'logic', 'reading', 'german', 'fact', 'program', 'trap'] and all(r['n'] in (20, 24, 120) for k in d['kinds'] for r in k['rows']) and kinds['program']['rows'][1]['best'] and not kinds['program']['rows'][0]['best'], 'numbers with the number of tasks behind them: ' + ', '.join('%s %d:%d' % (k['name'], k['rows'][0]['right'], k['rows'][1]['right']) for k in d['kinds']))
+    r = say('Wer kann was besser?'); ok('- Programme: Qwen3 4B %d von 120, Granite 4.2 3B %d von 120' % tuple(x['right'] for x in kinds['program']['rows']) in r['answer'] and r['origin'].startswith('My team'), 'the chat takes the same numbers')
+    # The comparison without names.
+    P = call('team', op='pairs', id=GRANITE['id'], leader=LEADER)['pairs']; s = team.load(core); ok(len(P) == 5 and all(set(p) == {'q', 'a', 'b'} and p['a'] != p['b'] for p in P) and [p['q'] for p in P] == list(closed.TALK['de']), 'five questions with two answers, and nothing says whose they are')
+    whose = lambda p, side: 'guest' if GRANITE['id'] in p[side] else 'leader'; like = lambda who: [next(x for x in 'ab' if whose(p, x) == who) for p in P]
+    ok({whose(p, 'a') for p in sum((call('team', op='pairs', id=GRANITE['id'], leader=LEADER['id'])['pairs'] for _ in range(6)), [])} == {'guest', 'leader'}, 'sometimes the one stands first, sometimes the other')
+    ok(all(call('team', op='picked', id=GRANITE['id'], leader=LEADER['id'], picks=x).get('error') for x in (['a'], ['x'] * 5, None)), 'half a comparison does not count')
+    P = call('team', op='pairs', id=GRANITE['id'], leader=LEADER['id'])['pairs']; b_ = call('team', op='picked', id=GRANITE['id'], leader=LEADER['id'], picks=like('leader')[:3] + like('guest')[3:4] + [''])['blind']; g = call('team', op='show', can=can)['guests'][0]
+    ok(b_ == {'against': LEADER['id'], 'new': 1, 'old': 3, 'same': 1} and not g['may'] and 'hast du die Antworten meines jetzigen Modells öfter gewählt' in g['says'], 'when the owner likes the old one better it goes on leading')
+    P = call('team', op='pairs', id=GRANITE['id'], leader=LEADER['id'])['pairs']; call('team', op='picked', id=GRANITE['id'], leader=LEADER['id'], picks=like('guest')); g = call('team', op='show', can=can)['guests'][0]; ok(g['may'] and not g['eyes'] and g['blind']['new'] == 5, 'compared again, and this time the new one: now it may lead')
+    # It leads, on trial, and there is a way back.
+    call('team', op='promote', confirmed=True, id=GRANITE['id'], facts=GRANITE, **{'from': LEADER}); d = call('team', op='show', can={**can, 'leader': GRANITE, 'guests': [LEADER]})
+    ok(d['leader']['id'] == GRANITE['id'] and d['trial'] and d['trial']['on'] and d['trial']['from'] == LEADER['id'] and d['trial']['name'] == 'Qwen3 4B' and d['trial']['until'] - d['trial']['since'] == 14 * 86400, 'the new leader is on trial for two weeks, and the page knows the way back')
+    ok(d['guests'][0]['word'] == 'lost' and not d['guests'][0]['may'], 'the same results, seen from the other side'); ok(call('team', op='show', can={**can, 'leader': GRANITE, 'guests': []})['trial'] is None, 'without the old file there is no way back, so none is promised')
+    for t in ('Who is in your team?', 'Welche Modelle hast du?', 'Wer von euch ist am besten?', 'Show me your team', 'Welches Modell ist besser?'):
+        ok(team.about(t), 'asks about the team: ' + t)
+    for t in ('Who is in the national team of Spain?', 'Welche Modelle hat Tesla?', 'Wer ist besser, Messi oder Ronaldo?', 'My team lost today', 'Which model is better for hiking, A or B?'):
+        ok(not team.about(t), 'asks about something else: ' + t)
+
+
 def later_checks():
     """An opinion nobody waits for: after a doubt of her own in the window, or when a new message of the owner went first."""
     SKILL = {'': {}, GRANITE['id']: {}}; q = 'In which year was the Glen Alder bridge opened?'; sure = [-3.0, 0, -9.0, 12, 20, -3.0, -9.0, 12]
@@ -443,7 +473,7 @@ def hands_checks():
 
 
 def main():
-    for part in (head_checks, store_checks, asked_checks, opinion_checks, exam_checks, notice_checks, later_checks, hands_checks):
+    for part in (head_checks, store_checks, asked_checks, opinion_checks, exam_checks, page_checks, notice_checks, later_checks, hands_checks):
         part()
     print(n, 'team checks passed')
 

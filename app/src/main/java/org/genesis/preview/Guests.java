@@ -129,8 +129,8 @@ final class Guests {
         final Context c = context.getApplicationContext(); final long[] shown = {0};
         return begin(c, new Job(next.id, next.label, Work.LEAD, next.size), j -> {
             forgetPlaces(); File weights = find(c, next); if (weights == null) throw new IOException("The file of this model is not here."); GuestStore.Guest old = leader(c);
-            JSONObject told = head.ask("team", new JSONObject().put("op", "promote").put("confirmed", true).put("id", next.id).put("facts", facts(c, next))); if (told.has("error")) throw new IOException(told.optString("error"));
             if (old != null && old.id.startsWith("own-")) { JSONObject info = head.ask("model_info", new JSONObject()); old.label = info.optString("name"); old.arch = info.optString("architecture"); if (old.label.isEmpty()) old.label = Lang.t("Your own model", "Dein eigenes Modell"); }
+            JSONObject told = head.ask("team", new JSONObject().put("op", "promote").put("confirmed", true).put("id", next.id).put("facts", facts(c, next)).put("from", old == null ? JSONObject.NULL : facts(c, old))); if (told.has("error")) throw new IOException(told.optString("error"));
             if (old != null && old.added == 0) old.added = System.currentTimeMillis();
             GenSide.stopAndWait(20_000); if (NativeChat.AVAILABLE) NativeChat.release();
             GuestStore.lead(dir(c), places(c).get(0), next, weights, old, onPhone(c, weights), j.stop::get, (done, all) -> at(c, j, done, all, shown, Lang.t("Exchanging the models…", "Tausche die Modelle…")));

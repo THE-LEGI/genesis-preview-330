@@ -674,6 +674,7 @@ final class ErrorsGerman {
         m.put("This model does not belong to the team.", "Dieses Modell gehört nicht zum Team.");
         m.put("Unknown exam task.", "Diese Prüfungsaufgabe kenne ich nicht.");
         m.put("This opinion is not there any more.", "Diese Meinung gibt es nicht mehr.");
+        m.put("Compare the answers first.", "Vergleiche zuerst die Antworten.");
         m.put("The model gave no answer.", "Das Modell hat keine Antwort gegeben.");
         m.put("Could not save the guest.", "Der Gast ließ sich nicht speichern.");
         m.put("Not enough free storage to exchange the models.", "Zum Tauschen der Modelle ist zu wenig Speicher frei.");

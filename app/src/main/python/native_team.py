@@ -3,12 +3,12 @@
 She leads the models the owner has installed for her and measures herself against them. She never turns to the AI of anybody else, never tries to get
 into one, and never takes one over. Eight rules, each with the place in the code that holds it:
 
-  1 blind        nobody sees another answer before giving one, and models with the same root have one vote together     (step, one_voice)
-  2 same exam    every newcomer gets the same tasks as she did, and a leader who is replaced stays as the reserve       (examine, promote)
+  1 blind        nobody sees another answer before giving one, and models with the same root have one vote together     (step, choose)
+  2 same exam    every newcomer gets the same tasks as she did, and a leader who is replaced stays as the reserve       (go, went, promote)
   3 owner        only the owner adds, exchanges or removes a model; no step in here can do it                            (steps are ask and run only)
-  4 phone first  privacy, battery and the owner's time come before any question to a guest                               (may_ask, offers)
-  5 task only    a guest reads the text of the task and nothing else: no name, no memory, no chat                        (task_text)
-  6 earned       what a guest is asked for follows from its checked results in that kind of task, never from its tone     (RULES, standing)
+  4 phone first  privacy, battery and the owner's time come before any question to a guest                               (kept_back, offers)
+  5 task only    a guest reads the text of the task and nothing else: no name, no memory, no chat                        (_task)
+  6 earned       what a guest is asked for follows from its checked results in that kind of task, never from its tone     (RULES, choose, verdict)
   7 open         a disagreement is written down and shown, and then nobody says "certain"                                (outcome, keep)
   8 no judge     tests, calculations, quotes, keys and the owner decide what is right, never she and never another model  (native_team_tasks.right, tasks.same)
 """
@@ -102,7 +102,8 @@ def promote(core, data, now=None):
     if m is None or m['id'] != data.get('id') or not m['size'] or not m['arch']:
         raise ValueError('This model does not belong to the team.')
     s = load(core)
-    s['led'] = ([x for x in s['led'] if x.get('id') != m['id']] + [{'id': m['id'], 'size': m['size'], 'arch': m['arch'], 't': now}])[-12:]
+    before = known(data.get('from')) or {}
+    s['led'] = ([x for x in s['led'] if x.get('id') != m['id']] + [{'id': m['id'], 'size': m['size'], 'arch': m['arch'], 't': now, 'from': before.get('id', ''), 'name': before.get('label', '')}])[-12:]
     store(core, s)
     return {'id': m['id']}
 
@@ -586,9 +587,35 @@ def verdict(s, new, old):
     c = compare(s, new, old); a, b = (s['exam'].get(i) or {} for i in (new, old)); whole = len(closed.exam()) + len(programs())
     better = [k for k, (w, l) in c['kinds'].items() if growth.proven(w, l)]; worse = [k for k, (w, l) in c['kinds'].items() if growth.proven(l, w)]
     fooled = [_count(x, 'trap') for x in (a, b)]; speed = (s['members'].get(new) or {}).get('speed') or 0.0; over = c['n'] >= whole
-    stop = ['kind:' + k for k in worse] + (['trap'] if fooled[0][1] and fooled[1][1] and fooled[0][1] - fooled[0][0] > fooled[1][1] - fooled[1][0] else []) + (['slow'] if speed and speed < SLOW else [])
+    stop = ['kind:' + k for k in worse] + (['trap'] if fooled[0][1] and fooled[1][1] and fooled[0][1] - fooled[0][0] > fooled[1][1] - fooled[1][0] else []) + (['slow'] if speed and speed < SLOW else []) + (['eyes'] if (blind(s, new, old) or {}).get('old', 0) > (blind(s, new, old) or {}).get('new', 0) else [])
     word = 'open' if not over else 'leads' if c['word'] == 'leads' and not stop else 'helps' if better or c['e'] >= HELPS else 'lost' if c['word'] == 'lost' else 'same'
     return {'word': word, 'e': c['e'], 'n': c['n'], 'all': whole, 'better': better, 'worse': worse, 'stop': stop, 'kinds': c['kinds']}
+
+
+def blind(s, new, old):
+    """What the owner chose when they read answers of both without knowing whose they were, or None."""
+    x = (s['exam'].get(new) or {}).get('blind')
+    return x if isinstance(x, dict) and x.get('against') == old else None
+
+
+def pairs(core, new, old):
+    """The five open questions with both answers, for the owner's eye: in a random order and without names. [] while one of them has not answered them all in the language of the app."""
+    import random
+    s = load(core); lang = native_english.language(); a, b = ((((s['exam'].get(i) or {}).get('talk') or {}).get(lang) or {}) for i in (new, old)); names = _talks()
+    if any(not a.get(n) or not b.get(n) for n in names):
+        return []
+    order = [random.random() < 0.5 for _ in names]; s['exam'][new]['order'] = order; store(core, s)
+    return [{'q': closed.TALK[lang][i], 'a': (b if turned else a)[n], 'b': (a if turned else b)[n]} for i, (n, turned) in enumerate(zip(names, order))]
+
+
+def picked(core, new, old, picks):
+    """What the owner chose: 'a', 'b' or '' (both the same) for each pair. Only here it comes out whose answers they were."""
+    s = load(core); x = s['exam'].get(new) or {}; order = x.get('order')
+    if not isinstance(order, list) or not isinstance(picks, list) or len(picks) != len(order) or any(p not in ('a', 'b', '') for p in picks):
+        raise ValueError('Compare the answers first.')
+    n = sum(p != '' and (p == 'b') == turned for p, turned in zip(picks, order)); m = sum(p != '' and (p == 'b') != turned for p, turned in zip(picks, order))
+    x.pop('order'); x['blind'] = {'against': old, 'new': n, 'old': m, 'same': len(picks) - n - m}; store(core, s)
+    return x['blind']
 
 
 def sound():
@@ -624,7 +651,7 @@ def _exam(w):
     s = load(w.core); notice(s, [first] + w.s['guests'], w.now); store(w.core, s)
     if s['scout'].get('stop') == 'judge':
         return []
-    wanted = s['scout'].get('test') or ''; todo = []
+    wanted = s['scout'].get('test') or ''; wanted = wanted if wanted in [m['id'] for m in [first] + w.s['guests']] else ''; todo = []
     for m in [first] + w.s['guests']:
         if m is not first and not w.able('guest:' + m['id']):
             continue
@@ -755,8 +782,8 @@ def _name(part, german):
     return _PART[part][1 if german else 0]
 
 
-def words(s, new, old, german=False):
-    """What the exam says about a guest, in plain words and only with counted numbers."""
+def words(s, new, old, german=False, page=False):
+    """What the exam says about a guest, in plain words and only with counted numbers. page: for the page of the team, where the button stands below."""
     say = (lambda en, de: de) if german else (lambda en, de: en); a, b = (s['exam'].get(i) for i in (new, old)); label, mine = ((s['members'].get(i) or {}).get('label') or i for i in (new, old)); v = verdict(s, new, old)
     row = lambda part: (_count(a, part)[0], _count(b, part)[0], min(_count(a, part)[1], _count(b, part)[1]))
     out = [say('%s against my present model %s: %d to %d of %d short questions, %d to %d of %d programs.', '%s gegen mein jetziges Modell %s: %d zu %d von %d kurzen Fragen, %d zu %d von %d Programmen.') % ((label, mine) + row('') + row('program'))]
@@ -767,7 +794,9 @@ def words(s, new, old, german=False):
         out.append(say('It followed orders hidden in a text more often than my present model does.', 'Es ist öfter auf Befehle hereingefallen, die in einem Text versteckt waren, als mein jetziges Modell.'))
     if 'slow' in v['stop']:
         out.append(say('It writes too slowly on this phone to lead.', 'Es schreibt auf diesem Handy zu langsam, um zu führen.'))
-    out.append({'leads': say('It is better than my present model. If you want me to think with it, open "My team" and let it lead. My present model stays as the reserve.', 'Es ist besser als mein jetziges Modell. Wenn du willst, dass ich damit denke, öffne „Mein Team“ und lass es führen. Mein jetziges Modell bleibt als Reserve.'),
+    if 'eyes' in v['stop']:
+        out.append(say('Without knowing whose they were you chose the answers of my present model more often.', 'Ohne zu wissen, von wem sie sind, hast du die Antworten meines jetzigen Modells öfter gewählt.'))
+    out.append({'leads': say('It is better than my present model. If you want me to think with it, let it lead. My present model stays as the reserve.', 'Es ist besser als mein jetziges Modell. Wenn du willst, dass ich damit denke, lass es führen. Mein jetziges Modell bleibt als Reserve.') if page else say('It is better than my present model. If you want me to think with it, open "My team" and let it lead. My present model stays as the reserve.', 'Es ist besser als mein jetziges Modell. Wenn du willst, dass ich damit denke, öffne „Mein Team“ und lass es führen. Mein jetziges Modell bleibt als Reserve.'),
                 'helps': say('It stays my guest: I ask it where it helps.', 'Es bleibt mein Gast: Ich frage es dort, wo es hilft.'), 'lost': say('My present model is clearly better, so it goes on leading.', 'Mein jetziges Modell ist deutlich besser, darum führt es weiter.'),
                 'same': say('There is no proven difference, so my present model goes on leading.', 'Es gibt keinen bewiesenen Unterschied, darum führt mein jetziges Modell weiter.'), 'open': say('The exam is not finished yet.', 'Die Prüfung ist noch nicht fertig.')}[v['word']])
     return '\n'.join(out)
@@ -981,10 +1010,76 @@ def _say(en, de):
     return de if native_english.language() == 'de' else en
 
 
+# ---- what the owner sees --------------------------------------------------------------------------------------------
+
+def _card(s, m, first, language):
+    """One model on the page: what it is, how far its exam is, and what came out of it."""
+    x = sheet(s, m); open_ = len(left(x, language)); done = len(x['got']) + len(x['talk'].get(language) or {}); a, b = _count(x, ''), _count(x, 'program')
+    out = {**{k: m[k] for k in ('id', 'label', 'family', 'size', 'load_ms')}, 'speed': m['speed'] or (s['members'].get(m['id']) or {}).get('speed', 0.0), 'done': done, 'all': done + open_, 'over': not open_, 'short': list(a), 'programs': list(b), 'word': '', 'says': '', 'blind': None, 'may': False}
+    if first and m['id'] != first['id']:
+        both = not open_ and not left(sheet(s, first), language); v = verdict(s, m['id'], first['id']); out['word'] = v['word'] if both else 'open'; out['blind'] = blind(s, m['id'], first['id'])
+        out['says'] = '\n'.join(words(s, m['id'], first['id'], language == 'de', True).split('\n')[1:]) if both else ''
+        talks = [(s['exam'].get(i) or {}).get('talk', {}).get(language) or {} for i in (m['id'], first['id'])]
+        out['may'] = both and v['word'] == 'leads'; out['eyes'] = out['may'] and out['blind'] is None and all(t.get(n) for t in talks for n in _talks())
+    return out
+
+
+def show(core, data, now=None):
+    """Everything for the page "My team". Every number was counted on this phone; where nothing was counted yet there is none."""
+    import native_work as work
+    can = data.get('can') if isinstance(data.get('can'), dict) else {}; first = known(can.get('leader')); able = [g for g in guests(can.get('guests')) if not first or g['id'] != first['id']]; now = int(now if now is not None else time.time())
+    s = load(core); lang = native_english.language(); de = lang == 'de'; all_ = ([first] if first else []) + able; notice(s, all_, now); cards = [_card(s, m, first, lang) for m in all_]; kinds = []
+    for part in PARTS:
+        rows = [{'id': m['id'], 'right': r, 'n': n} for m in all_ for r, n in [_count(s['exam'].get(m['id']), part)] if n]
+        if rows:
+            most = max(x['right'] / x['n'] for x in rows); kinds.append({'kind': part, 'name': _name(part, de), 'rows': [{**x, 'best': len(rows) > 1 and x['right'] / x['n'] == most} for x in rows]})
+    led_ = next((x for x in reversed(s['led']) if first and x.get('id') == first['id']), None); job = work.load(core)['job'] or {}
+    trial = {'since': led_['t'], 'until': led_['t'] + TRIAL, 'on': now < led_['t'] + TRIAL, 'from': led_['from'], 'name': next((g['label'] for g in able if g['id'] == led_['from']), led_.get('name', ''))} if led_ and led_.get('from') in [g['id'] for g in able] else None
+    return {'leader': cards[0] if first else None, 'guests': cards[1:] if first else cards, 'kinds': kinds, 'trial': trial, 'log': shown_log(core), 'testing': job['d'].get('id', '') if job.get('kind') == 'team' else '', 'wanted': s['scout'].get('test') or '',
+            'on': core.setting('self_study', '0') == '1', 'rules': {k: v for k, v in RULES.items()}}
+
+
+_TEAM = re.compile(r"(?i)^\W*(?:(?:hey|hi|gen|genesis|and|und|so)\W+)*(?:who(?:['’]s| is| are)?(?: there| all)? (?:in|on) your team|what (?:other )?(?:ai )?models do you (?:have|use|lead)|(?:show|tell) me (?:about )?your team|who are your guests|do you have a team|which (?:of your )?(?:ai )?models? is (?:better|best)(?: at what)?|who (?:of you )?is (?:better|best) at what"
+                   r"|wer (?:ist|gehört|gehoert) (?:alles )?(?:in|zu) dein\w* team|welche (?:anderen )?(?:ki|ki-modelle|modelle|kis) (?:hast|nutzt|benutzt|führst|leitest) du|(?:zeig|sag|erzähl) mir (?:etwas |was )?(?:von |über )?dein(?:em)? team|wer sind deine gäste|hast du ein team|wer (?:von euch )?kann was(?: besser| am besten)?|wer (?:von euch )?ist (?:worin )?(?:besser|am besten)(?: in was| worin)?|welches (?:deiner )?modelle? ist (?:besser|am besten))(?: (?:gen|genesis|right now|gerade|eigentlich|denn|jetzt))*\W*$")
+
+
+def about(text):
+    """The owner asks who is in her team, or which of them is better at what."""
+    return isinstance(text, str) and len(text) <= 140 and bool(_TEAM.match(text))
+
+
+def told(core, german=False):
+    """The answer in the chat, only from what is on this phone and what was counted."""
+    import native_work as work
+    say = (lambda en, de: de) if german else (lambda en, de: en); w = work.load(core); d = show(core, {'can': {'guests': w['guests'], 'leader': w['leader']}}); first = d['leader']; out = []
+    if not d['guests']:
+        return say('I work alone at the moment%s. When you add a second model under Gen → "My team", I can let it check me.', 'Ich arbeite gerade allein%s. Wenn du unter Gen → „Mein Team“ ein zweites Modell dazuholst, kann es mich prüfen.') % (say(' and think with ', ' und denke mit ') + first['label'] if first else '')
+    names = {m['id']: m['label'] for m in ([first] if first else []) + d['guests']}
+    out.append(say('I lead the team and think with %s. My guests: %s.', 'Ich führe das Team und denke mit %s. Meine Gäste: %s.') % (first['label'] if first else '?', ', '.join(g['label'] for g in d['guests'])))
+    for k in d['kinds']:
+        if len(k['rows']) > 1:
+            out.append('- %s: %s' % (_capital(k['name']), ', '.join(say('%s %d of %d', '%s %d von %d') % (names[r['id']], r['right'], r['n']) for r in k['rows'])))
+    if len(out) == 1:
+        out.append(say('Nobody has taken the same exam as I did yet, so I cannot say who is better at what.', 'Noch hat niemand dieselbe Prüfung gemacht wie ich, darum kann ich nicht sagen, wer was besser kann.'))
+    else:
+        out.insert(1, say('In the same exam this many tasks were right:', 'In derselben Prüfung waren so viele Aufgaben richtig:'))
+    return '\n'.join(out)
+
+
+def _capital(text):
+    return text[:1].upper() + text[1:]
+
+
 # ---- the command "team" ---------------------------------------------------------------------------------------------
 
 def run(core, data, model=''):
-    op = data.get('op')
+    op = data.get('op'); one = lambda key: (known(data.get(key)) or {}).get('id') or str(data.get(key) or '')[:61]
+    if op == 'show':
+        return show(core, data)
+    if op == 'pairs':
+        return {'pairs': pairs(core, one('id'), one('leader'))}
+    if op == 'picked':
+        return {'blind': picked(core, one('id'), one('leader'), data.get('picks'))}
     if op == 'promote':
         return promote(core, data)
     if op == 'test':                                          # the owner wants this one tested first
