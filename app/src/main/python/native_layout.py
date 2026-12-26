@@ -1,10 +1,16 @@
 """Update 78: makes sentences, headings, lists and tables out of the pieces of text on a page (see native_pdf.py), in the order a person reads them.
 
-Everything is measured in the size of the letters, so it works for small print and for posters. A page comes out as a list of blocks:
-{'kind': 'text' | 'head' | 'list' | 'lines' | 'table' | 'edge', 'text': …, 'box': (x0, y0, x1, y1), …}, y counted from the top of the page.
-"edge" is what stands at the edge of every page (running heads, page numbers): it is kept, but does not cut the text.
+Everything is measured in the size of the letters, so it works for small print and for posters. A page comes out as a list of parts (small dictionaries, so that
+they can be kept as they are):
+  {'k': 'p', 't': text, 's': size, 'b': bold, 'n': lines}        a paragraph; settle() turns some of them into headings {'k': 'h', 'd': 1 to 4, 't': text}
+  {'k': 'l', 't': text, 's': size, 'b': bold}                    lines that stay lines (an address, a poem)
+  {'k': 'i', 'm': mark, 't': text, 'd': depth}                   a point of a list
+  {'k': 't', 'r': [[cell, …], …]}                                a table; a cell is its text, or [text] when it only repeats the cell on its left or above
+  {'k': 'e', 't': text, 'w': 'top' | 'low' | 'side', 'q': score} what stands at the edge of the page (running heads, page numbers): kept, but it cuts no sentence
+and 'x': [left, top, right, bottom] in thousandths of the page.
 """
 import bisect
+import math
 import re
 import unicodedata
 
@@ -578,8 +584,25 @@ def join(a, b):
     return a + ' ' + b
 
 
-def _ruled(grid, segs, level):
+def _beside(grid, big, filled):
+    """The net without its biggest cell: the side of it on which most of the other cells are."""
+    cols, rows, cells, _ = grid
+    nr, nc = len(rows) - 1, len(cols) - 1
+    (r, c), (h, w) = big, cells.get(big, (1, 1))
+    best = None
+    for r0, r1, c0, c1 in ((0, nr, c + w, nc), (0, nr, 0, c), (0, r, 0, nc), (r + h, nr, 0, nc)):
+        part = {(i - r0, j - c0): (min(a, r1 - i), min(b, c1 - j)) for (i, j), (a, b) in cells.items() if r0 <= i < r1 and c0 <= j < c1}
+        n = sum(1 for i, j in part if (i + r0, j + c0) in filled)
+        if n >= 4 and r1 - r0 >= 2 and (best is None or n > best[0]):
+            xs, ys = cols[c0:c1 + 1], rows[nr - r1:nr - r0 + 1]
+            best = n, (xs, ys, part, (xs[0], ys[0], xs[-1], ys[-1]))
+    return best and best[1]
+
+
+def _ruled(grid, segs, level, deep=0):
     """The table inside a net of lines, or None when it is a frame or a drawing."""
+    if not grid:
+        return None
     cols, rows, cells, box = grid
     inside = [s for s in segs if box[0] - 2 <= (s.x0 + s.x1) / 2 <= box[2] + 2 and box[1] - 2 <= s.y + 0.3 * s.size <= box[3] + 2]
     if not inside:
@@ -612,10 +635,12 @@ def _ruled(grid, segs, level):
         prose[at] = sum(len(s.text) for c in chains(segs_in) if len(c) >= 4 and _prose(c) for s in c) if len(segs_in) >= 4 else 0
     total = sum(letters.values())
     most = max(letters, key=letters.get)
-    if letters[most] > 0.6 * total and prose[most] > 0.4 * letters[most]:
-        return None
+    tall = sum(prose[at] for at in filled if cells.get(at, (1, 1))[0] >= 3)
+    if letters[most] > 0.6 * total and prose[most] > 0.4 * letters[most] or tall > 0.3 * total:
+        return _ruled(_beside(grid, max(prose, key=prose.get), filled), segs, level, deep + 1) if deep < 4 else None
     if sum(prose.values()) > 0.35 * total:
-        return inside, _netted(cells, filled, nr, len(cols) - 1)
+        table = _netted(cells, filled, nr, len(cols) - 1)
+        return (inside, table) if sum(1 for row in table if sum(1 for c in row if c[0] and c[2]) >= 2) >= 2 else None
     lines = _rows(parts)
     edges = _columns(lines, walls, size)
     if not edges or len(lines) < 2:
@@ -1263,13 +1288,15 @@ def read(page):
 
 def _lay(page, bits, turn):
     """Tables, columns and paragraphs of the text of one direction."""
-    segs = _heal(_gutters(segments(bits)))
+    segs = _capitals(_heal(_gutters(segments(bits))))
     width, height, rules, boxes = page.width, page.height, page.rules, page.boxes
     if turn:
         rules, boxes = [_spin(r, turn) for r in rules], [_spin(r, turn) for r in boxes]
     blocks = []
     level = _merge([((r[1] + r[3]) / 2, r[0], r[2]) for r in rules if r[2] - r[0] > r[3] - r[1]], 3)
-    for grid in sorted(grids(rules, boxes, width, height), key=lambda g: -(g[3][2] - g[3][0]) * (g[3][3] - g[3][1])):
+    nets = sorted(grids(rules, boxes, width, height), key=lambda g: -(g[3][2] - g[3][0]) * (g[3][3] - g[3][1]))
+    head, segs, foot = _outer(segs, width if turn in (90, -90) else height, level, turn, [g[3] for g in nets if len(g[2]) >= (4 if g[3][3] - g[3][1] < 0.8 * height else 12) and g[3][3] - g[3][1] > 0.1 * height])
+    for grid in nets:
         got = _ruled(grid, segs, level)
         if got:
             inside = {id(s) for s in got[0]}
@@ -1281,7 +1308,127 @@ def _lay(page, bits, turn):
         blocks.append(Block(part, 'table', table))
     inside = {id(s) for b in blocks for s in b.segs}
     blocks += [Block(c) for c in chains(_marks([s for s in segs if id(s) not in inside]))]
-    return ordered(blocks)
+    return head + ordered(blocks) + foot
+
+
+# ---- running heads, page numbers and other things at the edge ---------------------------------------------------------------------
+_PAGE = re.compile(r'[^\w]{0,3}(?:(?:seite|page|s\.|p\.|pg\.?|pag\.?|página|pagina|blatt|bl\.|folie|slide)\s*)?[A-Z]{0,2}[-–.]?(?:\d{1,4}|[ivxlc]{1,7})(?:\s*(?:/|of|von|de|di|sur|van)\s*\d{1,4})?[^\w]{0,3}$', re.I)
+_SIGN = re.compile(r'https?:|www\.|\bdoi\b|\bissn\b|\bisbn\b|©|\(c\)|copyright|\bvol(?:ume|\.)|\bdownloaded\b|\bheruntergeladen\b|all rights reserved|alle rechte|@[\w-]+\.\w|\bpage \d+\b|\bseite \d+|\bet al\.|\bjournal\b|\bproceedings\b'
+                   r'|\b(?:iban|bic|ust-?id|steuernummer|steuer-nr|hrb|amtsgericht|geschäftsführer|registergericht|bankverbindung|tel\.|telefon|fax)\b|\d+/\d+\s*$', re.I)
+
+
+def _outer(segs, height, level, turn, nets):
+    """Takes the lines at the upper and lower edge out of the page: (head blocks, the rest, foot blocks). Each gets a score that tells how much it looks
+    like a running head; whether it really is one shows when the other pages are known (settle)."""
+    rows = _rows(segs)
+    if len(rows) < 4:
+        return [], segs, []
+    sizes, bold = {}, 0
+    for s in segs:
+        sizes[round(s.size, 1)] = sizes.get(round(s.size, 1), 0) + len(s.text)
+    body = max(sizes, key=sizes.get)
+    y0 = 0 if turn != 180 else -height
+    if turn in (90, -90):
+        y0 = -height if turn == 90 else 0
+    ends = []
+    steps = sorted((a[0].y - b[0].y) / max(a[0].size, b[0].size) for a, b in zip(rows, rows[1:]))
+    usual = min(3.0, max(1.0, steps[len(steps) // 2]))
+    for way in (1, -1):
+        order = rows if way > 0 else rows[::-1]
+        group, out = [], []
+        for i, r in enumerate(order[:7]):
+            y, size = r[0].y, max(s.size for s in r)
+            place = (y - y0) / height
+            if not (place > 0.83 if way > 0 else place < 0.16) or i == len(order) - 1 or any(n[1] - 1 < y < n[3] + 1 and n[0] - 3 < r[0].x0 < n[2] + 3 for n in nets):
+                break
+            group.append(r)
+            nxt = order[i + 1]
+            dist = abs(y - nxt[0].y) / max(size, max(s.size for s in nxt)) if len(nxt) else 9
+            line = any(min(y, nxt[0].y) < v < max(y, nxt[0].y) and b - a > 0.3 * (max(s.x1 for s in segs) - min(s.x0 for s in segs)) for v, a, b in level)
+            only = [s.text for s in r]
+            number = len(only) == 1 and _PAGE.match(only[0]) and only[0].strip()
+            if dist < 1.55 and not line and not (number and i == 0):
+                continue
+            q = _edge_score(group, dist, line, body, way, usual)
+            if q < (1 if not out else 3.4) or _aligned(r, nxt) and not number and not _SIGN.search(' '.join(only)) and sum(len(s.text) for s in nxt) < 25 * len(nxt):
+                break
+            out.append((group, q))
+            group = []
+        ends.append(out)
+    head, foot = ends
+    if not head and not foot:
+        return [], segs, []
+    gone = set()
+    blocks = []
+    for groups, where in ((head, 'top'), (foot, 'low')):
+        found = []
+        for group, q in groups:
+            got = [s for r in group for s in r]
+            gone |= {id(s) for s in got}
+            b = Block(got, 'edge', (where, q, sorted(group, key=lambda r: -r[0].y)))
+            found.append(b)
+        blocks.append(found)
+    rest = [s for s in segs if id(s) not in gone]
+    if not rest:
+        return [], segs, []
+    return blocks[0], rest, blocks[1][::-1]
+
+
+def _aligned(row, other):
+    """Do two lines with several texts look like rows of the same table?"""
+    if len(row) < 2 or len(other) < 2:
+        return False
+    size = row[0].size
+    return sum(1 for s in row if any(abs(s.x0 - t.x0) < 0.6 * size or abs(s.x1 - t.x1) < 0.6 * size or abs(s.x0 + s.x1 - t.x0 - t.x1) < 1.2 * size for t in other)) >= (2 if len(row) < 4 else 0.6 * len(row))
+
+
+def _edge_score(group, dist, line, body, way, usual=1.0):
+    dist = min(dist, dist / usual * 1.25)
+    segs = [s for r in group for s in r]
+    text = ' '.join(s.text for s in segs)
+    size = max(s.size for s in segs)
+    words = text.split()
+    score = 2.0 if dist >= 2.2 or line else 1.0 if dist >= 1.7 else 0.0
+    score += 1 if size <= 0.93 * body else 0
+    score -= 2.5 if size > 1.32 * body else 0.7 if size > 1.12 * body else 0
+    if any(_PAGE.match(s.text) for r in group for s in (r[0], r[-1])):
+        score += 2.5 if len(words) <= 3 else 1.5
+    elif _SIGN.search(text):
+        score += 1.3
+    if max(s.edge for s in segs) >= 1:
+        score += 3
+    if len(group) <= 2 and len(text) < 90 and text[-1:] not in '.:;,':
+        score += 0.5
+    if len(words) >= 7 and (text[:1].islower() or text[-1:] in '.:;') and not _SIGN.search(text):
+        score -= 2
+    if len(group) > 3:
+        score -= 0.5 * (len(group) - 3)
+    if len(text) > 160:
+        score -= 1 if len(text) < 300 else 2.5
+    if way < 0 and re.match(r'[\d*†‡¹²³⁴-⁹]{1,3}\)?\s?[A-ZÄÖÜa-zäöü„"“]', text) and len(words) >= 6 and not _PAGE.match(segs[-1].text):
+        score -= 1.5                # a note at the foot of the page
+    return score
+
+
+def _capitals(segs):
+    """A big first letter that stands over several lines belongs to the first word beside it."""
+    big = [s for s in segs if len(s.text) <= 2 and s.text[:1].isalpha() and s.text[:1].isupper()]
+    if not big or len(segs) < 4:
+        return segs
+    gone = set()
+    for m in big:
+        best = None
+        for s in segs:
+            if s is m or s.size > 0.62 * m.size or not -0.2 * s.size < s.x0 - m.x1 < 1.2 * s.size + 0.12 * m.size or len(s.text) < 8:
+                continue
+            if abs(s.top - m.top) < 0.75 * s.size and (best is None or abs(s.top - m.top) < abs(best.top - m.top)):
+                best = s
+        if best is not None and sum(1 for s in segs if s is not m and s.size < 0.62 * m.size and m.y - 0.3 * s.size < s.y < m.top and -0.2 * s.size < s.x0 - m.x1 < 1.4 * s.size + 0.12 * m.size) >= 2:
+            quote = best.text[:1] in '"„“‚‘'
+            best.text = m.text + ('' if best.text[:1].isalpha() else ' ' if not quote else '') + best.text
+            best.n = min(best.n, m.n)
+            gone.add(id(m))
+    return [s for s in segs if id(s) not in gone] if gone else segs
 
 
 def _spin(r, turn):
@@ -1296,22 +1443,265 @@ def _spin(r, turn):
     return r
 
 
+# ---- from blocks to parts ----------------------------------------------------------------------------------------------------------
+def parts(page):
+    """The page as a list of small dictionaries (see the top of this file)."""
+    blocks = read(page)
+    out = []
+    for i, b in enumerate(blocks):
+        box = _place(b, page)
+        if b.kind == 'table':
+            out.append({'k': 't', 'r': _kept(b.data), 'x': box})
+        elif b.kind == 'side':
+            out.append({'k': 'e', 't': _paragraph([s.text for s in b.segs]), 'w': 'side', 'q': 9, 'x': box})
+        elif b.kind == 'edge':
+            where, q, group = b.data
+            out.append({'k': 'e', 't': '\n'.join('  '.join(s.text for s in r) for r in group), 'w': where, 'q': round(q, 1), 's': round(b.size, 1), 'b': int(all(s.bold for s in b.segs)), 'x': box})
+        else:
+            for p in _split(b):
+                p['x'] = _place(p.pop('segs'), page)
+                out.append(p)
+    return _run_on(out)
+
+
+def _place(b, page):
+    """Where it stands on the page, in thousandths from the upper left corner."""
+    if not isinstance(b, Block):
+        b = Block(b)
+    turn = b.segs[0].bits[0].turn
+    x0, x1, y0, y1 = b.x0, b.x1, b.low, b.top
+    if turn:
+        # back from the direction of the text to the page
+        c, d = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        pts = [(x * c - y * d, x * d + y * c) for x in (x0, x1) for y in (y0, y1)]
+        x0, x1, y0, y1 = min(p[0] for p in pts), max(p[0] for p in pts), min(p[1] for p in pts), max(p[1] for p in pts)
+    w, h = page.width or 1, page.height or 1
+    return [max(0, min(1000, int(round(v)))) for v in (1000 * x0 / w, 1000 * (h - y1) / h, 1000 * x1 / w, 1000 * (h - y0) / h)]
+
+
+def _kept(table):
+    """A table ready to be kept: a cell that only repeats its neighbour is a list."""
+    return [[c[0] if c[2] or not c[0] else [c[0]] for c in row] for row in table]
+
+
+def _split(block):
+    """Paragraphs, points of a list and lines of a block of lines with the same distance."""
+    segs = block.segs
+    left, right = min(s.x0 for s in segs), max(s.x1 for s in segs)
+    size = block.size
+    n = len(segs)
+    centred = n >= 2 and sum(1 for s in segs if abs((s.x0 + s.x1) / 2 - (left + right) / 2) < 0.7 * size) >= 0.8 * n and sum(1 for s in segs if s.x0 > left + 0.8 * size) >= 0.4 * n
+    inset = sum(1 for s in segs if s.x0 > left + 0.7 * size)
+    hanging = n >= 4 and inset > 0.5 * n and segs[0].x0 <= left + 0.7 * size
+    groups, marks = [[segs[0]]], [bool(_item(segs[0].text))]
+    for a, b in zip(segs, segs[1:]):
+        item = _item(b.text)
+        cut = False
+        if item and (marks[-1] or a.x1 + _word(b) + 0.35 * a.size < right or a.text[-1:] in '.:;!?'):
+            cut = True
+        elif a.bold != b.bold and len(a.text) > 1 and len(b.text) > 1 and (a.text[-1:] not in ',-(' and not b.text[:1].islower()):
+            cut = True
+        elif centred:
+            cut = False
+        elif marks[-1]:
+            first = groups[-1][0]
+            text_at = first.x0 + _mark_width(first)
+            cut = b.x0 < text_at - 0.9 * size and b.x0 <= first.x0 + 0.5 * size and _ends(a, b, right) and len(groups[-1]) > 1
+            cut = cut or _ends(a, b, right) and a.text[-1:] in '.!?' and b.text[:1].isupper() and abs(b.x0 - first.x0) < 0.5 * size
+        elif hanging:
+            cut = b.x0 <= left + 0.7 * size and a.x0 > left + 0.7 * size or b.x0 <= left + 0.7 * size and _ends(a, b, right)
+        else:
+            inward = b.x0 > a.x0 + 0.7 * size and b.x0 > left + 0.7 * size and b.x0 < left + 6 * size
+            cut = _ends(a, b, right) or inward and (a.text[-1:] in '.!?:"“”»)' or not b.text[:1].islower())
+        if cut:
+            groups.append([b])
+            marks.append(bool(item))
+        else:
+            groups[-1].append(b)
+    out = []
+    plain = [g for g, m in zip(groups, marks) if not m]
+    # many short lines that do not fill their place: they stay lines
+    if len(plain) == len(groups) and n >= 2 and (centred and not _prose(segs) and max(len(s.text) for s in segs) < 70 or len(groups) >= 2 and sum(1 for g in groups if len(g) == 1) >= 0.7 * len(groups) and (right - left) < 45 * size and len({s.bold for s in segs}) == 1):
+        if not (centred and n <= 3 and all(s.size == segs[0].size for s in segs)):
+            return [{'k': 'l', 't': '\n'.join(s.text for s in segs), 's': round(size, 1), 'b': int(all(s.bold for s in segs)), 'segs': segs}]
+    for g, m in zip(groups, marks):
+        text = _paragraph([s.text for s in g])
+        if m:
+            hit = _ITEM.match(text)
+            mark = hit[0].strip()
+            out.append({'k': 'i', 'm': mark, 't': text[hit.end():].strip(), 'd': 0, 'at': round(g[0].x0 / size, 1), 's': round(max(s.size for s in g), 1), 'b': int(all(s.bold for s in g)), 'n': len(g), 'segs': g})
+        else:
+            out.append({'k': 'p', 't': text, 's': round(max(g, key=lambda s: len(s.text)).size, 1), 'b': int(all(s.bold for s in g)), 'n': len(g), 'segs': g})
+    return [p for p in out if p['t']]
+
+
+def _item(text):
+    """Does the line begin with a bullet or a number of a list?"""
+    m = _ITEM.match(text)
+    return bool(m and m.end() < len(text) and not re.match(r'\d{1,2}\.\s*\d', text))
+
+
+def _mark_width(seg):
+    m = _ITEM.match(seg.text)
+    if not m or len(seg.bits) < 2:
+        return 0
+    n = 0
+    for b in seg.bits:
+        if n >= len(m[0].strip()):
+            return b.x0 - seg.x0
+        n += len(b.text)
+    return 0
+
+
+def _ends(up, down, right):
+    """Did the upper line end although the next word still had room?"""
+    return up.x1 + _word(down) + 0.45 * up.size < right
+
+
+def _run_on(out):
+    """A sentence that goes on in the next column is one paragraph; the depth of points in a list."""
+    done = []
+    for p in out:
+        last = done[-1] if done else None
+        if last and p['k'] == 'p' and last['k'] in 'pi' and p['t'][:1].islower() and last['t'][-1:] not in '.!?:;"“”»)' and abs(p['s'] - last['s']) < 0.12 * p['s'] and p['b'] == last['b'] and last['n'] >= 2 and p['n'] >= 2:
+            last['t'] = join(last['t'], p['t'])
+            last['n'] += p['n']
+            continue
+        done.append(p)
+    marks = [p for p in done if p['k'] == 'i']
+    if marks:
+        # points that begin further to the right belong below the ones before
+        stack = []
+        before = None
+        for p in done:
+            if p['k'] != 'i':
+                if p['k'] in 'pt' and before is not None and p.get('n', 0) > 1:
+                    stack = []
+                continue
+            at = p.pop('at')
+            while stack and at < stack[-1] - 0.7:
+                stack.pop()
+            if not stack or at > stack[-1] + 0.7 and at < stack[-1] + 12:
+                stack.append(at)
+            elif at > stack[-1] + 0.7:
+                stack = [at]
+            p['d'] = len(stack) - 1
+            before = p
+    return done
+
+
+# ---- what can only be seen when all pages are known ---------------------------------------------------------------------------------
+_SHAPE = re.compile(r'\d+')
+_NUMBERED = re.compile(r'(?:§\s*\d+[a-z]?|(?:kapitel|chapter|teil|part|abschnitt|section|anhang|appendix|anlage|artikel|art\.|article)\s+[\dIVXA-Z]+|\d{1,2}(?:\.\d{1,2}){0,3}\.?|[A-Z]\.|[IVX]{1,4}\.)\s+\S', re.I)
+
+
+def _shape(text):
+    """The text of a running head without its numbers, so that "Page 3" and "Page 4" are the same."""
+    return _SHAPE.sub('#', text.lower()).replace(' ', '').replace('\n', '')
+
+
+def settle(pages):
+    """pages: [[part, …], …] of a whole document, in order. Decides what is a running head and what is a heading; changes the parts in place."""
+    seen, sizes = {}, {}
+    for n, page in enumerate(pages):
+        for p in page:
+            if p['k'] == 'e' and p['w'] != 'side':
+                seen.setdefault((_shape(p['t']), p['w']), []).append(n)
+            elif p['k'] in 'pli':
+                k = p.get('s', 0), p.get('b', 0)
+                sizes[k] = sizes.get(k, 0) + len(p['t'])
+    many = len(pages)
+    for page in pages:
+        for p in page:
+            if p['k'] == 'e' and p['w'] != 'side':
+                twins = len(seen[_shape(p['t']), p['w']])
+                q = p['q'] + (3 if twins >= 3 or twins == 2 and many <= 12 else 0)
+                if q < 1.5:
+                    p['k'], p['n'] = 'p', p['t'].count('\n') + 1
+                    p['t'] = p['t'].replace('\n', ' ')
+    if not sizes:
+        return pages
+    total = {}
+    for (s, b), n in sizes.items():
+        total[s] = total.get(s, 0) + n
+    body = max(total, key=total.get)
+    heavy = sizes.get((body, 1), 0) > sizes.get((body, 0), 0)          # the whole text is bold: then bold says nothing
+    found = []
+    for page in pages:
+        for i, p in enumerate(page):
+            if p['k'] in 'pl' and _heading(p, page, i, body, heavy):
+                found.append(p)
+    # the sizes of the headings, from the largest down, as levels
+    steps = []
+    for v in sorted({p['s'] for p in found if p['s'] >= 1.1 * body}, reverse=True):
+        if not steps or v < 0.93 * steps[-1]:
+            steps.append(v)
+    for p in found:
+        if p['s'] >= 1.1 * body:
+            level = 1 + next((i for i, v in enumerate(steps) if p['s'] >= 0.93 * v), len(steps) - 1)
+        else:
+            level = 1 + len(steps)
+        m = re.match(r'(\d{1,2}(?:\.\d{1,2})+)', p['t'])
+        if m and level > len(steps):
+            level = max(level, m[1].count('.') + 1)
+        p['k'], p['d'] = 'h', min(4, max(1, level))
+        p['t'] = p['t'].replace('\n', ' ')
+    return pages
+
+
+def _heading(p, page, i, body, heavy):
+    """Does this short text stand above other text like a heading?"""
+    t = p['t']
+    if not 1 < len(t) <= 180 or p.get('n', 1) > 4 or not any(c.isalpha() for c in t) or t[-1:] in ',;' or t.count('\n') > 2:
+        return False
+    big = p['s'] / body
+    if t[-1:] == '.' and len(t.split()) > 5 and big < 1.35:
+        return False
+    after = next((q for q in page[i + 1:] if q['k'] != 'e'), None)
+    if big >= 1.12:
+        return big >= 1.35 or len(t) <= 120
+    if big < 0.95 or after is None:
+        return False
+    if p['b'] and not heavy:
+        return len(t) <= 110 and (after['k'] != 'p' or not after.get('b') or len(after['t']) > 1) and not (t[-1:] == ':' and len(t) < 25)
+    return bool(_NUMBERED.match(t)) and len(t) <= 90 and after['k'] in 'pilt' and t[-1:] not in '.:' and (t.isupper() or len(after['t'] if 't' in after else '') > 60)
+
+
 # ---- as text ------------------------------------------------------------------------------------------------------------------
 def table_text(table):
-    """A table as rows of "| a | b |"."""
+    """A table as rows of "| a | b |"; a cell that is a list repeats its neighbour."""
     out = []
+    wide = max(len(row) for row in table)
     for i, row in enumerate(table):
-        out.append('| ' + ' | '.join(c[0].replace('|', '¦').replace('\n', ' ').strip() for c in row) + ' |')
+        cells = [(c[0] if isinstance(c, (list, tuple)) else c).replace('|', '¦').replace('\n', ' ').strip() for c in row] + [''] * (wide - len(row))
+        out.append('| ' + ' | '.join(cells) + ' |')
         if i == 0:
-            out.append('|' + ' --- |' * len(row))
+            out.append('|' + ' --- |' * wide)
     return '\n'.join(out)
 
 
-def markdown(blocks):
-    out = []
-    for b in blocks:
-        if b.kind == 'table':
-            out.append(table_text(b.data))
+def text(page, edges=True):
+    """The parts of a page as Markdown."""
+    out, last = [], ''
+    for p in page:
+        k = p['k']
+        if k == 'e':
+            if not edges:
+                continue
+            t = p['t'].replace('\n', '  \n')
+        elif k == 'h':
+            t = '#' * p['d'] + ' ' + p['t']
+        elif k == 'l':
+            t = p['t'].replace('\n', '  \n')
+        elif k == 'i':
+            m = p['m']
+            t = '   ' * p['d'] + ('- ' if _BULLET.match(m) and m not in '☐☑☒✓✔✗' else '- ' + m + ' ' if _BULLET.match(m) else m + ' ') + p['t']
+        elif k == 't':
+            t = table_text(p['r'])
         else:
-            out.append(_paragraph([s.text for s in b.segs]))
-    return '\n\n'.join(t for t in out if t)
+            t = p['t']
+        if out:
+            out.append('\n' if k == 'i' and last == 'i' else '\n\n')
+        out.append(t)
+        last = k
+    return ''.join(out)
