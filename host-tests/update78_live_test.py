@@ -801,6 +801,12 @@ def bridge():
     ok(last['origin'] == 'Local tool · GENESIS live data · Open-Meteo', 'it stands in the chat with its origin: %s' % last['origin'])
     turn = {'incomplete': False, 'problem': '', 'question': 'Wetter morgen', 'answer': last['answer'], 'origin': last['origin']}
     ok(b._context_eligible(turn) and not b._context_eligible({**turn, 'answer': 'x' * 901}), 'a short answer helps with the next question, a long list does not')
+    for line in YES.splitlines():                                     # no other tool takes them: the main window looks after "ask" whether a service knows it
+        kind, lang, text = line.split('|', 2)
+        b.set_language(lang)
+        r = call('ask', text=text)
+        ok(r.get('needs_model') or r.get('research_action') == 'search', 'another tool answers %s: %s' % (text, str(r)[:200]))
+    b.set_language('de')
     can = call('ask', text='Was kannst du?')['answer']
     ok('Genaue Live-Daten direkt bei der Quelle' in can and 'noch ist keins geladen: Gedächtnis → Offline-Wissen' in can and 'Web an sein' not in can, 'she names both abilities: %s' % can[:900])
     b._core.put_setting('online', '0')
