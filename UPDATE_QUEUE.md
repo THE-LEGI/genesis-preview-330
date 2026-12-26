@@ -271,7 +271,10 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 7. Her own page "Gen": what she does and why, her needs, thoughts, switches, abilities, exams and growth.
 8. She works on her own at any time down to 20 % battery, writes first when she has something, and can be answered from the notice.
 9. The app starts in English. German appears only when the owner chooses it.
-- When Gen is not sure about a fact she says so, looks it up by herself, tells plainly whether her first answer was right or wrong, and keeps the right fact with its source.
+10. When Gen is not sure about a fact she says so, looks it up by herself, tells plainly whether her first answer was right or wrong, and keeps the right fact with its source.
+11. Copies of my memory: one window makes, checks and brings back copies; a daily copy goes to the memory card, opens on another phone with the passphrase, and can also go to a folder of your own that stays after an uninstall.
+12. Memory card: a new window shows the free room and what lies where, and moves the big files with real progress.
+13. New start and lock screen: her living face, a button to show the passphrase, the language choice, and an earlier memory can be brought back from the card at once.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.

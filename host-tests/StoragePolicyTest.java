@@ -28,6 +28,10 @@ public class StoragePolicyTest {
   File dir=java.nio.file.Files.createTempDirectory("storage-policy").toFile(),picked=new File(dir,"picked.gvault");if(dir.getUsableSpace()>StoragePolicy.RESERVE+size*2){StoragePolicy.bring(zeros(size),picked,()->false);ok(picked.length()==size);}
   rejects(()->StoragePolicy.bring(zeros(size),picked,()->true));ok(!picked.exists());rejects(()->StoragePolicy.bring(zeros(0),picked,()->false));ok(!picked.exists());rejects(()->StoragePolicy.bring(null,picked,()->false));ok(!picked.exists());
   InputStream broken=new InputStream(){int left=3;public int read()throws IOException{if(left--<0)throw new IOException("gone");return 7;}};rejects(()->StoragePolicy.bring(broken,picked,()->false));ok(!picked.exists());ok(dir.delete());
+  // Update 78: in the owner's own folder she only ever tidies away her own older copies
+  java.util.List<String> there=new java.util.ArrayList<>(java.util.Arrays.asList("gen-20261201-080000-aaaaaa.gvault","holiday.jpg","gen-20261224-080000-cccccc.gvault","Gen-2026-12-01.gvault","gen-20261210-080000-bbbbbb.gvault","gen-20261225-080000-dddddd.gvault","gen-20261225-080000-dddddd.gvault.part","GENESIS-1a2b3c4d-0123456789abcdef.gvault"));
+  ok(StoragePolicy.ownCopy("gen-20261225-080000-dddddd.gvault"));for(String other:new String[]{"Gen-2026-12-01.gvault","gen-20261225-080000-dddddd.gvault.part","holiday.jpg","../gen-20261225-080000-dddddd.gvault","GENESIS-1a2b3c4d-0123456789abcdef.gvault",null})ok(!StoragePolicy.ownCopy(other));
+  ok(StoragePolicy.older(there,3).equals(java.util.Collections.singletonList("gen-20261201-080000-aaaaaa.gvault")));ok(StoragePolicy.older(there,4).isEmpty()&&StoragePolicy.older(there,9).isEmpty());ok(StoragePolicy.older(there,1).size()==3&&!StoragePolicy.older(there,1).contains("gen-20261225-080000-dddddd.gvault"));ok(there.size()==8);
   System.out.println(n+" storage policy checks passed");
  }
 }

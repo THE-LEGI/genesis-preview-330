@@ -188,6 +188,19 @@ def restore(core,root,name,current_version=''):
     finally:plain.unlink(missing_ok=True)
     return {'restored':name,'safety':safety['name'] if safety and 'name' in safety else ''}
 
+def restore_from(core,root,path,current_version=''):
+    """Update 78: the same with a copy of this kind that lies somewhere else, for example on the memory card. It is brought here for that moment."""
+    path=pathlib.Path(path);name=path.stem
+    if path.suffix!='.gsnap' or not NAME.match(name) or path.is_symlink() or not path.is_file() or _meta(path) is None:raise ValueError('Backup not found.')
+    here=folder(root)/path.name
+    if here.exists():return restore(core,root,name,current_version)
+    if shutil.disk_usage(folder(root)).free<path.stat().st_size*4+32*1024*1024:raise ValueError('Not enough free storage to restore safely.')
+    try:
+        shutil.copyfile(path,here);shutil.copyfile(path.with_suffix('.json'),here.with_suffix('.json'))
+        return restore(core,root,name,current_version)
+    finally:
+        here.unlink(missing_ok=True);here.with_suffix('.json').unlink(missing_ok=True)
+
 def version_marker(root):
     try:
         raw=(folder(root)/'last-version').read_text().strip()

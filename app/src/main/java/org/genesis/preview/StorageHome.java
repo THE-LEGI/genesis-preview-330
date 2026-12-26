@@ -19,6 +19,10 @@ final class StorageHome {
     static final String[] BIG = {"picture-models", "genesis-media", "languages"};
     static final String COPIES = "memory-copies", SCREEN = "screen-inbox";
 
+    /** Update 78: a copy of her memory on the card every day. As long as nobody has chosen, it goes with the choice for the files. */
+    static boolean daily(Context c) { return c.getSharedPreferences(PREF, 0).getBoolean("daily", wanted(c)); }
+    static void daily(Context c, boolean on) { c.getSharedPreferences(PREF, 0).edit().putBoolean("daily", on).apply(); }
+
     static final long QUIET_LIMIT = 200L * 1024 * 1024;
     interface Progress { void update(long done, long total); }
     /** Large data still on the phone although the card is chosen. */

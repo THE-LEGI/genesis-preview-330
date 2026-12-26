@@ -22,9 +22,7 @@ final class UiGerman {
         put("Current owner passphrase", "Aktuelle Eigentümer-Passphrase");
         put("New owner passphrase", "Neue Eigentümer-Passphrase");
         put("Repeat passphrase", "Passphrase wiederholen");
-        put("Import your existing GENESIS or start fresh", "Bestehende GENESIS importieren oder neu beginnen");
-        put("Import encrypted backup", "Verschlüsselte Sicherung importieren");
-        put("Create new installation", "Neue Installation erstellen");
+        put("Create new installation", "Neu anfangen");
         put("Retry startup", "Start erneut versuchen");
         put("Web off", "Web aus");
         put("Web allowed", "Web erlaubt");

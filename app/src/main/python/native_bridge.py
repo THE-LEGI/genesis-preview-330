@@ -818,10 +818,22 @@ def _command(command,payload):
                 _other_data(protect=False);return json.dumps({**_status(),**result})
             if command=='copies':
                 # Update 78: copies of her memory in a folder (the memory card), and data that a restore has replaced. Works before anything is unlocked or created: only names, dates and sizes.
-                return json.dumps({'copies':backup.copies(backup._folder(data['folder']),_core) if data.get('folder') is not None else [],'replaced':backup.replaced(_root),**({'ready':backup.ready(_core)} if _unlocked else {})})
+                return json.dumps({'copies':backup.copies(backup._folder(data['folder']),_core) if data.get('folder') is not None else [],'replaced':backup.replaced(_root),'updates':len(snapshot.listing(_root)),**({'ready':backup.ready(_core)} if _unlocked else {})})
+            if command=='copy_check':
+                # Update 78: opens a copy for a test. One that was made with the passphrase of today needs no typing. All the work runs when the lock is free again.
+                _auth();folder,name=backup._folder(data.get('folder')),data.get('name')
+                if not isinstance(name,str) or not (backup.NAME.fullmatch(name) or name.endswith('.gsnap') and snapshot.NAME.match(name[:-6])):raise ValueError('Choose a listed backup.')
+                _rest[threading.get_ident()]=backup.test(_core,_root,folder/name,data.get('password'));return json.dumps({})
             if command=='copy_restore':
                 # Update 78: a copy becomes her memory. On a phone without data like an import; otherwise only unlocked, and the present data is kept whole beside it.
                 folder,name=backup._folder(data.get('folder')),data.get('name')
+                if isinstance(name,str) and name.endswith('.gsnap'):
+                    # The older kind on the card: it opens only here, and the present data becomes such a copy on the phone first.
+                    if data.get('confirmed') is not True:raise ValueError('Confirm the restore first.')
+                    _action_owner_auth(data)
+                    if data.get('replace') is not True:raise ValueError('Existing data cannot be replaced.')
+                    result=snapshot.restore_from(_core,_root,folder/name,_core.VERSION)
+                    _other_data(protect=False);return json.dumps({**_status(),**result})
                 if not isinstance(name,str) or not backup.NAME.fullmatch(name):raise ValueError('Choose a listed backup.')
                 if data.get('confirmed') is not True:raise ValueError('Confirm the restore first.')
                 if _status()['has_data']:

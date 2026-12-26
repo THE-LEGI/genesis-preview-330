@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
     /** Update 47: the passphrase was typed correctly once since unlocking, so action dialogs stop asking until she is locked. */
     private volatile boolean actionSessionOk;
     /** Update 78: everything she does on her own beside the open window goes through GenSide, the same loop as behind other apps. Only with the owner's switch. */
-    private volatile boolean selfStudy;private boolean leftOver;private GenSide side;private GenWindows windows;private MemoryWindows memories;private LifeWindows life;private GenPage genPage;private android.widget.ScrollView genScroll;
+    private volatile boolean selfStudy;private boolean leftOver;private GenSide side;private GenWindows windows;private MemoryWindows memories;private LifeWindows life;private StoreWindows store;private GenPage genPage;private android.widget.ScrollView genScroll;
     /** Update 73: the visible notice is up, so she may go on while Gen is in the background (still in the list of open apps). */
     private boolean studyStandby;
     /** Update 73: an unsent text in the chat box does not hold her back. She only waits while the owner is typing right now (last key under a minute ago, Gen on screen), so the keyboard is not taken away mid-word. */
@@ -716,7 +716,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,i)-> { root.setPadding(dp(18), i.getSystemWindowInsetTop()+dp(12), dp(18), i.getSystemWindowInsetBottom()+dp(10)); return i; });
         root.requestApplyInsets();
         status.setOnClickListener(v->{if(!hostReady&&!busy)initialize();});
-        side=new GenSide(this,sideHost());final LifeWindows.Host place=windowsHost();windows=new GenWindows(place);memories=new MemoryWindows(place);life=new LifeWindows(place,memories);
+        side=new GenSide(this,sideHost());final StoreWindows.Host place=windowsHost();windows=new GenWindows(place);memories=new MemoryWindows(place);life=new LifeWindows(place,memories);store=new StoreWindows(place);
         initialize();
         try{UpdateJob.ensureScheduled(this);PendingBuildJob.ensure(this);AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}
     }
@@ -832,14 +832,14 @@ public class MainActivity extends Activity {
     private JSONObject call(String cmd,JSONObject payload) throws Exception {
         switch(cmd){case "free_auto_chat":case "free_auto_setting":case "development_job":case "workspace_auto_chat":case "workspace_auto_setting":case "workspace_chat":case "nexus_connect":case "nexus_tools":case "nexus_invoke":case "nexus_openai":
             if(!resumed||deviceLocked())return new JSONObject().put("error","Open GENESIS and confirm again.");break;
-        case "authorize_local_action":case "verify_owner":case "convenience_mode":case "app_password_mode":case "cloud_key":case "cloud_remove":case "cloud_enable":case "cloud_research":case "recall_enable":case "research_online":case "research":case "learn":case "read_public":case "deep_research":case "deep_learn":case "chat_research":case "export_backup":case "verify_backup":case "unlock":case "pre_update_restore":case "check_passphrase":
+        case "authorize_local_action":case "verify_owner":case "convenience_mode":case "app_password_mode":case "cloud_key":case "cloud_remove":case "cloud_enable":case "cloud_research":case "recall_enable":case "research_online":case "research":case "learn":case "read_public":case "deep_research":case "deep_learn":case "chat_research":case "export_backup":case "verify_backup":case "unlock":case "pre_update_restore":case "check_passphrase":case "copy_check":case "copy_restore":case "copy_undo":case "copy_drop":
             if(deviceLocked())return new JSONObject().put("error","Unlock your phone and confirm again.");break;
         }
         String code=Lang.code();if(!code.equals(bridgeLanguage)){bridge.callAttr("set_language",code);bridgeLanguage=code;}
         JSONObject answer=new JSONObject(bridge.callAttr("dispatch",cmd,payload.toString()).toString());
         // Update 47: once per session. A correct passphrase opens the session; a refused empty one closes it again, so the next dialog asks.
         if(answer.has("action_password_session"))actionSessionOk=answer.optBoolean("action_password_session");
-        else if(!answer.has("error")&&!payload.optString("password").isEmpty())actionSessionOk=true;
+        else if(!answer.has("error")&&!payload.optString("password").isEmpty()&&!cmd.equals("copy_check"))actionSessionOk=true;// a copy may have another passphrase
         else if(answer.has("error")&&payload.has("password")&&payload.optString("password").isEmpty()&&answer.optString("error").startsWith("Passphrase"))actionSessionOk=false;
         return answer;
     }
@@ -1059,19 +1059,8 @@ public class MainActivity extends Activity {
         if(!unlocked||busy||!allowInstall())return;IMPORT_CANCELLED.set(false);
         submit(()->{File f=null;try{f=RemoteUpdates.prepareInstall(this,updateDir(),IMPORT_CANCELLED::get);return new JSONObject().put("name",f.getName()).put("version",UpdateInstaller.validate(this,f));}catch(Exception e){if(f!=null)f.delete();return new JSONObject().put("error",e instanceof IOException?e.getMessage():"Verified update unavailable. Download again.");}},r->{if(BuildSubmit.pending(this)>0&&r.optString("version").equals(BuildSubmit.prefs(this).getString("target","")))launchVerifiedInstaller(r.optString("name"),r.optString("version"));else confirmUpdate(r.optString("name"),r.optString("version"));});stop.setVisibility(View.VISIBLE);
     }
-    private void chooseBackup(){
-        if(!unlocked)return;new PrivateDialogBuilder(this).setTitle("Export encrypted backup").setMessage("Save a verified, passphrase-protected copy of your knowledge and conversations before installing. Models and GitHub credentials are excluded. Keep your owner passphrase to restore.").setNegativeButton("Cancel",null).setPositiveButton("Choose location",(d,w)->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/octet-stream");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"GENESIS-backup.gvault");try{startActivityForResult(i,97);}catch(RuntimeException e){error("File picker unavailable.");}}).show();
-    }
-    private void exportBackup(Uri uri){
-        if(!hostReady){error("GENESIS is not ready. Choose the backup location again.");return;}
-        EditText pw=input("Owner passphrase",true);AlertDialog backupDialog=new PrivateDialogBuilder(this).setTitle("Verify and encrypt backup").setMessage("Your owner passphrase also encrypts this backup.").setView(pw).setNegativeButton("Cancel",null).setPositiveButton("Export",(d,w)->{String pass=pw.getText().toString();pw.setText("");IMPORT_CANCELLED.set(false);submit(()->{
-            File f=new File(new File(getFilesDir(),"genesis-preview"),"native-backup.gvault");
-            try{JSONObject current=call("status",new JSONObject());if(!current.optBoolean("unlocked")){JSONObject auth=call("unlock",args("password",pass));if(auth.has("error"))return auth;}
-                JSONObject r=call("export_backup",args("password",pass).put("confirmed",true));if(r.has("error"))return r;if(IMPORT_CANCELLED.get())throw new IOException("Cancelled.");StoragePolicy.Result written;try(InputStream in=new FileInputStream(f);OutputStream out=getContentResolver().openOutputStream(uri,"w")){if(out==null)throw new IOException("Destination unavailable");written=StoragePolicy.transfer(in,out,StoragePolicy.VAULT_LIMIT,IMPORT_CANCELLED::get,()->true);}try(InputStream read=getContentResolver().openInputStream(uri)){if(!written.matches(StoragePolicy.transfer(read,null,written.size,IMPORT_CANCELLED::get,()->true)))throw new IOException("Read-back verification failed");}return call("status",new JSONObject());}
-            catch(IOException|RuntimeException e){return new JSONObject().put("error","Backup export or read-back verification incomplete. Inspect the destination, remove any partial file and retry. The live vault is unchanged.");}finally{f.delete();}
-        },r->{render(r);status.setTextColor(secondary());status.setText("Verified encrypted backup saved.");});stop.setVisibility(View.VISIBLE);}).create();
-        if(backupDialog.getWindow()!=null)backupDialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);backupDialog.show();
-    }
+    /** Everything about copies of her memory is in one window. */
+    private void chooseBackup(){if(unlocked)store.copies();}
     private void pickUpdate(){
         if(!unlocked||busy)return;
         if(!allowInstall())return;
@@ -1303,27 +1292,6 @@ public class MainActivity extends Activity {
     }
     private void developmentMenu(){if(!unlocked)return;new PrivateDialogBuilder(this).setTitle("Development charter · 1.0").setItems(new String[]{"Mission & 24 disciplines","Review a proposed improvement"},(d,i)->{if(i==0)submit(()->call("development_charter",new JSONObject()),r->showDevelopmentReport("Development charter",r));else{EditText proposal=input("Describe the proposed change",false);new PrivateDialogBuilder(this).setTitle("Review improvement · local only").setView(proposal).setNegativeButton("Cancel",null).setPositiveButton("Review",(p,w)->{String value=proposal.getText().toString().trim();proposal.setText("");submit(()->call("improvement_review",args("text",value)),r->showDevelopmentReport("Improvement review · not approved",r));}).show();}}).setNegativeButton("Close",null).show();}
     private void showDevelopmentReport(String title,JSONObject result){TextView content=label(result.optString("answer"),15);content.setTextIsSelectable(true);content.setPadding(dp(18),dp(8),dp(18),dp(8));ScrollView reader=new ScrollView(this);reader.addView(content);new PrivateDialogBuilder(this).setTitle(title).setView(reader).setPositiveButton("Close",null).show();}
-    private void storageMenu(){
-        if(!unlocked||deviceLocked())return;
-        submit(()->new JSONObject().put("answer",StorageArchive.report(this)),r->{
-            String[] options={"Storage capacity & status","Choose dedicated SD-card folder","Create verified encrypted vault backup","Archive a public resource / model file","Export encrypted backup to another provider","Verify an encrypted backup","Disconnect SD folder (keep files)","Inspect archive inventory",Lang.t("Backups from before updates","Sicherungen vor Updates")};
-            // Update 46: backups and free space in plain words; the separate SD-card archive shows in developer mode.
-            final boolean all=developerMode();final int[] simple={0,2,4,5,8};
-            final String[] plain={Lang.t("Free space and status","Freier Platz und Status"),Lang.t("Make an encrypted backup","Verschlüsselte Sicherung anlegen"),Lang.t("Save a backup somewhere else","Sicherung woanders speichern"),Lang.t("Check a backup","Eine Sicherung prüfen"),Lang.t("Backups from before updates","Sicherungen vor Updates")};
-            new PrivateDialogBuilder(this).setTitle(Lang.t("Storage & backups","Speicher & Sicherungen")).setItems(all?options:plain,(d,pick)->{
-                final int i=all?pick:simple[pick];
-                switch(i){case 0:toolResult(r,"Storage capacity");break;
-                case 1:storagePicker(470,true);break;
-                case 2:storageAction(null,0,0);break;
-                case 3:storagePicker(471,false);break;
-                case 4:Intent export=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"GENESIS-backup.gvault");try{startActivityForResult(export,97);}catch(RuntimeException e){error("Backup destination picker unavailable.");}break;
-                case 5:storagePicker(472,false);break;
-                case 6:storageAction(null,0,4);break;
-                case 7:IMPORT_CANCELLED.set(false);submit(()->{try{return new JSONObject().put("answer",StorageArchive.inventory(this,IMPORT_CANCELLED::get));}catch(IOException|RuntimeException ex){return new JSONObject().put("error","Archive listing unavailable. Reconnect the SD folder or retry.");}},result->toolResult(result,"SD archive inventory"));stop.setVisibility(View.VISIBLE);break;
-                case 8:preUpdateBackups();break;}
-            }).setNegativeButton("Close",null).show();
-        });
-    }
     /** Update 30: fingerprint, face or phone PIN instead of typing the passphrase (Android Keystore). */
     private void biometricUnlock(){
         if(unlocked||!hostReady||closed||!BiometricVault.enrolled(this))return;
@@ -1354,70 +1322,6 @@ public class MainActivity extends Activity {
                     if(ok!=null){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Quick unlock is set up.","Schnell-Entsperrung ist eingerichtet."));}
                     else if(problem!=null&&!problem.isEmpty())error(problem);}));
             }).show();
-    }
-    /** Update 30: list the automatic encrypted copies made before updates and restore one (undoable). */
-    private void preUpdateBackups(){
-        if(!hostReady||deviceLocked()){error(Lang.t("Unlock your phone and try again.","Entsperre das Telefon und versuche es erneut."));return;}
-        submit(()->call("pre_update_list",new JSONObject()),r->{
-            org.json.JSONArray list=r.optJSONArray("snapshots");
-            if(list==null||list.length()==0){new PrivateDialogBuilder(this).setTitle(Lang.t("Backups from before updates","Sicherungen vor Updates")).setMessage(Lang.t("No backups yet. GENESIS saves an encrypted copy of your data automatically before every update and on the first start of a new version.","Noch keine Sicherungen. GENESIS speichert vor jedem Update und beim ersten Start einer neuen Version automatisch eine verschlüsselte Kopie deiner Daten.")).setPositiveButton("OK",null).show();return;}
-            String[] items=new String[list.length()];java.text.DateFormat format=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT);
-            for(int i=0;i<list.length();i++){JSONObject x=list.optJSONObject(i);if(x==null)x=new JSONObject();String reason=x.optString("reason");
-                String why="update".equals(reason)?Lang.t("before update to ","vor Update auf ")+x.optString("to_version"):"migration".equals(reason)?Lang.t("first start of ","erster Start von ")+x.optString("to_version"):Lang.t("before a restore","vor einer Wiederherstellung");
-                items[i]=format.format(new java.util.Date(x.optLong("created")*1000L))+" · "+why+" · "+Math.max(1,x.optLong("bytes")/(1024*1024))+" MB";}
-            new PrivateDialogBuilder(this).setTitle(Lang.t("Restore a backup","Sicherung wiederherstellen")).setItems(items,(d,i)->confirmPreUpdateRestore(list.optJSONObject(i),items[i])).setNegativeButton(Lang.t("Close","Schließen"),null).show();
-        });
-    }
-    private void confirmPreUpdateRestore(JSONObject snapshot,String label){
-        if(snapshot==null)return;
-        EditText pass=unlocked?actionPassword():input(Lang.t("Owner passphrase of that backup","Eigentümer-Passphrase dieser Sicherung"),true);
-        if(!unlocked&&android.os.Build.VERSION.SDK_INT>=26)pass.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Restore this backup?","Diese Sicherung wiederherstellen?"))
-            .setMessage(label+"\n\n"+Lang.t("Your current data is saved as a new backup first, so you can undo this. GENESIS locks afterwards.","Deine aktuellen Daten werden vorher als neue Sicherung gespeichert, du kannst das also rückgängig machen. GENESIS wird danach gesperrt."))
-            .setView(pass).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Restore","Wiederherstellen"),(d,w)->{String p=pass.getText().toString();pass.setText("");
-                submit(()->call("pre_update_restore",new JSONObject().put("name",snapshot.optString("name")).put("password",p).put("confirmed",true)),r->{
-                    releaseModel();render(r);
-                    submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),x->{render(x);status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Backup restored.","Sicherung wiederhergestellt."));});});
-            }).show();
-    }
-    private void storagePicker(int request,boolean folder){
-        if(!unlocked||busy||deviceLocked())return;
-        Intent i=new Intent(folder?Intent.ACTION_OPEN_DOCUMENT_TREE:Intent.ACTION_OPEN_DOCUMENT);
-        if(folder)i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
-        else i.setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
-        try{startActivityForResult(i,request);}catch(RuntimeException e){error("Storage picker unavailable. Retry from GENESIS.");}
-    }
-    private void storageAction(Uri uri,int flags,int action){
-        if(!hostReady||deviceLocked()){error("Unlock GENESIS and retry the storage action.");return;}
-        String[] titles={"Create encrypted vault backup","Authorize SD-card folder","Archive public resource","Verify encrypted vault backup","Disconnect SD-card folder"};
-        String[] messages={"Creates a new encrypted snapshot; verifies the copy by reading it back. Existing backups and live data are not changed. The native vault backup remains limited to 32 MiB plus format overhead.","Choose a dedicated subfolder on a mounted removable SD card. GENESIS retains read/write permission to this folder only. No files are moved.","Only archive non-sensitive public files, such as trusted model weights or public documents. This copy is NOT encrypted. It will be read back and checked; source stays unchanged. Up to 16 GiB, subject to card filesystem limits. No automatic execution or model activation.","Enter the backup passphrase (also the current owner passphrase). Read-only authentication and integrity check; never restores over live data.","Revoke saved folder access. All existing files are retained. You can reconnect later."};
-        EditText pw=(action==0||action==3)?input("Owner passphrase",true):actionPassword();
-        new PrivateDialogBuilder(this).setTitle(titles[action]).setMessage(messages[action]).setView(pw).setNegativeButton("Cancel",null).setPositiveButton("Authorize",(d,w)->{
-            String pass=pw.getText().toString();pw.setText("");if(deviceLocked()||busy)return;IMPORT_CANCELLED.set(false);
-            submit(()->{
-                JSONObject auth=call("authorize_local_action",args("password",pass).put("confirmed",true));if(auth.has("error"))return auth;
-                if(IMPORT_CANCELLED.get())return new JSONObject().put("error","Storage action cancelled.");
-                File host=new File(getFilesDir(),"genesis-preview");String result;
-                try{
-                    if(action==1){StorageArchive.select(this,uri,flags);result="Dedicated SD-card folder authorized.\n"+StorageArchive.report(this);}
-                    else if(action==4){StorageArchive.disconnect(this);result="Folder disconnected. No files deleted.";}
-                    else if(action==0){
-                        File file=new File(host,"native-backup.gvault");
-                        try{JSONObject backup=call("export_backup",args("password",pass).put("confirmed",true));if(backup.has("error"))return backup;
-                            try(InputStream in=new FileInputStream(file)){result="Encrypted vault backup verified and saved.\n"+StorageArchive.archive(this,in,file.length(),"vault",true,IMPORT_CANCELLED::get);}
-                        }finally{file.delete();}
-                    }else if(action==2){
-                        try(InputStream in=getContentResolver().openInputStream(uri)){result="Public resource archived and verified.\n"+StorageArchive.archive(this,in,StorageArchive.size(this,uri),StorageArchive.displayName(this,uri),false,IMPORT_CANCELLED::get);}
-                    }else{
-                        File file=new File(host,"native-verify.gvault");
-                        try{try(InputStream in=getContentResolver().openInputStream(uri)){StoragePolicy.bring(in,file,IMPORT_CANCELLED::get);}
-                            JSONObject verified=call("verify_backup",args("password",pass).put("confirmed",true));if(verified.has("error"))return verified;result=verified.optString("answer");
-                        }finally{file.delete();}
-                    }
-                }catch(IOException|RuntimeException ex){return new JSONObject().put("error","Storage operation not completed. "+(ex instanceof IOException&&ex.getMessage()!=null?ex.getMessage():"Check permission, free space and card availability.")+" Originals are unchanged; remove any leftover .part file from your archive folder.");}
-                return call("status",new JSONObject()).put("storage_result",result);
-            },r->{render(r);new PrivateDialogBuilder(this).setTitle(titles[action]).setMessage(r.optString("storage_result")).setPositiveButton("Close",null).show();});stop.setVisibility(View.VISIBLE);
-        }).show();
     }
     private void workspaceMenu(){
         new PrivateDialogBuilder(this).setTitle("Advanced workspace").setItems(new String[]{"Research dossier & workflow guide","Saved workflows","Local documents","Generation preferences","Release loaded model","Stop speech"},(d,i)->{
@@ -1554,10 +1458,14 @@ public class MainActivity extends Activity {
     }
     /** After each finished job: the next waiting message is sent, unless something is open that needs the owner first. */
     /** Update 78: the file the owner chose, until she can use it. */
-    private Uri chosenFile;private int chosenFor;
+    private Uri chosenFile;private int chosenFor,chosenFlags;private boolean hasData;
     private void openChosen(){
-        if(chosenFile==null||!unlocked||!resumed||busy||closed||lockQueued||deviceLocked())return;
-        final Uri file=chosenFile;chosenFile=null;if(chosenFor==3501)pictureQuestion(file);else if(chosenFor==3504)EarsScreen.open(this,file,null);else importPictureModel(file);
+        if(chosenFile==null||!unlocked&&(hasData||chosenFor!=StoreWindows.FILE)||!resumed||busy||closed||lockQueued||deviceLocked())return;
+        final Uri file=chosenFile;chosenFile=null;
+        switch(chosenFor){
+            case 3501:pictureQuestion(file);break;case 3504:EarsScreen.open(this,file,null);break;case 3102:importPictureModel(file);break;
+            case StoreWindows.SAVE:store.save(file);break;case StoreWindows.FILE:store.file(file);break;case StoreWindows.FOLDER:store.folder(file,chosenFlags);break;case StoreWindows.ARCHIVE:store.archive(file);break;default:
+        }
     }
     private void nextWaiting(){
         openChosen();
@@ -2007,9 +1915,30 @@ public class MainActivity extends Activity {
         if(install&&RemoteUpdates.ready(this).isFile()){installReady();}else releaseCenter();
     }
     private void render(JSONObject s){renderInner(s);refreshStatusCard();showWaiting();root.post(this::nextWaiting);}
+    /** The start and lock screen while it is shown. */
+    private DoorPage door;
+    private DoorPage.Host doorHost(){
+        return new DoorPage.Host(){
+            @Override public boolean free(){return !busy&&!closed&&hostReady;}
+            @Override public void open(String password){enter("unlock",()->args("password",password));}
+            @Override public void begin(String password,String again){enter("create",()->args("password",password).put("confirm",again));}
+            @Override public void finger(){biometricUnlock();}
+            @Override public void updates(){store.updates();}
+            @Override public void card(){store.fromCard();}
+            @Override public void file(){pickFile(StoreWindows.FILE);}
+            @Override public void language(String id){setLanguage(id);}
+        };
+    }
+    /** Opens or creates her memory. When that fails, the reason stands right under the field. */
+    private void enter(String command,Job words){
+        dismissAuthKeyboard(root);final DoorPage from=door;
+        submit(()->{final JSONObject r=call(command,words.run());return r.has("error")?args("failed",r.optString("error")):r;},r->{
+            if(!r.has("failed")){render(r);return;}status.setText("");status.setVisibility(View.GONE);refreshStatusCard();if(from!=null)from.refused(ErrorsGerman.of(r.optString("failed")));
+        });
+    }
     private void renderInner(JSONObject s){
         retryStartup.setVisibility(View.GONE);
-        body.removeAllViews();chatLink=null;unlocked=s.optBoolean("unlocked");if(!unlocked&&taskPaused){taskList=null;taskAt=-1;taskPaused=false;taskPass="";}if(!unlocked)jobChecked=false;pausedLines.clear();appPasswordRequired=s.optBoolean("app_password_required",true);actionPasswordRequired=s.optBoolean("action_password_required",true);online=s.optBoolean("research_online");fresh.setEnabled(unlocked);chats.setEnabled(unlocked);tabBar.setVisibility(unlocked?View.VISIBLE:View.GONE);if(!unlocked)showTab(0);bell.setEnabled(unlocked);updateBell(s.optInt("unread"));internet.setText(Lang.ui(online?"Web allowed":"Web off"));version.setText("v"+s.optString("version",installedVersion()));composer.setVisibility(unlocked?View.VISIBLE:View.GONE);updateVoicePanelVisibility();
+        body.removeAllViews();chatLink=null;unlocked=s.optBoolean("unlocked");hasData=s.optBoolean("has_data",unlocked);if(!unlocked&&taskPaused){taskList=null;taskAt=-1;taskPaused=false;taskPass="";}if(!unlocked)jobChecked=false;pausedLines.clear();appPasswordRequired=s.optBoolean("app_password_required",true);actionPasswordRequired=s.optBoolean("action_password_required",true);online=s.optBoolean("research_online");fresh.setEnabled(unlocked);chats.setEnabled(unlocked);door=null;for(View v:new View[]{bell,internet})v.setVisibility(unlocked?View.VISIBLE:View.GONE);for(View v:new View[]{fresh,chats})v.setVisibility(unlocked&&currentTab==CHAT?View.VISIBLE:View.GONE);tabBar.setVisibility(unlocked?View.VISIBLE:View.GONE);if(!unlocked)showTab(0);bell.setEnabled(unlocked);updateBell(s.optInt("unread"));internet.setText(Lang.ui(online?"Web allowed":"Web off"));version.setText("v"+s.optString("version",installedVersion()));composer.setVisibility(unlocked?View.VISIBLE:View.GONE);updateVoicePanelVisibility();
         if(!unlocked){waiting.clear();cloudOff();dropPages();discardCloudRecording();question.setText("");voiceAuto=false;micApproved=false;stopSpeech();semIndex=null;sessionHandler.removeCallbacks(semanticStep);}
         if(unlocked)biometricAsked=false;
         if(renewed){renewed=false;final int page=renewTab;renewTab=-1;if(unlocked&&page>CHAT)showTab(page);pages.animate().alpha(1f).setDuration(160);}
@@ -2040,20 +1969,11 @@ public class MainActivity extends Activity {
                 status.setVisibility(View.VISIBLE);status.setTextColor(problemColor());status.setText(Lang.t("Your last question was not answered: ","Deine letzte Frage wurde nicht beantwortet: ")+unansweredWhy);
                 unansweredText=null;unansweredWhy=null;
             }
-        } else if(s.optBoolean("has_data")) {
-            body.addView(label(Lang.ui("Unlock your GENESIS"),20)); EditText pw=input("Owner passphrase",true);body.addView(pw);
-            body.addView(button("Unlock",v->{String pass=pw.getText().toString();pw.setText("");dismissAuthKeyboard(pw);submit(()->call("unlock",args("password",pass)),this::render);}));
-            if(BiometricVault.enrolled(this)){
-                body.addView(button(Lang.t("Unlock with fingerprint or PIN","Mit Fingerabdruck oder PIN entsperren"),v->biometricUnlock()));
-                if(!biometricAsked&&resumed&&!deviceLocked()){biometricAsked=true;sessionHandler.post(this::biometricUnlock);}
-            }
-            Button restore=button(Lang.t("Backups from before updates","Sicherungen vor Updates"),v->preUpdateBackups());styleButton(restore,false);body.addView(restore);
         } else {
-            body.addView(label(Lang.ui("Import your existing GENESIS or start fresh"),20));
-            body.addView(button("Import encrypted backup",v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,70);}));
-            EditText p=input("New owner passphrase",true), c=input("Repeat passphrase",true);body.addView(p);body.addView(c);
-            body.addView(button("Create new installation",v->{String a=p.getText().toString(),b=c.getText().toString();p.setText("");c.setText("");dismissAuthKeyboard(c.hasFocus()?c:p);submit(()->call("create",args("password",a).put("confirm",b)),this::render);}));
-            body.addView(label("This separate preview will never overwrite your Termux installation.",13));
+            final boolean finger=hasData&&BiometricVault.enrolled(this);final File card=hasData?null:StorageHome.card(this);
+            final String[] copies=card==null?null:new File(card,StorageHome.COPIES).list((folder,name)->name.endsWith(".gvault"));
+            door=new DoorPage(this,look(),doorHost(),hasData,hasData?finger:copies!=null&&copies.length>0);body.addView(door,new LinearLayout.LayoutParams(-1,0,1f));
+            if(finger&&!biometricAsked&&resumed&&!deviceLocked()){biometricAsked=true;sessionHandler.post(this::biometricUnlock);}
         }
         if(s.has("snapshot_problem"))error(Lang.t("Automatic backup before the data update failed: ","Automatische Sicherung vor der Datenumstellung fehlgeschlagen: ")+s.optString("snapshot_problem")+Lang.t(" It will be retried at the next start."," Neuer Versuch beim nächsten Start."));
     }
@@ -2518,29 +2438,17 @@ public class MainActivity extends Activity {
         if(request==ChessScreen.PHOTO||request==ChessScreen.IMAGE){ChessScreen.picture(request,result,data);return;}// Update 63: the profile picture for chess
         if(request==3101){if(result==RESULT_OK&&data!=null&&data.getData()!=null)finishExport(data.getData());else pendingExport=null;return;}
         // Update 78: with password protection on, opening the picker locks her; the choice then waits until the owner has unlocked.
-        if(request==3501||request==3102||request==3504){if(result==RESULT_OK&&data!=null&&data.getData()!=null){chosenFile=data.getData();chosenFor=request;root.post(this::openChosen);}return;}
+        if(request==3501||request==3102||request==3504||request==StoreWindows.SAVE||request==StoreWindows.FILE||request==StoreWindows.FOLDER||request==StoreWindows.ARCHIVE){if(result==RESULT_OK&&data!=null&&data.getData()!=null){chosenFile=data.getData();chosenFor=request;chosenFlags=data.getFlags();root.post(this::openChosen);}return;}
         if(request==91){exportPicker=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportMedia(data.getData());else clearMedia();return;}
         if(request==901){boolean authorized=folderAuthorized;folderAuthorized=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&authorized&&!deviceLocked()&&!actionPasswordRequired){
             try{AutomaticUpdateJob.configure(this,data.getData(),data.getFlags());status.setText("Automatic update folder configured.");if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},96);}catch(Exception e){error(e instanceof IOException?e.getMessage():"Folder permission could not be saved.");}
         }return;}
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
-        if(request==470){storageAction(data.getData(),data.getFlags(),1);return;}
-        if(request==471){storageAction(data.getData(),0,2);return;}
-        if(request==472){storageAction(data.getData(),0,3);return;}
         if(request==92){processDocument(data.getData());return;}
         if(request==98){inspectSourceUpdate(data.getData());return;}
         if(request==95){inspectUpdate(data.getData());return;}
-        if(request==97){exportBackup(data.getData());return;}
         if(request==90){processMedia(data.getData());return;}
-        if(request==80){importModel(data.getData(),ModelStore.CHAT);return;}if(request==81){importModel(data.getData(),ModelStore.EMBED);return;}if(request!=70)return;
-        Uri uri=data.getData(); EditText password=input("Backup passphrase",true);
-        new PrivateDialogBuilder(this).setTitle("Restore into empty preview").setView(password).setNegativeButton("Cancel",null).setPositiveButton("Import",(d,w)->{String pass=password.getText().toString();password.setText("");submit(()->{
-            File tmp=File.createTempFile("migration-",".gvault",getCacheDir());
-            try {
-                try(InputStream in=getContentResolver().openInputStream(uri)){StoragePolicy.bring(in,tmp,()->false);}
-                return call("restore",args("path",tmp.getAbsolutePath()).put("password",pass));
-            } finally {tmp.delete();}
-        },this::render);}).show();
+        if(request==80){importModel(data.getData(),ModelStore.CHAT);return;}if(request==81)importModel(data.getData(),ModelStore.EMBED);
     }
     /** The message being typed, kept while the app is left (in memory, and encrypted on the phone). */
     private static volatile String draft;
@@ -2602,7 +2510,7 @@ public class MainActivity extends Activity {
         if(genScroll!=null)genScroll.setVisibility(index==GEN?View.VISIBLE:View.GONE);
         if(memoryScroll!=null)memoryScroll.setVisibility(index==MEMORY?View.VISIBLE:View.GONE);
         if(settingsScroll!=null)settingsScroll.setVisibility(index==SETTINGS?View.VISIBLE:View.GONE);
-        chats.setVisibility(index==CHAT?View.VISIBLE:View.GONE);fresh.setVisibility(index==CHAT?View.VISIBLE:View.GONE);
+        chats.setVisibility(unlocked&&index==CHAT?View.VISIBLE:View.GONE);fresh.setVisibility(unlocked&&index==CHAT?View.VISIBLE:View.GONE);
         pill.select(index);statusCard.large(index==GEN);
         if(index!=CHAT)hideKeyboard();else if(other)root.post(this::herMessages);
         if(other)refreshStatusCard();
@@ -2727,46 +2635,28 @@ public class MainActivity extends Activity {
                     if(r.has("error"))break;
                     for(File f:used)f.delete();
                 }
-                if(StorageHome.wanted(this)&&StorageHome.card(this)!=null){
-                    if(runningCreation()==null)StorageHome.adopt(this,()->closed);
-                    android.content.SharedPreferences p=getPreferences(MODE_PRIVATE);
-                    if(System.currentTimeMillis()-p.getLong("card-copy-time",0)>20L*3600*1000){
-                        JSONObject r=call("card_snapshot",new JSONObject().put("folder",new File(StorageHome.card(this),StorageHome.COPIES).getAbsolutePath()));
-                        if(!r.has("error"))p.edit().putLong("card-copy-time",System.currentTimeMillis()).apply();
-                    }
-                }
+                if(StorageHome.wanted(this)&&StorageHome.card(this)!=null&&runningCreation()==null)StorageHome.adopt(this,()->closed);
             }catch(Exception ignored){}
-            finally{housekeeping=false;runOnUiThread(this::refreshStatusCard);}
+            finally{housekeeping=false;runOnUiThread(()->{refreshStatusCard();root.removeCallbacks(daily);root.postDelayed(daily,20000);});}
         });
-    }
-    private void cardMenu(){
-        if(!unlocked)return;
-        File card=StorageHome.card(this);boolean on=StorageHome.wanted(this);
-        long phoneData=0;for(String n:StorageHome.BIG)phoneData+=StorageHome.size(new File(getFilesDir(),n));
-        String message=(card==null?Lang.t("No memory card found. Insert a card to use it.","Keine Speicherkarte gefunden. Lege eine Karte ein, um sie zu nutzen."):Lang.t("Memory card found: ","Speicherkarte gefunden: ")+ImageModels.gb(card.getUsableSpace())+Lang.t(" free."," frei."))
-            +"\n\n"+(on?Lang.t("GENESIS keeps her picture models and everything she creates (pictures, videos, documents, games) on the card, and puts an encrypted copy of her memory there once a day.","GENESIS legt ihre Bildmodelle und alles Erstellte (Bilder, Videos, Dokumente, Spiele) auf der Karte ab und speichert dort einmal am Tag eine verschlüsselte Kopie ihres Gedächtnisses.")
-                :Lang.t("Right now everything is on the phone ("+ImageModels.gb(phoneData)+" of models and creations). You can move it to the card to free the phone.","Im Moment liegt alles auf dem Handy ("+ImageModels.gb(phoneData)+" Modelle und Erstelltes). Du kannst es auf die Karte verschieben, um das Handy zu entlasten."))
-            +"\n\n"+Lang.t("Good to know: creations stay encrypted and can only be opened by GENESIS on this phone. Her live memory stays on the phone because a card can fail or be removed; the card holds the daily copy. If you take the card out, GENESIS keeps working and tidies up when it is back. The language model for chat stays on the phone, where it loads faster.",
-                "Gut zu wissen: Erstelltes bleibt verschlüsselt und lässt sich nur von GENESIS auf diesem Handy öffnen. Ihr aktives Gedächtnis bleibt auf dem Handy, weil eine Karte ausfallen oder entnommen werden kann; auf der Karte liegt die tägliche Kopie. Nimmst du die Karte heraus, arbeitet GENESIS weiter und räumt auf, sobald sie wieder da ist. Das Sprachmodell für den Chat bleibt auf dem Handy, dort lädt es schneller.");
-        PrivateDialogBuilder b=new PrivateDialogBuilder(this);b.setTitle(Lang.t("Memory card","Speicherkarte")).setMessage(message).setNegativeButton(Lang.t("Close","Schließen"),null);
-        if(card!=null){
-            final boolean rest=on&&phoneData>StorageHome.QUIET_LIMIT;
-            b.setPositiveButton(rest?Lang.t("Move the rest to the card ("+ImageModels.gb(phoneData)+")","Rest auf die Karte verschieben ("+ImageModels.gb(phoneData)+")"):on?Lang.t("Move back to phone","Zurück aufs Handy"):Lang.t("Use the card","Karte benutzen"),(d,w)->moveStorage(rest||!on));
-            if(on)b.setNeutralButton(Lang.t("Copy memory now","Gedächtnis jetzt kopieren"),(d,w)->submit(()->{JSONObject r=call("card_snapshot",new JSONObject().put("folder",new File(StorageHome.card(this),StorageHome.COPIES).getAbsolutePath()));if(r.has("error"))return r;getPreferences(MODE_PRIVATE).edit().putLong("card-copy-time",System.currentTimeMillis()).apply();return new JSONObject().put("answer","ok");},r->{status.setTextColor(secondary());status.setText(Lang.t("Encrypted memory copy saved on the card.","Verschlüsselte Gedächtnis-Kopie auf der Karte gespeichert."));}));
-        }
-        b.show();
     }
     private void moveStorage(boolean toCard){
         if(busy)return;
         if(runningCreation()!=null){error(Lang.t("Wait until the running creation or download is finished, then move the data.","Warte, bis das laufende Erstellen oder Laden fertig ist, und verschiebe die Daten dann."));return;}
-        IMPORT_CANCELLED.set(false);vault=null;
+        IMPORT_CANCELLED.set(false);vault=null;store.begins(toCard);
         submit(()->{
+            final long[] told={0};boolean done=false;
             try{
-                long moved=StorageHome.move(this,toCard,IMPORT_CANCELLED::get,(done,total)->{if(total>0&&done%(64L<<20)<(1L<<20)){long pct=done*100/total;WorkService.progress(getApplicationContext(),Lang.t("Moving data to the memory card","Verschiebe Daten auf die Speicherkarte"),(int)(done*1000/total));runOnUiThread(()->{if(!closed&&busy)status.setText(Lang.t("Moving data… ","Verschiebe Daten … ")+pct+" %");});}});
-                if(toCard)try{JSONObject r=call("card_snapshot",new JSONObject().put("folder",new File(StorageHome.card(this),StorageHome.COPIES).getAbsolutePath()));if(!r.has("error"))getPreferences(MODE_PRIVATE).edit().putLong("card-copy-time",System.currentTimeMillis()).apply();}catch(Exception ignored){}
+                final long moved=StorageHome.move(this,toCard,IMPORT_CANCELLED::get,(n,total)->{
+                    if(total<=0||n<total&&n-told[0]<Math.max(1L<<20,total/200))return;told[0]=n;final float part=n/(float)total;
+                    if(total>64L<<20)WorkService.progress(getApplicationContext(),toCard?Lang.t("Moving data to the memory card","Verschiebe Daten auf die Speicherkarte"):Lang.t("Moving data to the phone","Verschiebe Daten auf das Handy"),(int)(1000*part));
+                    runOnUiThread(()->{if(closed)return;if(busy)status.setText(Lang.t("Moving data… ","Verschiebe Daten … ")+(int)(100*part)+" %");store.moves(part);});
+                });
+                done=true;if(toCard&&StorageHome.daily(this))try{copyMemory();}catch(Exception ignored){}
                 return new JSONObject().put("moved",moved);
             }catch(IOException e){return new JSONObject().put("error",String.valueOf(e.getMessage()));}
-        },r->{vault=null;if(studio!=null&&currentTab==1)studio.attach(vault());status.setTextColor(secondary());status.setText(toCard?Lang.t("Done. Models and creations are now on the memory card ("+ImageModels.gb(r.optLong("moved"))+" moved).","Fertig. Modelle und Erstelltes liegen jetzt auf der Speicherkarte ("+ImageModels.gb(r.optLong("moved"))+" verschoben)."):Lang.t("Done. Everything is back on the phone.","Fertig. Alles liegt wieder auf dem Handy."));if(currentTab==MEMORY)showTab(MEMORY);});
+            finally{final boolean good=done;runOnUiThread(()->{if(!closed)store.over(good);});}
+        },r->{vault=null;if(studio!=null&&currentTab==1)studio.attach(vault());status.setTextColor(secondary());final String moved=StoreWindows.size(r.optLong("moved"));status.setText(toCard?Lang.t("Done. Models and creations are now on the memory card ("+moved+" moved).","Fertig. Modelle und Erstelltes liegen jetzt auf der Speicherkarte ("+moved+" verschoben)."):Lang.t("Done. Everything is back on the phone.","Fertig. Alles liegt wieder auf dem Handy."));if(currentTab==MEMORY)showTab(MEMORY);});
         stop.setVisibility(View.VISIBLE);
     }
     private void screenLearnMenu(){
@@ -2874,19 +2764,19 @@ public class MainActivity extends Activity {
                 switch(key){
                     case MemoryPage.BOOKS:{final int n=books();return n==0?Lang.t("Wikipedia and other books, for answers without the internet","Wikipedia und andere Bücher, für Antworten ohne Internet"):n==1?Lang.t("One book on this phone","Ein Buch auf diesem Handy"):n+Lang.t(" books on this phone"," Bücher auf diesem Handy");}
                     case MemoryPage.SCREEN:return GenPage.capital(screenState())+(is(MemoryPage.SCREEN)?"":Lang.t(" · I would read text in other apps, never passwords"," · ich würde Text in anderen Apps lesen, nie Passwörter"));
-                    case MemoryPage.CARD:{final File card=StorageHome.card(MainActivity.this);return card==null?StorageHome.wanted(MainActivity.this)?Lang.t("The card is missing","Die Karte fehlt"):Lang.t("There is no card in the phone","Im Handy ist keine Karte"):(StorageHome.wanted(MainActivity.this)?Lang.t("In use · ","In Benutzung · "):Lang.t("Not used · ","Nicht benutzt · "))+ImageModels.gb(card.getUsableSpace())+Lang.t(" free"," frei");}
-                    case MemoryPage.STORAGE:return Lang.t("Make, check and restore encrypted backups","Verschlüsselte Sicherungen anlegen, prüfen, wiederherstellen");
+                    case MemoryPage.CARD:{final File card=StorageHome.card(MainActivity.this);return card==null?StorageHome.wanted(MainActivity.this)?Lang.t("The card is missing","Die Karte fehlt"):Lang.t("There is no card in the phone","Im Handy ist keine Karte"):(StorageHome.wanted(MainActivity.this)?Lang.t("In use · ","In Benutzung · "):Lang.t("Not used · ","Nicht benutzt · "))+StoreWindows.size(card.getUsableSpace())+Lang.t(" free"," frei");}
+                    case MemoryPage.STORAGE:return StoreWindows.brief(MainActivity.this,getPreferences(MODE_PRIVATE));
                     default:return "";
                 }
             }
             @Override public void open(int key){
                 switch(key){
                     case MemoryPage.SAVE:memories.save();return;case MemoryPage.TOLD:memories.told();return;case MemoryPage.CHATS:conversations();return;case MemoryPage.LEARNED:myFacts();return;case MemoryPage.REPORTS:myReports();return;case MemoryPage.PAGES:researchLibrary();return;
-                    case MemoryPage.BOOKS:BookScreen.open(MainActivity.this,look(),bg(),online,null);return;case MemoryPage.REMEMBER:autoRememberMenu();return;case MemoryPage.LESSONS:lessonsMenu();return;case MemoryPage.RATINGS:feedbackMenu();return;
+                    case MemoryPage.BOOKS:BookScreen.open(MainActivity.this,look(),bg(),online,null);return;case MemoryPage.REMEMBER:autoRememberMenu();return;case MemoryPage.LESSONS:lessonsMenu();return;case MemoryPage.RATINGS:feedbackMenu();return;case MemoryPage.CARD:store.card();return;case MemoryPage.STORAGE:store.copies();return;
                     default:
                 }
                 if(stillWorking())return;
-                switch(key){case MemoryPage.SCREEN:screenLearnMenu();break;case MemoryPage.CARD:cardMenu();break;case MemoryPage.STORAGE:storageMenu();break;default:}
+                if(key==MemoryPage.SCREEN)screenLearnMenu();
             }
             @Override public void find(String words,boolean deep,GenWindows.Then then){
                 if(!deep){side.ask("memory_find",GenWindows.data("text",words),then,()->then.then(null));return;}
@@ -3724,8 +3614,8 @@ public class MainActivity extends Activity {
         @Override public void stop(){GenSide.stop();}
     };
     /** Update 78: what the windows behind the pages Gen and Memory need from the app. */
-    private LifeWindows.Host windowsHost(){
-        return new LifeWindows.Host(){
+    private StoreWindows.Host windowsHost(){
+        return new StoreWindows.Host(){
             @Override public android.app.Activity activity(){return MainActivity.this;}
             @Override public AlertDialog.Builder window(){return new PrivateDialogBuilder(MainActivity.this);}
             @Override public AlertDialog.Builder step(){return new PrivateDialogBuilder(MainActivity.this).step();}
@@ -3754,7 +3644,87 @@ public class MainActivity extends Activity {
             @Override public void battery(){try{startActivity(SelfWork.unrestrictedAsk(getApplicationContext()));}catch(RuntimeException e){error(Lang.t("Open the phone's settings → Apps → Gen → Battery and choose \"Unrestricted\".","Öffne die Handy-Einstellungen → Apps → Gen → Akku und wähle „Nicht eingeschränkt“."));}}
             @Override public boolean guarded(){return appPasswordRequired;}
             @Override public boolean studies(){return selfStudy;}
+            // the memory card and the copies of her memory
+            @Override public void beside(StoreWindows.Work work,GenWindows.Then then){MainActivity.this.beside(work,then);}
+            @Override public JSONObject core(String command,JSONObject data)throws Exception{return call(command,data);}
+            @Override public JSONObject copy()throws Exception{return copyMemory();}
+            @Override public void exchange(StoreWindows.Work work,String password,Runnable failed){exchangeMemory(work,password,failed);}
+            @Override public void pick(int what){pickFile(what);}
+            @Override public void move(boolean toCard){if(!stillWorking())moveStorage(toCard);Rows.all();}
+            @Override public boolean empty(){return !hasData;}
+            @Override public boolean locked(){return hasData&&!unlocked;}
+            @Override public boolean busy(){return busy;}
+            @Override public android.content.SharedPreferences prefs(){return getPreferences(MODE_PRIVATE);}
+            @Override public boolean developer(){return developerMode();}
         };
+    }
+    /** Update 78: work with files that may take a while (copies, sizes). It runs beside everything else and never holds up an answer. */
+    private static final java.util.concurrent.ExecutorService BESIDE=java.util.concurrent.Executors.newCachedThreadPool(r->{final Thread t=new Thread(r,"genesis-beside");t.setDaemon(true);return t;});
+    private void beside(StoreWindows.Work work,GenWindows.Then then){
+        final AlertDialog from=leading;
+        BESIDE.execute(()->{
+            JSONObject r;try{r=work.work();}catch(Exception|LinkageError e){r=GenWindows.data("error",e instanceof IOException&&e.getMessage()!=null?e.getMessage():"Operation failed ("+e.getClass().getSimpleName()+").");}
+            final JSONObject answer=r==null?new JSONObject():r;
+            runOnUiThread(()->{
+                if(closed)return;final JSONObject good=answer.has("error")?null:answer;if(good==null)error(answer.optString("error"));if(then==null)return;
+                if(from==null)then.then(good);else if(dialogs.contains(from))leadsBack(from,()->then.then(good));
+            });
+        });
+    }
+    /** An encrypted copy of her memory on the card, and in the owner's own folder there. Only on a thread of its own; her core is needed only for its first moment. */
+    private JSONObject copyMemory()throws Exception{
+        synchronized(BESIDE){
+            final File card=StorageHome.card(this);if(card==null)return GenWindows.data("error",Lang.t("There is no memory card in the phone.","Im Handy ist keine Speicherkarte."));
+            final File folder=new File(card,StorageHome.COPIES);final android.content.SharedPreferences p=getPreferences(MODE_PRIVATE);
+            final JSONObject r=call("card_snapshot",args("folder",folder.getAbsolutePath()));
+            if(r.has("error")){p.edit().putString(StoreWindows.TROUBLE,r.optString("error")).apply();return r;}
+            p.edit().putLong(StoreWindows.TIME,System.currentTimeMillis()).remove(StoreWindows.TROUBLE).apply();
+            final JSONObject made=r.optJSONObject("snapshot");
+            if(made!=null&&made.optBoolean("portable")&&StorageArchive.chosen(this))
+                try{StorageArchive.keep(this,new File(folder,made.optString("name")+".gvault"),3,()->closed);p.edit().remove(StoreWindows.OWN_TROUBLE).apply();}
+                catch(IOException|RuntimeException e){p.edit().putString(StoreWindows.OWN_TROUBLE,e instanceof IOException&&e.getMessage()!=null?e.getMessage():"Folder permission lost. Choose the SD-card folder again.").apply();}
+            return r;
+        }
+    }
+    /** Once a day, some time after she was opened and never while she answers. */
+    private final Runnable daily=this::dailyCopy;
+    private void dailyCopy(){
+        if(closed||!unlocked||!StorageHome.daily(this)||StorageHome.card(this)==null||System.currentTimeMillis()-getPreferences(MODE_PRIVATE).getLong(StoreWindows.TIME,0)<20L*3600*1000)return;
+        if(busy){root.postDelayed(daily,30000);return;}
+        BESIDE.execute(()->{
+            JSONObject r;try{r=copyMemory();}catch(Exception|LinkageError e){DiagLog.add("copy","daily copy not possible: "+e);return;}
+            if(r.has("error"))DiagLog.add("copy","daily copy not possible: "+r.optString("error"));final boolean ask=r.optBoolean("needs_passphrase");
+            runOnUiThread(()->{if(closed)return;Rows.all();if(ask)askCopyKey(20);});
+        });
+    }
+    /** The daily copy opens only on this phone until she has seen the passphrase. She asks for it once, at a quiet moment; afterwards the window with the copies says so. */
+    private void askCopyKey(int tries){
+        final android.content.SharedPreferences p=getPreferences(MODE_PRIVATE);if(closed||!unlocked||emulator()||tries<=0||p.getBoolean("copy-key-asked",false))return;
+        if(busy||!resumed||!dialogs.isEmpty()||!modelPrefs().getBoolean("own_work78",false)||!question.getText().toString().trim().isEmpty()){root.postDelayed(()->askCopyKey(tries-1),6000);return;}
+        p.edit().putBoolean("copy-key-asked",true).apply();store.passphrase(()->beside(this::copyMemory,r->Rows.all()));
+    }
+    /** Her memory becomes another one. Nothing else runs meanwhile; when it did not work, everything is as before and the window is still there. */
+    private void exchangeMemory(StoreWindows.Work work,String password,Runnable failed){
+        if(stillWorking()){failed.run();return;}
+        // The owner has just typed the passphrase of the new data. Whether Gen asks for it at the start stays the choice for this phone.
+        final String mode=!hasData?"":!actionPasswordRequired?"convenience_mode":!appPasswordRequired?"app_password_mode":"";
+        submit(()->{JSONObject r;try{r=work.work();}catch(Exception|LinkageError e){r=args("error","Operation failed ("+e.getClass().getSimpleName()+").");}return r.has("error")?args("failed",r.optString("error")):r;},r->{
+            if(r.has("failed")){error(r.optString("failed"));failed.run();return;}
+            closeDialogs();releaseModel();render(r);
+            submit(()->{
+                if(deviceLocked())return call("status",new JSONObject());if(password.isEmpty())return call("resume",new JSONObject());
+                final JSONObject open=call("unlock",args("password",password));if(open.has("error")||mode.isEmpty())return open;
+                final JSONObject kept=call(mode,args("password",password).put("required",false).put("confirmed",true));return kept.has("error")?open:kept;
+            },x->{render(x);if(!unlocked)return;status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Done. My memory is the one from this copy now.","Fertig. Mein Gedächtnis ist jetzt das aus dieser Kopie."));refreshStatusCard();});
+        });
+    }
+    /** Android's own window for a file or a folder. */
+    private void pickFile(int what){
+        final Intent i;
+        if(what==StoreWindows.SAVE)i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,StoreWindows.fileName());
+        else if(what==StoreWindows.FOLDER)i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        else i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+        try{startActivityForResult(i,what);}catch(RuntimeException e){error(Lang.t("Android's window for files does not open.","Das Datei-Fenster von Android geht nicht auf."));}
     }
     /** Something only the owner may do. The passphrase is asked for when password protection is on and this session has not seen it yet. */
     private void asOwner(String title,Windows.Act act){

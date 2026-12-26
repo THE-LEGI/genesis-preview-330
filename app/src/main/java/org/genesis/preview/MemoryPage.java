@@ -76,7 +76,7 @@ final class MemoryPage extends LinearLayout {
 
         group(Lang.t("Where it lies", "Wo es liegt"));
         tap(CARD, R.drawable.ic_hard_drives, Lang.t("Memory card", "Speicherkarte"), () -> host.says(CARD));
-        tap(STORAGE, R.drawable.ic_archive, Lang.t("Storage and backups", "Speicher und Sicherungen"), () -> host.says(STORAGE));
+        tap(STORAGE, R.drawable.ic_archive, Lang.t("Copies of my memory", "Kopien meines Gedächtnisses"), () -> host.says(STORAGE));
         View end = new View(c); page.addView(end, new LayoutParams(1, px(Cards.GROUP))); Cards.join(page);
     }
 

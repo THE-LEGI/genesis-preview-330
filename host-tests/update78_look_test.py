@@ -31,8 +31,8 @@ ok([L.compare(*x) for x in same] == ['same'] * len(same), 'the same name or figu
 ok([L.compare(*x) for x in other] == ['different'] * len(other), 'another name or figure is seen')
 ok([L.compare(*x) for x in open_] == [''] * len(open_), 'the rest is not decided by code')
 v = lambda x, w: L.verdict(*x, w)
-ok([v(same[0], 'same'), v(other[0], 'different'), v(same[0], 'different'), v(other[0], 'same'), v(open_[0], 'same'), v(open_[0], 'different'), v(same[0], 'unclear'), v(other[0], ''), v(open_[0], None)] == ['fits', 'wrong', 'open', 'open', 'fits', 'open', 'open', 'open', 'open'],
-   'right or wrong is only said when her word and the code do not speak against each other')
+ok([v(same[0], 'same'), v(other[0], 'different'), v(same[0], 'different'), v(other[0], 'same'), v(open_[0], 'same'), v(open_[0], 'different'), v(same[0], 'unclear'), v(other[0], ''), v(open_[0], None)] == ['fits', 'wrong', 'open', 'wrong', 'fits', 'open', 'open', 'wrong', 'open'],
+   'a contradiction the code has found decides; that something fits is only said when her word agrees and the code does not object')
 
 with tempfile.TemporaryDirectory() as d:
     pw = 'Local-test-owner-4821'; b.configure(d); b.set_language('en'); ok(call('create', password=pw, confirm=pw)['unlocked'], 'test owner'); core = b._core; call('convenience_mode', password=pw, required=False, confirmed=True)
@@ -46,11 +46,11 @@ with tempfile.TemporaryDirectory() as d:
     # ---- she was wrong ----
     r = say('Which river flows through Dresden?', 'The river that flows through Dresden is the Oder River.'); t = r['doubt']['turn']; ok(r['doubt']['alone'] is True and r['doubt']['query'] == 'Which river flows through Dresden?' and 1 <= r['doubt']['of_ten'] <= 9 and item(t)['unsure'] == r['doubt']['of_ten'], 'a doubtful fact: she may look it up by herself')
     ok('doubt' not in say('What is the capital of France?', 'The capital of France is Paris.', GOOD) and 'doubt' not in say('Write me a poem about rain', 'Rain falls.'), 'a sure answer and a poem need no look')
-    kinds, steps, end = look(t, ['The river that flows through Dresden is the Elbe, which runs through the middle of the city [1].', 'different'])
-    ok(kinds == ['web', 'ask', 'ask'] and steps[0]['queries'] == ['Which river flows through Dresden?'] and steps[0]['per_query'] == 3, 'she searches, writes from the pages and judges herself')
-    ok(steps[1]['temperature'] == R.WAY['temp'] and steps[1]['think'] == R.WAY['think'] and steps[2]['grammar'] == L.WORDS and steps[2]['temperature'] == 0 and 'Oder' in steps[2]['prompt'] and 'Elbe' in steps[2]['prompt'] and 'Oder' not in steps[1]['prompt'], 'her first answer does not lead the second one')
+    kinds, steps, end = look(t, ['The river that flows through Dresden is the Elbe, which runs through the middle of the city [1].'])
+    ok(kinds == ['web', 'ask'] and steps[0]['queries'] == ['Which river flows through Dresden?'] and steps[0]['per_query'] == 3, 'she searches and writes from the pages; another name needs no judge')
+    ok(steps[1]['temperature'] == R.WAY['temp'] and steps[1]['think'] == R.WAY['think'] and 'Oder' not in steps[1]['prompt'], 'her first answer does not lead the second one')
     ok(end['end'] == 'wrong' and end['turn'] == t and item(t)['checked'] == {'r': 'wrong', 's': [['Dresden', 'https://example.org/dresden']]}, 'the first answer is marked as wrong, with the page')
-    new = item(end['new']); ok(new['question'] == '' and new['looked'] == t and new['answer'].startswith('I looked it up\n\nMy first answer was wrong. The river') and 'https://example.org/dresden' in new['answer'] and new['wrote_first'] == b.conversations.LOOKED, 'what is right stands below, with its source')
+    new = item(end['new']); ok(new['question'] == '' and new['looked'] == t and new['answer'].startswith('I looked it up\n\nMy first answer was wrong. The pages say: The river') and 'https://example.org/dresden' in new['answer'] and new['wrote_first'] == b.conversations.LOOKED, 'what is right stands below, with its source')
     asked = 'And which sea does it reach?'; call('ask', text=asked); said = call('native_context', text=asked, budget=6000)['messages']; ok(said[-2] == b.conversations.LOOKED and said[-1].startswith('I looked it up\n\nMy first answer was wrong.'), 'the next question builds on what is right')
     kept = record.rows(core, 'know'); ok([(r['ok'], r['judge'], r['model']) for r in kept] == [(False, 'source', MODEL)], 'her record counts it for this model')
     ok(any('Elbe' in str(f) and 'example.org/dresden' in str(f) for f in call('facts', limit=20)['facts']), 'and she keeps the fact with its source')
@@ -60,18 +60,21 @@ with tempfile.TemporaryDirectory() as d:
     # ---- she was right: one line, no second answer ----
     turns = len(call('status')['history']); t = say('Which river flows through Hamburg?', 'The Elbe flows through Hamburg.')['doubt']['turn']; page = [{'title': 'Hamburg', 'url': 'https://example.org/hamburg', 'text': 'Hamburg is a city in the north of Germany. The Elbe flows through Hamburg to the North Sea. ' * 4}]
     kinds, steps, end = look(t, ['The Elbe flows through Hamburg to the North Sea [1].', 'same'], page); ok(end['end'] == 'fits' and 'new' not in end and item(t)['checked']['r'] == 'fits' and len(call('status')['history']) == turns + 1, 'a right answer gets its proof and no second text')
-    # ---- her word against the code: she says neither right nor wrong ----
-    t = say('Which river flows through Magdeburg?', 'The Weser flows through Magdeburg.')['doubt']['turn']; page = [{'title': 'Magdeburg', 'url': 'https://example.org/m', 'text': 'Magdeburg is a city in Germany. The Elbe flows through Magdeburg. ' * 5}]
-    kinds, steps, end = look(t, ['The Elbe flows through Magdeburg [1].', 'same'], page); ok(end['end'] == 'open' and 'wrong' not in item(end['new'])['answer'] and len(record.rows(core, 'know')) == 2, 'an open end is no mark for her record')
+    # ---- the code cannot tell: her model is asked, and an open end stays open ----
+    zloty = [{'title': 'Poland', 'url': 'https://example.org/pl', 'text': 'Poland is a country in Europe. The currency of Poland is the zloty, and it is divided into 100 groszy. ' * 4}]
+    t = say('What is the currency of Poland?', 'The money there is called the zloty.')['doubt']['turn']
+    kinds, steps, end = look(t, ['It is called the Polish zloty [1].', 'different'], zloty); judge = steps[2]
+    ok(kinds == ['web', 'ask', 'ask'] and judge['grammar'] == L.WORDS and judge['temperature'] == 0 and 'The money there' in judge['prompt'] and 'Polish zloty' in judge['prompt'], 'she compares both answers herself')
+    ok(end['end'] == 'open' and 'wrong' not in item(end['new'])['answer'] and len(record.rows(core, 'know')) == 2, 'an open end is no mark for her record')
     # ---- nothing found ----
     for name, pages, words in (('no page', [], []), ('only an empty page', [{'title': 'x', 'url': 'https://example.org/x', 'text': 'short'}], []), ('an address at home', [{'title': 'x', 'url': 'http://192.168.0.1/x', 'text': ELBE}], []), ('pages that do not say it', PAGES, ['The pages do not say that.']), ('an answer without a page', PAGES, ['It is the Elbe.', 'It is the Elbe.'])):
         t = say('Which river flows through Dresden near the castle?', 'It is the Oder River.')['doubt']['turn']; count = len(call('status')['history']); kinds, steps, end = look(t, words, pages)
         ok(end['end'] == 'nothing' and item(t)['checked'] == {'r': 'nothing'} and len(call('status')['history']) == count, name + ': she says that she found nothing')
 
     # ---- the conversation: what she found belongs to the question, also when the owner is somewhere else by then ----
-    t = say('Which river flows through Dresden today?', 'It is the Oder River.')['doubt']['turn']; s = call('look', op='begin', turn=t); s = call('look', op='took', id=s['id'], pages=PAGES); s = call('look', op='took', id=s['id'], text='The Elbe flows through Dresden [1].')
+    t = say('Which river flows through Dresden today?', 'It is the Oder River.')['doubt']['turn']; s = call('look', op='begin', turn=t); s = call('look', op='took', id=s['id'], pages=PAGES)
     home = call('conversations_list')['active']; call('new_chat', confirmed=True); say('Hello there, how is it going?', 'Fine.'); there = call('conversations_list')['active']; seen = len(call('status')['history'])
-    end = call('look', op='took', id=s['id'], text='different'); listed = call('conversations_list'); ok(end['end'] == 'wrong' and listed['active'] == there != home and len(call('status')['history']) == seen, 'the open conversation stays as it is')
+    end = call('look', op='took', id=s['id'], text='The Elbe flows through Dresden [1].'); listed = call('conversations_list'); ok(end['end'] == 'wrong' and listed['active'] == there != home and len(call('status')['history']) == seen, 'the open conversation stays as it is')
     back = call('conversation_open', id=home); ok('error' not in back and any(h['id'] == end['new'] for h in call('status')['history']), 'the correction stands in the conversation of the question')
     # ---- stopped, deleted, a wrong step ----
     t = say('Which river flows through Dresden now?', 'It is the Oder River.')['doubt']['turn']; s = call('look', op='begin', turn=t); ok(call('look', op='took', id=s['id'] + 1, pages=PAGES)['end'] == 'gone', 'an old step counts for nothing')
@@ -96,7 +99,7 @@ with tempfile.TemporaryDirectory() as d:
 
     # ---- German ----
     b.set_language('de'); t = say('Welcher Fluss fließt durch Dresden?', 'Durch Dresden fließt die Oder.')['doubt']['turn']; page = [{'title': 'Dresden', 'url': 'https://example.org/de', 'text': 'Dresden ist die Hauptstadt von Sachsen. Durch Dresden fließt die Elbe, die in Tschechien entspringt. ' * 4}]
-    kinds, steps, end = look(t, ['Durch Dresden fließt die Elbe [1].', 'different'], page); ok(end['end'] == 'wrong' and item(end['new'])['answer'].startswith('Ich habe nachgesehen\n\nMeine erste Antwort war falsch. Durch Dresden') and steps[0]['line'] == 'Ich schaue nach…', 'in German when the owner chose German')
+    kinds, steps, end = look(t, ['Durch Dresden fließt die Elbe [1].', 'different'], page); ok(end['end'] == 'wrong' and item(end['new'])['answer'].startswith('Ich habe nachgesehen\n\nMeine erste Antwort war falsch. Auf den Seiten steht: Durch Dresden') and steps[0]['line'] == 'Ich schaue nach…', 'in German when the owner chose German')
     ok(call('diary')['entries'][0]['name'] == 'Nachgesehen, ob meine Antwort stimmt', 'the diary, too')
 
 # ---- the window ----
