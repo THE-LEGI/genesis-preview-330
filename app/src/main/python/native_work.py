@@ -364,9 +364,18 @@ def _parked(w):
 
 # ---- looking things up ----------------------------------------------------------------------------------------------
 
+def _books(w):
+    """Update 78: the books on the memory card, or None. Reading them needs no network."""
+    try:
+        import native_books
+        return native_books if native_books.has_books(w.core) else None
+    except Exception:
+        return None
+
+
 def _studies(w):
     """Learning goals, open points of reports and key facts without a second source, as thoughts."""
-    if not (w.able('ask') and w.able('web')):
+    if not (w.able('ask') and (w.able('web') or _books(w))):
         return []
     core = w.core; state = research.study_state(core); out = []
     busy = {j['key'] for j in w.s['parked']}
@@ -490,8 +499,16 @@ def study_simplified(w, j, r):
 
 
 def study_read(w, j):
-    d = j['d']
-    return w.web((d.get('now') or d['queries'])[:max(1, min(5, w.web_left()))], 4 if j['kind'] == 'check' else 3)
+    """Books first: they are at hand, exact and need no network. She goes to the web only for what they do not have."""
+    d = j['d']; books = _books(w); asked = (d.get('now') or d['queries'])[:5]; looked = d.setdefault('looked', [])
+    if books:
+        new = [q for q in asked if q not in looked]; looked += new
+        rows = books.work_rows(w.core, new[:3]) if new else []
+        have = {x['url'] for x in rows}; rows += [x for x in d.get('rows') or [] if x['url'] not in have]
+        if rows and (len(rows) > 1 or not w.able('web')) and (research.coverage(d['fact']['fact'] if j['kind'] == 'check' else d['goal'], rows) or 0.0) >= 0.67:
+            _study_rows(w, j, rows); return None
+        d['rows'] = rows
+    return w.web(asked[:max(1, w.web_left())], 4 if j['kind'] == 'check' else 3)
 
 
 def rows_of(w, pages):
@@ -513,12 +530,17 @@ def rows_of(w, pages):
 
 
 def study_pages(w, j, r):
-    d = j['d']; rows = rows_of(w, r.get('pages')); subject = d['fact']['fact'] if j['kind'] == 'check' else d['goal']
-    cover = research.coverage(subject, rows) or 0.0
-    if (not rows or cover < 0.34 and j['kind'] != 'check') and not d.get('simpler'):
-        d['rows'] = rows; j['stage'] = 'simpler'; return
+    d = j['d']; rows = rows_of(w, r.get('pages'))
     have = {x['url'] for x in rows}
-    rows += [x for x in d.get('rows') or [] if x['url'] not in have]
+    _study_rows(w, j, rows + [x for x in d.get('rows') or [] if x['url'] not in have], rows)
+
+
+def _study_rows(w, j, rows, fresh=None):
+    """Takes the pages she read. fresh: those of this round; they show whether the search words were right."""
+    d = j['d']; subject = d['fact']['fact'] if j['kind'] == 'check' else d['goal']; fresh = rows if fresh is None else fresh
+    cover = research.coverage(subject, rows if any(x['kind'] == 'Offline page' for x in rows) else fresh) or 0.0
+    if (not fresh or cover < 0.34 and j['kind'] != 'check') and not d.get('simpler'):
+        d['rows'] = rows; j['stage'] = 'simpler'; return
     if rows:
         research.library_save(w.core, [x for x in rows if x['kind'] == 'Page excerpt'], subject[:200])
     if j['kind'] == 'check':
@@ -1170,6 +1192,11 @@ def reply_think(w, j):
         if isinstance(tool.get('answer'), str) and tool['answer'].strip() and not tool.get('needs_model') and not tool.get('research_action') and not tool.get('error'):
             _answer(w, j, tool['answer'].strip(), 'tool', str(tool.get('origin', ''))); return None
         w.save()                                                                  # a note she kept for the owner is never kept twice
+    books = _books(w)
+    if books and books.wanted(text) and not d.get('read'):
+        rows = books.look_up(core, text, w.lang)['rows']                          # Update 78: a fact that stands in a book is read there, also without a network
+        if rows:
+            d.update(rows=rows, question=text, read=True, book=True); j['stage'] = 'write'; return None
     if research.needs_fresh(text) and w.able('web') and not d.get('read'):
         try:
             d['queries'] = [research.query_text(core, text)]; d['question'] = text; j['stage'] = 'read'; return None
@@ -1237,6 +1264,8 @@ def reply_written(w, j, r):
     out = research.checked(summary, d['rows'], d['question'], w.lang); summary = out['text']
     if out['again'] and not d.get('again'):
         d['again'] = out['again']; return                         # she mixed something up: a second look at the same pages
+    if d.pop('book', False) and _books(w) and _books(w).says_nothing(summary):
+        d.pop('rows'); d.pop('again', None); j['stage'] = 'think'; return      # the book does not say it: she answers as she did without one
     if not summary.strip():
         raise ValueError('Empty summary.')
     _answer(w, j, _plain(summary, 1500), 'model', full=research.web_text(summary, used, p['sources'], p['excerpts'], german=w.de))

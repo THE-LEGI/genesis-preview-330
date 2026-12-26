@@ -29,7 +29,7 @@ _NONE = dict.fromkeys(map(ord, '\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff
 _UP = {'1': '¹', '2': '²', '3': '³', '-1': '⁻¹', '−1': '⁻¹', '-2': '⁻²', '−2': '⁻²', '-3': '⁻³', '−3': '⁻³'}
 
 
-def _drop(text, start, end):
+def drop(text, start, end):
     """Everything between start and end goes, read once from front to back."""
     if start not in text:
         return text
@@ -82,7 +82,7 @@ def read(source, title=''):
     """The page as a list of blocks."""
     text = source[:LENGTH_MAX]
     for start, end in (('<!--htdig_noindex-->', '<!--/htdig_noindex-->'), ('<!--', '-->'), ('<script', '</script>'), ('<style', '</style>'), ('<head', '</head>')):
-        text = _drop(text, start, end)
+        text = drop(text, start, end)
     out, buf, tables, kind = [], [], [], 'p'
     skip, depth, level, away, pre = '', 0, 0, 0, 0
     head = []
@@ -267,7 +267,7 @@ def _render(table, out):
     rows = [r for r in rows if any(c for _, c in r)]
     pairs = [r for r in rows if len([1 for _, c in r if c]) == 2]
     if table.facts or table.right and len(pairs) >= 3 and len(pairs) * 2 >= len(rows):
-        group = ''
+        group, told = '', False
         if table.title:
             out.append(('f', '', table.title))
         for r in rows:
@@ -275,14 +275,17 @@ def _render(table, out):
             if len(full) == 1:
                 one = full[0]
                 if len(one) <= 80:
-                    group = one.rstrip(':')
+                    # Below "Height" stands only "Tip: 330 m": the word goes with it. The first line is just the name of the thing.
+                    group = one.rstrip(':') if told or len(rows) > 1 and r is not rows[0] else ''
                     out.append(('f', '', one))
                 elif len(one) <= 400:
                     out.append(('f', '', one))
                 continue
             name, value = full[0].rstrip(': '), ', '.join(full[1:])
-            if name[:1] in '•-–':
-                name = (group + ', ' if group else '') + name.lstrip('•-– ')
+            told, dot = True, name[:1] in '•-–'
+            name = name.lstrip('•-– ')
+            if group and (dot or re.match(r'^[^\W\d_]+(?: \(.*\))?$', group)):
+                name = group + ', ' + name
             if len(name) <= 90:
                 out.append(('f', name, value[:400]))
         return

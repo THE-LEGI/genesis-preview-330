@@ -200,6 +200,10 @@ def _talk():
     import native_talk
     return native_talk
 
+def _books():
+    import native_books
+    return native_books
+
 def _prompt_hint(query=""):
     fresh=''
     try:
@@ -225,6 +229,7 @@ _CONTEXT_START=None   # first turn id of the cached conversation window (see evo
 # profile, no chat, no lessons, no notes, no earlier reports. The words such a prompt brings back are searched on the public web.
 # The app says so with the field "model_prompt". When a caller forgets it, the bridge still knows, because it handed the prompt out itself.
 _LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth')   # native_life
+_BOOKS=('books_folder','books_list','books_close','book_rows','book_search','book_page')   # native_books
 _TOOL_KEYS=('"prompt": ','"synthesis_prompt": ')   # how a prompt for the model looks in an answer of this bridge
 _CHAT_COMMANDS=('ask','voice_ask','local_only_ask','free_auto_chat','workspace_chat','workspace_auto_chat')   # a message of the owner begins
 _FRESH_COMMANDS=('record_chat','new_chat','conversation_open','create','restore','unlock','resume','lock','suspend','pre_update_restore')   # nothing is waiting any more
@@ -1527,6 +1532,16 @@ def _command(command,payload):
                 if command in _LIFE:
                     # Update 78: her own work, what she makes, her inner state and how she gets better. She asks for a step, the app does it, she takes the result.
                     _auth();return json.dumps(_life().run(_core,command,data,_model_name(data)))
+                if command in _BOOKS:
+                    # Update 78: books on the memory card. Nothing leaves the phone, so this works with web access off.
+                    _auth();return json.dumps(_books().run(_core,command,data))
+                if command=='book_answer':
+                    # Update 78: the parts of a book for a question of the chat, in the same form as web_answer. research_synthesis checks her answer in the same way.
+                    _auth();plan=_books().chat_plan(_core,data,native_english.language())
+                    if 'rows' not in plan:return json.dumps(plan)
+                    _last_research.clear();_last_read.clear()
+                    _last_research.update(topic=plan['topic'],question=data['text'],numbers=plan['numbers'],sources=plan['sources'],report='',problem=None,page=None,web=plan['excerpts'],task=None,rows=plan['rows'],asked=data['text'],book=True)
+                    return json.dumps({k:plan[k] for k in ('answer','synthesis_prompt','grammar','topic','origin','sources_read')})
                 if command=='self_page':
                     _auth();out=selfpage.page(_core);out['due']=selfpage.due(_core,research.study_state(_core)['log']);return json.dumps(out)
                 if command=='self_page_set':
@@ -1855,6 +1870,8 @@ def _command(command,payload):
                             # She gave the asked thing a figure of another thing: the app asks her once more, with the mistake in plain words.
                             if seen['again'] and data.get('second') is not True:return json.dumps({'again':seen['again']})
                             if gone:used=[n for n in used if n in research.cite_check(summary,_last_research['numbers'])[1]]
+                        # Update 78: the book does not say it. Then the question goes the way it went without a book.
+                        if _last_research.get('book') and _books().says_nothing(summary):return json.dumps({'nothing':True})
                         if not summary.strip():raise ValueError('Empty summary.')
                         de=native_english.language()=='de'
                         problem=None if used else ('Die Antwort nennt zu ihren Aussagen keine Seite. Prüfe sie an den Seiten unten.' if de else 'The answer does not name a page for its statements. Check it against the pages below.')

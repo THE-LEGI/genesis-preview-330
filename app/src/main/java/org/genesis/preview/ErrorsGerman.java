@@ -604,5 +604,18 @@ final class ErrorsGerman {
         m.put("Saved NEXUS configuration could not be decrypted. Reconnect.", "Die gespeicherten NEXUS-Einstellungen lassen sich nicht öffnen. Verbinde neu.");
         m.put("There is no job open.", "Es ist kein Auftrag offen.");
         m.put("There is nothing to change.", "Es gibt nichts zu ändern.");
+        // Update 78: books on the memory card
+        m.put("This page is not in the book.", "Diese Seite steht nicht in dem Buch.");
+        m.put("Invalid folder.", "Dieser Ordner ist ungültig.");
+        m.put("This book is not there any more.", "Dieses Buch ist nicht mehr da.");
+        m.put("This book cannot be read.", "Dieses Buch lässt sich nicht lesen.");
+        m.put("This book is damaged.", "Dieses Buch ist beschädigt. Lösche es und lade es neu.");
+        m.put("This book is packed in a way I do not know.", "Dieses Buch ist auf eine Art gepackt, die ich nicht kenne.");
+        m.put("A page in this book is too large.", "Eine Seite in diesem Buch ist zu groß.");
+        m.put("This book was closed.", "Dieses Buch wurde gerade geschlossen. Versuch es noch einmal.");
+        m.put("This file is not a book in the ZIM format.", "Diese Datei ist kein Buch im ZIM-Format.");
+        m.put("This book is not complete. Load it again.", "Dieses Buch ist nicht vollständig. Lade es noch einmal.");
+        m.put("I do not know the search index of this book.", "Das Suchverzeichnis dieses Buches kenne ich nicht.");
+        m.put("This search takes too long.", "Diese Suche dauert zu lange.");
     }
 }

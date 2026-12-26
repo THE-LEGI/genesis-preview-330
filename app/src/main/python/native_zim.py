@@ -60,7 +60,10 @@ class _Xz:
 
 
 def _zstd(source):
-    import zstandard   # only when a book is really read: it loads a library
+    try:
+        import zstandard   # only when a book is really read: it loads a library
+    except ImportError as e:
+        raise Broken('This book is packed in a way I do not know.') from e
     return zstandard.ZstdDecompressor(max_window_size=128 * 1024 * 1024).stream_reader(source, read_size=STEP)
 
 
@@ -90,7 +93,7 @@ class _Block:
                 more = self.stream.read(min(STEP, BLOCK_MAX - len(self.data)))
             except (lzma.LZMAError, OSError) as e:
                 raise e if isinstance(e, OSError) and e.errno else Broken('This book is damaged.')
-            except Exception as e:   # the zstd library has an exception of its own, and it may not even be there
+            except Exception as e:   # the zstd library has an exception of its own
                 raise Broken('This book is damaged.') from e
             if not more:
                 raise Broken('This book is damaged.')

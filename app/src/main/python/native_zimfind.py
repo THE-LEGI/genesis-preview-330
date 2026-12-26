@@ -1,11 +1,12 @@
 """Update 78: searches inside a book. Books in the ZIM format carry a search index over all titles and over the whole text, made
 with the Xapian library in its "glass" format: tables of sorted keys in blocks of 8 KB. This reads just what a search needs, straight
-from the file: where a word stands, how often, and which page it is. No word is stemmed here: the index itself shows the stems.
+from the file: where a word stands, how often, and which page it is.
 
 The index is as little trusted as the rest of the file: wrong places end in Broken, and every search has a limit."""
-import math, zlib
+import bisect, math, re, unicodedata, zlib
 from collections import OrderedDict
 
+import native_stems as stems
 from native_zim import Broken
 
 MAGIC = b'\x0f\x0dXapian Glass'
@@ -14,6 +15,17 @@ TABLES = 6
 READS = 12000                    # so many blocks are read for one search at most (100 MB)
 KEPT = 400                       # and so many stay in memory (3 MB)
 TAG_MAX = 1024 * 1024
+_WORD = re.compile(r"[^\W_]+(?:['&’][^\W_]+|(?<=\d)[.,]\d+)*[+#]{0,3}")
+
+
+def fold(text):
+    """Small letters without accents, as the index keeps them: Höhe → hohe."""
+    return unicodedata.normalize('NFC', ''.join(c for c in unicodedata.normalize('NFD', text.lower()) if not unicodedata.combining(c)))
+
+
+def words(text):
+    """The words of a text the way the index cuts them."""
+    return [w.replace('’', "'") for w in _WORD.findall(fold(text))]
 
 
 def number(data, at):
@@ -83,7 +95,14 @@ class Index:
         _, at = number(head, at)
         total, at = number(head, at)
         self.length = max(1.0, total / max(1, self.count))      # how long a page is on average
-        self._lengths = {}
+        self._lengths, self._forms = {}, {}
+        self.cut = stems.german if self.note('language')[:2] in ('de', 'ge') else stems.english
+        self.mark = 'Z' if self.words('Z', 1) else ''            # an index over titles marks the stems, one over texts holds nothing else
+
+    def rest(self):
+        """Gives the memory back that the last search needed."""
+        self._blocks.clear()
+        self._lengths.clear()
 
     # ---- blocks and entries ----
 
@@ -234,19 +253,22 @@ class Index:
         data = self.value(POSTS, self._word(word))
         return number(data, 0)[0] if data else 0
 
-    def stem(self, word):
-        """The form under which the index keeps all endings of a word: ("Zeinwohn", pages). Without one, the word itself.
-        Every page with the word is also listed under its stem, so the stem stands in at least as many pages."""
-        own = self.often(word)
-        best = (word, own)
-        if len(word) > 3 and word[0].isalpha():
-            for cut in range(0, min(5, len(word) - 2)):
-                short = word[:len(word) - cut]
-                for form in (short, short[:-1] + 'i') if short.endswith('y') else (short,):
-                    found = self.often('Z' + form)
-                    if found and found >= own:
-                        return 'Z' + form, found
-        return best
+    def form(self, word):
+        """The form under which the index keeps all endings of a word, and in how many pages it stands: ("Zeinwohn", 3120)."""
+        known = self._forms.get(word)
+        if known is None:
+            known = word, 0
+            stem = self.cut(word)
+            # An older book may have been made with slightly other rules; then a few shorter forms are tried.
+            for form in dict.fromkeys((self.mark + stem, word, self.mark + word) + tuple(self.mark + word[:-n] for n in (1, 2, 3) if len(word) - n > 3)):
+                often = self.often(form)
+                if often:
+                    known = form, often
+                    break
+            if len(self._forms) > 2000:
+                self._forms.clear()
+            self._forms[word] = known
+        return known
 
     def words(self, start, limit=40):
         """The words in the index that begin like this."""
@@ -326,23 +348,19 @@ class Index:
                 if len(out) > most:
                     break
             return out
-        wanted = sorted(only)
-        i, key = 0, self._word(word) if word else b'\0\xe0'
         # Few pages are looked for: she jumps to each piece instead of reading the whole list.
+        wanted, key, i = sorted(only), self._word(word) if word else b'\0\xe0', 0
         while i < len(wanted):
             piece = self._piece(key, word, wanted[i])
             if piece is None:
                 break
-            page, last, data, at = piece
+            first, last, data, at = piece
             got = {}
             if last >= wanted[i]:
-                self._pairs(page, data, at, got)
-            while i < len(wanted) and wanted[i] <= max(last, wanted[i] if last < wanted[i] else 0):
-                if wanted[i] in got:
-                    out[wanted[i]] = got[wanted[i]]
-                i += 1
-                if i < len(wanted) and wanted[i] > last:
-                    break
+                self._pairs(first, data, at, got)
+            end = bisect.bisect_right(wanted, max(last, wanted[i]), i)
+            out.update((page, got[page]) for page in wanted[i:end] if page in got)
+            i = end
         return out
 
     def _piece(self, key, word, page):
@@ -387,7 +405,7 @@ class Index:
         self.reads = 0
         forms = {}
         for word in words:
-            form, often = self.stem(word)
+            form, often = self.form(word)
             if often:
                 forms.setdefault(form, often)
         order = sorted(forms, key=forms.get)
