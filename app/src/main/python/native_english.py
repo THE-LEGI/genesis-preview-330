@@ -324,6 +324,7 @@ GERMAN={
     'Start a task with "Task:" and describe the goal.':'Beginne eine Aufgabe mit „Aufgabe:“ und beschreibe das Ziel.',
     'Invalid plan.':'Ungültiger Plan.',
     'Invalid pages.':'Ungültige Seiten.',
+    'Invalid live data.':'Ungültige Live-Daten.',
     'No readable page.':'Keine lesbare Seite.',
     'Read the page first.':'Lies zuerst die Seite.',
     'No picture folder.':'Es gibt keinen Bilderordner.',

@@ -420,6 +420,7 @@ final class ErrorsGerman {
         m.put("Invalid job state.", "Ungültiger Stand des Auftrags.");
         m.put("Start a job with \"Job:\" and describe the goal.", "Beginne einen Auftrag mit „Auftrag:“ und beschreibe das Ziel.");
         m.put("Invalid pages.", "Ungültige Seiten.");
+        m.put("Invalid live data.", "Ungültige Live-Daten.");
         m.put("Invalid automatic voice question.", "Ungültige gesprochene Frage.");
         m.put("Automatic online chat is not authorized. Enable it in NEXUS.", "Der automatische Online-Chat ist nicht erlaubt. Schalte ihn in NEXUS ein.");
         m.put("Save an OpenAI connection first.", "Speichere zuerst eine Verbindung zu OpenAI.");

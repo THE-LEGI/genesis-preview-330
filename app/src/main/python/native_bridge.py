@@ -204,6 +204,10 @@ def _books():
     import native_books
     return native_books
 
+def _live():
+    import native_live
+    return native_live
+
 def _prompt_hint(query=""):
     fresh=''
     try:
@@ -230,6 +234,7 @@ _CONTEXT_START=None   # first turn id of the cached conversation window (see evo
 # The app says so with the field "model_prompt". When a caller forgets it, the bridge still knows, because it handed the prompt out itself.
 _LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth')   # native_life
 _BOOKS=('books_folder','books_list','books_close','book_rows','book_search','book_page','book_link')   # native_books
+_LIVE=('live_ask','live_next','live_place')   # native_live
 _TOOL_KEYS=('"prompt": ','"synthesis_prompt": ')   # how a prompt for the model looks in an answer of this bridge
 _CHAT_COMMANDS=('ask','voice_ask','local_only_ask','free_auto_chat','workspace_chat','workspace_auto_chat')   # a message of the owner begins
 _FRESH_COMMANDS=('record_chat','new_chat','conversation_open','create','restore','unlock','resume','lock','suspend','pre_update_restore')   # nothing is waiting any more
@@ -606,6 +611,7 @@ def _context_eligible(turn,allow_online=False):
     """Turns a model may see as conversation history: no failed answers, tool reports, research excerpts,
     private local reports or identity boilerplate. Online answers only for online context."""
     if turn['incomplete'] or turn['problem'] or turn['origin'].startswith(_PRIVATE_ORIGINS):return False
+    if turn['origin'].startswith('Local tool · GENESIS live data') and len(turn['answer'])>900:return False   # Update 78: a table or a list of news would only fill her reading window
     if conversations.own_work(turn['question']):return False
     if not allow_online and turn['origin'].startswith(_ONLINE_ORIGINS):return False
     if identity.intent(intents.key(turn['question'])) or intents.self_intent(turn['question']) or turn['origin'].startswith('Local tool · GENESIS bundled identity') or evolution.response_problem(turn['answer']):return False
@@ -1535,6 +1541,9 @@ def _command(command,payload):
                 if command in _BOOKS:
                     # Update 78: books on the memory card. Nothing leaves the phone, so this works with web access off.
                     _auth();return json.dumps(_books().run(_core,command,data))
+                if command in _LIVE:
+                    # Update 78: weather, rates, holidays, football, news, food and earthquakes. Python names the addresses and reads the answers; only Java (LiveData) opens them.
+                    _auth();return json.dumps(_live().run(_core,command,data,native_english.language()=='de'))
                 if command=='book_answer':
                     # Update 78: the parts of a book for a question of the chat, in the same form as web_answer. research_synthesis checks her answer in the same way.
                     _auth();plan=_books().chat_plan(_core,data,native_english.language())
