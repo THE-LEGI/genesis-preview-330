@@ -18,10 +18,10 @@ ne.set_language('de');ok(ne.shown('Bitte bestätigen.')=='Bitte bestätigen.','G
 ne.set_language('en');ok(ne.shown('Bitte bestätigen.')=='Please confirm.','English app: the message is English')
 ok(ne.shown('Office-Datei nicht lesbar: BadZipFile')=='The Office file cannot be read: BadZipFile','a message with a changing ending keeps its ending')
 ok(ne.shown('Already English.')=='Already English.' and ne.shown(ValueError('Ungültiger Wissensschlüssel.'))=='Invalid knowledge key.','other messages pass through unchanged; exceptions are accepted')
-ok(ne.set_language('en-GB')=='en' and ne.set_language('system')=='de' and ne.set_language(None)=='de','only English switches; anything else keeps German')
+ok(ne.set_language('de-AT')=='de' and ne.set_language('en-GB')=='en' and ne.set_language('system')=='en' and ne.set_language(None)=='en','since Update 78 only German switches; anything else is English')
 import native_bridge as b
 with tempfile.TemporaryDirectory() as d:
- b.configure(pathlib.Path(d)/'app');pw='Owner-update38-test-3800'
+ b.configure(pathlib.Path(d)/'app');b.set_language('de');pw='Owner-update38-test-3800'
  def call(c,**k):return json.loads(b.dispatch(c,json.dumps(k)))
  ok(call('create',password=pw,confirm=pw)['unlocked'],'owner setup')
  gc=b._core

@@ -13,7 +13,7 @@ public final class ChessBookTest {
         for (int i = 0; i < parts.length; i++) { out[i] = b.find(sq(parts[i].substring(0, 2)), sq(parts[i].substring(2, 4)), 0); if (out[i] == 0) throw new AssertionError("illegal " + parts[i]); b.make(out[i]); } return out; }
 
     public static void main(String[] args) {
-        Lang.set(Lang.ENGLISH, "en");
+        Lang.set(Lang.ENGLISH);
         // every line can really be played, move by move
         Set<String> names = new HashSet<>();
         for (String line : ChessBook.LINES) {
@@ -46,8 +46,8 @@ public final class ChessBookTest {
         r = ChessReview.run(game("e2e4 e7e5 d1h5 b8c6 h5f7"), 3, 0, null, null);
         ChessReview.Move gift = r.moves.get(4); ok(gift.label == ChessReview.BLUNDER && gift.loss >= 500 && gift.why.length() > 20 && !gift.bestSan.equals(gift.san), "giving the queen away: " + gift.why);
         ok(r.moves.get(0).label <= ChessReview.GOOD && r.moves.get(0).why.isEmpty(), "a normal first move is fine and needs no words");
-        Lang.set(Lang.GERMAN, "de"); ChessRules de = new ChessRules(); for (int m : game("e2e4 c7c5")) de.make(m); ok(ChessBook.name(de).equals("Sizilianische Verteidigung"), "German name");
-        ok(ChessReview.run(game("e2e4 e7e5 d1h5 b8c6 h5f7"), 3, 0, null, null).moves.get(4).why.contains("war besser"), "German words"); Lang.set(Lang.ENGLISH, "en");
+        Lang.set(Lang.GERMAN); ChessRules de = new ChessRules(); for (int m : game("e2e4 c7c5")) de.make(m); ok(ChessBook.name(de).equals("Sizilianische Verteidigung"), "German name");
+        ok(ChessReview.run(game("e2e4 e7e5 d1h5 b8c6 h5f7"), 3, 0, null, null).moves.get(4).why.contains("war besser"), "German words"); Lang.set(Lang.ENGLISH);
         // numbers
         ok(Math.abs(ChessReview.chance(0) - 50) < 0.01 && ChessReview.chance(300) > 70 && ChessReview.chance(-300) < 30, "chance curve");
         ok(ChessReview.accuracy(0) > 99.9 && ChessReview.accuracy(50) < 15, "accuracy curve");

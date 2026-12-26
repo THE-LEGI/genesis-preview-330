@@ -16,7 +16,7 @@ public final class BodyRulesTest {
     static final class Finding { final int level; final String text; Finding(BodyRules.Finding f) { level = f.level; text = f.text; } }
 
     public static void main(String[] args) throws Exception {
-        Lang.set(Lang.ENGLISH, "en");
+        Lang.set(Lang.ENGLISH);
         // a calm week: 2 % per hour, then the same in the last hours
         JSONArray calm = new JSONArray(); int level = 100;
         for (long t = NOW - 40 * H; t <= NOW; t += H) { calm.put(s(t, Math.max(level, 20), false)); level -= 2; }
@@ -82,7 +82,7 @@ public final class BodyRulesTest {
         // questions about the phone
         ok(BodyRules.asksAboutBody("Why is my phone so slow?") && BodyRules.asksAboutBody("Warum ist mein Akku so schnell leer?") && BodyRules.asksAboutBody("How is the battery health?"), "questions about the phone's state are recognised");
         ok(!BodyRules.asksAboutBody("Which phone should I buy?") && !BodyRules.asksAboutBody("Why is the sky blue?") && !BodyRules.asksAboutBody("Tell me about lithium battery chemistry"), "other questions are left alone");
-        Lang.set(Lang.GERMAN, "de");
+        Lang.set(Lang.GERMAN);
         ok(find(BodyRules.judge(hot, null, NOW), "temp").text.startsWith("Akkutemperatur"), "German too");
         System.out.println("BodyRulesTest: " + n + " checks passed");
     }

@@ -24,12 +24,13 @@ final class RichText {
     /** True when the text holds marks worth formatting. */
     static boolean marked(CharSequence text) { return text != null && text.length() <= 20000 && MARKS.matcher(text).find(); }
 
-    /** Notes written in two languages, German first, a line of dashes, then English: the half for the app language. */
+    /** Notes written in two languages with a line of dashes between them: the half for the app language. Which one comes first does not matter; when that is not clear, German does, as in every version up to 78. */
     static String half(String notes, boolean german) {
         if (notes == null) return "";
         String[] parts = RULE_LINE.split(notes, 2);
         if (parts.length < 2 || parts[0].trim().length() < 40 || parts[1].trim().length() < 40) return notes.trim();
-        return (german ? parts[0] : parts[1]).trim();
+        boolean english = "en".equals(VoicePolicy.language(parts[0], "de")) && "de".equals(VoicePolicy.language(parts[1], "en"));
+        return (german != english ? parts[0] : parts[1]).trim();
     }
 
     static CharSequence of(String text, float density) {
