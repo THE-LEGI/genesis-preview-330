@@ -483,10 +483,15 @@ final class LangScreen {
 
     // ---- licences ----
 
-    /** These texts were broken into lines for a wide screen. Only a short line ends where it did. */
+    /** A rule, an address or a row of a table stays a line of its own; a point of a list or a label begins one. */
+    private static final String ALONE = "[-=*_]{3}.*|https?:.*|.*\\S\\s{3,}\\S.*", BEGINS = "([*•-]|\\(?[0-9a-z]{1,2}[.)]) .*|(Licence|Source|Loaded from):.*";
+    /** These texts were broken into lines for a wide screen; a sentence is put together again. A short line ends where it did. */
     static String flow(String part) {
-        StringBuilder b = new StringBuilder(); int before = 0;
-        for (String l : part.split("\n")) { if (b.length() > 0) b.append(before >= 50 && !l.trim().matches("(https?:|[-=*]{3}).*") ? " " : "\n"); b.append(before >= 50 ? l.trim() : l); before = l.length(); }
+        StringBuilder b = new StringBuilder(); boolean open = false;
+        for (String l : part.split("\n")) {
+            String t = l.trim(); boolean alone = t.matches(ALONE), on = open && !alone && !t.matches(BEGINS);
+            if (b.length() > 0) b.append(on ? " " : "\n"); b.append(on ? t : l); open = l.length() >= 50 && !alone;
+        }
         return b.toString();
     }
     /** The names, versions, addresses and full texts of everything a language is made of. A list, because the texts are long. */
