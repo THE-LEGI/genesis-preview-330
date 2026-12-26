@@ -32,15 +32,17 @@ final class PillTabs extends LinearLayout {
     private boolean repeat;
 
     /** A short choice. {@code labels} stand side by side and share the width. */
-    PillTabs(Context c, Motion.Look look, String[] labels, int selected, Pick pick) { this(c, look, labels, null, selected, pick); }
+    PillTabs(Context c, Motion.Look look, String[] labels, int selected, Pick pick) { this(c, look, labels, null, null, selected, pick); }
 
     /** The bottom bar when {@code icons} is given: a drawable resource per entry, shown above its word. */
-    PillTabs(Context c, Motion.Look look, String[] labels, int[] icons, int selected, Pick pick) {
+    PillTabs(Context c, Motion.Look look, String[] labels, int[] icons, int selected, Pick pick) { this(c, look, labels, icons, null, selected, pick); }
+    /** @param full the filled twin of every sign; it is drawn where the pill covers the entry */
+    PillTabs(Context c, Motion.Look look, String[] labels, int[] icons, int[] full, int selected, Pick pick) {
         super(c);
         this.look = look; this.pick = pick; bar = icons != null; at = Math.max(0, Math.min(selected, labels.length - 1)); d = c.getResources().getDisplayMetrics().density; paint.setColor(look.accent);
         setOrientation(HORIZONTAL); setWillNotDraw(false); setBaselineAligned(false); int in = Math.round((bar ? 5 : 4) * d); setPadding(in, in, in, in);
         GradientDrawable ground = new GradientDrawable(); ground.setColor(look.surface); ground.setCornerRadius(100 * d); ground.setStroke(Math.max(1, Math.round(d)), look.edge); setBackground(ground);
-        for (int i = 0; i < labels.length; i++) { final int index = i; Tab t = new Tab(c, labels[i], bar ? icons[i] : 0); t.setOnClickListener(v -> tapped(index)); addView(t, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1)); }
+        for (int i = 0; i < labels.length; i++) { final int index = i; Tab t = new Tab(c, labels[i], bar ? icons[i] : 0, full == null ? 0 : full[i]); t.setOnClickListener(v -> tapped(index)); addView(t, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1)); }
         mark();
     }
     PillTabs repeat(boolean on) { repeat = on; return this; }
@@ -80,9 +82,9 @@ final class PillTabs extends LinearLayout {
     /** One entry. It draws itself, so the row can draw it a second time in the colour that stands on the pill. */
     private final class Tab extends TextView {
         final String word; private String shown; private float size; private final Drawable rest, over;
-        Tab(Context c, String word, int icon) {
+        Tab(Context c, String word, int icon, int full) {
             super(c);
-            this.word = word; shown = word; rest = icon == 0 ? null : c.getDrawable(icon); over = icon == 0 ? null : c.getDrawable(icon);
+            this.word = word; shown = word; rest = icon == 0 ? null : c.getDrawable(icon); over = icon == 0 ? null : c.getDrawable(full == 0 ? icon : full);
             if (rest != null) { rest.mutate().setTint(look.soft); over.mutate().setTint(look.onAccent); }
             setText(word); setTextSize(bar ? 12 : 14); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); setMaxLines(1); setGravity(android.view.Gravity.CENTER); setClickable(true); setFocusable(true);
             setMinHeight(Math.round((bar ? 50 : 40) * d)); setMinimumHeight(Math.round((bar ? 50 : 40) * d)); int side = Math.round(6 * d); setPadding(side, 0, side, 0);
@@ -99,9 +101,9 @@ final class PillTabs extends LinearLayout {
         void paint(Canvas c, int color, float alpha, boolean covered) {
             TextPaint p = getPaint(); float normal = getTextSize(); int before = p.getColor(); p.setTextSize(size == 0 ? normal : size); p.setColor(MotionMath.alpha(color, alpha)); p.setTextAlign(Paint.Align.LEFT);
             float w = p.measureText(shown), x = (getWidth() - w) / 2f, h = p.descent() - p.ascent();
-            if (!bar) c.drawText(shown, x, getHeight() / 2f - (p.ascent() + p.descent()) / 2f, p);
+            if (!bar) Icons.draw(getContext(), c, shown, x, getHeight() / 2f - (p.ascent() + p.descent()) / 2f, p);
             else {
-                float s = 23 * d, gap = 2 * d, top = (getHeight() - s - gap - h) / 2f; Drawable icon = covered ? over : rest;
+                float s = 24 * d, gap = 2 * d, top = (getHeight() - s - gap - h) / 2f; Drawable icon = covered ? over : rest;
                 if (icon != null) { int il = Math.round((getWidth() - s) / 2f), it = Math.round(top); icon.setBounds(il, it, il + Math.round(s), it + Math.round(s)); icon.setAlpha(Math.round(255 * alpha)); icon.draw(c); }
                 c.drawText(shown, x, top + s + gap - p.ascent(), p);
             }

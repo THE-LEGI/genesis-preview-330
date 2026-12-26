@@ -64,7 +64,7 @@ public final class CreatorService extends Service {
         return b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("GENESIS · Background session")
             .setContentText(running?"Processing approved local media":localCancellation!=null?"Working on local question":result!=null?"Creator result available":"Session open · idle")
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_SECRET)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop session",stop).build();
+            .addAction(R.drawable.ic_x,"Stop session",stop).build();
     }
     private void notice(){if(!closing)try{OneNotice.post(this,OneNotice.SESSION,notification());}catch(RuntimeException ignored){}}
     @Override public int onStartCommand(Intent intent,int flags,int startId){

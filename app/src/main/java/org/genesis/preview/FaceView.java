@@ -1,0 +1,319 @@
+package org.genesis.preview;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.os.Build;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.view.View;
+
+import java.util.Random;
+
+/**
+ * Update 78: her living face, all in this one class: 17 states, her inner state, every movement, both themes. It needs only {@link Motion} and {@link MotionMath}.
+ * At most one living face on a screen, all others are still pictures from {@link #still}.
+ * No frame is drawn while nothing moves: blinks and glances are single timers, and a minute after the last event she keeps still.
+ */
+final class FaceView extends View {
+    /** What she does or feels. Four are enough to begin: READY (idle), THINKING, SPEAKING, and {@code show(DONE)} for a happy moment. */
+    static final int READY = 0, LISTENING = 1, THINKING = 2, READING = 3, FOCUSED = 4, CURIOUS = 5, SURE = 6, DONE = 7, PROUD = 8, UNSURE = 9, TIRED = 10, RESTING = 11, SURPRISED = 12, UPDATING = 13, SPEAKING = 14, WARNING = 15, ERROR = 16;
+    /** The six moods of the old small face, in its order: HAPPY ready, SMILE occupied, NEUTRAL locked, SAD needs the owner, SURPRISED updating, ANGRY error (she is sorry now, never angry). */
+    private static final int[] OLD = {READY, THINKING, RESTING, WARNING, UPDATING, ERROR};
+    static int of(int mood) { return mood < 0 || mood >= OLD.length ? READY : OLD[mood]; }
+
+    private static final long CALM = 60_000;
+    private final Motion.Look look; private final Machine face = new Machine(); private final Motion.Loop loop = new Motion.Loop(this, this::advance);
+    private final Paint head = Motion.paint(), rim = Motion.stroke(1f), eye = Motion.paint(), plain = Motion.paint(), line = Motion.stroke(1f);
+    private final MotionMath.Spring tint = new MotionMath.Spring(0f, 9f, 1f, 0.004f), ring = new MotionMath.Spring(0f, 9f, 1f, 0.002f);
+    private final Path path = new Path(); private final RectF box = new RectF(); private final float[] o = new float[Machine.EYE]; private final Random random = new Random();
+    private final Runnable blink = this::blinkNow, glance = this::glanceNow, back = this::backNow, talk = this::talkNow;
+    private int signal, base = READY; private boolean counting, visible, away; private long news, heard; private float size;
+
+    FaceView(Context c, Motion.Look look) {
+        super(c); this.look = look; head.setDither(true); eye.setDither(true);
+        if (Build.VERSION.SDK_INT >= 35) setRequestedFrameRate(REQUESTED_FRAME_RATE_CATEGORY_NORMAL);
+    }
+
+    /** What she does now, one of the states above. Saying the same again changes nothing, so it may be called at every refresh. */
+    void state(int state) { if (state == base) return; base = state; removeCallbacks(back); to(state); }
+    /** A short expression (done, proud, curious, surprised, unsure); afterwards she goes back to what she is doing. A warning stays until it is over. */
+    void show(int state) {
+        int ms = shown(state); if (ms == 0) { state(state); return; }
+        if (base != WARNING && base != ERROR) hold(state, ms);
+    }
+    /** The owner writes: while she has nothing else to do she looks down at the text field, until a moment after the last letter. */
+    void typing() { if (base == READY) hold(LISTENING, 1500); }
+    private void hold(int state, int ms) { to(state); removeCallbacks(back); postDelayed(back, ms); }
+    private void backNow() { to(base); }
+    private void to(int state) {
+        if (state == face.state()) return;
+        int colour = signal(look, state); if (colour != 0) signal = colour;
+        boolean live = alive(); face.state(state, live); float to = colour != 0 ? 1f : 0f;
+        if (live) { tint.go(to); loop.start(); news(); } else { tint.jump(to); invalidate(); }
+        removeCallbacks(talk); if (state == SPEAKING) postDelayed(talk, 90);
+    }
+    /** Her inner state, each 0..1. */
+    void mood(float energy, float curiosity, float confidence) {
+        face.mood(energy, curiosity, confidence);
+        if (alive()) loop.start(); else { face.state(face.state(), false); invalidate(); }
+    }
+    /** Part of a job that is done, 0..1; a negative number takes the ring away. */
+    void progress(float part) {
+        counting = part >= 0f; if (counting) { if (alive()) ring.go(MotionMath.clamp(part, 0f, 1f)); else ring.jump(MotionMath.clamp(part, 0f, 1f)); } else ring.jump(0f);
+        if (alive()) loop.start(); else invalidate();
+    }
+    /** Loudness of her voice while she speaks. When nobody tells it, her mouth moves by itself as long as she speaks. */
+    void speak(float loud) { heard = SystemClock.uptimeMillis(); face.speak(loud); if (alive()) loop.start(); }
+    /** The mouth gets a new opening every 110 to 210 ms, never regular, now and then a short pause for breath. */
+    private void talkNow() {
+        if (face.state() != SPEAKING || !alive()) return;
+        boolean breath = random.nextInt(9) == 0; if (SystemClock.uptimeMillis() - heard > 300) { face.speak(breath ? 0f : 0.25f + 0.75f * random.nextFloat()); loop.start(); }
+        postDelayed(talk, breath ? 260 : 110 + random.nextInt(100));
+    }
+    /** The long blink that means "understood". */
+    void understood() { if (alive()) { face.blink(true); loop.start(); news(); } }
+    /** Something happened (a touch, a message): she is lively again for a minute. */
+    void news() { news = SystemClock.uptimeMillis(); plan(); removeCallbacks(glance); if (alive()) postDelayed(glance, 6000 + random.nextInt(4000)); }
+
+    /** The colour of a state that needs attention, also for the words next to the face; 0 = nothing special, use the normal colours. */
+    static int signal(Motion.Look look, int state) {
+        return state == WARNING ? (look.light ? 0xFF9A5B00 : 0xFFFFA83D) : state == ERROR ? (look.light ? look.danger : look.dangerText) : state == RESTING ? look.soft : 0;
+    }
+    private boolean advance(float s) { return face.step(s) | tint.step(s) | ring.step(s); }
+    private boolean alive() {
+        if (!visible || !isAttachedToWindow() || Motion.off(getContext())) return false;
+        PowerManager p = getContext().getSystemService(PowerManager.class); return p == null || !p.isPowerSaveMode();
+    }
+    private void plan() {
+        removeCallbacks(blink);
+        if (alive() && face.state() != RESTING && SystemClock.uptimeMillis() - news < CALM) postDelayed(blink, Math.round(face.nextBlink(random) * 1000f));
+    }
+    private void blinkNow() { if (!alive()) return; face.blink(false); loop.start(); plan(); }
+    private void glanceNow() {
+        if (!alive() || face.state() != READY && !away) return;
+        away = !away && SystemClock.uptimeMillis() - news < CALM; face.glance(away ? (random.nextBoolean() ? 1f : -1f) * (0.22f + 0.18f * random.nextFloat()) : 0f, away ? 0.25f * (random.nextFloat() - 0.5f) : 0f); loop.start();
+        if (away) postDelayed(glance, 500 + random.nextInt(700)); else if (SystemClock.uptimeMillis() - news < CALM) postDelayed(glance, 6000 + random.nextInt(4000));
+    }
+    @Override public void onVisibilityAggregated(boolean on) {
+        super.onVisibilityAggregated(on); visible = on;
+        if (on) { news(); if (face.state() == SPEAKING) postDelayed(talk, 90); return; }
+        removeCallbacks(blink); removeCallbacks(glance); removeCallbacks(back); removeCallbacks(talk); loop.stop(); away = false; int colour = signal(look, base); if (colour != 0) signal = colour;
+        face.state(base, false); tint.jump(colour != 0 ? 1f : 0f); ring.jump(ring.to);
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+        size = Math.min(w - getPaddingLeft() - getPaddingRight(), h - getPaddingTop() - getPaddingBottom()); if (size <= 0f) return;
+        head.setShader(new RadialGradient(0f, -0.22f * size, 0.75f * size, look.light ? 0xFFFFFFFF : 0xFF312E3D, look.light ? 0xFFEFEBF8 : 0xFF1A1822, Shader.TileMode.CLAMP));
+        eye.setShader(new LinearGradient(0f, -0.14f * size, 0f, 0.14f * size, look.light ? 0xFF7F5BD0 : 0xFFC9BAFD, look.light ? 0xFF5B3AA6 : 0xFFA083F7, Shader.TileMode.CLAMP));
+    }
+    @Override protected void onDraw(Canvas c) {
+        float s = size; if (s <= 0f) return;
+        MotionMath.Spring[] v = face.v; float edge = Math.max(0.75f * getResources().getDisplayMetrics().density, 0.018f * s), r = s / 2f - edge / 2f, t = MotionMath.clamp(tint.at, 0f, 1f);
+        int colour = MotionMath.mixColor(look.accent, signal, t);
+        c.save(); c.translate(getPaddingLeft() + (getWidth() - getPaddingLeft() - getPaddingRight()) / 2f, getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom()) / 2f);
+        c.drawCircle(0f, 0f, r, head); rim.setColor(look.edge); rim.setStrokeWidth(edge); c.drawCircle(0f, 0f, r, rim);
+        if (counting) { line.setColor(colour); line.setStrokeWidth(0.052f * s); float a = 0.474f * s; box.set(-a, -a, a, a); c.drawArc(box, -90f, 360f * MotionMath.clamp(ring.at, 0f, 1f), false, line); }
+        c.rotate(v[Machine.TILT].at);
+        plain.setColor(signal); plain.setAlpha(Math.round(255f * t));
+        for (int i = -1; i <= 1; i += 2) {
+            Machine.eye(v, i, s, o); path.rewind(); path.moveTo(o[2], o[3]);
+            path.cubicTo(o[4], o[5], o[6], o[7], o[8], o[9]); path.quadTo(o[10], o[11], o[12], o[13]); path.cubicTo(o[14], o[15], o[16], o[17], o[18], o[19]); path.lineTo(o[20], o[21]);
+            path.cubicTo(o[22], o[23], o[24], o[25], o[26], o[27]); path.quadTo(o[28], o[29], o[30], o[31]); path.cubicTo(o[32], o[33], o[34], o[35], o[36], o[37]); path.close();
+            c.save(); c.translate(o[0], o[1]); if (t < 1f) c.drawPath(path, eye); if (t > 0f) c.drawPath(path, plain); c.restore();
+        }
+        mouth(c, s, v, colour); c.restore();
+    }
+    private void mouth(Canvas c, float s, MotionMath.Spring[] v, int colour) {
+        float w = v[Machine.MOUTH].at * s, thick = Machine.LINE * s, open = v[Machine.SPEAK].at, h = (w - thick) / 2f;
+        float x = (v[Machine.SHIFT].at + v[Machine.GAZE_X].at * 0.055f) * s, y = (Machine.MOUTH_Y + v[Machine.RISE].at * 0.8f + v[Machine.GAZE_Y].at * 0.045f) * s;
+        if (open > 0.15f) {
+            float high = MotionMath.mix(thick, 0.17f * s, MotionMath.part(open, 0.15f, 1f)), r = Math.min(w, high) / 2f;
+            plain.setColor(colour); box.set(x - w / 2f, y - high / 2f, x + w / 2f, y + high / 2f); c.drawRoundRect(box, r, r, plain); return;
+        }
+        float flat = 1f - MotionMath.part(open, 0f, 0.15f), q = MotionMath.clamp(v[Machine.SMILE].at, -1f, 1f) * Math.min(0.085f * s, 0.26f * w) * flat, k = v[Machine.SKEW].at * 0.045f * s * flat;
+        path.rewind(); path.moveTo(x - h, y - q * 0.5f - k); path.cubicTo(x - h * 0.42f, y + q * 0.86f - k * 0.4f, x + h * 0.42f, y + q * 0.86f + k * 0.4f, x + h, y - q * 0.5f + k);
+        line.setColor(colour); line.setStrokeWidth(thick); c.drawPath(path, line);
+    }
+
+    /** The same face as a still picture, for notifications, old messages and lists. Main thread only. */
+    static Bitmap still(Context c, Motion.Look look, int state, int px) {
+        FaceView v = new FaceView(c, look); v.face.state(state, false); v.signal = signal(look, state); v.tint.jump(v.signal != 0 ? 1f : 0f); v.layout(0, 0, px, px);
+        Bitmap b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888); v.draw(new Canvas(b)); return b;
+    }
+
+    /** The pose for a mood word of native_mind.py. */
+    static int poseOf(String mood) {
+        switch (mood) {
+            case "hot": return WARNING;
+            case "tired": return TIRED;
+            case "surprised": return SURPRISED;
+            case "stuck": case "unsure": return UNSURE;
+            case "content": return DONE;
+            case "curious": return CURIOUS;
+            case "focused": return FOCUSED;
+            default: return READY;
+        }
+    }
+    /** How long a short expression is shown before she goes back to what she is doing, in ms; 0 = as long as it is true. Strong looks wear out when they stay. */
+    static int shown(int pose) { return pose == SURPRISED ? 900 : pose == DONE ? 1600 : pose == PROUD ? 2400 : pose == CURIOUS || pose == SURE ? 2500 : pose == UNSURE ? 8000 : 0; }
+    /**
+     * Energy, curiosity and confidence for {@link #mood}, from the needs of native_mind.py (0 = fine, 1 = strong, below 0 = not measured).
+     * A full battery makes her a little lively, not excited. What was not measured stays neutral: she shows nothing that is not true.
+     */
+    static float[] inner(float energy, float coolness, float curiosity, float certainty) {
+        float body = Math.max(energy, coolness);
+        return new float[]{body < 0f ? 0.5f : 0.65f - 0.65f * Math.min(1f, body), curiosity < 0f ? 0.5f : Math.min(1f, curiosity), certainty < 0f ? 0.5f : 0.75f - 0.6f * Math.min(1f, certainty)};
+    }
+
+    /** Everything that moves, as plain numbers without Android, so it can be tested on a computer.
+     * An eye is always ONE closed shape with four corners, four radii and two bends. Open, half closed, closed and smiling are
+     * the same shape with other numbers, so nothing ever jumps. Lengths are parts of the face diameter, angles are degrees.
+     * Call {@link #step} for every frame while it returns true.
+     */
+    static final class Machine {
+        /** The numbers of a pose. UP and LOW: part of the eye covered by the upper and the lower lid; ANGLE: + = inner end lower. */
+        static final int SIZE = 0, OPEN = 1, GAZE_X = 2, GAZE_Y = 3, TILT = 4, RISE = 5, UP_L = 6, UP_R = 7, ANGLE_L = 8, ANGLE_R = 9, LOW_L = 10, LOW_R = 11, ARCH = 12, SHUT = 13, CURL = 14, MOUTH = 15, SMILE = 16, SPEAK = 17, SHIFT = 18, SKEW = 19, COUNT = 20;
+
+        private static final float[][] POSE = {
+            {1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .23f, .35f, 0, 0, 0}, // READY: ready
+            {1.06f, 1, 0, .55f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .15f, .25f, 0, 0, 0}, // LISTENING: listening
+            {.97f, 1, .7f, -.8f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .12f, 0, 0, .015f, 0}, // THINKING: thinking
+            {1, .74f, -.65f, .35f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .13f, 0, 0, 0, 0}, // READING: reading
+            {1, .92f, 0, .2f, 0, 0, .16f, .16f, 4, 4, .12f, .12f, 0, 0, -.6f, .14f, 0, 0, 0, 0}, // FOCUSED: focused
+            {1.12f, 1, .55f, -.15f, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .16f, .45f, 0, 0, 0}, // CURIOUS: curious
+            {1.02f, 1, 0, 0, 0, -.02f, 0, 0, 0, 0, .13f, .13f, .5f, 0, -.6f, .25f, .55f, 0, 0, 0}, // SURE: sure
+            {1, 1, 0, 0, 0, -.015f, 0, 0, 0, 0, .36f, .36f, 1, 0, -.6f, .28f, .95f, 0, 0, 0}, // DONE: happy, done
+            {1, 1, 0, 0, 0, -.055f, 0, 0, 0, 0, 0, 0, 0, 1, .85f, .25f, .75f, 0, 0, 0}, // PROUD: proud
+            {1, 1, -.4f, .3f, -6, 0, .04f, .32f, -6, 7, 0, 0, 0, 0, -.6f, .16f, 0, 0, 0, .75f}, // UNSURE: unsure
+            {1, 1, 0, .3f, 0, .03f, .44f, .44f, -8, -8, 0, 0, 0, 0, -.6f, .15f, -.15f, 0, 0, 0}, // TIRED: tired
+            {1, 1, 0, 0, 0, .035f, 0, 0, 0, 0, 0, 0, 0, 1, -.7f, .11f, 0, 0, 0, 0}, // RESTING: resting
+            {1.17f, 1, 0, 0, 0, -.02f, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .1f, .35f, .72f, 0, 0}, // SURPRISED: surprised
+            {.9f, 1, .35f, -.6f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .14f, .3f, 0, 0, 0}, // UPDATING: updating 64 %
+            {1, 1, 0, .05f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .19f, .35f, .62f, 0, 0}, // SPEAKING: speaking
+            {1, 1, 0, .1f, 0, 0, .2f, .2f, -15, -15, 0, 0, 0, 0, -.6f, .17f, -.45f, 0, 0, 0}, // WARNING: warning
+            {.95f, 1, 0, .6f, -5, 0, .28f, .28f, -20, -20, 0, 0, 0, 0, -.6f, .17f, -.6f, 0, 0, 0}, // ERROR: error, sorry
+        };
+        /** For every number: pace in rad/s, damping, delay in seconds when the change is seen. Eyes first, then head, then mouth. */
+        private static final float[][] FEEL = {
+            {26, .72f, 0}, {26, .72f, 0}, {52, .9f, 0}, {52, .9f, 0}, {14, .72f, .05f}, {14, .8f, .03f}, {30, .85f, 0}, {30, .85f, 0}, {30, .85f, 0}, {30, .85f, 0}, {30, .85f, 0}, {30, .85f, 0}, {30, .85f, 0}, {24, .8f, 0}, {30, .85f, 0}, {22, .86f, .07f}, {22, .86f, .07f}, {22, .86f, .07f}, {22, .86f, .07f}, {22, .86f, .07f}
+        };
+
+        static final float EYE_W = 0.172f, EYE_H = 0.262f, EYE_X = 0.182f, EYE_Y = -0.05f, MOUTH_Y = 0.222f, LINE = 0.054f;
+        /** Length of the number list that {@link #eye} fills. */
+        static final int EYE = 50;
+        private static final float ROUND = 0.5523f;
+
+        /**
+         * One eye. i = -1 left, 1 right; s = face diameter. o[0], o[1] is the centre; then relative to it: start (2, 3), corner (4..9),
+         * upper edge as a quad (10..13), corner (14..19), right side (20, 21), corner (22..27), lower edge (28..31), corner (32..37).
+         */
+        static void eye(MotionMath.Spring[] v, int i, float s, float[] o) {
+            int r = i > 0 ? 1 : 0;
+            float out = i * v[GAZE_X].at, k = v[SIZE].at * (1f + 0.20f * Math.max(0f, out) - 0.10f * Math.max(0f, -out)), shut = v[SHUT].at;
+            float w = EYE_W * s * k * (1f + 0.18f * shut), h = EYE_H * s * k * v[OPEN].at, line = LINE * s;
+            o[0] = (i * EYE_X + v[GAZE_X].at * 0.085f) * s;
+            o[1] = (EYE_Y + v[RISE].at + v[GAZE_Y].at * 0.075f) * s;
+            float up = v[UP_L + r].at, low = v[LOW_L + r].at, seen = Math.max(0f, 1f - up - low) * (1f - shut);
+            float closed = MotionMath.part(0.36f - seen, 0f, 0.30f), yt = -h / 2f + h * (up + (1f - up - low) * 0.62f * shut), yb = yt + h * seen, mid = (yt + yb) / 2f;
+            if (yb - yt < line) { yt = mid - line / 2f; yb = mid + line / 2f; }
+            float a = (float) Math.tan(Math.toRadians(v[ANGLE_L + r].at)) * -i * w / 2f * (1f - shut);
+            float tl = Math.min(yt - a, yb - line * 0.8f), tr = Math.min(yt + a, yb - line * 0.8f);
+            float curl = closed * v[CURL].at * 0.075f * s, arch = v[ARCH].at * low * h * 0.30f * (1f - closed) + curl;
+            float rt = MotionMath.mix(w * 0.47f, w * 0.24f, MotionMath.part(up, 0f, 0.22f)), rb = MotionMath.mix(w * 0.47f, w * 0.24f, MotionMath.part(low, 0f, 0.22f));
+            float ql = Math.min(1f, (yb - tl) / (rt + rb)), qr = Math.min(1f, (yb - tr) / (rt + rb)), x = w / 2f;
+            edge(-x, tl, x, tr, curl, rt * ql, rt * qr, o, 38);
+            edge(x, yb, -x, yb, arch, rb * qr, rb * ql, o, 44);
+            o[2] = -x; o[3] = tl + rt * ql;
+            corner(o[2], o[3], -x, tl, o[38], o[39], o, 4);
+            o[10] = o[40]; o[11] = o[41]; o[12] = o[42]; o[13] = o[43];
+            corner(o[42], o[43], x, tr, x, tr + rt * qr, o, 14);
+            o[20] = x; o[21] = yb - rb * qr;
+            corner(o[20], o[21], x, yb, o[44], o[45], o, 22);
+            o[28] = o[46]; o[29] = o[47]; o[30] = o[48]; o[31] = o[49];
+            corner(o[48], o[49], -x, yb, -x, yb - rb * ql, o, 32);
+        }
+        /** A bent edge between two corners, cut where the round corners begin: start, control point, end. */
+        private static void edge(float x0, float y0, float x2, float y2, float rise, float ra, float rb, float[] o, int n) {
+            float x1 = (x0 + x2) / 2f, y1 = (y0 + y2) / 2f - 2f * rise, l = Math.abs(x2 - x0), t = Math.min(0.5f, ra / l), u = 1f - Math.min(0.5f, rb / l);
+            o[n] = (1 - t) * (1 - t) * x0 + 2 * t * (1 - t) * x1 + t * t * x2;
+            o[n + 1] = (1 - t) * (1 - t) * y0 + 2 * t * (1 - t) * y1 + t * t * y2;
+            o[n + 2] = (1 - t) * (1 - u) * x0 + (t * (1 - u) + u * (1 - t)) * x1 + t * u * x2;
+            o[n + 3] = (1 - t) * (1 - u) * y0 + (t * (1 - u) + u * (1 - t)) * y1 + t * u * y2;
+            o[n + 4] = (1 - u) * (1 - u) * x0 + 2 * u * (1 - u) * x1 + u * u * x2;
+            o[n + 5] = (1 - u) * (1 - u) * y0 + 2 * u * (1 - u) * y1 + u * u * y2;
+        }
+        private static void corner(float sx, float sy, float cx, float cy, float ex, float ey, float[] o, int n) {
+            o[n] = sx + ROUND * (cx - sx); o[n + 1] = sy + ROUND * (cy - sy); o[n + 2] = ex + ROUND * (cx - ex); o[n + 3] = ey + ROUND * (cy - ey); o[n + 4] = ex; o[n + 5] = ey;
+        }
+
+        final MotionMath.Spring[] v = new MotionMath.Spring[COUNT];
+        private final float[] goal = new float[COUNT];
+        private int state = READY, phase; private float held, hold, energy = 0.5f, curiosity = 0.5f, confidence = 0.5f, glanceX, glanceY; private boolean slow, turn;
+
+        Machine() {
+            pose();
+            for (int i = 0; i < COUNT; i++) v[i] = new MotionMath.Spring(goal[i], FEEL[i][0], FEEL[i][1], i == TILT || i == ANGLE_L || i == ANGLE_R ? 0.10f : 0.005f);
+        }
+        int state() { return state; }
+
+        /** What she does now. A big change happens behind closed eyes, a small one is seen. */
+        void state(int next, boolean animate) {
+            if (next == state && animate) return;
+            state = next; glanceX = glanceY = 0f; pose();
+            if (!animate) { phase = 0; for (int i = 0; i < COUNT; i++) v[i].jump(goal[i]); return; }
+            if (phase == 0 && goal[SHUT] < 0.5f && v[SHUT].to < 0.5f && far()) { turn = true; close(false); } else follow();
+        }
+        /** Her inner state, each 0..1; 0.5 changes nothing. */
+        void mood(float energy, float curiosity, float confidence) {
+            this.energy = MotionMath.clamp(energy, 0f, 1f); this.curiosity = MotionMath.clamp(curiosity, 0f, 1f); this.confidence = MotionMath.clamp(confidence, 0f, 1f);
+            pose(); follow();
+        }
+        /** A short look to the side: -1..1 in both directions, 0, 0 looks back. */
+        void glance(float x, float y) { glanceX = x; glanceY = y; pose(); follow(); }
+        /** slow = the long, warm blink that means "understood". */
+        void blink(boolean slow) { if (phase == 0 && goal[SHUT] < 0.5f) close(slow); }
+
+        /** Loudness 0..1 of her voice while she speaks; the mouth follows it. */
+        void speak(float loud) { if (state == SPEAKING) v[SPEAK].go(MotionMath.mix(0.16f, 0.90f, MotionMath.clamp(loud, 0f, 1f)), 45f, 0.90f, 0f); }
+        /** Goes to the new goal: seen when the eyes are open, unseen when they are shut, and later when they are just closing. */
+        private void follow() { if (phase == 1) turn = true; else aim(phase == 0); }
+        private void close(boolean slow) { this.slow = slow; phase = 1; held = 0f; hold = slow ? 0.080f : 0.033f; v[SHUT].go(1f, slow ? 22f : 62f, 1f, 0f); }
+        private boolean far() {
+            return Math.abs(goal[GAZE_X] - v[GAZE_X].at) + Math.abs(goal[GAZE_Y] - v[GAZE_Y].at) > 0.6f || Math.abs(goal[UP_L] - v[UP_L].at) > 0.25f || Math.abs(goal[LOW_L] - v[LOW_L].at) > 0.25f;
+        }
+        private void aim(boolean seen) {
+            float droop = Math.max(0f, 0.5f - energy) * 2f, lift = Math.max(0f, energy - 0.5f) * 2f, tempo = 1f - 0.35f * droop + 0.15f * lift;
+            for (int i = 0; i < COUNT; i++) if (i != SHUT || phase == 0) v[i].go(goal[i], FEEL[i][0] * tempo, FEEL[i][1], seen ? FEEL[i][2] : 0f);
+        }
+        private void pose() {
+            System.arraycopy(POSE[state], 0, goal, 0, COUNT);
+            goal[GAZE_X] = MotionMath.clamp(goal[GAZE_X] + glanceX, -1f, 1f); goal[GAZE_Y] = MotionMath.clamp(goal[GAZE_Y] + glanceY, -1f, 1f);
+            if (state >= DONE && state != SPEAKING) return;   // clear signals stay clear
+            float droop = Math.max(0f, 0.5f - energy) * 2f, lift = Math.max(0f, energy - 0.5f) * 2f, ask = Math.max(0f, curiosity - 0.5f) * 2f, doubt = Math.max(0f, 0.5f - confidence) * 2f, sure = Math.max(0f, confidence - 0.5f) * 2f;
+            goal[UP_L] += 0.36f * droop; goal[UP_R] += 0.36f * droop + 0.20f * doubt; goal[ANGLE_L] -= 6f * droop; goal[ANGLE_R] += 5f * doubt - 6f * droop;
+            goal[RISE] += 0.025f * droop - 0.015f * sure; goal[SIZE] += 0.03f * lift + 0.08f * ask; goal[TILT] += 6f * ask; goal[GAZE_X] = MotionMath.clamp(goal[GAZE_X] + 0.22f * ask, -1f, 1f);
+            goal[LOW_L] += 0.11f * sure; goal[LOW_R] += 0.11f * sure; goal[ARCH] += 0.4f * sure; goal[SKEW] += 0.55f * doubt; goal[SMILE] += 0.22f * sure - 0.30f * doubt - 0.25f * droop;
+        }
+        /** Moves on by s seconds; true while something still moves. */
+        boolean step(float s) {
+            boolean more = false;
+            for (MotionMath.Spring p : v) more |= p.step(s);
+            if (phase == 1 && v[SHUT].at > 0.93f) { phase = 2; if (turn) { turn = false; aim(false); } }
+            else if (phase == 2 && (held += s) >= hold) { phase = 0; v[SHUT].go(goal[SHUT], slow ? 14f : 24f, slow ? 0.95f : 0.80f, 0f); return true; }
+            return more || phase != 0;
+        }
+        /** Seconds until the next blink: never regular, never under 2.5 s, rare while she listens, reads or works. */
+        float nextBlink(java.util.Random random) {
+            boolean busy = state >= LISTENING && state <= FOCUSED || state == UPDATING;
+            float least = busy ? 8f : 2.5f, mean = busy ? 4f : 2.5f;
+            return least + Math.min(3f * mean, (float) (-mean * Math.log(1.0 - random.nextDouble())));
+        }
+    }
+}

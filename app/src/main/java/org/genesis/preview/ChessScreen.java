@@ -243,7 +243,7 @@ final class ChessScreen {
         LinearLayout nameCard() {
             final LinearLayout card = new LinearLayout(a); card.setGravity(Gravity.CENTER_VERTICAL); card.setPadding(dp(12), dp(10), dp(14), dp(10)); card.setMinimumHeight(dp(64));
             card.setBackground(glass(dp(22)));
-            final TextView letter = new TextView(a); letter.setTextSize(20); letter.setTypeface(Typeface.DEFAULT_BOLD); letter.setTextColor(0xFF14121E); letter.setGravity(Gravity.CENTER);
+            final TextView letter = new Icons.Label(a); letter.setTextSize(20); letter.setTypeface(Typeface.DEFAULT_BOLD); letter.setTextColor(0xFF14121E); letter.setGravity(Gravity.CENTER);
             final GradientDrawable round = new GradientDrawable(); round.setShape(GradientDrawable.OVAL); round.setColor(ACCENT); round.setStroke(dp(2.5f), GOLD); card.addView(letter, new LinearLayout.LayoutParams(dp(56), dp(56)));
             final GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setColor(0); ring.setStroke(dp(2.5f), GOLD);
             final TextView words = label("", 16, TEXT, true); words.setPadding(dp(12), 0, dp(8), 0); words.setLineSpacing(0, 1.15f); card.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -669,7 +669,7 @@ final class ChessScreen {
         }
 
         TextView label(String text, float size, int colour, boolean bold) {
-            TextView t = new TextView(a); t.setText(text); t.setTextSize(size); t.setTextColor(colour); if (bold) t.setTypeface(Typeface.DEFAULT_BOLD); return t;
+            TextView t = new Icons.Label(a); t.setText(text); t.setTextSize(size); t.setTextColor(colour); if (bold) t.setTypeface(Typeface.DEFAULT_BOLD); return t;
         }
 
         TextView chip(String text, View.OnClickListener tap) {
@@ -820,7 +820,7 @@ final class ChessScreen {
             // Update 78: on or off is a switch now; it changes in place.
             final FrameLayout toneAt = middle(-1); audio.addView(toneAt);
             now(() -> {
-                final SquashSwitch tone = new SquashSwitch(a, tint); tone.setTextSize(16); tone.setPadding(dp(4), 0, dp(4), 0); final Runnable toneText = () -> tone.setText(sound.on ? "🔊  " + Lang.t("Sound is on", "Ton ist an") : "🔇  " + Lang.t("Sound is off", "Ton ist aus")); toneText.run(); tone.setChecked(sound.on);
+                final SquashSwitch tone = new SquashSwitch(a, tint); tone.setTextSize(16); tone.setPadding(dp(4), 0, dp(4), 0); final Runnable toneText = () -> tone.setText(Icons.lead(a, sound.on ? "🔊  " + Lang.t("Sound is on", "Ton ist an") : "🔇  " + Lang.t("Sound is off", "Ton ist aus"), 0f)); toneText.run(); tone.setChecked(sound.on);
                 tone.setOnCheckedChangeListener((b, on) -> { sound.on = on; if (on) sound.play(ChessSound.MOVE); toneText.run(); save(); }); toneAt.removeAllViews(); toneAt.addView(tone);
             });
             // Update 63: how loud the chess sounds are.
@@ -909,7 +909,7 @@ final class ChessScreen {
 
         LinearLayout named(TakenView row, String who, boolean top) {
             LinearLayout line = new LinearLayout(a); line.setGravity(Gravity.CENTER_VERTICAL); line.setPadding(dp(8), dp(5), dp(10), dp(5));
-            TextView face = new TextView(a); face.setGravity(Gravity.CENTER); face.setTextSize(13); face.setTypeface(Typeface.DEFAULT_BOLD); face.setTextColor(INK);
+            TextView face = new Icons.Label(a); face.setGravity(Gravity.CENTER); face.setTextSize(13); face.setTypeface(Typeface.DEFAULT_BOLD); face.setTextColor(INK);
             GradientDrawable round = new GradientDrawable(); round.setShape(GradientDrawable.OVAL); round.setColor(top ? 0xFF5BE3B0 : ACCENT); round.setStroke(dp(1.5f), 0xFFFFFFFF); Bitmap pic = top || two() ? null : face();
             if (pic == null) { face.setText(two() ? who.substring(0, 1) : top ? "G" : initial(name)); face.setBackground(round); } else { GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setColor(0); ring.setStroke(dp(1.5f), 0xFFFFFFFF); face.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{new BitmapDrawable(a.getResources(), pic), ring})); }
             line.addView(face, new LinearLayout.LayoutParams(dp(30), dp(30)));
@@ -1188,7 +1188,7 @@ final class ChessScreen {
         final Game g; final TextView medal, name, what, mark; final Meter bar; final GradientDrawable round = new GradientDrawable(), edge;
         AwardRow(Game g) {
             super(g.a); this.g = g; setGravity(Gravity.CENTER_VERTICAL);
-            medal = new TextView(g.a); medal.setTextSize(22); medal.setGravity(Gravity.CENTER); round.setShape(GradientDrawable.OVAL); round.setColor(0x66000000); medal.setBackground(round); addView(medal, new LayoutParams(g.dp(46), g.dp(46)));
+            medal = new Icons.Label(g.a, true); medal.setTextSize(22); medal.setGravity(Gravity.CENTER); round.setShape(GradientDrawable.OVAL); round.setColor(0x66000000); medal.setBackground(round); addView(medal, new LayoutParams(g.dp(46), g.dp(46)));
             LinearLayout words = new LinearLayout(g.a); words.setOrientation(VERTICAL); words.setPadding(g.dp(12), 0, g.dp(8), 0); name = g.label("", 15, TEXT, true); words.addView(name); what = g.label("", 13, SECOND, false); what.setPadding(0, g.dp(2), 0, 0); words.addView(what);
             bar = new Meter(g, 0, g.tint.accent, false); LayoutParams bp = new LayoutParams(LayoutParams.MATCH_PARENT, g.dp(6)); bp.setMargins(0, g.dp(7), 0, 0); words.addView(bar, bp); addView(words, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
             mark = g.label("", 12, SECOND, false); addView(mark); edge = g.glass(g.dp(18)); setBackground(new android.graphics.drawable.InsetDrawable(edge, g.dp(4), g.dp(7), g.dp(4), 0)); setPadding(g.dp(16), g.dp(17), g.dp(18), g.dp(10));

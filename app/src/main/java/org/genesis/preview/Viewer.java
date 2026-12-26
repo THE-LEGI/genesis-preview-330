@@ -189,7 +189,7 @@ final class Viewer {
         try {
             final android.media.AudioManager am = (android.media.AudioManager) a.getSystemService(android.content.Context.AUDIO_SERVICE);
             if (am == null || am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) > 0) return;
-            final TextView hint = new TextView(a); hint.setText(Lang.t("🔇  The phone's media volume is at zero, so you hear nothing. Tap here to turn it up.", "🔇  Die Medienlautstärke des Handys steht auf null, deshalb hörst du nichts. Tippe hier, um sie hochzudrehen."));
+            final TextView hint = new Icons.Label(a); hint.setText(Lang.t("🔇  The phone's media volume is at zero, so you hear nothing. Tap here to turn it up.", "🔇  Die Medienlautstärke des Handys steht auf null, deshalb hörst du nichts. Tippe hier, um sie hochzudrehen."));
             hint.setTextSize(14); hint.setTextColor(Color.BLACK); hint.setBackgroundColor(0xFFFFD166); hint.setPadding(h.dp(14), h.dp(10), h.dp(14), h.dp(10)); hint.setMinHeight(h.dp(48)); hint.setGravity(Gravity.CENTER_VERTICAL); hint.setFocusable(true);
             hint.setOnClickListener(v -> { try { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, Math.max(1, am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) * 2 / 5), android.media.AudioManager.FLAG_SHOW_UI); } catch (RuntimeException ignored) {} hint.setVisibility(View.GONE); });
             into.addView(hint, 0, new LinearLayout.LayoutParams(-1, -2));
@@ -427,7 +427,7 @@ final class Viewer {
         }
         /** A line of its own: what she looks for now, or a page that gave nothing. */
         void line(String mark, String text) {
-            boolean nothing = "✗".equals(mark); TextView t = new TextView(activity); t.setText(mark + "  " + text); t.setTextSize(nothing ? 12.5f : 14); t.setTextColor(nothing ? host.secondary() : host.text()); t.setLineSpacing(host.dp(2), 1f); t.setPadding(host.dp(6), host.dp(nothing ? 2 : 10), host.dp(6), host.dp(nothing ? 8 : 8));
+            boolean nothing = "✗".equals(mark); TextView t = new Icons.Label(activity); t.setText(mark + "  " + text); t.setTextSize(nothing ? 12.5f : 14); t.setTextColor(nothing ? host.secondary() : host.text()); t.setLineSpacing(host.dp(2), 1f); t.setPadding(host.dp(6), host.dp(nothing ? 2 : 10), host.dp(6), host.dp(nothing ? 8 : 8));
             steps.addView(t, wait == null ? steps.getChildCount() : steps.indexOfChild(wait)); waits();
         }
         /** A page she has read: the shape at the end of the list becomes its card. */

@@ -1,0 +1,18 @@
+<!-- Working: one half turn, 700 ms. The sign looks the same after half a turn, so it can stop there. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256">
+            <group android:name="turn" android:pivotX="128" android:pivotY="128">
+                <path android:name="p0" android:strokeColor="#FFFFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M168,96L216,96L216,48" />
+                <path android:name="p1" android:strokeColor="#FFFFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M216,96,187.72,67.72A88,88,0,0,0,64,67" />
+                <path android:name="p2" android:strokeColor="#FFFFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M88,160L40,160L40,208" />
+                <path android:name="p3" android:strokeColor="#FFFFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M40,160l28.28,28.28A88,88,0,0,0,192,189" />
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="turn">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="rotation" android:duration="700" android:valueFrom="0" android:valueTo="180" android:interpolator="@android:interpolator/fast_out_slow_in" android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+</animated-vector>

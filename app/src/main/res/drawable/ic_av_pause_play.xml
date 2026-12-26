@@ -1,0 +1,19 @@
+<!-- Music stops: the two bars become the triangle, 200 ms. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256">
+            <path android:name="left" android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineJoin="round" android:pathData="M56,48L96,48L96,208L56,208Z" />
+            <path android:name="right" android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineJoin="round" android:pathData="M160,48L200,48L200,208L160,208Z" />
+        </vector>
+    </aapt:attr>
+    <target android:name="left">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="pathData" android:duration="200" android:valueFrom="M56,48L96,48L96,208L56,208Z" android:valueTo="M80,40L152,84L152,172L80,216Z" android:interpolator="@android:interpolator/fast_out_slow_in" android:valueType="pathType" />
+        </aapt:attr>
+    </target>
+    <target android:name="right">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="pathData" android:duration="200" android:valueFrom="M160,48L200,48L200,208L160,208Z" android:valueTo="M152,84L224,128L224,128L152,172Z" android:interpolator="@android:interpolator/fast_out_slow_in" android:valueType="pathType" />
+        </aapt:attr>
+    </target>
+</animated-vector>

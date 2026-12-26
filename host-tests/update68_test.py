@@ -16,7 +16,7 @@ ok('if(code==MusicScreen.PERMISSION){MusicScreen.answered();return;}' in MAIN an
 for word in ('READ_MEDIA_AUDIO','FOREGROUND_SERVICE_MEDIA_PLAYBACK','<service android:name=".MusicService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback"/>'):
     ok(word in MAN,'the manifest carries: '+word)
 ok('MANAGE_EXTERNAL_STORAGE' not in MAN and 'WRITE_EXTERNAL_STORAGE' not in MAN,'no wider storage access')
-for word in ('FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK','new MediaSession(this, "GenMusic")','Notification.MediaStyle()','ACTION_AUDIO_BECOMING_NOISY','AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK','button(android.R.drawable.ic_menu_close_clear_cancel','PowerManager.PARTIAL_WAKE_LOCK'):
+for word in ('FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK','new MediaSession(this, "GenMusic")','Notification.MediaStyle()','ACTION_AUDIO_BECOMING_NOISY','AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK','button(R.drawable.ic_x','PowerManager.PARTIAL_WAKE_LOCK'):
     ok(word in SERVICE,'the player behaves like a music app: '+word)
 ok('if (live == null && !PLAY.equals(action)) return;' in SERVICE,'the player only starts when the owner plays a song')
 ok('errors < 5 && errors < order.length' in SERVICE,'a broken file does not make the player run through the whole list')
