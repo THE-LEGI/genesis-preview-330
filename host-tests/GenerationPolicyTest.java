@@ -15,7 +15,7 @@ public class GenerationPolicyTest {
         String[] want={"eos","length","timeout","decode","output"};
         for(int i=0;i<want.length;i++)check(GenerationPolicy.finish(i+3).equals(want[i]),"finish "+want[i]);
         try{GenerationPolicy.finish(2);throw new AssertionError("non-final stage accepted");}catch(IllegalArgumentException expected){check(true,"non-final stage rejected");}
-        check(java.util.Arrays.equals(GenerationPolicy.threads(8,false,false,false),new int[]{4,6}),"normal resource profile");
+        check(java.util.Arrays.equals(GenerationPolicy.threads(8,false,false,false),new int[]{4,4}),"normal resource profile (Update 78: reading with four threads as well)");
         check(java.util.Arrays.equals(GenerationPolicy.threads(8,true,false,false),new int[]{2,2}),"battery saver profile");
         check(java.util.Arrays.equals(GenerationPolicy.threads(8,false,true,false),new int[]{2,2}),"thermal profile");
         check(java.util.Arrays.equals(GenerationPolicy.threads(8,false,false,true),new int[]{3,4}),"low RAM profile");

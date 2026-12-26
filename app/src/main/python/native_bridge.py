@@ -36,6 +36,8 @@ import native_lessons as lessons
 import native_screen as screen
 import native_record as record
 import native_langs as langs
+import native_bags as bags
+import native_find as memsearch
 _cloud_mode=None
 _cloud_history=[]
 _cloud_last={}
@@ -202,6 +204,14 @@ def _talk():
     import native_talk
     return native_talk
 
+def _books():
+    import native_books
+    return native_books
+
+def _live():
+    import native_live
+    return native_live
+
 def _prompt_hint(query=""):
     fresh=''
     try:
@@ -227,6 +237,9 @@ _CONTEXT_START=None   # first turn id of the cached conversation window (see evo
 # profile, no chat, no lessons, no notes, no earlier reports. The words such a prompt brings back are searched on the public web.
 # The app says so with the field "model_prompt". When a caller forgets it, the bridge still knows, because it handed the prompt out itself.
 _LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth','programs')   # native_life
+_BOOKS=('books_folder','books_list','books_close','book_rows','book_search','book_page','book_link')   # native_books
+_LIVE=('live_ask','live_next','live_place')   # native_live
+_EARS=('ears_summary','ears_ask','ears_remember','ears_keep')   # native_ears
 _TOOL_KEYS=('"prompt": ','"synthesis_prompt": ')   # how a prompt for the model looks in an answer of this bridge
 _CHAT_COMMANDS=('ask','voice_ask','local_only_ask','free_auto_chat','workspace_chat','workspace_auto_chat')   # a message of the owner begins
 _FRESH_COMMANDS=('record_chat','new_chat','conversation_open','create','restore','unlock','resume','lock','suspend','pre_update_restore')   # nothing is waiting any more
@@ -364,9 +377,13 @@ def _self_report(kind,c,de):
             'I read a page when you send me its link. For bigger questions give me a task: "Task: …". '
             'Before every search I show you what is sent, and you can watch and stop. I do not sign in anywhere, pay for anything or get around a website\'s protections.')
     if kind=='capabilities':
+        try:shelf=_books().has_books(_core)
+        except Exception:shelf=False
         if de:return ('Das kann ich im Moment auf diesem Handy:\n'
             '- Mit dir sprechen und nachdenken, mit meinem eigenen Sprachmodell direkt auf dem Handy'+('' if model else ' (dafür fehlt noch eine Modelldatei)')+'.\n'
             '- Selbst im Web suchen, die besten Seiten lesen und mit Quellen antworten'+('' if on else ' (das Web ist gerade aus)')+'.\n'
+            '- Genaue Live-Daten direkt bei der Quelle nachschlagen: Wetter, Kurse, Feiertage, Fußball, Nachrichten, Lebensmittel und Erdbeben'+('' if on else ' (dafür muss das Web an sein)')+'.\n'
+            '- Fakten ohne Internet in Büchern auf der Speicherkarte nachschlagen, zum Beispiel in der Wikipedia'+('' if shelf else ' (noch ist keins geladen: Gedächtnis → Offline-Wissen)')+'.\n'
             '- Eine Aufgabe bearbeiten: mehrere Suchen, ein Bericht, den ich behalte („Aufgabe: …“).\n'
             '- Eine Website lesen, die du mir schickst, und ihre Bilder, Videos und Töne zeigen; frei angebotene Dateien lade ich herunter.\n'
             '- Mir Dinge merken und wiederfinden: Notizen, Fakten, frühere Berichte.\n'
@@ -381,6 +398,8 @@ def _self_report(kind,c,de):
         return ('This is what I can do on this phone right now:\n'
             '- Talk and think with my own language model, directly on the phone'+('' if model else ' (a model file is still missing for that)')+'.\n'
             '- Search the web myself, read the best pages and answer with sources'+('' if on else ' (web access is off at the moment)')+'.\n'
+            '- Look up exact live data at the source: weather, rates, holidays, football, news, food and earthquakes'+('' if on else ' (web access must be on for it)')+'.\n'
+            '- Look facts up without the internet in books on the memory card, for example in Wikipedia'+('' if shelf else ' (none is loaded yet: Memory → Offline knowledge)')+'.\n'
             '- Work on a task: several searches and one report that I keep ("Task: …").\n'
             '- Read a website you send me and show its pictures, videos and sounds; I download files that are offered freely.\n'
             '- Remember things and find them again: notes, facts, earlier reports.\n'
@@ -451,7 +470,9 @@ def _research_route(text):
         try:action=('search',research.query_text(_core,text))
         except ValueError:return None
     if not action:return None
-    if not _core.online_enabled():raise ValueError('Web research is disabled. Tap Web off to enable it, then retry.')
+    if not _core.online_enabled():
+        if action[0]=='search' and _books().instead(_core,text):return None     # Update 78: "look up …" without the web: a book on the card may know it
+        raise ValueError('Web research is disabled. Tap Web off to enable it, then retry.')
     mode,topic=action
     topic=_core.web_url120(topic,owner=True) if mode=='read' else research.query_text(_core,topic)
     return {'research_action':mode,'research_topic':topic}
@@ -566,7 +587,7 @@ def _other_data(protect=True):
     whatever was chosen for the data that was here before."""
     global _unlocked,_session_action,_recall_authorized,_model_metadata,_conversations_ready,_CONTEXT_START
     _unlocked=_session_action=_recall_authorized=_conversations_ready=False;_model_metadata=None;_CONTEXT_START=None
-    _core._VAULT_KEY=None;_core._SCHEMA_READY=None;finder.forget(_core)
+    _core._VAULT_KEY=None;_core._SCHEMA_READY=None;finder.forget(_core);bags.clear()
     lab.clear();cloud_revoke();remember._fresh.clear()
     for kept in (_task,_last_research,_last_read,_study,_gallery,_media,_waiting_notes,_waiting_rules):kept.clear()
     if protect:_set_app_password_required(True)
@@ -611,6 +632,7 @@ def _context_eligible(turn,allow_online=False):
     """Turns a model may see as conversation history: no failed answers, tool reports, research excerpts,
     private local reports or identity boilerplate. Online answers only for online context."""
     if turn['incomplete'] or turn['problem'] or turn['origin'].startswith(_PRIVATE_ORIGINS):return False
+    if turn['origin'].startswith('Local tool · GENESIS live data') and len(turn['answer'])>900:return False   # Update 78: a table or a list of news would only fill her reading window
     if conversations.own_work(turn['question']):return False
     if not allow_online and turn['origin'].startswith(_ONLINE_ORIGINS):return False
     if identity.intent(intents.key(turn['question'])) or intents.self_intent(turn['question']) or turn['origin'].startswith('Local tool · GENESIS bundled identity') or evolution.response_problem(turn['answer']):return False
@@ -709,12 +731,21 @@ def set_language(code):
     """The app tells the bridge which language it runs in, so that core messages match."""
     return native_english.set_language(code)
 
+_callers=set()         # Update 78: threads that wait for the bridge or are in it
+
+def _wanted():
+    """True when somebody waits while this thread does something that can wait."""
+    return any(ident!=threading.get_ident() for ident in list(_callers))
+
 def dispatch(command,payload='{}'):
     """Runs one command of the app and returns its answer as JSON."""
-    with _lock:
-        answer=_command(command,payload)
-        if any(key in answer for key in _TOOL_KEYS):_tool_request(payload,answer)
-        rest=_rest.pop(threading.get_ident(),None)
+    _callers.add(threading.get_ident())
+    try:
+        with _lock:
+            answer=_command(command,payload)
+            if any(key in answer for key in _TOOL_KEYS):_tool_request(payload,answer)
+            rest=_rest.pop(threading.get_ident(),None)
+    finally:_callers.discard(threading.get_ident())
     if rest is None:return answer
     # Update 78: sealing a copy and writing it to a card takes seconds and needs nothing of hers any more, so she can answer meanwhile.
     try:return json.dumps(rest())
@@ -1335,9 +1366,13 @@ def _command(command,payload):
                     elif _request_key(q) in _waiting_notes:result['remembered']=_waiting_notes.pop(_request_key(q))
                     if _request_key(q) in _waiting_rules:result['learned']=_waiting_rules.pop(_request_key(q))
                     return json.dumps(result)
-                if command=='semantic_todo':return json.dumps(semantic.todo(_core,data.get('model'),data.get('limit',16)))
+                if command=='semantic_todo':
+                    # ready: the vectors can be fetched now without waiting for the words of all notes (native_search).
+                    return json.dumps({**semantic.todo(_core,data.get('model'),data.get('limit',16),research.KEY_FACT_HEAD),'ready':finder.index(_core).whole()})
                 if command=='semantic_put':return json.dumps(semantic.put(_core,data.get('model'),data.get('items')))
-                if command=='semantic_vectors':return json.dumps(semantic.vectors(_core,data.get('model'),finder.index(_core).with_head((research.KEY_FACT_HEAD,))))
+                if command=='semantic_vectors':
+                    known=finder.index(_core);facts,own=known.with_head((research.KEY_FACT_HEAD,)),known.of_kind('owner')
+                    return json.dumps(semantic.vectors(_core,data.get('model'),facts,own,data.get('before'),data.get('limit',semantic.MAX_BLOCK)))
                 if command=='semantic_clear':
                     if data.get('confirmed') is not True:raise ValueError('Confirm removing the semantic index.')
                     return json.dumps(semantic.clear(_core,data.get('model')))
@@ -1361,6 +1396,12 @@ def _command(command,payload):
                     _auth();lessons.set_enabled(_core,data.get('enabled'));return json.dumps({'on':lessons.enabled(_core)})
                 if command=='remember_undo':return json.dumps(remember.undo(_core,data.get('id')))
                 # Update 78: the owner's own notes can be read, corrected and deleted in the app.
+                # Update 78: the search field of the Memory page. It looks while the owner types.
+                if command=='memory_find':return json.dumps(memsearch.find(_core,data.get('text'),semantic.hits(data.get('semantic_hits'))))
+                if command=='memory_note':return json.dumps(memsearch.note(_core,data.get('id')))
+                if command=='memory_forget':
+                    if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')
+                    _action_owner_auth(data);return json.dumps(memsearch.forget(_core,data.get('id')))
                 if command=='owner_notes':return json.dumps(remember.listing(_core,data.get('before',0),data.get('limit',50)))
                 if command=='owner_note_change':
                     if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')
@@ -1548,7 +1589,29 @@ def _command(command,payload):
                     return json.dumps(facts)
                 if command in _LIFE:
                     # Update 78: her own work, what she makes, her inner state and how she gets better. She asks for a step, the app does it, she takes the result.
-                    _auth();return json.dumps(_life().run(_core,command,data,_model_name(data)))
+                    _auth()
+                    # A quiet moment: the phone is charging, the window is not open and the owner has asked for nothing. After a large deletion the file gets smaller now.
+                    if command=='work_next' and data.get('plugged') is True and data.get('open') is not True and not data.get('message'):maintenance.tidy(_core,_wanted)
+                    return json.dumps(_life().run(_core,command,data,_model_name(data)))
+                if command=='tidy':
+                    # The same for an owner who has not switched on her own work: the hourly look of the app (BodyJob) asks for it, only while the phone is charging and Gen is not on the screen.
+                    _auth();return json.dumps({'freed':maintenance.tidy(_core,_wanted)})
+                if command in _BOOKS:
+                    # Update 78: books on the memory card. Nothing leaves the phone, so this works with web access off.
+                    _auth();return json.dumps(_books().run(_core,command,data))
+                if command in _LIVE:
+                    # Update 78: weather, rates, holidays, football, news, food and earthquakes. Python names the addresses and reads the answers; only Java (LiveData) opens them.
+                    _auth();return json.dumps(_live().run(_core,command,data,native_english.language()=='de'))
+                if command=='book_answer':
+                    # Update 78: the parts of a book for a question of the chat, in the same form as web_answer. research_synthesis checks her answer in the same way.
+                    _auth();plan=_books().chat_plan(_core,data,native_english.language())
+                    if 'rows' not in plan:return json.dumps(plan)
+                    _last_research.clear();_last_read.clear()
+                    _last_research.update(topic=plan['topic'],question=data['text'],numbers=plan['numbers'],sources=plan['sources'],report='',problem=None,page=None,web=plan['excerpts'],task=None,rows=plan['rows'],asked=data['text'],book=True)
+                    return json.dumps({k:plan[k] for k in ('wanted','answer','synthesis_prompt','grammar','topic','origin','sources_read')})
+                if command in _EARS:
+                    # Update 78: the words of a recording. She sums them up, answers questions about them and finds what is worth remembering; what she wrote is checked.
+                    _auth();import native_ears;return json.dumps(native_ears.run(_core,command,data))
                 if command=='self_page':
                     _auth();out=selfpage.page(_core);out['due']=selfpage.due(_core,research.study_state(_core)['log']);return json.dumps(out)
                 if command=='self_page_set':
@@ -1877,6 +1940,8 @@ def _command(command,payload):
                             # She gave the asked thing a figure of another thing: the app asks her once more, with the mistake in plain words.
                             if seen['again'] and data.get('second') is not True:return json.dumps({'again':seen['again']})
                             if gone:used=[n for n in used if n in research.cite_check(summary,_last_research['numbers'])[1]]
+                        # Update 78: the book does not say it. Then the question goes the way it went without a book.
+                        if _last_research.get('book') and _books().says_nothing(summary):return json.dumps({'nothing':True})
                         if not summary.strip():raise ValueError('Empty summary.')
                         de=native_english.language()=='de'
                         problem=None if used else ('Die Antwort nennt zu ihren Aussagen keine Seite. Prüfe sie an den Seiten unten.' if de else 'The answer does not name a page for its statements. Check it against the pages below.')
@@ -1995,8 +2060,7 @@ def _command(command,payload):
                             row=c.execute('SELECT body FROM turn_provenance210 WHERE turn_id=?',(item['id'],)).fetchone()
                             meta=json.loads(row[0]) if row else _core.response_meta210('unknown')
                             meta['native_problem']='Owner marked this answer incorrect; exclude it from automatic context.'
-                            cur=c.execute('INSERT INTO notes(body) VALUES(?)',(_core.compact_text(note),))
-                            _core.set_note_origin(c,cur.lastrowid,'owner');_core.save_meta210(c,item['id'],meta)
+                            _core.set_note_origin(c,_core.new_note(c,note),'owner');_core.save_meta210(c,item['id'],meta)
                         _cloud_history.clear()
                         return json.dumps({'answer':'Correction saved in encrypted memory and the previous answer marked for review. It is not independently verified or used to train model weights. Use Recall correction: followed by the original question to retrieve this correction locally.','origin':'GENESIS owner correction'})
                     if re.match(r'(?i)^(?:correct last answer|korrigiere letzte antwort)\s*:',text.strip()):raise ValueError('Enter a non-secret correction (3–1500 characters).')

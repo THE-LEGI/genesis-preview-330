@@ -46,7 +46,7 @@ ok('(?:(?:new |neues? )?(?:learning goals?|lernziele?|goals?|ziele?)|learn|lerne
 for t in ('Goal: how heat pumps work','goals: a; b','New learning goal: the moon','Lernziel: Wärmepumpen','Neues Ziel: Schach','Lerne: Spanisch Grundlagen','learn: rust basics'):ok(P.match(t),'recognised: '+t)
 for t in ('What is my goal for today?','Learn about heat pumps','goal','The goal: win','Can you learn: x'):ok(not P.match(t),'an ordinary message stays one: '+t)
 ok('if(actionPasswordRequired&&!actionSessionOk){addGoals(goals);return true;}' in MAIN,'with password protection the window asks for it')
-ok('Lang.t("🎯  New learning goals","🎯  Neue Lernziele")' in MAIN and 'case 13:addGoals("");break;' in MAIN and 'setNeutralButton(Lang.t("＋ Add my own","＋ Eigene hinzufügen"),(d,w)->addGoals(""))' in MAIN,'also in the plus menu and in the goals window')
+ok('Lang.t("🎯  New learning goals","🎯  Neue Lernziele")' in MAIN and 'case 14:addGoals("");break;' in MAIN and 'setNeutralButton(Lang.t("＋ Add my own","＋ Eigene hinzufügen"),(d,w)->addGoals(""))' in MAIN,'also in the plus menu and in the goals window')
 ok('if(n>0){semanticIndexSoon();side.news();}' in MAIN and 'void news() { later = 0;' in src('app','src','main','java','org','genesis','preview','GenSide.java'),'she starts on new goals without waiting for the end of her rest')
 ok('scripts/host-tests.sh' in CI,'runs on GitHub')
 # Freer research
@@ -83,7 +83,7 @@ lib=Core2()
 def page(u,t,body,kind='Page excerpt'):return dict(title=t,url=u,text=body,kind=kind,family='Website')
 pump='A heat pump moves heat with a compressor and a refrigerant. '*8;garden='Tomatoes need sun, water and good soil in the garden. '*8
 ok(R.library_save(lib,[page('https://a.example/pump','Heat pumps',pump),page('https://b.example/garden','Garden',garden),page('note #3','Own',pump,'Own note'),page('http://c.example/x','Plain http',pump),page('https://d.example/short','Short','too short')],'heat pumps',now=1000)==2,'only real https pages with text are kept; her own notes are not')
-info=R.library_info(lib);ok(info['pages']==2 and info['max']==1200 and info['newest'][0]['day']=='1970-01-01' and {x['url'] for x in info['newest']}=={'https://a.example/pump','https://b.example/garden'},'the library lists what it holds')
+info=R.library_info(lib);ok(info['pages']==2 and info['max']==R.LIBRARY_MAX and info['newest'][0]['day']=='1970-01-01' and {x['url'] for x in info['newest']}=={'https://a.example/pump','https://b.example/garden'},'the library lists what it holds')
 hit=R.library_find(lib,'how does a heat pump compressor work')
 ok(len(hit)==1 and hit[0]['url']=='https://a.example/pump' and hit[0]['title'].startswith('Saved page (read 1970-01-01): Heat pumps') and hit[0]['kind']=='Saved page','a later question finds the fitting page, marked as saved and with its date')
 ok(R.library_find(lib,'how does a heat pump compressor work',skip={'https://a.example/pump'})==[] and R.library_find(lib,'pump')==[] and R.library_find(lib,'history of medieval castles in Wales')==[],'not twice, not on one loose word, not for another topic')

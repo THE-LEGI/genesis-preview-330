@@ -19,7 +19,10 @@ public final class StudioTest {
 
     static void catalog() {
         ImageCatalog.validate();
-        ok(ImageCatalog.PACKS.size() == 7, "five picture packs and two vision packs");
+        ok(ImageCatalog.PACKS.size() == 8 && ImageCatalog.eyes().size() == 2, "five picture packs, two vision packs and one hearing pack");
+        ImageCatalog.Pack ears = ImageCatalog.ears(); long bytes = 0; for (ImageCatalog.FileSpec f : ears.files) bytes += f.size;
+        ok(ears.hearing() && !ears.vision() && !ImageCatalog.generators().contains(ears) && !ImageCatalog.eyes().contains(ears), "the ears are neither eyes nor a picture model");
+        ok(ears.files.size() == 3 && bytes == 474263488L && ears.sizeText().equals("452 MB") && ears.minRamMb == 4000, "two halves of the hearing model and the finder of pauses");
         ok(ImageCatalog.recommended(8L * 1024 - 400, true).id.equals("anime-sdxl"), "8 GB phone can use the anime pack");
         ok(ImageCatalog.recommended(6L * 1024, true) == null, "anime pack needs 8 GB");
         ok(ImageCatalog.find("anime-sdxl").anime() && !ImageCatalog.find("realistic-sdxl").anime(), "anime flag");

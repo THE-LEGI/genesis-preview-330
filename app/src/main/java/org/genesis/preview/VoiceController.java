@@ -37,6 +37,7 @@ final class VoiceController {
     private final Handler main=new Handler(Looper.getMainLooper());
     private TextToSpeech tts;
     private SpeechRecognizer recognizer;
+    private EarsInput own;      // Update 78: her own ears, when they are installed
     private AudioManager.OnAudioFocusChangeListener focus;
     private Runnable deadline;
     private int epoch,part;
@@ -44,13 +45,14 @@ final class VoiceController {
     private List<SpeechText.Segment> chunks;
     private float volume;
     VoiceController(Activity activity,Host host){this.activity=activity;this.host=host;}
-    boolean running(){return tts!=null||recognizer!=null;}
+    boolean running(){return tts!=null||recognizer!=null||own!=null;}
     boolean speaking(){return tts!=null&&chunks!=null;}
     private boolean valid(int token){return token==epoch&&host.available();}
     private void clearDeadline(){if(deadline!=null){main.removeCallbacks(deadline);deadline=null;}}
     private void timeout(int token,long ms,String reason){clearDeadline();deadline=()->{if(token==epoch){stop();if(host.available())host.state(reason,true);}};main.postDelayed(deadline,ms);}
     void stop(){
         epoch++;clearDeadline();chunks=null;part=0;neuralSpeech=false;
+        EarsInput e=own;own=null;if(e!=null)e.cancel();
         SpeechRecognizer r=recognizer;recognizer=null;if(r!=null){try{r.cancel();}catch(RuntimeException ignored){}try{r.destroy();}catch(RuntimeException ignored){}}
         TextToSpeech t=tts;tts=null;if(t!=null){try{t.stop();}catch(RuntimeException ignored){}try{t.shutdown();}catch(RuntimeException ignored){}}
         AudioManager.OnAudioFocusChangeListener f=focus;focus=null;if(f!=null)try{AudioManager am=(AudioManager)activity.getSystemService(Context.AUDIO_SERVICE);if(am!=null)am.abandonAudioFocus(f);}catch(RuntimeException ignored){}
@@ -153,13 +155,16 @@ final class VoiceController {
         host.state((neuralSpeech?"Neural voice · ":"Device voice · ")+(Math.min(part,chunks.size()-1)+1)+" / "+chunks.size(),false);
         timeout(token,180000,"Speech playback timed out. Retry or select a different offline voice.");
     }
-    static boolean recognitionAvailable(Activity a){try{return Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(a);}catch(RuntimeException e){return false;}}
+    /** Speech becomes text on the phone itself: with her own ears (Update 78) or with the phone's recognizer. */
+    static boolean recognitionAvailable(Activity a){return ownEars(a)||phoneRecognition(a);}
+    static boolean ownEars(Activity a){try{return Ears.ready(a);}catch(RuntimeException e){return false;}}
+    static boolean phoneRecognition(Activity a){try{return Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(a);}catch(RuntimeException e){return false;}}
     private Intent recognitionIntent(String tag){return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,tag).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);}
     private String defaultTag(String lang){return "de".equals(lang)?"de-DE":"en-US";}
     // Explicit, foreground-only download request. Never reports a download as completed.
     void requestLanguage(String lang){
         stop();if(!host.available())return;int token=epoch;
-        if(Build.VERSION.SDK_INT<33||!recognitionAvailable(activity)){host.state("Language installation through GENESIS is unavailable. Use Android offline speech settings.",true);return;}
+        if(Build.VERSION.SDK_INT<33||!phoneRecognition(activity)){host.state("Language installation through GENESIS is unavailable. Use Android offline speech settings.",true);return;}
         try{recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(activity);Intent intent=recognitionIntent(defaultTag(lang));
             host.state("Checking language availability…",false);timeout(token,20000,"Language check timed out. Use Android offline speech settings.");
             recognizer.checkRecognitionSupport(intent,activity.getMainExecutor(),new RecognitionSupportCallback(){
@@ -200,7 +205,7 @@ final class VoiceController {
                 // Language missing on the on-device recognizer: try the phone's regular speech service if the owner allowed it.
                 if(!system&&fallback&&!heard&&VoicePolicy.languageError(code)&&valid(token)){startSystem(token,lang);return;}
                 fail(token,recognitionError(code,system,fallback));}
-            @Override public void onResults(Bundle b){if(!valid(token)){if(token==epoch)stop();return;}ArrayList<String> values=b==null?null:b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);String text=values==null||values.isEmpty()?"":values.get(0);stop();if(text==null||text.trim().isEmpty()){host.state(Lang.t("No words recognized. Try again.","Keine Wörter erkannt. Versuch es noch einmal."),true);return;}if(text.length()>VoicePolicy.MAX_DICTATION){host.state(Lang.t("Dictation is longer than the message limit. Speak a shorter message.","Das Diktat ist länger als eine Nachricht sein darf. Sprich eine kürzere Nachricht."),true);return;}host.transcript(text);}
+            @Override public void onResults(Bundle b){if(!valid(token)){if(token==epoch)stop();return;}ArrayList<String> values=b==null?null:b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);String text=values==null||values.isEmpty()?"":values.get(0);stop();understood(text);}
             @Override public void onPartialResults(Bundle p){}
             @Override public void onEvent(int type,Bundle p){}
         };
@@ -214,11 +219,41 @@ final class VoiceController {
     /**
      * Microphone chain (Update 30): 1. on-device recognizer; 2. if the owner allowed it, the phone's regular
      * speech service when on-device recognition or its language is missing. Whisper is chosen by the app.
+     * Update 78: with her own ears installed they come first; the rest of the chain is the way back when they cannot start.
      */
     void listen(String lang,boolean systemAllowed){
         stop();if(!host.available())return;int token=epoch;
         if(activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){host.state(Lang.t("Microphone permission required. Allow access and tap the microphone again.","Mikrofon-Berechtigung fehlt. Erlaube den Zugriff und tippe erneut auf das Mikrofon."),true);return;}
-        if(!recognitionAvailable(activity)){
+        if(ownEars(activity))listenOwn(token,lang,systemAllowed);else listenPhone(token,lang,systemAllowed);
+    }
+    /** The owner is finished before the pause (second tap, or the finger leaves the microphone). True when her own ears were listening; they write down what was said. */
+    boolean finishListening(){EarsInput e=own;if(e==null)return false;e.finish();return true;}
+    private void listenOwn(int token,String lang,boolean systemAllowed){
+        host.state(Lang.t("Starting the microphone…","Starte das Mikrofon…"),false);timeout(token,20000,Lang.t("The microphone did not start. Tap it to try again.","Das Mikrofon ist nicht gestartet. Tippe erneut darauf."));
+        own=new EarsInput(activity,lang,new EarsInput.Host(){
+            @Override public void state(int what){
+                if(!valid(token)){if(token==epoch)stop();return;}
+                host.state(what==EarsInput.LISTENS?Lang.t("I am listening on the phone… Speak now.","Ich höre auf dem Handy zu… Sprich jetzt."):what==EarsInput.SPEAKS?Lang.t("I hear you. A short pause ends the message.","Ich höre dich. Eine kurze Pause beendet die Nachricht."):Lang.t("Writing it down…","Schreibe es auf…"),false);
+                timeout(token,what==EarsInput.WRITES?120000:240000,Lang.t("Microphone session timed out. Tap the microphone to try again.","Mikrofon-Zeit abgelaufen. Tippe erneut auf das Mikrofon."));
+            }
+            @Override public void text(String text){if(!valid(token)){if(token==epoch)stop();return;}stop();understood(EarsRules.fits(text,VoicePolicy.MAX_DICTATION));}
+            @Override public void failed(String message,boolean spoken){
+                if(!valid(token)){if(token==epoch)stop();return;}
+                own=null;clearDeadline();if(!spoken&&otherWay(systemAllowed))listenPhone(token,lang,systemAllowed);else fail(token,message);
+            }
+        });
+        if(own.start())return;
+        own=null;if(otherWay(systemAllowed))listenPhone(token,lang,systemAllowed);else fail(token,Lang.t("I am listening to a recording right now. Stop that first, then speak to me.","Ich höre gerade eine Aufnahme an. Beende das zuerst, dann sprich mit mir."));
+    }
+    /** The phone's own recogniser is another provider: it takes over only when the owner has agreed to it before. */
+    private boolean otherWay(boolean systemAllowed){return phoneRecognition(activity)&&(systemAllowed||activity.getPreferences(Context.MODE_PRIVATE).getBoolean("microphone-offline-approved",false))||systemAllowed&&systemRecognitionAvailable(activity);}
+    private void understood(String text){
+        if(text==null||text.trim().isEmpty()){host.state(Lang.t("No words recognized. Try again.","Keine Wörter erkannt. Versuch es noch einmal."),true);return;}
+        if(text.length()>VoicePolicy.MAX_DICTATION){host.state(Lang.t("Dictation is longer than the message limit. Speak a shorter message.","Das Diktat ist länger als eine Nachricht sein darf. Sprich eine kürzere Nachricht."),true);return;}
+        host.transcript(text);
+    }
+    private void listenPhone(int token,String lang,boolean systemAllowed){
+        if(!phoneRecognition(activity)){
             if(systemAllowed){startSystem(token,lang);return;}
             host.state(Lang.t("On-device speech recognition is not available. Allow the phone's speech service in Voice settings, or type your message.","Spracherkennung auf dem Gerät ist nicht verfügbar. Erlaube den Sprachdienst des Telefons in den Spracheinstellungen oder tippe deine Nachricht."),true);return;}
         try{

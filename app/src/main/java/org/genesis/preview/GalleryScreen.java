@@ -393,7 +393,7 @@ final class GalleryScreen {
             if (Build.VERSION.SDK_INT >= 30) { FrameLayout bin = new FrameLayout(a); bin.setBackground(p.glass(p.dp(22))); bin.addView(new Sign(a, Sign.BIN, 0xFFD9D2FF), new FrameLayout.LayoutParams(p.dp(22), p.dp(22), Gravity.CENTER)); bin.setContentDescription(Lang.t("Delete", "Löschen")); bin.setOnClickListener(v -> p.remove(Collections.singletonList(list.get(at)))); top.addView(bin, new LinearLayout.LayoutParams(p.dp(44), p.dp(44))); }
             box.addView(top, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
             bottom = new LinearLayout(a); bottom.setGravity(Gravity.CENTER); bottom.setPadding(p.dp(6), p.dp(8), p.dp(6), p.dp(8)); bottom.setBackgroundColor(0x99000000);
-            ask = p.chip("👁 " + Lang.t("Ask Gen", "Gen fragen"), v -> { Item it = list.get(at); one.dismiss(); p.dialog.dismiss(); p.host.ask(it.uri()); });
+            ask = p.chip("👁 " + Lang.t("Ask Gen", "Gen fragen"), v -> { Item it = list.get(at); if (it.video) { EarsScreen.open(a, it.uri(), it.name); return; } one.dismiss(); p.dialog.dismiss(); p.host.ask(it.uri()); });
             for (View t : new View[]{p.chip("📤 " + Lang.t("Share", "Teilen"), v -> p.share(Collections.singletonList(list.get(at)))), p.chip("ℹ️ " + Lang.t("Details", "Details"), v -> details()), ask}) { fit((TextView) t); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, p.dp(46), 1); lp.setMargins(p.dp(3), 0, p.dp(3), 0); bottom.addView(t, lp); }
             box.addView(bottom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
             one.setContentView(box); MusicScreen.insets(box); box.getViewTreeObserver().addOnWindowFocusChangeListener(has -> { if (has) p.returned(); });
@@ -412,7 +412,7 @@ final class GalleryScreen {
 
         /** Shows the item at this place: the small picture at once, the sharp one when it is read. */
         void load() {
-            final Item it = list.get(at); final int mine = token.incrementAndGet(); title.setText((at + 1) + " / " + list.size() + " · " + it.name); when.setText(day.format(new java.util.Date(it.date))); ask.setVisibility(it.video ? View.GONE : View.VISIBLE);
+            final Item it = list.get(at); final int mine = token.incrementAndGet(); title.setText((at + 1) + " / " + list.size() + " · " + it.name); when.setText(day.format(new java.util.Date(it.date))); ((TextView) ask).setText(it.video ? Icons.line(p.a, R.drawable.ic_ear, Icons.MID, Lang.t("As text", "Als Text")) : "👁 " + Lang.t("Ask Gen", "Gen fragen")); ask.setContentDescription(it.video ? Lang.t("What is said here?", "Was wird hier gesagt?") : Lang.t("Ask Gen", "Gen fragen"));
             view.around(has(-1) ? list.get(at - 1) : null, it, has(1) ? list.get(at + 1) : null); view.setContentDescription(p.says(it, null)); if (view.settled()) landed();
             near(it, mine); if (has(1)) near(list.get(at + 1), mine); if (has(-1)) near(list.get(at - 1), mine);
             try { p.pool.execute(() -> { if (token.get() != mine) return; final Bitmap b = p.full(it); if (b != null) b.prepareToDraw(); p.ui.post(() -> { if (!p.closed && token.get() == mine) view.sharp(b); }); }); } catch (RejectedExecutionException ignored) {}

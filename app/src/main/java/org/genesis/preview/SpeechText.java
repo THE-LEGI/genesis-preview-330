@@ -56,6 +56,8 @@ final class SpeechText {
     }
 
     // ---------- cleaning ----------
+    /** The list of sources at the end of an answer: it is there to be tapped, not to be heard. */
+    private static final Pattern SOURCES = Pattern.compile("\\n\\n(?:Sources|Quellen):\\n\\[1\\] [\\s\\S]*\\z");
     private static final Pattern CODE_BLOCK = Pattern.compile("```[\\s\\S]*?(?:```|\\z)");
     private static final Pattern MD_LINK = Pattern.compile("\\[([^\\]\\n]{1,200})\\]\\((?:https?://|www\\.)[^)\\s]{1,2000}\\)");
     private static final Pattern URL = Pattern.compile("(?:https?://|www\\.)[^\\s)]+");
@@ -71,6 +73,7 @@ final class SpeechText {
         if (text == null) return "";
         boolean en = !"de".equals(lang);
         String s = text.replace("\r\n", "\n").replace('\r', '\n');
+        s = SOURCES.matcher(s).replaceFirst("");
         s = CODE_BLOCK.matcher(s).replaceAll(Matcher.quoteReplacement("\n" + (en ? "The code is shown in the chat." : "Den Code siehst du im Chat.") + "\n"));
         s = MD_LINK.matcher(s).replaceAll("$1");
         s = URL.matcher(s).replaceAll(en ? "a link" : "ein Link");

@@ -52,6 +52,10 @@
         <service android:name=".SelfWorkService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="The assistant studies and works on her own projects with a model on the phone, and answers the owner's replies in a notification. The owner switched it on, sees a notification all the time and can stop it there."/>
         </service>
+        <!-- Update 78: books for offline knowledge; a large Wikipedia takes hours to load. -->
+        <service android:name=".BookService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Loads large offline books that the owner chose (many gigabytes, several hours) onto the memory card, with visible progress and Stop; ends when the last one is ready."/>
+        </service>
         <receiver android:name=".SelfWorkReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
         </receiver>
@@ -73,6 +77,7 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="audio/*"/><data android:mimeType="video/*"/></intent-filter>
             <intent-filter android:label="GENESIS update"><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="application/octet-stream"/><data android:mimeType="application/x-gupdate"/><data android:mimeType="application/zip"/></intent-filter>
         </activity>
     </application>

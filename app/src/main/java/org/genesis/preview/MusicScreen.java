@@ -265,6 +265,7 @@ final class MusicScreen {
             names.add(Lang.t("Add to the end of the queue", "Ans Ende der Warteliste")); acts.add(() -> { MusicService.addLast(a, one); toast(Lang.t("Added to the queue", "Zur Warteliste hinzugefügt")); });
             names.add(Lang.t("Add to playlist…", "Zur Playlist hinzufügen…")); acts.add(() -> addToPlaylist(one));
             names.add(favourite(t) ? Lang.t("Remove from favourites", "Aus Favoriten entfernen") : Lang.t("Add to favourites", "Zu Favoriten hinzufügen")); acts.add(() -> { if (open != null && open.stars) closeGap(list, row); toggleFavourite(t); changed(); });
+            names.add(Lang.t("What is said here?", "Was wird hier gesagt?")); acts.add(() -> EarsScreen.open(a, t.uri(), t.title));
             final AlertDialog menu = DialogStyle.builder(a).setTitle(t.title).setItems(names.toArray(new String[0]), (d, i) -> acts.get(i).run()).setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).create();
             if (open != null && open.list != null) {      // Update 78: this forgets the song's place in the playlist, so it stands apart from the harmless choices and wants to be held
                 final Playlist p = open.list; HoldButton out = new HoldButton(a, Motion.Look.DARK, Lang.t("Hold to remove from this playlist", "Halten: aus Playlist entfernen"), Lang.t("Removed", "Entfernt"), () -> {

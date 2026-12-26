@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as d:
  ok('cellars' not in call('native_context',text=q,recall_owner_notes=True,semantic_hits=[{'id':rn,'score':0.9}]).get('owner_note_context',''),'research notes never injected')
  ok('error' in call('native_context',text=q,recall_owner_notes=True,semantic_hits=[{'id':'1','score':0.5}]),'invalid hit rejected')
  ok('error' in call('native_context',text=q,recall_owner_notes=True,semantic_hits=[{'id':a,'score':5}]),'invalid score rejected')
- ok('error' in call('native_context',text=q,recall_owner_notes=True,semantic_hits=[{'id':a,'score':0.5}]*13),'hit count bounded')
+ ok('error' in call('native_context',text=q,recall_owner_notes=True,semantic_hits=[{'id':a,'score':0.5}]*25),'hit count bounded')
  s=call('search',text='unten',semantic_hits=[{'id':a,'score':0.7},{'id':999,'score':0.6}])
  ok('Related by meaning' in s['answer'] and 'Keller' in s['answer'],'memory search shows meaning matches')
  ok('Related by meaning' not in call('search',text='unten')['answer'],'keyword search still works alone')

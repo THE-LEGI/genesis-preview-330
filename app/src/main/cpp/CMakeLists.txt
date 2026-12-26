@@ -26,9 +26,10 @@ endif()
 # Directory options also apply to the pinned llama/ggml subdirectories.
 add_compile_options("$<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:C,CXX>>:-O3>")
 include(FetchContent)
-# llama.cpp release b13000 (2026-12-04): current model architectures, memory API, Qwen3 support.
+# llama.cpp release b13719 (2026-12-25): current model architectures, memory API, Qwen3 support. Newer than b13000 because of
+# the fix for a memory overflow with manipulated model files (upstream #33802) and the later checks of the loader.
 # A pinned upstream release, not an independent security audit.
-FetchContent_Declare(llama_cpp GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git GIT_TAG 8b8de44c287ae2390adbb7a6d7e251f514602c43)
+FetchContent_Declare(llama_cpp GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git GIT_TAG 525dba5653262812d0a607e9ef1d81a9c74a2fee)
 FetchContent_MakeAvailable(llama_cpp)
 # Update 35: llama.cpp's multimodal library (picture understanding). It lives under tools/, which is
 # not built here, so only that one directory is added. Video input needs an ffmpeg program and stays off.
@@ -43,6 +44,9 @@ target_link_libraries(genesis_native PRIVATE llama mtmd)
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     target_compile_definitions(genesis_native PRIVATE GENESIS_REQUIRE_DOTPROD=1)
 endif()
+# Update 78: her ears. Speech is understood with the same engine, so there is no second ggml for it; only the writing half of the
+# hearing model is our own code on ggml. That model needs llama.cpp b13719 or newer.
+target_sources(genesis_native PRIVATE native_ears.cpp)
 
 # ---------------------------------------------------------------------------------------------
 # Update 31: on-device picture engine (stable-diffusion.cpp). It brings its own ggml revision, so it

@@ -34,8 +34,16 @@ public final class WorkService extends Service {
         try{Intent i=new Intent(c,WorkService.class).setAction(RUN);if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i);else c.startService(i);return true;}
         catch(RuntimeException e){wanted=false;cancel=null;return false;}
     }
+    private static volatile Runnable also;
+    /** Update 78: her ears need the service, perhaps together with an answer. It ends when neither needs it any more. */
+    static boolean join(Context c,Runnable onStop){
+        also=onStop;WorkService s=live;if(s!=null&&s.foreground)return true;
+        try{Intent i=new Intent(c,WorkService.class).setAction(RUN);if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i);else c.startService(i);return true;}
+        catch(RuntimeException e){also=null;return false;}
+    }
+    static void leave(Context c){also=null;if(wanted)return;note="";permille=-1;WorkService s=live;if(s!=null&&s.foreground)s.finish();}
     static void end(Context c){
-        wanted=false;cancel=null;note="";permille=-1;
+        wanted=false;cancel=null;note="";permille=-1;if(also!=null)return;
         // Never stopService() here: Android ends the app if a service requested with startForegroundService()
         // is stopped before it went to the foreground (a quick answer finishes within milliseconds).
         // A service that has not started yet sees wanted=false in onStartCommand and ends itself.
@@ -91,8 +99,8 @@ public final class WorkService extends Service {
         try{if(Build.VERSION.SDK_INT>=34)startForeground(OneNotice.ID,OneNotice.top(OneNotice.WORK,notification()),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);else startForeground(OneNotice.ID,OneNotice.top(OneNotice.WORK,notification()));}
         catch(RuntimeException e){finish();return START_NOT_STICKY;}
         foreground=true;
-        if(intent==null||STOP.equals(intent.getAction())){Runnable c=cancel;if(c!=null)c.run();finish();return START_NOT_STICKY;}
-        if(!wanted){finish();return START_NOT_STICKY;}
+        if(intent==null||STOP.equals(intent.getAction())){Runnable c=cancel,e=also;also=null;if(c!=null)c.run();if(e!=null)e.run();finish();return START_NOT_STICKY;}
+        if(!wanted&&also==null){finish();return START_NOT_STICKY;}
         if(wake==null)try{
             PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
             if(pm!=null){wake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"genesis:work");wake.setReferenceCounted(false);wake.acquire(WAKE_LIMIT_MS);}

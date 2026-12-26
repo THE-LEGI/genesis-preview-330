@@ -217,6 +217,7 @@ final class Icons {
             case "⋮": return R.drawable.ic_dots_three_vertical;
             case "⬇": case "⤓": return R.drawable.ic_download_simple;
             case "👁": return R.drawable.ic_eye;
+            case "👂": return R.drawable.ic_ear;
             case "📄": return R.drawable.ic_file_text;
             case "📑": case "🗂": return R.drawable.ic_files;
             case "🎬": return R.drawable.ic_film_slate;

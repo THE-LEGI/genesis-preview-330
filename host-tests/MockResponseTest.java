@@ -21,11 +21,11 @@ public class MockResponseTest {
             "native finish stage "+stage+" length "+length+" warm "+warm);
     }
     public static void main(String[] args)throws Exception {
-        List<Path> paths=new ArrayList<>();
+        List<Path> paths=new ArrayList<>();Path folder=Files.createTempDirectory("mock-model");
         try {
             check(NativeChat.AVAILABLE,"host JNI library loaded");
             Map<String,String> model=new HashMap<>();
-            for(String type:List.of("normal-","length-","decode-","output-","empty-","think-","thinkopen-","embed-","large-")){Path p=Files.createTempFile(type,".gguf");paths.add(p);model.put(type,p.toString());}
+            for(String type:List.of("normal-","length-","decode-","output-","empty-","think-","thinkopen-","embed-","large-","stiff-","copy-","never-")){Path p=Files.createTempFile(folder,type,".gguf");paths.add(p);model.put(type,p.toString());}
             String normal=model.get("normal-");
             reply(normal,3,3,false);reply(normal,3,3,true);
 
@@ -58,9 +58,25 @@ public class MockResponseTest {
             run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),768);
             check(NativeChat.contextTokens()==2048,"Update 75: generous memory does not make a short job take a long context");
             run(large,"y".repeat(2600),new String[0],"S",GenerationPolicy.forText("Hi",false),768);
-            check(NativeChat.contextTokens()==6912,"a long prompt grows the context to what generous memory allows");
+            check(NativeChat.contextTokens()==8192,"a long prompt grows the context to what generous memory allows (8192, with 16 bits per number 6912)");
             run(normal,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),768);
             check(NativeChat.contextTokens()==2048,"context never exceeds the model's training length");
+
+            // Update 78: the keys of the conversation memory have 8 bits, that gives a third more words in the same bytes. What still does not fit gets a memory with
+            // 8 bits everywhere (almost twice the words, slower to write) before anything has to be left out.
+            NativeChat.release();run(large,"y".repeat(2000),new String[0],"S",GenerationPolicy.forText("Hi",false),256);
+            check(NativeChat.contextTokens()==2816&&NativeChat.lastWork()[3]==1,"256 MB hold 2816 words of a large model (before 2304)");
+            NativeChat.release();run(large,"y".repeat(3000),new String[0],"S",GenerationPolicy.forText("Hi",false),256);
+            check(NativeChat.contextTokens()==4352&&NativeChat.lastWork()[3]==2,"a job of 3,600 words gets the memory with the most room instead of being cut");
+            run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),256);
+            check(NativeChat.contextTokens()==4352&&NativeChat.lastWork()[3]==2,"a short message after it keeps that memory");
+            NativeChat.release();run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),256);
+            check(NativeChat.contextTokens()==2048&&NativeChat.lastWork()[3]==1,"a job that fits uses the quick kind");
+            NativeChat.release();run(large,"Hi",new String[0],"S",GenerationPolicy.forText("Hi",false),64);
+            check(NativeChat.contextTokens()==1024&&NativeChat.lastWork()[3]==2,"so little memory that even the smallest quick one is too big: 8 bits everywhere");
+            String stiff=model.get("stiff-");NativeChat.release();run(stiff,"y".repeat(2000),new String[0],"S",GenerationPolicy.forText("Hi",false),256);
+            check(NativeChat.contextTokens()==2304&&NativeChat.lastWork()[3]==0,"a model that cannot do that keeps 16 bits");
+            check(run(stiff,"Q",new String[0]).text.equals("ABC")&&NativeChat.cached(stiff),"and goes on answering");
 
             // Long prompts are evaluated in batch-sized chunks; old exchanges are dropped to fit.
             Run big=run(normal,"x".repeat(700),new String[0],"system",GenerationPolicy.forText("briefly",false),KV);
@@ -83,6 +99,19 @@ public class MockResponseTest {
             check(opened.text.startsWith("<think>\n")&&Reasoning.answer(opened.text).equals("OK"),"template-opened reasoning is marked and separated");
             Run openDirect=run(open,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);
             check(openDirect.text.equals("OK"),"template-opened reasoning can be switched off");
+
+            // Update 78: her last answer is not read again, also after a direct answer of a model that can think.
+            Run first=run(think,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);int held=NativeChat.cachedTokens();
+            Run next=run(think,"Thanks",new String[]{"Hello",first.text},"S",GenerationPolicy.forText("Thanks",false),KV);
+            check(held==first.promptTokens+2&&next.cached==held&&next.text.equals("OK"),"the second turn reads only the new message ("+(next.promptTokens-next.cached)+" of "+next.promptTokens+" words)");
+            // A model that never thinks: nothing about thinking is added, and the words for thinking belong to the answer.
+            String never=model.get("never-");
+            Run plainWay=run(never,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);
+            check(plainWay.promptTokens==6&&plainWay.text.equals("ABC"),"a template that knows <think> only for past messages gets no think block");
+            check(run(never,"Bye",new String[]{"Hello","ABC"},"S",GenerationPolicy.forText("Bye",false),KV).cached==9,"nor does the history of such a model");
+            check(run(think,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false).direct(),KV).promptTokens==6,"nor any model when the catalogue says that it never thinks");
+            GenerationPolicy hard=GenerationPolicy.forText("Solve 2+2",false);
+            check(hard.thinkBudget==512&&hard.direct().thinkBudget==-1&&hard.direct().tokens==hard.tokens+512&&hard.direct().direct().tokens==hard.tokens+512,"without thinking the answer gets the room of both");
 
             // Finish reasons and failure handling.
             reply(model.get("length-"),4,96,false);
@@ -112,6 +141,7 @@ public class MockResponseTest {
             int forms=NativeChat.grammarRuns();
             String formed=NativeChat.askForm(normal,"Q",NativeChat.DEFAULT_SYSTEM,2,2,GenerationPolicy.forText("Q",false),NativeChat.DEFAULT_KV_MB,"root ::= \"A\" | \"B\"",null);
             check(!formed.isEmpty()&&NativeChat.grammarRuns()==forms+1,"Update 78: an answer form (grammar) reaches the sampler");
+            check(formed.equals("AB")&&NativeChat.lastWork()[2]==1,"only the word that does not fit makes the engine look through all words, and it never gets into the answer");
             String loose=NativeChat.askForm(normal,"Q2",NativeChat.DEFAULT_SYSTEM,2,2,GenerationPolicy.forText("Q2",false),NativeChat.DEFAULT_KV_MB,"no rules here",null);
             check(!loose.isEmpty()&&NativeChat.grammarRuns()==forms+1,"an unusable grammar is skipped and the answer still comes");
             NativeChat.ask(normal,"Q3",2);check(NativeChat.grammarRuns()==forms+1,"a grammar holds for one answer only");
@@ -123,10 +153,11 @@ public class MockResponseTest {
             NativeChat.next(7,false);check(run(normal,"Q",new String[0]).text.equals("ABH"),"a fixed seed reaches the sampler");
             check(run(normal,"Q",new String[0]).text.equals("ABC"),"a seed holds for one answer only");
             NativeChat.release();NativeChat.next(0,true);run(normal,"Q",new String[0]);check(NativeChat.sureness()[3]==3f,"background work loads the weights without a second copy");
-            NativeChat.resetCancel();NativeChat.ask(normal,"Q",new String[0],"S",3,4,GenerationPolicy.forText("Q",false),KV,null);NativeChat.ask(normal,"Q",new String[0],"S",2,2,GenerationPolicy.forText("Q",false),KV,null);
-            check(NativeChat.cached(normal),"another number of threads replaces the lasting threads safely");
+            // The engine still touches the threads it used last when another group takes over; a group freed too early ends the test (and would end the app).
+            NativeChat.resetCancel();for(int[] t:new int[][]{{3,4},{2,2},{4,4},{3,4},{1,1}})check(NativeChat.ask(normal,"Q"+t[1],new String[0],"S",t[0],t[1],GenerationPolicy.forText("Q",false),KV,null).equals("ABC"),"another number of threads takes over safely ("+t[0]+" and "+t[1]+")");
+            NativeChat.next(0,true);check(run(normal,"Q",new String[0]).text.equals("ABC")&&NativeChat.cached(normal),"and so do the sleeping threads of background work");
             NativeChat.release();check(!NativeChat.cached(normal)&&NativeChat.cachedTokens()==0&&NativeChat.contextTokens()==0,"explicit release");
             System.out.println(n+" mock JNI checks passed (no real inference)");
-        }finally{NativeChat.release();for(Path p:paths)Files.deleteIfExists(p);}
+        }finally{NativeChat.release();for(Path p:paths)Files.deleteIfExists(p);Files.deleteIfExists(folder);}
     }
 }

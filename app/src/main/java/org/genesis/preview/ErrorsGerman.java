@@ -418,6 +418,8 @@ final class ErrorsGerman {
         m.put("Evolution record is not authenticated.", "Der Eintrag zur Entwicklung ist nicht echt.");
         m.put("The copy is damaged.", "Die Kopie ist beschädigt.");
         m.put("Not enough free storage for the copy.", "Zu wenig freier Speicher für die Kopie.");
+        m.put("Not enough free storage to make the database smaller.", "Zu wenig freier Speicher, um die Datenbank zu verkleinern.");
+        m.put("The database is in use right now. Try again in a moment.", "Die Datenbank wird gerade benutzt. Versuch es gleich noch einmal.");
         m.put("Invalid memory card folder.", "Ungültiger Ordner auf der Speicherkarte.");
         m.put("There is no earlier data to go back to.", "Es gibt keine früheren Daten, zu denen ich zurück kann.");
         m.put("This file is no copy of my memory.", "Diese Datei ist keine Kopie meines Gedächtnisses.");
@@ -444,6 +446,8 @@ final class ErrorsGerman {
         m.put("Invalid context budget.", "Ungültige Größe für den Gesprächsverlauf.");
         m.put("Invalid conversation record.", "Ungültiger Gesprächseintrag.");
         m.put("Invalid note.", "Ungültige Notiz.");
+        m.put("This page is not in my library.", "Diese Seite ist nicht in meiner Bibliothek.");
+        m.put("Open the Gen page to change this.", "Öffne die Seite „Gen“, um das zu ändern.");
         m.put("Invalid plan.", "Ungültiger Plan.");
         m.put("Invalid summary.", "Ungültige Zusammenfassung.");
         m.put("Unknown kind of work.", "Diese Art von Arbeit kenne ich nicht.");
@@ -454,6 +458,7 @@ final class ErrorsGerman {
         m.put("Invalid job state.", "Ungültiger Stand des Auftrags.");
         m.put("Start a job with \"Job:\" and describe the goal.", "Beginne einen Auftrag mit „Auftrag:“ und beschreibe das Ziel.");
         m.put("Invalid pages.", "Ungültige Seiten.");
+        m.put("Invalid live data.", "Ungültige Live-Daten.");
         m.put("Invalid automatic voice question.", "Ungültige gesprochene Frage.");
         m.put("Automatic online chat is not authorized. Enable it in NEXUS.", "Der automatische Online-Chat ist nicht erlaubt. Schalte ihn in NEXUS ein.");
         m.put("Save an OpenAI connection first.", "Speichere zuerst eine Verbindung zu OpenAI.");
@@ -640,5 +645,34 @@ final class ErrorsGerman {
         m.put("There is nothing to change.", "Es gibt nichts zu ändern.");
         m.put("I found no code block. The code must stand between ``` and ```.", "Ich habe keinen Code gefunden. Der Code muss zwischen ``` und ``` stehen.");
         m.put("The answer repeats the example instead of solving the task.", "Die Antwort wiederholt das Beispiel, statt die Aufgabe zu lösen.");
+        // Update 78: books on the memory card
+        m.put("This page is not in the book.", "Diese Seite steht nicht in dem Buch.");
+        m.put("Invalid folder.", "Dieser Ordner ist ungültig.");
+        m.put("This book is not there any more.", "Dieses Buch ist nicht mehr da.");
+        m.put("This book cannot be read.", "Dieses Buch lässt sich nicht lesen.");
+        m.put("This book is damaged.", "Dieses Buch ist beschädigt. Lösche es und lade es neu.");
+        m.put("This book is packed in a way I do not know.", "Dieses Buch ist auf eine Art gepackt, die ich nicht kenne.");
+        m.put("A page in this book is too large.", "Eine Seite in diesem Buch ist zu groß.");
+        m.put("This book was closed.", "Dieses Buch wurde gerade geschlossen. Versuch es noch einmal.");
+        m.put("This file is not a book in the ZIM format.", "Diese Datei ist kein Buch im ZIM-Format.");
+        m.put("This book is not complete. Load it again.", "Dieses Buch ist nicht vollständig. Lade es noch einmal.");
+        m.put("I do not know the search index of this book.", "Das Suchverzeichnis dieses Buches kenne ich nicht.");
+        m.put("This search takes too long.", "Diese Suche dauert zu lange.");
+        m.put("There is no text yet.", "Es gibt noch keinen Text.");
+        m.put("This recording is too long.", "Diese Aufnahme ist zu lang.");
+        m.put("I could not sum this up. Try again.", "Das konnte ich nicht zusammenfassen. Versuch es noch einmal.");
+        m.put("I found nothing in this recording that is worth remembering.", "Ich habe in dieser Aufnahme nichts gefunden, das man sich merken sollte.");
+        m.put("Ask in 2–300 characters.", "Frag mit 2–300 Zeichen.");
+        // Update 78: what the hearing engine says when it cannot go on.
+        m.put("The hearing model could not be read. Download it again or free some memory.", "Das Hörmodell lässt sich nicht lesen. Lade es noch einmal oder mach etwas Speicher frei.");
+        m.put("The hearing model does not fit this version. Download it again.", "Das Hörmodell passt nicht zu dieser Version. Lade es noch einmal.");
+        m.put("Not enough memory for the hearing model.", "Für das Hörmodell ist zu wenig Speicher frei.");
+        m.put("The hearing model could not work on this piece.", "Das Hörmodell kam mit diesem Stück nicht zurecht.");
+        m.put("This phone's processor is older than the engine requires (it needs ARM dot-product instructions, 2018 or newer).", "Der Prozessor dieses Handys ist zu alt für die eingebaute Engine. Sie braucht ein Handy von 2018 oder neuer.");
+        m.put("The hearing model is not loaded.", "Das Hörmodell ist nicht geladen.");
+        m.put("The piece of sound is too long.", "Das Stück Ton ist zu lang.");
+        m.put("The piece of sound has too many words.", "In diesem Stück Ton sind zu viele Wörter.");
+        m.put("The sound data does not match its size.", "Die Tondaten passen nicht zu ihrer Größe.");
+        m.put("This way of writing down speech is unknown.", "Diese Art, Sprache aufzuschreiben, kenne ich nicht.");
     }
 }

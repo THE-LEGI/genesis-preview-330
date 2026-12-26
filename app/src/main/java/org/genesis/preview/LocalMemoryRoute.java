@@ -6,6 +6,9 @@ final class LocalMemoryRoute {
     private static final String[] OVERVIEW = {"unified memory", "memory overview", "unified memory overview", "learning report", "run learning review", "run evolution cycle", "evolution report", "evolution history", "review evolution result"};
     private static final String[] PREFIX = {"recall unified memory", "recall timeline", "review memory conflicts", "remember lesson", "recall correction", "correct last answer", "korrigiere letzte antwort"};
 
+    /** Update 78: "Räum deine Datenbank auf", "Compact your database": the same words as in native_maintenance.py. */
+    private static final java.util.regex.Pattern SHRINK = java.util.regex.Pattern.compile("(?:bitte |please )?(?:räume? (?:deine |die )?(?:datenbank|gedächtnisdatei) auf|(?:verkleiner[en]?|komprimier[en]?) (?:deine |die )?(?:datenbank|gedächtnisdatei)|(?:deine |die )?(?:datenbank|gedächtnisdatei) (?:aufräumen|verkleinern|komprimieren)|(?:compact|shrink|tidy(?: up)?|clean up) (?:your |the )?(?:database|memory file))");
+
     // Python's str.strip()/regex whitespace include NBSP and NEL, unlike Java trim().
     private static boolean space(char c) {
         return Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\u0085';
@@ -73,6 +76,6 @@ final class LocalMemoryRoute {
             // Even invalid or empty payloads must be sent to the local validator, not a cloud model.
             if (after < end && text.charAt(after) == ':') return true;
         }
-        return false;
+        return end - start < 80 && SHRINK.matcher(text.substring(start, end).toLowerCase(java.util.Locale.ROOT).replace("ae", "ä").replaceAll("[ .!]+$", "")).matches();
     }
 }

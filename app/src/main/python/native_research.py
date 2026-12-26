@@ -3,8 +3,10 @@ import hmac
 import json, re, threading, time
 from urllib.parse import urlencode, urlsplit, quote, parse_qsl
 from html import unescape
+import native_bags as bags
 import native_lab as lab
 import native_search as finder
+from native_evidence import NO_END
 
 CANCEL=threading.Event()
 _ARXIV_LAST=None
@@ -159,7 +161,7 @@ def figures(text):
     """All numbers of a text, comparable: 1,440 = 1.440 = 1440 and 3,5 = 3.5."""
     plain=re.sub(r"(?<=\d)[.,\s\u00a0\u202f'](?=\d{3}(?!\d))",'',str(text or ''))
     return {re.sub(r'\D','.',f) for f in _FIGURE.findall(plain)}
-_PIECE=re.compile(r'(?:(?<=[.!?])|(?<=[.!?]["“”)]))(?:\s*\[[\d,;\s–-]+\])*\s+(?=[^\W\d_a-zäöüß]|["„“(])')
+_PIECE=re.compile(r'(?:(?<=[.!?])|(?<=[.!?]["“”)]))'+NO_END+r'(?:\s*\[[\d,;\s–-]+\])*\s+(?=[^\W\d_a-zäöüß]|["„“(])')
 def pieces(line):
     """(bullet or number at the start, the sentences of one line). Lines that only say what is open or answered have none."""
     if _OPEN.match(line) or _ANSWERED.match(line):return line,[]
@@ -247,7 +249,7 @@ def passages(text,question,size=900):
 # so a later question can use it again without loading it, also when a site is down or the phone is offline for a moment.
 # It stays in her private database on the phone. Pages are public web text and untrusted, never instructions.
 # Update 78: what she reads shows what the owner asks about. So a page is sealed whole, like a note, and its number does not tell the address.
-LIBRARY_MAX=1200
+LIBRARY_MAX=4000      # about 3 kB each on the phone
 LIBRARY_TEXT=8000
 def _page_put(c,core,url,title,text,topic,when):
     ident=hmac.new(getattr(core,'vault_key',bytes)(),url.encode('utf-8','replace'),'sha256').hexdigest()[:32]
@@ -272,23 +274,45 @@ def library_find(core,question,skip=(),limit=3):
     """Saved pages that speak about the question, best first. A page counts when it holds at least two and at least half of the question's key words."""
     keys=[k.lower() for k in key_words(goal_words(question))][:12]
     if len(keys)<2:return []
-    need=max(2,(len(keys)+1)//2);skip=set(skip);found=[]
+    need=max(2,(len(keys)+1)//2);skip=set(skip);parts=[bags.words(k) for k in keys]
+    table,_=library_words(core);fits=[]
+    for (ident,read_at),there in table.items():
+        hits=sum(1 for p in parts if p and all(w in there for w in p))
+        if hits>=need:fits.append((-hits,-read_at,ident))
+    out=[]
+    for _,t,ident in sorted(fits):
+        page=library_page(core,ident)
+        if page and page['url'] not in skip:out.append(dict(title='Saved page (read '+time.strftime('%Y-%m-%d',time.gmtime(-t))+'): '+clean(page['title'],100),url=page['url'],text=page['text'],kind='Saved page',family='Library'))
+        if len(out)>=limit:break
+    return out
+def library_words(core,until=None):
+    """Update 78: ({(number of the page, when it was read): its words}, whether these are all pages), newest first."""
+    def read(some):
+        with core.db() as c:
+            for ident,read_at in some:
+                page=c.execute('SELECT page FROM research_library78 WHERE id=?',(ident,)).fetchone()
+                if page and isinstance(page[0],str):_,title,body,_=json.loads(page[0]);yield (ident,read_at),title+' '+body
+    with core.db() as c:
+        _library(c,core);keys=[(i,int(t or 0)) for i,t in c.execute('SELECT id,read_at FROM research_library78 ORDER BY read_at DESC,id LIMIT ?',(LIBRARY_MAX,))]
+    return bags.fill(core,'page',keys,read,until)
+def library_page(core,ident):
+    """One page of the library with the whole text she kept, or None."""
+    with core.db() as c:
+        _library(c,core);row=c.execute('SELECT page,read_at FROM research_library78 WHERE id=?',(ident,)).fetchone()
+    if not row or not isinstance(row[0],str):return None
+    url,title,body,topic=json.loads(row[0]);return {'id':ident,'url':url,'title':title,'text':body,'topic':topic,'day':time.strftime('%Y-%m-%d',time.gmtime(int(row[1] or 0)))}
+def library_drop(core,ident):
+    """The owner takes one page out."""
     with core.db() as c:
         _library(c,core)
-        for page,read_at in c.execute('SELECT page,read_at FROM research_library78 ORDER BY read_at DESC LIMIT ?',(LIBRARY_MAX,)):
-            if not isinstance(page,str):continue
-            url,title,body,_=json.loads(page)
-            if url in skip:continue
-            low=body.lower();hits=sum(1 for k in keys if k in low)
-            if hits>=need:found.append((hits,int(read_at or 0),url,title,body))
-    found.sort(key=lambda f:(-f[0],-f[1]))
-    return [dict(title='Saved page (read '+time.strftime('%Y-%m-%d',time.gmtime(t))+'): '+clean(title,100),url=url,text=body,kind='Saved page',family='Library') for _,t,url,title,body in found[:limit]]
-def library_info(core,limit=30):
+        if not isinstance(ident,str) or not c.execute('DELETE FROM research_library78 WHERE id=?',(ident,)).rowcount:raise ValueError('This page is not in my library.')
+def library_info(core,limit=30,skip=0):
+    """skip: so many of the newest are left out, for the next part of a long list."""
     with core.db() as c:
         _library(c,core)
         count,size=c.execute('SELECT COUNT(*),COALESCE(SUM(chars),0) FROM research_library78').fetchone()
-        rows=[(json.loads(page),r) for page,r in c.execute('SELECT page,read_at FROM research_library78 ORDER BY read_at DESC,id LIMIT ?',(limit,)) if isinstance(page,str)]
-    return {'pages':int(count),'chars':int(size),'max':LIBRARY_MAX,'newest':[{'title':t,'url':u,'topic':p,'day':time.strftime('%Y-%m-%d',time.gmtime(int(r or 0)))} for (u,t,_,p),r in rows]}
+        rows=[(i,json.loads(page),int(r or 0)) for i,page,r in c.execute('SELECT id,page,read_at FROM research_library78 ORDER BY read_at DESC,id LIMIT ? OFFSET ?',(limit,skip)) if isinstance(page,str)]
+    return {'pages':int(count),'chars':int(size),'max':LIBRARY_MAX,'newest':[{'id':i,'title':t,'url':u,'topic':p,'day':time.strftime('%Y-%m-%d',time.gmtime(r))} for i,(u,t,_,p),r in rows]}
 def library_clear(core):
     with core.db() as c:
         _library(c,core);c.execute('DELETE FROM research_library78')
@@ -350,13 +374,14 @@ def web_text(summary,used,sources,excerpts,german=False,task=False,limit=15500):
     """The chat answer after a web search: her answer and the pages it rests on. Without a model: the best passage of each page."""
     if summary:
         cited=[s for s in sources if s[0] in used] or sources
-        other=[s for s in sources if s not in cited]
+        named={s[2].split('#')[0] for s in cited};other=[s for s in sources if s not in cited and s[2].split('#')[0] not in named]      # Update 78: chapters of one page of a book
         text=summary.strip()+'\n\n'+('Quellen:' if german else 'Sources:')+'\n'+'\n'.join(f'[{n}] {t}\n{u}' for n,t,u in cited)
         if other:text+='\n\n'+('Auch gelesen:' if german else 'Also read:')+'\n'+'\n'.join(f'{t}\n{u}' for _,t,u in other)
         return text[:limit]
-    head=(('Ich habe '+str(len(sources))+(' Seite' if len(sources)==1 else ' Seiten')+' gelesen. Eine Zusammenfassung konnte ich diesmal nicht schreiben, deshalb zeige ich dir die passendsten Stellen:')
+    read=len({s[2].split('#')[0] for s in sources})
+    head=(('Ich habe '+str(read)+(' Seite' if read==1 else ' Seiten')+' gelesen. Eine Zusammenfassung konnte ich diesmal nicht schreiben, deshalb zeige ich dir die passendsten Stellen:')
           if german else
-          ('I read '+str(len(sources))+(' page' if len(sources)==1 else ' pages')+'. I could not write a summary this time, so here are the best matching passages:'))
+          ('I read '+str(read)+(' page' if read==1 else ' pages')+'. I could not write a summary this time, so here are the best matching passages:'))
     return (head+'\n\n'+'\n\n'.join(f'[{n}] {t}\n{u}\n{excerpts.get(str(n),"")}…' for n,t,u in sources))[:limit]
 
 _TASK_PREFIX=re.compile(r'^\s*(?:task|aufgabe|auftrag|self-study|selbststudium)\s*[:：]\s*',re.I)
@@ -544,13 +569,14 @@ def retry_queries(core,goal,tried):
         if len(out)==2:break
     return out
 
+_SENTENCES=re.compile(r'(?<=[.!?])'+NO_END+r'\s+(?=[^\W\d_]|\d)|\n+')
 KEY_FACT_HEAD='Key fact from a task report (written by the local model from web pages; not independently verified)'
 _LOOSE=re.compile(r"(?i)(?:er|sie|he|she|they|its|their|dabei|dort|damit|dadurch|seine?|ihre?)\s+(?-i:[a-zäöü])|(?:it|this|these|those|dies|diese[rs]?)\s+(?:is|are|was|were|has|have|had|can|will|ist|sind|war|waren|hat|haben|kann|wird)\b(?!.{0,40}\b(?:that|to|dass|zu)\b)")
 def key_facts(summary,task,sources,limit=5):
     """The statements of a report that name a page, as single notes: at most five, the ones with figures first."""
     by={n:(t,u) for n,t,u in sources};found=[]
     text=re.sub(r'(?m)^\s*(?:[-*•]|\d{1,2}[.)])\s+','',str(summary or ''))
-    for i,sent in enumerate(re.split(r'(?<=[.!?])\s+(?=[^\W\d_]|\d)|\n+',text)):
+    for i,sent in enumerate(_SENTENCES.split(text)):
         m=_CITATION.search(sent)
         if not m or _OPEN.match(sent):continue
         plain=re.sub(r'\s+([.,;:!?])',r'\1',' '.join(_CITATION.sub('',sent).replace('**','').split())).strip(' -–:')
