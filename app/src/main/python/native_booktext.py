@@ -13,6 +13,10 @@ _AWAY = re.compile(r'(?i)(?:^|\s)(?:navbox|navframe|navbar|nav|navigation|naviga
                    r'sistersitebox|side-box|portal\S*|catlinks|printfooter|zim-footer|mw-empty-elt|authority-control|gallery|thumb|thumbinner|thumbcaption|IPA|IPA-label|rt-commentedText|ext-phonos|haudio|audiolink|unicode audiolink|noexcerpt|geo-nondefault|geo-multi-punct|'
                    r'mw-jump-link|mw-indicators|normdaten|vorlage_normdaten|editoronly|locmap|legend|error|breadcrumb\S*|_attribution|_attribution-link|_attribution-p|share-\S+|mw-kartographer\S*|infobox-image|infobox-caption|infobox-below|infobox-navbar|penicon|sortkey|smwttcontent)(?=\s|$)')
 _AWAY_ID = re.compile(r'(?i)^(?:toc|catlinks|normdaten|navframe\S*|siteSub|jump-to-nav|coordinates|vorlage_(?:begriffskl|normdaten|navigationsleiste|exzellent|lesenswert|commonscat|hinweis)\S*)$')
+_FOLDED = re.compile(r'(?i)(?<!\S)navframe(?!\S)')
+_GRID = frozenset('table tbody thead tr td th caption'.split())
+_TRANSLATED = ('übersetzungen', 'translations')
+DEEPER = '\u2003'                  # stands in front of a line of a list inside a list, once for each step
 _HIDDEN = re.compile(r'(?i)(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)')
 _FACTS = re.compile(r'(?i)infobox|taxobox|(?:^|\s)(?:vcard|quickfacts|qf)(?=\s|$)')
 _RIGHT = re.compile(r'(?i)(?:^|\s)(?:float-right|floatright|tright)(?=\s|$)|float\s*:\s*right')
@@ -78,14 +82,14 @@ class Page:
         self.title, self.blocks = title, blocks
 
 
-def read(source, title=''):
-    """The page as a list of blocks."""
+def read(source, title='', dictionary=False):
+    """The page as a list of blocks. In a dictionary the lists of translations stay: there they are what people look for."""
     text = source[:LENGTH_MAX]
     for start, end in (('<!--htdig_noindex-->', '<!--/htdig_noindex-->'), ('<!--', '-->'), ('<script', '</script>'), ('<style', '</style>'), ('<head', '</head>')):
         text = drop(text, start, end)
     out, buf, tables, kind = [], [], [], 'p'
     skip, depth, level, away, pre = '', 0, 0, 0, 0
-    head = []
+    head, nest, loose = [], 0, False              # nest: lists inside lists; loose: a table that only arranges a list of translations
 
     def flush():
         """What was collected becomes a block; inside a table it stays in the cell."""
@@ -104,7 +108,7 @@ def read(source, title=''):
         for line in raw.split('\n'):
             line = neat(line)
             if line and not away:
-                out.append((kind, line))
+                out.append((kind, DEEPER * min(3, nest - 1) + line if kind == 'l' and nest > 1 else line))
 
     def cell_text():
         nonlocal buf
@@ -143,7 +147,7 @@ def read(source, title=''):
                 for a in _ATTR.finditer(attrs):
                     name, value = a.group(1), a.group(2) or a.group(3) or a.group(4) or ''
                     if name == 'class':
-                        cls = value
+                        cls = _FOLDED.sub('', value) if dictionary else value
                     elif name == 'id':
                         ident = value
                     elif name == 'style':
@@ -166,6 +170,8 @@ def read(source, title=''):
                 continue
         if tag == 'br':
             buf.append('\n')
+        elif loose and not tables and tag in _GRID:
+            flush()
         elif tag == 'table':
             flush()
             if close:
@@ -215,8 +221,9 @@ def read(source, title=''):
                     buf, at, level = [], level, 0
                     if away and at <= away:
                         away = 0
+                    loose, nest = dictionary and name.lower() in _TRANSLATED, 0
                     if not away and name:
-                        if name.lower() in CHAPTERS_AWAY:
+                        if name.lower() in CHAPTERS_AWAY and not loose:
                             away = at
                         elif at == 1 and not head:
                             head.append(name)                    # the title of the page itself
@@ -246,8 +253,10 @@ def read(source, title=''):
         elif tag in _BREAK:
             if not pre:
                 flush()
-            if close and tag in ('ul', 'ol', 'dl'):
-                kind = 'p'
+            if tag in ('ul', 'ol', 'dl'):
+                nest = max(0, nest + (-1 if close else 1))
+                if close:
+                    kind = 'p' if not nest else kind
     flush()
     return Page(title or (head[0] if head else ''), _tidy(out))
 
@@ -351,7 +360,7 @@ def lines(page):
             text = '; '.join((names[i] + ': ' if i < len(names) and names[i] and len(names) == len(cells) else '') + c for i, c in enumerate(cells) if c)
         else:
             names = [] if kind != 'l' else names
-            text = b[1]
+            text = b[1].lstrip(DEEPER)
         if text.strip():
             out.append((chapter, kind, text))
     return out

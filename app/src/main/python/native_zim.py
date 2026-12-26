@@ -91,9 +91,9 @@ class _Block:
         while len(self.data) < end:
             try:
                 more = self.stream.read(min(STEP, BLOCK_MAX - len(self.data)))
-            except (lzma.LZMAError, OSError) as e:
-                raise e if isinstance(e, OSError) and e.errno else Broken('This book is damaged.')
-            except Exception as e:   # the zstd library has an exception of its own
+            except Broken:
+                raise
+            except Exception as e:   # lzma and zstd each have an exception of their own
                 raise Broken('This book is damaged.') from e
             if not more:
                 raise Broken('This book is damaged.')
@@ -126,10 +126,14 @@ class Book:
     """An open book. Several threads may read from it."""
 
     def __init__(self, path):
-        self.path, self.lock = path, threading.RLock()
-        self.file = os.open(path, os.O_RDONLY | getattr(os, 'O_CLOEXEC', 0))
+        self.path, self.lock, self.file = path, threading.RLock(), None
         try:
+            self.file = os.open(path, os.O_RDONLY | getattr(os, 'O_CLOEXEC', 0))
             self.size = os.fstat(self.file).st_size
+        except OSError as e:
+            self.close()
+            raise Broken('This book cannot be read.') from e
+        try:
             self._head()
         except BaseException:
             self.close()
@@ -167,7 +171,10 @@ class Book:
         """These bytes, or fewer at the end of the file."""
         if self.file is None:
             raise Broken('This book was closed.')
-        return os.pread(self.file, max(0, min(size, self.size - at)), at) if 0 <= at < self.size else b''
+        try:
+            return os.pread(self.file, max(0, min(size, self.size - at)), at) if 0 <= at < self.size else b''
+        except OSError as e:                           # the card was pulled out, or a part of it is worn out
+            raise Broken('This book cannot be read.') from e
 
     def _number(self, table, index, size=8):
         return int.from_bytes(self.read(table + index * size, size), 'little')

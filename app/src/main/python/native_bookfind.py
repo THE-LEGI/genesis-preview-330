@@ -475,7 +475,7 @@ class Reader:
             hit.source = one.book.data(hit.entry).decode('utf-8', 'replace')
         except zim.Broken:
             return False
-        page = booktext.read(hit.source, hit.entry.title or hit.entry.path.replace('_', ' '))
+        page = booktext.read(hit.source, hit.entry.title or hit.entry.path.replace('_', ' '), one.kind == 'wiktionary')
         lines = booktext.lines(page)
         first = ' '.join(t for _, k, t in lines[:3] if k in 'pl')[:400]
         hit.title, hit.many = page.title, bool(_MANY.search(first) or _MANY.search(hit.entry.title)) and sum(k == 'l' for _, k, _ in lines) >= 2

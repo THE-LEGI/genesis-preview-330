@@ -1,7 +1,7 @@
 """Update 78: offline knowledge. The reader of the book format, the search in a book, the text of a page, the way from a question to the
 right part, the answer in the chat and her own work without a network. The two books come from books78_make.py.
 Run one part: python3.11 host-tests/update78_books_test.py questions"""
-import json, lzma, os, pathlib, random, re, resource, struct, sys, tempfile, time, zipfile
+import json, lzma, os, pathlib, random, re, resource, struct, sys, tempfile, time, zipfile, shutil
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
@@ -161,10 +161,17 @@ def broken():
     print('   ', ends, 'slowest %.2f s, %d MB more memory' % (worst, more))
     ok(ends.get('message', 0) > 200 and ends.get('read', 0) > 100, 'both ends happen')
     ok(worst < 12 and more < 150, 'time and memory stay small: %.1f s, %d MB' % (worst, more))
+    for nothing in (folder, folder / 'not there.zim'):        # the card gives an error: a folder and a missing file behave like that
+        try:
+            zim.Book(str(nothing))
+            ok(False, 'there is nothing to read')
+        except zim.Broken as e:
+            ok(str(e) == 'This book cannot be read.', 'an error of the card has a clear message, too: %s' % e)
     books._state['folder'] = str(folder)
     bad.write_bytes(good['none'][:50000])
-    row = books.book_list(None)[0]
-    ok(row['problem'] == 'This book is not complete. Load it again.' and not books.shelf(), 'the list of books names a book that is not complete')
+    for code, say in (('en', 'This book is not complete. Load it again.'), ('de', 'Dieses Buch ist nicht vollständig. Lade es noch einmal.')):
+        books.native_english.set_language(code)
+        ok(books.book_list(None)[0]['problem'] == say and not books.shelf(), 'the list of books names a book that is not complete')
     books._close()
 
 
@@ -400,4 +407,5 @@ if __name__ == '__main__':
             part()
     print(passed, 'checks of the offline books passed' + ('' if zstandard else ' (without zstandard: no zstd book)'))
     sys.stdout.flush()
+    shutil.rmtree(FOLDER, ignore_errors=True)
     os._exit(0)                         # the timer that closes books must not hold the test

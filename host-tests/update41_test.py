@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as d:
  call('lock');ok('error' in call('web_answer',text='q',topic='t',pages=pages,confirmed=True,password=pw) and 'error' in call('task_plan',text='Task: '+goal),'locked: nothing runs')
 import native_english as ne,re,glob
 raised=set()
-for f in glob.glob(str(ROOT/'app/src/main/python/*.py')):raised|=set(re.findall(r"raise ValueError\('((?:[^'\\\\]|\\\\.)*)'\)",open(f,encoding='utf-8').read()))
+for f in glob.glob(str(ROOT/'app/src/main/python/*.py')):raised|=set(re.findall(r"raise (?:ValueError|(?:zim\.)?Broken)\('((?:[^'\\\\]|\\\\.)*)'\)",open(f,encoding='utf-8').read()))
 ok(len(ne.GERMAN)>=85 and all(k in raised for k in ne.GERMAN),'every German wording belongs to a message the core really raises: '+str([k for k in ne.GERMAN if k not in raised][:3]))
 ok(all(k[-1]==v[-1] or v[-1] in '.“' for k,v in ne.GERMAN.items()) and not set(ne.GERMAN)&set(ne.TEXT),'the German wordings end like sentences and do not collide with the English table')
 ne.set_language('de');ok(ne.shown('Read the page first.')=='Lies zuerst die Seite.' and ne.shown('Something else.')=='Something else.','German app: newer messages are shown in German')

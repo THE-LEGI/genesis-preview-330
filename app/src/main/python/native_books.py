@@ -9,6 +9,7 @@ import os, re, threading, urllib.parse
 
 import native_bookfind as find
 import native_booktext as booktext
+import native_english
 import native_evidence as evidence
 import native_zim as zim
 import native_zimfind as zimfind
@@ -138,7 +139,7 @@ def shelf(core=None):
                 if path not in _shelf:
                     _shelf[path] = Shelved(path)
                 out.append(_shelf[path])
-            except (zim.Broken, OSError):
+            except zim.Broken:
                 continue                       # the list of books says which one is damaged
         if out:
             _soon()
@@ -365,12 +366,13 @@ def book_list(core):
     out = []
     with _lock:
         for path in _files(folder(core)):
-            row = {'file': os.path.basename(path), 'bytes': os.path.getsize(path)}
+            row = {'file': os.path.basename(path), 'bytes': 0}
             try:
+                row['bytes'] = os.path.getsize(path)
                 one = _shelf.get(path) or _shelf.setdefault(path, Shelved(path))
                 row.update(name=one.name, title=one.title, family=one.family(), language=one.language(), day=one.day, pages=one.book.pages(), search=bool(one.index('fulltext') or one.index('title')))
             except (zim.Broken, OSError) as e:
-                row['problem'] = str(e) if isinstance(e, zim.Broken) else 'This book cannot be read.'
+                row['problem'] = native_english.shown(str(e) if isinstance(e, zim.Broken) else 'This book cannot be read.')
             out.append(row)
         if out:
             _soon()
@@ -440,7 +442,7 @@ def book_page(core, file, path, limit=400000):
     if entry is None or not one.book.mime(entry).startswith('text/html'):
         raise ValueError('This page is not in the book.')
     source = one.book.data(entry).decode('utf-8', 'replace')
-    page = booktext.read(source, entry.title or entry.path.replace('_', ' '))
+    page = booktext.read(source, entry.title or entry.path.replace('_', ' '), one.kind == 'wiktionary')
     blocks, size = [], 0
     for b in page.blocks:
         row = [b[0], b[1], b[2]] if b[0] in 'hf' else [b[0], b[1], bool(b[2])] if b[0] == 't' else [b[0], b[1]]
