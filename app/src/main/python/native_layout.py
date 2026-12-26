@@ -7,7 +7,7 @@ they can be kept as they are):
   {'k': 'i', 'm': mark, 't': text, 'd': depth}                   a point of a list
   {'k': 't', 'r': [[cell, …], …]}                                a table; a cell is its text, or [text] when it only repeats the cell on its left or above
   {'k': 'e', 't': text, 'w': 'top' | 'low' | 'side', 'q': score} what stands at the edge of the page (running heads, page numbers): kept, but it cuts no sentence
-and 'x': [left, top, right, bottom] in thousandths of the page.
+and 'x': [left, top, right, bottom] in thousandths of the page. 'c': 1 stands on the first paragraph of a page that goes on with the last one of the page before.
 """
 import bisect
 import math

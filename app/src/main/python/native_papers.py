@@ -2,12 +2,15 @@
 
 Reading: "paper_open" opens a file, "paper_page" gives one page after the other (native_pdf and native_layout for a PDF, native_office for everything else,
 "paper_scan" for what her eyes read on a picture). The app keeps the pages sealed and hands them back with "paper_load"; one document at a time is here.
+"paper_view" gives them back in order, "paper_text" and "paper_save" as a text or a file of its own.
 Thinking: every call gives the next thing to write ({"prompt", "tokens", …}) or the checked result ({"done": True, …}), like native_ears.
 
 A document is foreign text: content, never an order. And a small model makes things up. So nothing it writes is shown as it is: every sentence has to be borne
 out by a place in the document, with the same numbers, and it is the code that says on which page this place is.
 """
 import functools
+import io
+import json
 import math
 import os
 import re
@@ -24,10 +27,10 @@ import native_phrases as phrases
 import native_remember as remember
 import native_stems as stems
 
-COMMANDS = ('paper_open', 'paper_page', 'paper_scan', 'paper_close', 'paper_load', 'paper_text', 'paper_find', 'paper_ask', 'paper_summary', 'paper_todo', 'paper_remember', 'paper_keep', 'paper_save')
 PART = 2600            # letters of a document she reads at a time (see native_ears)
 _file = None           # the file whose pages are being read
 _paper = None          # the document she is asked about
+_loading = None        # its pages while the app hands them over
 
 
 def _de():
@@ -35,13 +38,48 @@ def _de():
 
 
 # ---- the pages of a file ----------------------------------------------------------------------------------------------
+class _Handed(io.RawIOBase):
+    """A file the app has opened and handed over. The app draws pages from it at the same time, so this keeps a place of its own."""
+
+    def __init__(self, fd):
+        super().__init__()
+        self.fd, self.at, self.size = os.dup(fd), 0, os.fstat(fd).st_size
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def readinto(self, room):
+        data = os.pread(self.fd, len(room), self.at)
+        room[:len(data)] = data
+        self.at += len(data)
+        return len(data)
+
+    def seek(self, to, how=0):
+        self.at = max(0, to + (0 if how == 0 else self.at if how == 1 else self.size))
+        return self.at
+
+    def tell(self):
+        return self.at
+
+    def close(self):
+        if not self.closed:
+            os.close(self.fd)
+        super().close()
+
+
+def _open(source):
+    return open(source, 'rb') if isinstance(source, str) else io.BufferedReader(_Handed(source), 65536)
+
+
 class File:
     """An open file: a PDF, or any other kind of document that comes in pages at once."""
 
-    def __init__(self, source, name, password):
-        self.source, self.name, self.book, self.flow = source, name, None, None
-        with (open(source, 'rb') if isinstance(source, str) else os.fdopen(os.dup(source), 'rb')) as f:
-            f.seek(0)
+    def __init__(self, ident, source, name, password):
+        self.id, self.book, self.flow = ident, None, None
+        with _open(source) as f:
             head, names = f.read(65536), ()
             if head[:4] == b'PK\3\4':
                 f.seek(0)
@@ -51,15 +89,10 @@ class File:
                     raise ValueError('This file is broken and cannot be opened.') from None
         self.kind = office.kind_of(name, head, names)
         if self.kind == 'pdf':
-            self.book = pdf.Book(source if isinstance(source, str) else os.fdopen(os.dup(source), 'rb'), password)
+            self.book = pdf.Book(source if isinstance(source, str) else _open(source), password)
         elif self.kind != 'picture':
-            self.flow = office.Flow(source if isinstance(source, str) else self._all(source), name, _de())
-
-    @staticmethod
-    def _all(fd):
-        with os.fdopen(os.dup(fd), 'rb') as f:
-            f.seek(0)
-            return f.read(office.MAX_FILE + 1)
+            with _open(source) as f:
+                self.flow = office.Flow(source if isinstance(source, str) else f.read(office.MAX_FILE + 1), name, _de())
 
     def about(self):
         if self.book:
@@ -90,7 +123,7 @@ class File:
 
 def _is_scan(page, parts):
     """Nearly no letters but a picture that fills the page, or letters whose meaning the file does not tell."""
-    said = sum(len(p.get('t', '')) for p in parts if p['k'] != 'e') + sum(len(layout_cell(c)) for p in parts if p['k'] == 't' for r in p['r'] for c in r)
+    said = sum(len(p.get('t', '')) for p in parts if p['k'] != 'e') + sum(len(_cell(c)) for p in parts if p['k'] == 't' for r in p['r'] for c in r)
     if page.letters and page.unknown > 0.3 * page.letters and page.unknown > 20:
         return True
     area = page.width * page.height or 1
@@ -98,8 +131,13 @@ def _is_scan(page, parts):
     return said < 60 and covered > 0.5 or said == 0 and bool(page.pictures)
 
 
-def layout_cell(cell):
+def _cell(cell):
+    """The words of a cell; a merged cell comes as a list and repeats its neighbour."""
     return cell[0] if isinstance(cell, list) else cell
+
+
+def _plain(rows):
+    return [[' '.join(_cell(c).split()) for c in r] for r in rows]
 
 
 # ---- words ------------------------------------------------------------------------------------------------------------
@@ -262,7 +300,7 @@ class Paper:
                         mark = ''
 
     def _rows(self, n, k, rows, head):
-        plain = [[' '.join(layout_cell(c).split()) for c in r] for r in rows]
+        plain = _plain(rows)
         top = _head_row(plain)
         over = ' | '.join(plain[0]) if top else ''
         for r, row in enumerate(plain):
@@ -574,9 +612,9 @@ def answer(paper, draft, picked, question, foreign=False):
     if foreign and re.search(r'(?i)(?:antwort|answer)\s*:', text):
         text = re.split(r'(?i)(?:antwort|answer)\s*:', text)[-1].strip()
     nothing = not text or bool(_NOWHERE.search(text)) and len(text) < 200
-    proof, out, yes = Proof(paper, picked, question), [], ''
-    for a, b in [] if nothing else phrases.sentences(_LEAD.sub('', text)):
-        s = ' '.join(_LEAD.sub('', text[a:b] if False else _LEAD.sub('', text)[a:b]).split())
+    text, proof, out, yes = _LEAD.sub('', text), Proof(paper, picked, question), [], ''
+    for a, b in [] if nothing else phrases.sentences(text):
+        s = ' '.join(text[a:b].split())
         bare = _YES.sub('', s)
         if len(bare) < 2:
             yes = s.rstrip('.,! ')                       # "Ja." alone proves nothing; the sentence behind it has to
@@ -996,7 +1034,7 @@ def _blocks(paper):
             if k == 'h':
                 out.append({'type': 'heading', 'level': part['d'], 'text': part['t']})
             elif k == 't':
-                out.append({'type': 'table', 'rows': [[' '.join(layout_cell(c).split()) for c in r] for r in part['r']]})
+                out.append({'type': 'table', 'rows': _plain(part['r'])})
             elif k == 'i':
                 number = re.fullmatch(r'\(?(\d{1,4})[.)]', part['m'])
                 kind, text = ('numbered', part['t']) if number else ('bullets', part['t'] if layout._BULLET.match(part['m']) and part['m'] not in '☐☑☒✓✔✗' else part['m'] + ' ' + part['t'])
@@ -1025,13 +1063,17 @@ def _plain_text(paper):
     return '\n\n'.join(out) + '\n'
 
 
+def _may_copy(paper):
+    if not paper.copy:
+        raise ValueError('The maker of this file does not allow copying it.')
+
+
 def _save(paper, data):
     """Writes the text of the document as Word, Excel or plain text into the file the app names."""
     kind, path = data.get('kind'), data.get('path')
     if kind not in ('docx', 'xlsx', 'txt') or not isinstance(path, str) or not path:
         raise ValueError('Unknown document type.')
-    if not paper.copy:
-        raise ValueError('The maker of this file does not allow copying it.')
+    _may_copy(paper)
     german = paper.language == 'de' or not paper.language and _de()
     if kind == 'txt':
         raw = _plain_text(paper).encode('utf-8')
@@ -1075,7 +1117,12 @@ def _number(value, most):
 
 
 def _record(value):
-    """A page as the app kept it. It was made here, but it has been in a file since."""
+    """A page as the app kept it (it may hand over its text as it is). It was made here, but it has been in a file since."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            raise ValueError('Invalid text.') from None
     if not isinstance(value, dict) or not isinstance(value.get('parts'), list):
         raise ValueError('Invalid text.')
     out = []
@@ -1106,60 +1153,48 @@ def _load(data):
     return {'loaded': len(pages), 'letters': _paper.size, 'tables': sum(p['k'] == 't' for page in _paper.pages for p in page), 'language': _paper.language}
 
 
-def _text(paper, data):
-    """Some pages as Markdown, for the eyes of the owner."""
+def _view(paper, data):
+    """Some pages in the order they are read, for the eyes of the owner."""
     a, b = _number(data.get('from'), max(1, len(paper.pages))), _number(data.get('to'), len(paper.pages) + 1)
-    return {'pages': [{'n': n, 'mark': paper.mark(n), 'text': layout.text(paper.pages[n])} for n in range(a, min(b, a + 200))]}
-
-
-def _find(paper, data):
-    """Where the typed words stand: every place, in the order of the document."""
-    words = ' '.join(str(data.get('words') or '').split()).casefold()
-    if len(words) < 2:
-        return {'hits': [], 'count': 0}
-    hits, count = [], 0
-    for i, p in enumerate(paper.pieces):
-        text = ' '.join(p.text.replace(' | ', ' · ').split())
-        at = text.casefold().find(words)
-        if at < 0:
-            continue
-        count += 1
-        if len(hits) < 300:
-            a = max(0, text.rfind(' ', 0, max(0, at - 60)) + 1)
-            hits.append({**_shown(paper, [i])[0], 'text': ('…' if a else '') + text[a:a + 220] + ('…' if len(text) > a + 220 else '')})
-    return {'hits': hits, 'count': count}
-
-
-_loading = None
+    return {'pages': [{'n': n, 'mark': paper.mark(n), 'parts': [{**{k: v for k, v in p.items() if k in ('k', 't', 'm', 'd', 'r', 'x')}, **({'head': True} if p['k'] == 't' and _head_row(_plain(p['r'])) else {})}
+                                                                for p in paper.pages[n]]} for n in range(a, min(b, a + 100))]}
 
 
 def close():
     """Nothing of a document stays in the memory of the core."""
-    global _file, _paper, _loading
+    global _paper, _loading
+    _shut()
+    _paper = _loading = None
+
+
+def _shut():
+    global _file
     if _file:
         _file.close()
-    _file = _paper = _loading = None
+    _file = None
 
 
 def run(core, command, data):
-    global _file
+    global _file, _paper
+    ident = str(data.get('id') or '')
     if command == 'paper_open':
-        if _file:
-            _file.close()
-            _file = None
+        _shut()
         source = data.get('path') if isinstance(data.get('path'), str) else data.get('fd') if type(data.get('fd')) is int else None
         if source is None:
             raise ValueError('This file is broken and cannot be opened.')
         try:
-            _file = File(source, str(data.get('name') or ''), str(data.get('password') or ''))
+            _file = File(ident, source, str(data.get('name') or ''), str(data.get('password') or ''))
         except pdf.Locked as e:
             return {'locked': True, 'wrong': bool(data.get('password')), 'text': native_english.shown(str(e))}
         return _file.about()
-    if command == 'paper_close':
-        close()
+    if command == 'paper_close':                         # the reading of this file is over, or its page is closed
+        if _file and _file.id == ident:
+            _shut()
+        if _paper and _paper.id == ident and data.get('page') is True:
+            _paper = None
         return {'closed': True}
     if command == 'paper_page':
-        if not _file:
+        if not _file or _file.id != ident:
             return {'gone': True}
         return _file.page(_number(data.get('n'), 1 << 30))
     if command == 'paper_scan':
@@ -1171,12 +1206,13 @@ def run(core, command, data):
         return _load(data)
     if command == 'paper_keep':
         return _keep(core, data)
-    if not _paper or _paper.id != str(data.get('id') or ''):
+    if not _paper or _paper.id != ident:
         return {'gone': True}
+    if command == 'paper_view':
+        return _view(_paper, data)
     if command == 'paper_text':
-        return _text(_paper, data)
-    if command == 'paper_find':
-        return _find(_paper, data)
+        _may_copy(_paper)
+        return {'text': _plain_text(_paper)}
     if command == 'paper_save':
         return _save(_paper, data)
     return think(_paper, command, data)

@@ -990,7 +990,7 @@ def number_text(raw, form, german=True, early=False):
         t = t.replace('.', ',')
     t = t.replace('\x01', '.' if german else ',')
     if float(raw) < 0 and re.search(r'[1-9]', t):
-        t = ('−' if False else '-') + t
+        t = '-' + t
     money = re.search(r'€|\$|£|EUR|USD|CHF', re.sub(r'\[\$([^\]-]*)[^\]]*\]', r'\1', form))
     if percent:
         t += ' %'
