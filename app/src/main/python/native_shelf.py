@@ -1,0 +1,250 @@
+"""Update 78: her shelf - programs that are proven to work, so that she never has to solve the same thing twice.
+
+It holds the starter programs of the app and everything she proves herself: programs whose every test passed, best with examples
+of the owner or with hidden tests of her practice. A program is used as it is only when the task is the same one; when it is close,
+it stands beside her new try as an example. Merely similar programs do more harm than good, so the bar is high.
+"""
+import json
+import re
+import time
+
+TABLE = 'shelf78'
+KEEP = 400                    # of her own; the ones that failed most or were never needed go first
+SAME = 0.999                  # the same task
+NEAR = 0.72                   # close enough to be a good example
+
+# Words that mean the same for a task, English and German. The first one of a line stands for all.
+_GROUPS = [line.split() for line in '''
+count amount counter anzahl zähle zählen zaehlen wieviele häufigkeit frequency
+word words wort wörter worte wörtern
+letter letters buchstabe buchstaben
+character characters char chars zeichen
+vowel vowels vokal vokale vokalen selbstlaute
+line lines zeile zeilen row rows
+reverse reversed backwards backward umdrehen umkehren rückwärts umgekehrt
+remove delete strip drop entferne entfernen lösche löschen streiche
+duplicate duplicates repeated doppelt doppelte doppelten twice
+sort sorted order sortiere sortieren sortiert ordne ordnen geordnet
+alphabetical alphabetically alphabet alphabetisch
+length länge textlänge
+long longer lang länger
+short shorter kurz kürzer
+longest längste längstes längsten
+shortest kürzeste kürzestes kürzesten
+frequent häufigstes häufigste häufigsten often oft
+shorten cut truncate kürzen kürze abschneiden
+wrap break umbrechen umbruch
+sum add total addiere addieren summe zusammenzählen zusammenrechnen summiere
+average mean durchschnitt mittelwert durchschnittlich
+median zentralwert
+largest maximum biggest highest greatest größte größten höchste max
+smallest minimum lowest kleinste kleinsten niedrigste min
+prime primes primzahl primzahlen
+factor factors faktor faktoren primfaktoren factorise factorize
+divisor divisors teiler
+common gemeinsamer gemeinsame gemeinsames
+multiple vielfaches
+factorial fakultät
+fibonacci
+roman römische römisch römischer
+binary binär binärzahl dual
+hexadecimal hex hexadezimal
+decimal dezimal dezimalzahl
+digit digits ziffer ziffern
+punctuation satzzeichen signs sonderzeichen special
+space spaces blank blanks leerzeichen whitespace
+upper capital capitals uppercase großbuchstaben groß
+lower lowercase small kleinbuchstaben klein
+title headline überschrift
+first anfang beginning erste ersten erster
+last letzte letzten letzter end ende
+every each jede jeder jedes jeden
+extract collect list herausholen auflisten sammle
+email mail mails e-mail emails
+link links url urls address addresses adresse adressen
+percent percentage prozent prozentsatz
+discount rabatt nachlass
+price preis cost kosten
+interest zinsen zins zinseszins compound
+loan credit kredit darlehen
+rate installment monatsrate
+month monthly monatlich monatliche
+tip trinkgeld
+split share teilen aufteilen
+bill rechnung
+vat tax mehrwertsteuer mwst umsatzsteuer
+net netto
+gross brutto
+celsius
+fahrenheit
+kilometre kilometres kilometer kilometers km
+mile miles meile meilen
+kilogram kilograms kg kilogramm kilo
+pound pounds lbs lb pfund
+centimetre centimetres centimeter centimeters cm zentimeter
+inch inches zoll
+metre metres meter meters
+second seconds sekunde sekunden
+minute minutes minuten
+hour hours stunde stunden
+time times uhrzeit uhrzeiten zeit zeiten clock
+date dates datum daten
+day days tag tage tagen
+weekday wochentag
+year years jahr jahre
+leap schaltjahr
+between zwischen
+age old alter alt
+birth birthday geburtsdatum geburtstag geboren
+password passwort kennwort
+strong strength stark stärke passwortstärke
+palindrome palindrom
+anagram anagrams anagramme anagramm
+encrypt cipher verschlüsseln verschlüsselung encode caesar cäsar
+decode entschlüsseln decrypt
+morse morsecode morsezeichen
+join combine merge concatenate verbinden zusammenfügen
+separate getrennt trennen
+comma commas komma kommas
+table tabelle
+circle kreis kreises kreisfläche
+area fläche flächeninhalt
+triangle dreieck dreiecks
+colour color farbe farbcode colors colours
+name names namen
+vote votes stimme stimmen
+grade grades note noten notendurchschnitt
+missing fehlt fehlen fehlende
+compare vergleiche vergleichen vergleich difference unterschied
+similar ähnlich
+winner wins win gewinnt gewinner
+fuel consumption spritverbrauch verbrauch benzin
+bmi body mass index
+'''.strip().split('\n')]
+_CANON = {w: g[0] for g in _GROUPS for w in g}
+# Words that say nothing about which task it is.
+_EMPTY = frozenset('''a an the of to in on at by for from with and or is are be it its this that these those i you we my your me us which what who how much does do did can could should would will please
+write create make build need want give show tell let get got have has program programs function script code tool small little simple text texts string strings input output number numbers value values given some any
+all into out as if when then one two user there their they them not no yes than so just also using use uses return returns say says whether
+ein eine einen einem einer eines der die das den dem des und oder ist sind sei im in ins an am auf aus von vom zu zum zur für mit bei nach wie was wer welche welcher welches ob mir mich du dein deine mein meine ich
+wir bitte schreibe schreib erstelle mach mache baue brauche will möchte gib zeige sag programm programme funktion skript werkzeug kleines kleine einfaches text texte texten eingabe ausgabe zahlen wert werte hat haben wird werden alle allen integer integers whole natural positive non-negative occur occurs occurring appear appears vorkommt vorkommen kommt contained enthalten contains um up bis'''.split())
+# Words that only count when nothing else is said: "a tip calculator" is about tips, "a calculator" about calculating.
+_WEAK = {w: g.split()[0] for g in ('calculator calculate calculation compute work berechne berechnen berechnung ausrechnen rechner taschenrechner rechenausdruck rechne', 'convert converter turn transform change umwandeln umrechnen wandle umrechnung konvertiere conversion',
+                                    'check valid validate verify test gültig prüfen prüfe überprüfen', 'find finde finden search suche generate generator print display') for w in g.split()}
+# Named only when a task says nothing more than "list them": numbers are in nearly every task.
+_THINGS = {w: 'numbers' for w in 'number numbers zahl zahlen integer integers digit digits'.split()}
+# Between these the direction counts: Celsius to Fahrenheit is another task than Fahrenheit to Celsius.
+_SIDES = frozenset('celsius fahrenheit kelvin kilometre mile kilogram pound centimetre inch metre second minute hour binary decimal hexadecimal roman net gross morse camel snake csv json iso german kmh metrespersecond comma line text letter'.split())
+
+
+def _canon(word):
+    if word in _CANON:
+        return _CANON[word]
+    for cut in ('ing', 'ern', 'en', 'es', 'ed', 'er', 's', 'e', 'n'):
+        if word.endswith(cut) and len(word) - len(cut) >= 4 and word[:-len(cut)] in _CANON:
+            return _CANON[word[:-len(cut)]]
+    return word[:-1] if len(word) > 4 and word.endswith('s') and not word.endswith('ss') else word
+
+
+def meaning(text):
+    """What a task is about: its important words, the same word for the same thing. Numbers stay as they are."""
+    text = str(text or '').casefold().replace('e-mail', 'email').replace('km/h', 'kmh').replace('m/s', 'metrespersecond')
+    text = re.sub(r'\b(?:the |die )?(?:number|amount|anzahl) (?:of|der|von)\b|\bhow (?:many|much)\b|\bwie viele?\b|\bhow long is\b', ' count ', text)
+    words = re.findall(r'\d+(?:[.,]\d+)?|[^\W\d_]+(?:-[^\W\d_]+)*', text)
+    strong = [_canon(w) for w in words if w not in _EMPTY and w not in _WEAK]
+    sides = [w for k, w in enumerate(strong) if w in _SIDES and w not in strong[:k]]
+    if len(sides) == 2 and re.search(r'\b(?:to|in|into|zu|nach)\b', text):
+        strong.append(sides[0] + '>' + sides[1])
+    strong = set(strong)
+    if strong <= {'extract'}:
+        strong |= {_THINGS[w] for w in words if w in _THINGS} | {_WEAK[w] for w in words if w in _WEAK}
+    return strong
+
+
+def _figures(means):
+    return {w for w in means if w[0].isdigit()}
+
+
+def close(a, b):
+    """0 to 1: how much two meanings share. Words that only one of them has count against it, so "count words" is not "count long words".
+    Another number makes it another task, but still a good example ("up to 100" and "up to 50")."""
+    fa, fb = _figures(a), _figures(b); a, b = a - fa, b - fb
+    if not a or not b:
+        return 0.0
+    share = 2.0 * len(a & b) / (len(a) + len(b))
+    return share if fa == fb else share * (0.9 if fa and fb else 0.8)
+
+
+def _table(c):
+    c.execute('CREATE TABLE IF NOT EXISTS ' + TABLE + '(id INTEGER PRIMARY KEY AUTOINCREMENT,t INTEGER NOT NULL,lang TEXT NOT NULL,src TEXT NOT NULL,good INTEGER NOT NULL DEFAULT 1,bad INTEGER NOT NULL DEFAULT 0,used INTEGER NOT NULL DEFAULT 0,body BLOB NOT NULL)')
+
+
+_starter = []
+
+
+def starter():
+    if not _starter:
+        import native_starter
+        for i, p in enumerate(native_starter.programs()):
+            _starter.append({'id': -1 - i, 'lang': 'js', 'src': 'starter', 'task': p['ask'][0], 'spec': {'name': p['name'], 'description': p['about'], 'code': p['code'], 'tests': p['tests']}, 'means': [meaning(a) for a in p['ask'] + [p['name']]]})
+    return _starter
+
+
+def own(core, lang=''):
+    with core.db() as c:
+        _table(c); rows = c.execute('SELECT id,t,lang,src,good,bad,used,body FROM ' + TABLE + (' WHERE lang=?' if lang else '') + ' ORDER BY id DESC', (lang,) if lang else ()).fetchall()
+    out = []
+    for ident, t, speech, src, good, bad, uses, body in rows:
+        try:
+            b = json.loads(body)                      # the row opens what was sealed
+        except ValueError:
+            continue
+        out.append({'id': ident, 't': t, 'lang': speech, 'src': src, 'good': good, 'bad': bad, 'used': uses, 'task': b['task'], 'spec': b['spec'], 'means': [meaning(b['task'])]})
+    return out
+
+
+def find(core, request, lang='js'):
+    """The best program for a task: {'row', 'score', 'same'} or None. Programs of hers that failed more than they worked are passed over."""
+    text = ' '.join(str(request).split()); want = meaning(text); best = None
+    first = re.split(r'(?<=[a-zäöüß\d][.:!?])\s', text, maxsplit=1)[0]; wants = [(want, 1.0)] + ([(meaning(first), 0.9)] if first != text else [])     # details after the first sentence make it another task, not another subject
+    for row in own(core, lang) + (starter() if lang == 'js' else []):
+        if row.get('bad', 0) > row.get('good', 1):
+            continue
+        for m in row['means']:
+            score = max(close(x, m) * weight for x, weight in wants)
+            if score >= NEAR and (best is None or score > best['score']):
+                best = {'row': row, 'score': round(score, 3), 'same': score >= SAME}
+    return best
+
+
+def keep(core, request, spec, src, lang='js', now=None):
+    """A program that was proven just now. The same task with the same code only counts one more time. Returns its number."""
+    task = ' '.join(str(request).split())[:400]; means = meaning(task)
+    small = {'name': str(spec.get('name', ''))[:80], 'description': str(spec.get('description', ''))[:200], 'code': spec['code'], 'tests': [{'input': t['input'], 'expect': t['expect']} for t in spec.get('tests', [])][:8]}
+    for row in own(core, lang):
+        if row['spec']['code'] == small['code'] or row['src'] == src and close(means, row['means'][0]) >= SAME:
+            with core.db() as c:
+                c.execute('UPDATE ' + TABLE + ' SET good=good+1,body=? WHERE id=?', (core.seal_text(json.dumps({'task': task, 'spec': small}, ensure_ascii=False)), row['id']))
+            return row['id']
+    with core.db() as c:
+        _table(c)
+        ident = c.execute('INSERT INTO ' + TABLE + '(t,lang,src,body) VALUES(?,?,?,?)', (int(now if now is not None else time.time()), lang, src, core.seal_text(json.dumps({'task': task, 'spec': small}, ensure_ascii=False)))).lastrowid
+        c.execute('DELETE FROM ' + TABLE + ' WHERE id IN (SELECT id FROM ' + TABLE + " WHERE src<>'owner' ORDER BY good-2*bad+used DESC,id DESC LIMIT -1 OFFSET ?)", (KEEP,))
+    return ident
+
+
+def used(core, ident, ok):
+    """A program of hers was used again: did it do what was asked?"""
+    if type(ident) is int and ident > 0:
+        with core.db() as c:
+            _table(c); c.execute('UPDATE ' + TABLE + ' SET used=used+1,good=good+?,bad=bad+? WHERE id=?', (1 if ok else 0, 0 if ok else 1, ident))
+
+
+def count(core):
+    with core.db() as c:
+        _table(c); return {'own': c.execute('SELECT COUNT(*) FROM ' + TABLE).fetchone()[0], 'starter': len(starter())}
+
+
+def clear(core):
+    with core.db() as c:
+        _table(c); c.execute('DELETE FROM ' + TABLE)

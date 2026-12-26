@@ -303,18 +303,20 @@ def tool_prompt(request, language='de'):
 _BEFORE_REGEX = re.compile(r'(?:^|[(,=:\[!&|?{};+\-*%<>~^\n]|\b(?:return|typeof|case|in|of|do|else|void|delete))\s*$')
 
 
-def code_only(code):
-    """The code without comments and without the contents of strings and patterns: those are data. What stands in ${…} of a template runs, so it stays."""
-    out = []; i = 0; n = len(code); depth = 0; templates = []; text = False
+def code_only(code, texts=None):
+    """The code without comments and without the contents of strings and patterns: those are data. What stands in ${…} of a template runs, so it stays.
+    texts: a list that takes the contents of the strings."""
+    out = []; i = 0; n = len(code); depth = 0; templates = []; text = False; since = 0
+    texts = [] if texts is None else texts
     while i < n:
         ch = code[i]
         if text:                                                      # inside a template string
             if ch == '\\':
                 i += 2
             elif ch == '`':
-                text = False; out.append('" '); i += 1
+                texts.append(code[since:i]); text = False; out.append('" '); i += 1
             elif code.startswith('${', i):
-                templates.append(depth); depth += 1; text = False; out.append('"+('); i += 2
+                texts.append(code[since:i]); templates.append(depth); depth += 1; text = False; out.append('"+('); i += 2
             else:
                 i += 1
             continue
@@ -326,11 +328,11 @@ def code_only(code):
             j = i + 1
             while j < n and code[j] != ch and code[j] != '\n':
                 j += 2 if code[j] == '\\' else 1
-            i = j + 1; out.append('""')
+            texts.append(code[i + 1:j]); i = j + 1; out.append('""')
         elif ch == '`':
-            text = True; out.append(' "'); i += 1
+            text = True; out.append(' "'); i += 1; since = i
         elif ch == '}' and templates and depth - 1 == templates[-1]:
-            templates.pop(); depth -= 1; text = True; out.append(')+"'); i += 1
+            templates.pop(); depth -= 1; text = True; out.append(')+"'); i += 1; since = i
         elif ch == '/' and _BEFORE_REGEX.search(''.join(out[-24:])):
             j = i + 1; group = False
             while j < n and code[j] != '\n' and (group or code[j] != '/'):
@@ -350,11 +352,57 @@ def code_only(code):
     return ''.join(out)
 
 
+_ESCAPE = re.compile(r'\\(?:u\{([0-9A-Fa-f]{1,8})\}|u([0-9A-Fa-f]{4})|x([0-9A-Fa-f]{2})|.)', re.S)
+
+
+def disguised(texts):
+    """A plain letter, digit, _ or $ written as an escape hides a name: "con\\u0073tructor". Umlauts, signs and emojis written this way are fine."""
+    for t in texts:
+        for m in _ESCAPE.finditer(t):
+            value = m.group(1) or m.group(2) or m.group(3)
+            if value and int(value, 16) < 128 and re.match(r'[\w$]', chr(int(value, 16))):
+                return True
+    return False
+
+
+# Names that run text as code or reach outside stay closed even when a program gives one of its own variables such a name.
+_OWN_NAMES = frozenset(('document', 'navigator', 'window', 'location', 'prompt', 'alert', 'confirm', 'top', 'parent', 'opener', 'self', 'frames', 'caches', 'crypto'))
+
+
+_NAME = re.compile(r'[A-Za-z_$][\w$]*')
+
+
 def declared(bare):
     """Names the program gives itself. "top" or "parent" as a variable of hers has nothing to do with the browser window."""
-    names = set(re.findall(r'\b(?:let|const|var|function|class)\s+([A-Za-z_$][\w$]*)', bare))
-    for part in re.findall(r'\b(?:let|const|var)\s+[\[{]([^\]}=]*)[\]}]', bare) + re.findall(r'\bfunction\b[^(]*\(([^)]*)\)', bare) + re.findall(r'\(([^()]*)\)\s*=>', bare):
-        names |= set(re.findall(r'[A-Za-z_$][\w$]*', part))
+    names = set(re.findall(r'\b(?:function|class)\s+([A-Za-z_$][\w$]*)', bare))
+    for m in re.finditer(r'\b(?:let|const|var)\b', bare):              # let a = f(1, 2), b = [], {c, d: e} = x;
+        depth = 0; wanted = True; i = m.end(); n = len(bare)
+        while i < n:
+            ch = bare[i]
+            if wanted and ch in '[{':                                  # a pattern: every name in it counts
+                end = i; inner = 0
+                while end < n:
+                    inner += (bare[end] in '[{(') - (bare[end] in ']})'); end += 1
+                    if not inner:
+                        break
+                names |= set(_NAME.findall(bare[i:end])); i = end; wanted = False
+                continue
+            if wanted and (ch.isalpha() or ch in '_$'):
+                word = _NAME.match(bare, i); names.add(word.group(0)); i = word.end(); wanted = False
+                continue
+            if ch in '([{':
+                depth += 1
+            elif ch in ')]}':
+                depth -= 1
+                if depth < 0:
+                    break
+            elif ch == ';' and not depth:
+                break
+            elif ch == ',' and not depth:
+                wanted = True
+            i += 1
+    for part in re.findall(r'\bfunction\b[^(]*\(([^)]*)\)', bare) + re.findall(r'\(([^()]*)\)\s*=>', bare):
+        names |= set(_NAME.findall(part))
     return names | set(re.findall(r'(?<![\w$.])([A-Za-z_$][\w$]*)\s*=>', bare))
 
 
@@ -365,10 +413,10 @@ def tool_spec(plan):
         raise ValueError('The tool has no usable code.')
     if not re.search(r'function\s+run\s*\(', code):
         raise ValueError('The tool must define function run(input).')
-    bare = code_only(code)
-    own = declared(bare)
+    texts = []; bare = code_only(code, texts)
+    own = declared(bare) & _OWN_NAMES
     hit = next((m for m in _FORBIDDEN_RE.finditer(bare) if m.group(0) not in own), None)
-    if not hit and re.search(r'constructor|__proto__', code) or '\\' in bare:
+    if not hit and re.search(r'constructor|__proto__', code) or '\\' in bare or disguised(texts):
         raise ValueError('The tool uses something that is not allowed: escape sequences or prototype access')
     if hit:
         raise ValueError('The tool uses something that is not allowed: ' + hit.group(0).strip('. '))
