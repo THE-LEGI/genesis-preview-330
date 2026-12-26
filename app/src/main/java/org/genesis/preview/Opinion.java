@@ -76,7 +76,7 @@ final class Opinion {
         switch (why) {
             case "memory": return Lang.t("There is not enough free memory for a second opinion right now. Close other apps and try again.", "Für eine zweite Meinung ist gerade nicht genug Arbeitsspeicher frei. Schließ andere Apps und versuch es noch einmal.");
             case "stopped": return Lang.t("The phone is too hot for a second opinion. Let it cool down, then try again.", "Das Handy ist für eine zweite Meinung zu heiß. Lass es abkühlen und versuch es dann noch einmal.");
-            case "no_model": return Lang.t("I need a language model first. You find it under Settings → Local language model.", "Ich brauche zuerst ein Sprachmodell. Du findest es unter Einstellungen → Lokales Sprachmodell.");
+            case "no_model": return Lang.t("I need a language model first. You find it under Settings → Plugins → Language model.", "Ich brauche zuerst ein Sprachmodell. Du findest es unter Einstellungen → Plugins → Sprachmodell.");
             case "time": return Lang.t("It took too long, so I stopped.", "Es hat zu lange gedauert, deshalb habe ich aufgehört.");
             default: return Lang.t("The second opinion did not work out just now.", "Die zweite Meinung hat gerade nicht geklappt.");
         }

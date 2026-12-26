@@ -9,7 +9,6 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
-import android.net.ConnectivityManager;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -106,13 +105,10 @@ final class TeamScreen {
         JSONObject x = s.card(g.id); if (g.broken || s.away.contains(g.id)) return R.drawable.ic_warning_circle; if (!x.optBoolean("over")) return s.testing(g.id) ? R.drawable.ic_graduation_cap : R.drawable.ic_hourglass_low;
         return x.optString("word").equals("leads") ? R.drawable.ic_medal : R.drawable.ic_handshake;
     }
-    private static boolean mobile(Context c) { try { ConnectivityManager m = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE); return m != null && m.getActiveNetwork() != null && m.isActiveNetworkMetered(); } catch (RuntimeException e) { return false; } }
 
-    /** Loads a guest, after the owner's yes. On mobile data it asks first, because it is large. */
+    /** Loads a guest, after the owner's yes. Without Wi-Fi it asks first, because it is large. */
     private static void load(Activity a, Host host, GuestStore.Guest g) {
-        Runnable go = () -> host.owner(Lang.t("Get ", "Hole ") + g.name(), () -> Guests.load(a, host::head, g, host::begin)); if (!mobile(a)) { go.run(); return; }
-        DialogStyle.builder(a).setTitle(Lang.t("Use mobile data?", "Mobile Daten benutzen?")).setMessage(Lang.t("You are not on Wi-Fi. This takes ", "Du bist nicht im WLAN. Das verbraucht ") + size(g) + Lang.t(" of your mobile data.", " von deinen mobilen Daten."))
-            .setNegativeButton(Lang.t("Wait for Wi-Fi", "Auf WLAN warten"), null).setPositiveButton(Lang.t("Load now", "Jetzt laden"), (d, w) -> go.run()).show();
+        host.owner(Lang.t("Get ", "Hole ") + g.name(), () -> Loads.ask(a, () -> DialogStyle.builder(a), Guests.missing(a, g), mobile -> Guests.load(a, host::head, g, mobile, host::begin)));
     }
 
     // ---- parts ----
@@ -137,8 +133,8 @@ final class TeamScreen {
             Guests.Job j = Guests.job(); boolean mine = j != null && j.id.equals(id); main.setEnabled(j == null || mine);
             if (!mine) { LangScreen.show(stop, false); String why = Guests.trouble(id); fault.setText(ErrorsGerman.of(why)); LangScreen.show(fault, !why.isEmpty()); if (main.running()) main.back(label); return; }
             LangScreen.show(fault, false); if (stop.getVisibility() != VISIBLE) { stop.setEnabled(true); LangScreen.show(stop, true); }
-            boolean checks = j.work == Guests.Work.CHECK; main.start(); main.progress(checks || j.all <= 0 || j.done <= 0 ? -1f : j.done / (float) j.all);
-            main.note(j.stop.get() ? Lang.t("Stopping…", "Stoppt…") : checks ? Lang.t("Checking every byte…", "Prüfe jedes Byte…") : (j.work == Guests.Work.LEAD ? Lang.t("Exchanging: ", "Tausche: ") : "") + mb(j.done) + Lang.t(" of ", " von ") + mb(j.all) + " MB");
+            boolean checks = j.work == Guests.Work.CHECK; main.start(); main.progress(checks || j.waits && j.done <= 0 || j.all <= 0 || j.done <= 0 ? -1f : j.done / (float) j.all);
+            main.note(j.stop.get() ? Lang.t("Stopping…", "Stoppt…") : checks ? Lang.t("Checking every byte…", "Prüfe jedes Byte…") : j.waits ? Guests.waiting(getContext()) : (j.work == Guests.Work.LEAD ? Lang.t("Exchanging: ", "Tausche: ") : "") + mb(j.done) + Lang.t(" of ", " von ") + mb(j.all) + " MB");
         }
     }
 
@@ -232,7 +228,7 @@ final class TeamScreen {
         private void leads(State s) {
             String id = s.first == null || s.leader == null ? "" : s.first.id; if (fresh(lead, "lead " + id)) {
                 lead.addView(Cards.group(a, k, Lang.t("Who leads", "Wer führt")));
-                lead.addView(id.isEmpty() ? tell(R.drawable.ic_warning_circle, Lang.t("No language model yet", "Noch kein Sprachmodell"), Lang.t("Get one under Settings → Local language model first.", "Hol dir zuerst eines unter Einstellungen → Lokales Sprachmodell.")) : tap(R.drawable.ic_crown_simple, s.leader.optString("label"), "", () -> new One(a, host, can, "").open()));
+                lead.addView(id.isEmpty() ? tell(R.drawable.ic_warning_circle, Lang.t("No language model yet", "Noch kein Sprachmodell"), Lang.t("Get one first: Settings → Plugins → Language model.", "Hol mir zuerst eines: Einstellungen → Plugins → Sprachmodell.")) : tap(R.drawable.ic_crown_simple, s.leader.optString("label"), "", () -> new One(a, host, can, "").open()));
             }
             JSONObject t = s.trial(); if (!id.isEmpty()) ((Cards.Row) lead.getChildAt(1)).say(t != null && t.optBoolean("on") ? Lang.t("On trial until ", "Auf Probe bis ") + day(t.optLong("until")) + ". " + Lang.t("You can go back with one tap.", "Du kannst mit einem Tippen zurück.") : Lang.t("I think with it when you write to me.", "Damit denke ich, wenn du mir schreibst."));
         }
@@ -438,6 +434,7 @@ final class TeamScreen {
             if (!x.optString("end").equals("both")) said(c, Lang.t("I said", "Ich sagte"), x.optString("hers").isEmpty() ? none : x.optString("hers")); said(c, name + Lang.t(" said", " sagte"), x.optString("guest").isEmpty() ? Lang.t("No clear answer.", "Keine klare Antwort.") : x.optString("guest"));
             judge = LangScreen.column(a); c.addView(judge); judge();
             String sent = x.optString("sent"); if (!sent.isEmpty()) { said(c, Lang.t("This is all that ", "Mehr bekam ") + name + Lang.t(" got to read", " nicht zu lesen"), sent); }
+            c.addView(new HoldButton(a, k, Lang.t("Hold to delete", "Zum Löschen halten"), Lang.t("Deleted", "Gelöscht"), () -> { try { from.tell(new JSONObject().put("op", "drop").put("n", x.optInt("n")), null); } catch (JSONException ignored) {} ui.postDelayed(d::dismiss, 700); }).shape(1, 23), LangScreen.wide(px(Cards.GROUP)));
         }
         private void said(LinearLayout c, String who, String what) { c.addView(Cards.group(a, k, who)); TextView t = Cards.text(a, what, Cards.READ, k.text); t.setLineSpacing(0f, 1.12f); t.setTextIsSelectable(true); t.setPadding(px(Cards.SIDE), px(Cards.SMALL), px(Cards.SIDE), px(Cards.SMALL)); t.setBackground(Cards.shape(a, k.surface, Cards.CARD)); c.addView(t, new LinearLayout.LayoutParams(-1, -2)); }
 

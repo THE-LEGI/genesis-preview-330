@@ -32,6 +32,7 @@ LISTED = frozenset(('ibm-granite/granite-4.2-3b-GGUF', 'mistralai/Ministral-3-3B
 
 EVERY, FIRST, BACK = 7 * 86400, 120 * 86400, 10 * 86400       # once a week; the first look goes four months back, the later ones ten days further than the last one
 AT_ONCE, OPEN, LATER, SEEN = 3, 2, 12, 400
+TRIES = 5                                                     # so often in vain, then a maker or a model waits for the next round
 _NAME = r'[A-Za-z0-9][A-Za-z0-9._-]{0,95}'
 _REPO, _FILE, _REV, _SHA = (re.compile(p) for p in (_NAME + '/' + _NAME, _NAME + '(?:/' + _NAME + r'){0,2}\.gguf', '[0-9a-f]{40}', '[0-9a-f]{64}'))
 _WHO = '/api/organizations/%s/overview'
@@ -127,21 +128,36 @@ def go(w, j):
     return None
 
 
+def _late(p):
+    """No answer yet: there was no network, the library wants a pause, or something there is out of order. The same call is made again later."""
+    n = p.get('status') if p else 0
+    return type(n) is not int or n in (0, 408, 429) or n >= 500
+
+
+def _tired(d, what):
+    n = d.setdefault('late', {}); n[what] = n.get(what, 0) + 1
+    return n[what] >= TRIES
+
+
 def went(w, j, r):
     d = j['d']; calls = _calls(d); said = {}
     for p in r.get('pages') if isinstance(r.get('pages'), list) else []:
         if isinstance(p, dict) and p.get('query') in calls:
             said[p['query']] = p
+    late = any(_late(said.get(c)) for c in calls)
     if d['makers']:
         _makers(w, d, said)
-    elif all((said.get(c) or {}).get('status') for c in calls):
+    elif late:
+        if _tired(d, d['look'][0]['repo']):
+            d['again'] = d.get('again', []) + [d['look'].pop(0)]
+    else:
         x = d['look'][0]; ok = (_file if not x.get('file') else _head)(x, *[said[c] for c in calls])
         if ok is None:
             d['look'].pop(0); d['why']['file'] = d['why'].get('file', 0) + 1
         elif ok:
             d['find'] = d['look'].pop(0)
-    pause = max([p.get('wait') for p in said.values() if p.get('status') == 429 and type(p.get('wait')) is int] or [0])
-    if pause or not any(p.get('status') for p in said.values()):                  # the library wants a pause, or there was no network
+    if late:
+        pause = max([p.get('wait') for p in said.values() if p.get('status') == 429 and type(p.get('wait')) is int] or [0])
         w.rest('scout', min(3600, pause + 10) if pause else 900); w.park()
 
 
@@ -154,12 +170,14 @@ def _json(p):
 
 def _makers(w, d, said):
     """What nine makers have published. A maker whose number is not the known one is left out: somebody else has the name now."""
-    s = team.load(w.core); c = s['scout']; again = c.get('looked') and c.get('engine') == gguf.ENGINE; since = c['looked'] - BACK if again else w.now - FIRST; seen = set(c.get('seen') or [])      # a newer engine knows more kinds: then she goes back as far as the first time
+    s = team.load(w.core); c = s['scout']; again = c.get('looked') and c.get('engine') == gguf.ENGINE; seen = set(c.get('seen') or [])      # a newer engine knows more kinds: then she goes back as far as the first time
     for m in list(d['makers'][:AT_ONCE]):
         both = [said.get(x % m) for x in (_WHO, _ALL)]
-        if any(not p or p.get('status') in (None, 0, 429) for p in both):
+        if any(map(_late, both)):
+            if _tired(d, m):
+                d['makers'].remove(m); d['missed'] = d.get('missed', []) + [m]
             continue                                                              # no answer yet: asked again
-        d['makers'].remove(m); who, models = map(_json, both)
+        d['makers'].remove(m); who, models = map(_json, both); since = c['looked'] - BACK if again and m not in (c.get('missed') or []) else w.now - FIRST
         if not isinstance(who, dict) or who.get('_id') != PUBLISHERS[m][0] or not isinstance(models, list):
             d['why']['maker'] = d['why'].get('maker', 0) + 1; continue
         for x in models[:40]:
@@ -203,7 +221,11 @@ def _head(x, head, first):
 def close(w, j):
     """The end of a round: at most one find, as a question to the owner."""
     import native_work as work
-    d = j['d']; s = team.load(w.core); c = s['scout']; x = d.get('find'); c['looked'] = w.now; c['engine'] = gguf.ENGINE; c['newer'] = d['newer']; c['later'] = [{k: v for k, v in y.items() if k not in ('file', 'size', 'sha')} for y in d['look'][:LATER]]
+    d = j['d']; s = team.load(w.core); c = s['scout']; x = d.get('find'); missed = d.get('missed') or []
+    if len(missed) == len(PUBLISHERS):
+        w.rest('scout', 86400); w.finish(j, en='I wanted to look for better open models, but the model library did not answer. I will try again.', de='Ich wollte nach besseren offenen Modellen schauen, aber die Modell-Bibliothek hat nicht geantwortet. Ich versuche es wieder.', count=False)
+        return None
+    c.update(looked=w.now, engine=gguf.ENGINE, newer=d['newer'], missed=missed, later=[{k: v for k, v in y.items() if k not in ('file', 'size', 'sha')} for y in (d['look'] + d.get('again', []))[:LATER]])
     if not x:
         team.store(w.core, s)
         w.finish(j, en='I looked for better open models and found none that fits this phone.', de='Ich habe nach besseren offenen Modellen geschaut und keines gefunden, das auf dieses Handy passt.', count=False)

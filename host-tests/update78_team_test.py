@@ -484,7 +484,7 @@ class Library:
     """A made-up model library that answers in the form of the real one (looked at on 26 Dec 2026). No weight is anywhere."""
 
     def __init__(self, now):
-        self.now = now; self.models = {}; self.asked = []; self.numbers = {m: x[0] for m, x in scout.PUBLISHERS.items()}; self.pause = 0; self.off = False; self.issues = []; self.lie = ''; self.first = None
+        self.now = now; self.models = {}; self.asked = []; self.numbers = {m: x[0] for m, x in scout.PUBLISHERS.items()}; self.pause = 0; self.off = False; self.odd = lambda call: 0; self.issues = []; self.lie = ''; self.first = None
 
     def add(self, repo, days=20, weights=2500000000, arch='granite', licence='apache-2.0', kind='text-generation', gated=False, template=CHATML, files=(('Q4_K_M', 0.63), ('Q8_0', 1.07), ('F16', 2.0))):
         base = repo.split('/')[1].replace('-GGUF', ''); sha = lambda t: __import__('hashlib').sha256(t.encode()).hexdigest(); when = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(self.now - days * 86400))
@@ -497,6 +497,8 @@ class Library:
             return r
         if self.pause:
             return {**r, 'status': 429, 'wait': self.pause}
+        if self.odd(call):
+            return {**r, 'status': self.odd(call), 'wait': 30} if self.odd(call) == 429 else {**r, 'status': self.odd(call)}
         answer = lambda x: {**r, 'status': 200, 'text': json.dumps(x)}; org = re.search(r'organizations/([^/]+)/|author=([^&]+)&', call)
         if org:
             m = org[1] or org[2]; return answer({'_id': self.numbers[m], 'name': m} if org[1] else [{k: v for k, v in x.items() if k != 'files'} for x in self.models.values() if x['id'].split('/')[0] == m])
@@ -557,6 +559,15 @@ def scout_checks():
         core, ph, lib = round_(change); ok(not ph.messages and team.load(core)['scout'].get('looked') and not team.load(core)['finds'], what + ': no find, and the round ends quietly')
     core, ph, lib = round_(lambda l: setattr(l, 'pause', 47), 1); a = ph.next(); ok(len(lib.asked) == 6 and a['op'] == 'idle' and a['wait_ms'] == 60000 and not team.load(core)['scout'].get('looked'), 'the library wants a pause: she stops at once'); lib.pause = 0; t0 = ph.now; ok(ph.live(20, lambda: ph.messages) and ph.now - t0 < 3 * 3600, 'and goes on later where she was')
     core, ph, lib = round_(lambda l: setattr(l, 'off', True), 1); a = ph.next(); ok(len(lib.asked) == 6 and a['op'] == 'idle' and a['wait_ms'] >= 800000, 'no network: she waits'); lib.off = False; ok(ph.live(20, lambda: ph.messages), 'and goes on later')
+    for part in ('/tree/', '/scan', 'head ', 'first '):
+        for status in (429, 503):
+            core, ph, lib = round_(lambda l: setattr(l, 'odd', lambda call: status if part in call and sum(part in c_ for c_ in l.asked) < 3 else 0), 60, 'en'); ok(ph.messages and 'Granite 9.1 3B' in ph.messages[0]['text'] and sum(part in c_ for c_ in lib.asked) == 3, 'an answer %d to "%s" is no answer: she makes the same call again later, and the model is not lost' % (status, part.strip()))
+    core, ph, lib = round_(lambda l: setattr(l, 'odd', lambda call: 500 if 'ibm-granite' in call else 0), 80); s_ = team.load(core); ok(not ph.messages and s_['scout']['looked'] and s_['scout']['missed'] == ['ibm-granite'] and sum('ibm-granite' in c_ for c_ in lib.asked) == 2 * scout.TRIES, 'one maker cannot be reached: after %d times she goes on without it' % scout.TRIES)
+    lib.odd = lambda call: 0; ph.now += 8 * 86400; ok(ph.live(30, lambda: ph.messages) and 'Granite 9.1 3B' in ph.messages[0]['text'] and team.load(core)['scout']['missed'] == [], 'and the next time she goes back as far with it as the first time')
+    core, ph, lib = round_(lambda l: setattr(l, 'odd', lambda call: 503 if '/tree/' in call else 0), 80); s_ = team.load(core); ok(not ph.messages and s_['scout']['looked'] and [x_['repo'] for x_ in s_['scout']['later']] == ['ibm-granite/granite-9.1-3b-GGUF'], 'a model whose files cannot be read waits for the next round')
+    lib.odd = lambda call: 0; ph.now += 8 * 86400; ok(ph.live(30, lambda: ph.messages) and 'Granite 9.1 3B' in ph.messages[0]['text'], 'and gets its turn there')
+    core, ph, lib = round_(lambda l: setattr(l, 'odd', lambda call: 503), 0); ph.live(80, lambda: ph.events); s_ = team.load(core); n1 = len(lib.asked); ok(not ph.messages and not s_['scout'].get('looked') and n1 == 18 * scout.TRIES and any('nicht geantwortet' in str(e.get('text')) for e in ph.events), 'the whole library is out of order: she says so to herself, and it does not count as looked at')
+    lib.odd = lambda call: 0; ph.now += 90000; ok(ph.live(30, lambda: ph.messages), 'and looks again a day later')
     core, ph, lib = round_(lambda l: l.models.clear()); ok(not ph.messages and team.load(core)['scout']['looked'] and call('team', op='show', can=ph.can)['looked'], 'nothing new is no reason for a message')
     core = quiet_core(); core.put_setting('online', '1'); ph = Phone(core, SKILL, guests=(), leader=None, now=now); ph.can['web'] = True; lib = ph.library = Library(now); ph.live(4); ok(not lib.asked, 'without a model of her own there is nothing to compare with')
     listed = {p[0]: p[1] for p in re.findall(r'new Entry\("[\w.-]+", ModelStore\.(\w+), "[^"]+", "([\w.-]+/[\w.-]+)"', java('ModelCatalog')) if p[0] == 'GUEST'}; repos = set(re.findall(r'ModelStore\.GUEST, "[^"]+", "([\w.-]+/[\w.-]+)"', java('ModelCatalog'))); ok(repos == set(scout.LISTED) and listed, 'what the app offers by itself is no find: ' + ', '.join(sorted(repos)))
@@ -574,7 +585,7 @@ def hands_checks():
     ok('.put("guests", NativeChat.AVAILABLE ? Guests.list(c) : new JSONArray())' in q and '.put("leader", first == null ?' in q and '!first.id.equals(g.id)' in g, 'her head hears which guests are there; the leader is no guest of herself')
     ok(g.index('first.id.equals(id)') < g.index('GuestStore.remove('), 'the leader cannot be removed like a guest')
     ok('!onPhone(c, weights)' in g and 'GuestStore.sound(' in g and 'always, BooleanSupplier' in s, 'a file on the card is checked in full every time it is loaded')
-    ok('"https://huggingface.co/" + g.repo + "/resolve/" + g.revision' in g and 'ModelDownload.fetch(' in g and 'g.sha256' in g, 'one fixed server, one fixed version, one SHA-256')
+    ok('"https://huggingface.co/" + g.repo + "/resolve/" + g.revision' in g and 'ModelDownload.patiently(way(c, j), ModelDownload.https(' in g and 'g.sha256' in g, 'one fixed server, one fixed version, one SHA-256'); ok('!j.mobile && BookService.mobile(c)' in g and 'Loads.ask(a, ' in java('TeamScreen'), 'a guest is loaded over mobile data only when the owner allowed it')
     ok('promote' in g and '.put("confirmed", true)' in g[g.index('static boolean lead('):], 'the word of the owner goes along when the leader changes')
     pins = re.findall(r'new Entry\("([\w.-]+)", ModelStore\.GUEST, "([^"]+)", "([\w.-]+/[\w.-]+)", "([0-9a-f]{40})",\s+"([\w.-]+\.gguf)", (\d+)L, "([0-9a-f]{64})", (\d+), (true|false), "Apache-2.0"', c)
     ok(pins and len(pins) == c.count('ModelStore.GUEST, "') and all(int(p[5]) < 2.7e9 for p in pins), 'every guest of the list is pinned by version, size and SHA-256: ' + ', '.join(p[1] for p in pins))
@@ -590,4 +601,5 @@ def main():
     print(n, 'team checks passed')
 
 
-main()
+if __name__ == '__main__':
+    main()

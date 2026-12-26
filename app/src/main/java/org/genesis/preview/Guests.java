@@ -78,6 +78,7 @@ final class Guests {
     enum Work { LOAD, CHECK, LEAD }
     static final class Job {
         final String id, label; final AtomicBoolean stop = new AtomicBoolean(); volatile Work work; volatile long done, all;
+        /** The owner allowed mobile data for it. */ volatile boolean mobile; /** It waits until there is Wi-Fi, or any internet at all. */ volatile boolean waits;
         Job(String id, String label, Work work, long all) { this.id = id; this.label = label; this.work = work; this.all = all; }
     }
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -109,13 +110,31 @@ final class Guests {
         WorkService.progress(c, line, all <= 0 ? 0 : (int) (1000 * done / all)); MAIN.post(Guests::tell);
     }
 
-    /** Loads a guest and takes it in: size and SHA-256 must be exactly those of the list, and plain code looks at the head of the file before the engine does. */
-    static boolean load(Context context, Head head, GuestStore.Guest g, Runnable over) {
-        final Context c = context.getApplicationContext(); final long[] shown = {0};
-        return begin(c, new Job(g.id, g.name(), Work.LOAD, g.size), j -> {
+    /** Nobody has to watch a load: it waits for Wi-Fi, unless the owner has allowed mobile data for it, and goes on where it was when the line breaks off. */
+    private static ModelDownload.Way way(final Context c, final Job j) {
+        return new ModelDownload.Way() {
+            private long asked = -10_000; private boolean shut;
+            @Override public boolean stopped() { return j.stop.get(); }
+            @Override public boolean closed() { long now = SystemClock.elapsedRealtime(); if (now - asked > 2000) { asked = now; shut = !BookService.online(c) || !j.mobile && BookService.mobile(c); } return shut; }
+            @Override public void rest(int seconds) {
+                long until = SystemClock.elapsedRealtime() + seconds * 1000L;
+                while (!stopped() && (closed() || SystemClock.elapsedRealtime() < until)) { waits(shut); try { Thread.sleep(shut ? 2500 : 300); } catch (InterruptedException e) { j.stop.set(true); } }
+                waits(false);
+            }
+            private void waits(boolean now) { if (j.waits == now) return; j.waits = now; if (now) WorkService.progress(c, waiting(c), j.all <= 0 ? 0 : (int) (1000 * j.done / j.all)); MAIN.post(Guests::tell); }
+        };
+    }
+    static String waiting(Context c) { return BookService.online(c) ? Lang.t("Waits for Wi-Fi", "Wartet auf WLAN") : Lang.t("Waits for the internet", "Wartet auf das Internet"); }
+    /** What is still to be loaded of it. */
+    static long missing(Context c, GuestStore.Guest g) { return Math.max(0, g.size - GuestStore.part(places(c).get(0), g.id).length()); }
+
+    /** Loads a guest and takes it in: size and SHA-256 must be exactly those of the list, and plain code looks at the head of the file before the engine does. mobile: the owner allowed mobile data for it. */
+    static boolean load(Context context, Head head, GuestStore.Guest g, boolean mobile, Runnable over) {
+        final Context c = context.getApplicationContext(); final long[] shown = {0}; final Job job = new Job(g.id, g.name(), Work.LOAD, g.size); job.mobile = mobile;
+        return begin(c, job, j -> {
             forgetPlaces(); File folder = places(c).get(0), part = GuestStore.part(folder, g.id); java.net.URI url = java.net.URI.create("https://huggingface.co/" + g.repo + "/resolve/" + g.revision + "/" + g.file);
             j.done = part.length();
-            ModelDownload.fetch(ModelDownload.https(j.stop::get), url, part, g.size, g.sha256, j.stop::get, (done, all) -> at(c, j, done, all, shown, Lang.t("Loading ", "Lädt ") + g.name()));
+            ModelDownload.patiently(way(c, j), ModelDownload.https(j.stop::get), url, part, g.size, g.sha256, ModelStore.MAX_BYTES, (done, all) -> at(c, j, done, all, shown, Lang.t("Loading ", "Lädt ") + g.name()));
             j.work = Work.CHECK; MAIN.post(Guests::tell);
             GuestStore.admit(dir(c), folder, g, j.stop::get, f -> {
                 JSONObject info = head.ask("staged_model_info", new JSONObject().put("path", f.getAbsolutePath()).put("slot", ModelStore.GUEST)); if (info.has("error")) throw new IOException(info.optString("error"));
