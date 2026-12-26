@@ -86,24 +86,24 @@ final class BookScreen {
         r.dialog.setOnKeyListener((d, code, e) -> { if (code != KeyEvent.KEYCODE_BACK || !r.find.isOpen()) return false; if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) r.find.open(false); return true; });
         Origin.page(r.dialog); r.dialog.show(); r.load(file, path, chapter);
     }
-    private static void show(Dialog d, View frame, Motion.Look look, int ground) {
+    static void show(Dialog d, View frame, Motion.Look look, int ground) {
         d.setContentView(frame); MusicScreen.insets(frame); Window w = d.getWindow(); if (w == null) return;
         w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new ColorDrawable(ground));
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE); Viewer.immerse(w); Viewer.track(d, true);
         if (look.light) { View v = w.getDecorView(); v.setSystemUiVisibility(v.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0)); }
     }
 
-    // ---- small parts both windows use ----
+    // ---- small parts that all pages of this kind use (LiveScreen too) ----
 
     private static JSONObject data(Object... pairs) { JSONObject o = new JSONObject(); try { for (int i = 0; i + 1 < pairs.length; i += 2) o.put(String.valueOf(pairs[i]), pairs[i + 1]); } catch (JSONException ignored) {} return o; }
     /** Asks Python; an answer with an error becomes one. */
     private static JSONObject ask(String command, JSONObject data) throws Exception { JSONObject r = head.ask(command, data); if (!r.optBoolean("ok", true) || r.has("error")) throw new IOException(r.optString("error", "")); return r; }
-    private static ImageView button(Context c, Motion.Look k, int icon, String says, View.OnClickListener tap) {
+    static ImageView button(Context c, Motion.Look k, int icon, String says, View.OnClickListener tap) {
         ImageView v = Icons.view(c, icon, k.text, Icons.BIG); int p = Cards.px(c, 12); v.setPadding(p, p, p, p); v.setBackground(Cards.touch(c, k, 0x00000000, 24)); v.setContentDescription(says); v.setOnClickListener(tap); return v;
     }
-    private static LinearLayout.LayoutParams square(Context c) { return new LinearLayout.LayoutParams(Cards.px(c, 48), Cards.px(c, 48)); }
+    static LinearLayout.LayoutParams square(Context c) { return new LinearLayout.LayoutParams(Cards.px(c, 48), Cards.px(c, 48)); }
     private static LinearLayout.LayoutParams wide() { return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); }
-    private static TextView words(Context c, Motion.Look k, CharSequence t) { TextView v = Cards.text(c, t, Cards.DETAIL, k.soft); v.setLineSpacing(0f, 1.15f); v.setPadding(Cards.px(c, Cards.SIDE), Cards.px(c, Cards.GAP), Cards.px(c, Cards.SIDE), Cards.px(c, Cards.GAP)); return v; }
+    static TextView words(Context c, Motion.Look k, CharSequence t) { TextView v = Cards.text(c, t, Cards.DETAIL, k.soft); v.setLineSpacing(0f, 1.15f); v.setPadding(Cards.px(c, Cards.SIDE), Cards.px(c, Cards.GAP), Cards.px(c, Cards.SIDE), Cards.px(c, Cards.GAP)); return v; }
     private static int sign(String kind) {
         switch (kind) {
             case "wiktionary": return R.drawable.ic_translate; case "wikivoyage": return R.drawable.ic_compass; case "ifixit": return R.drawable.ic_wrench; case "medicine": return R.drawable.ic_stethoscope;

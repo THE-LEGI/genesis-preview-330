@@ -195,6 +195,10 @@ def run(core, command, data, german, now=None):
         name = weather.place_in(m[1]) or m[1].strip()
         return _go_on(core, {'kind': 'place', 'name': name[:60]}, {}, now, german) if online else {'answer': T('For that I need the internet for a moment: web access is off.', 'Dafür brauche ich kurz das Internet: Der Webzugriff ist aus.'), 'origin': 'GENESIS live data'}
     job = wanted(text, now, german, home(core))
-    if job is None or not online and not (job['kind'] == 'holidays' and job['what'] in ('feast', 'date')):
-        return {'wanted': job is not None}
+    if job is None:
+        return {'wanted': False}
+    if not online and not (job['kind'] == 'holidays' and job['what'] in ('feast', 'date')):
+        if job['kind'] in ('food', 'holidays'):                  # a book on the card or her model may know something about these
+            return {'wanted': True}
+        return {'answer': T('That needs live data, and web access is off. Turn it on and ask me again. I do not want to guess.', 'Dafür brauche ich aktuelle Daten, und der Webzugriff ist aus. Schalte ihn ein und frag mich noch einmal. Raten will ich nicht.'), 'origin': 'GENESIS live data · web access is off'}
     return _go_on(core, job, {}, now, german)

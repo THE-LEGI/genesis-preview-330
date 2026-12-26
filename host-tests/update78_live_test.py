@@ -495,7 +495,10 @@ def questions():
                         ('What time does it get dark?', ''), ('Wetter 50667', '50667'), ('Wie ist das Wetter in New York gerade?', 'New York'), ('How is the weather today?', ''), ('Wetter bei mir', ''), ('Brauch ich morgen früh in Ulm ne Jacke?', 'Ulm'), ('Wetter in der Schweiz', 'Schweiz'), ('weather at 6 pm in Dublin', 'Dublin')):
         ok(live.wanted(text, NOW, True)['place'] == place, 'the place in: ' + text + ' → ' + live.wanted(text, NOW, True)['place'])
     ok(live.wanted('Local only: Wetter in Köln', NOW, True) is None and live.wanted('Search the web for weather in Cologne', NOW, False) is None and live.wanted('Task: weather report', NOW, False) is None, 'an order for the web or for the phone alone stays what it is')
-    ok(ask('Wetter in Köln', online=False) == {'wanted': True}, 'without the web she asks no service')
+    for text in ('Wetter in Köln', 'Wie steht der Bitcoin?', 'Wann spielt Bayern?', 'Was sind die Schlagzeilen?', 'Gab es heute ein Erdbeben?'):
+        out = ask(text, online=False)
+        ok('requests' not in out and 'Webzugriff ist aus' in out['answer'] and out['origin'] == 'GENESIS live data · web access is off', 'without the web she asks no service and says so: ' + text)
+    ok(ask('Wie viel Zucker hat Nutella?', online=False) == {'wanted': True}, 'a book or her model may know this one')
     ok(ask('Wie hoch ist der Eiffelturm?') == {'wanted': False}, 'no live question')
     core = at_home()
     look = lambda text: live.run(core, 'live_ask', {'text': text, 'online': True, 'look': True}, True, NOW)
@@ -766,7 +769,9 @@ def bridge():
     turn = {'incomplete': False, 'problem': '', 'question': 'Wetter morgen', 'answer': last['answer'], 'origin': last['origin']}
     ok(b._context_eligible(turn) and not b._context_eligible({**turn, 'answer': 'x' * 901}), 'a short answer helps with the next question, a long list does not')
     b._core.put_setting('online', '0')
-    ok(call('live_ask', text='Wetter in Köln', online=True) == {'wanted': True}, 'web access off in the settings: no address, whatever the app says')
+    out = call('live_ask', text='Wetter in Köln', online=True)
+    ok('requests' not in out and 'Webzugriff ist aus' in out['answer'], 'web access off in the settings: no address, whatever the app says')
+    ok(call('live_ask', text='Wie viel Zucker hat Nutella?', online=True) == {'wanted': True} and 'Tage' in call('live_ask', text='Wie viele Tage bis Weihnachten?', online=True)['answer'], 'a book may know the first, the phone the second')
     ok(call('live_place', forget=True) == {'place': ''}, 'forgotten')
     call('lock')
     ok('error' in call('live_ask', text='Wetter in Köln', online=True), 'locked: nothing')
@@ -784,6 +789,14 @@ def app():
         ok(not re.search(r'^\s*(?:import|from)\s+(?:socket|ssl|urllib\.request|http|requests)', text, re.M), name + ' opens no connection itself')
         for url in re.findall(r"https://([a-z0-9.-]+)/", text):
             ok(url in live.HOSTS or url in ('open-meteo.com', 'www.coinbase.com', 'frankfurter.dev', 'www.openholidaysapi.org', 'www.openligadb.de'), 'a known address: ' + url)
+    screen = (ROOT / 'app/src/main/java/org/genesis/preview/LiveScreen.java').read_text(encoding='utf-8')
+    tries = re.findall(r'\{R\.drawable\.\w+, "(.*?)", "(.*?)"\}', screen)
+    ok([[(live.wanted(q, NOW, lang) or {}).get('kind') for lang, q in ((False, en), (True, de))] for en, de in tries] == [[kind] * 2 for kind in ('weather', 'money', 'holidays', 'football', 'news', 'food', 'quakes')], 'one example for each kind on the page')
+    for en, de in tries:
+        for lang, q in ((False, en), (True, de)):
+            out = ask(q, lang, core=at_home())
+            ok(out.get('answer') and not out.get('failed') and not out.get('problem'), 'the example works: %s → %s' % (q, out))
+    ok(live._SET.match('Mein Ort ist Köln') and live._SET.match('My place is Bad Homburg') and live._SET.match('Mein Ort ist 50667'), 'the page names the place in the words of the chat')
 
 
 PARTS = {'days': days, 'questions': questions, 'weather': weather_part, 'money': money, 'holidays': holidays, 'football': football, 'news': news, 'food': food, 'quakes': quakes, 'broken': broken, 'bridge': bridge, 'app': app}
