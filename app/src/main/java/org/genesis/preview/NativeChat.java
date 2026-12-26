@@ -60,6 +60,7 @@ final class NativeChat {
     /** Returns the raw model output, which may contain a leading reasoning block; see Reasoning.answer. */
     static String ask(String path,String prompt,String[] history,String system,int threads,int batchThreads,GenerationPolicy policy,int kvBudgetMb,Progress progress) {
         if(!AVAILABLE)throw new IllegalStateException("Native engine unavailable.");
+        if(!ModelCatalog.thinks(new java.io.File(path).length()))policy=policy.direct();
         byte[][] previous=new byte[history.length][];
         for(int i=0;i<history.length;i++)previous[i]=history[i].getBytes(StandardCharsets.UTF_8);
         return partialText(generate(path.getBytes(StandardCharsets.UTF_8),prompt.getBytes(StandardCharsets.UTF_8),previous,system.getBytes(StandardCharsets.UTF_8),

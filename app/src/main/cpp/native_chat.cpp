@@ -137,6 +137,14 @@ void load_model(Slot &slot, const std::string &path, const struct stat &st, bool
     slot.model = std::move(model); slot.path = path; slot.st = st;
 }
 
+// Can this model think before it answers? Some templates know the word <think> only to sort it out of past messages (Qwen3 2507, which always
+// answers directly). What counts is the part for a new answer: it stands after the last add_generation_prompt.
+bool template_thinks(const char *tmpl) {
+    const char *from = tmpl;
+    for (const char *p = tmpl; (p = std::strstr(p, "add_generation_prompt")) != nullptr; ++p) from = p;
+    return std::strstr(from, "<think>") != nullptr;
+}
+
 std::string meta(const llama_model *m, const std::string &key) {
     char buf[256];
     int n = llama_model_meta_val_str(m, key.c_str(), buf, sizeof(buf));
@@ -263,7 +271,8 @@ std::vector<llama_token> tokenize(const llama_vocab *vocab, const std::string &t
     return out;
 }
 
-// think_budget: < 0 model default, 0 suppress reasoning (where the template supports it), > 0 allow up to N reasoning tokens.
+// think_budget: < 0 this model never thinks (nothing about it is added to the prompt), 0 suppress reasoning (where the template supports it),
+// > 0 allow up to N reasoning tokens.
 std::string generate(const std::string &path, const std::string &question, const std::vector<std::string> &history,
                      const std::string &system, int threads, int batch_threads, int requested_tokens, int generation_seconds,
                      float temperature, int think_budget, int kv_budget_mb, const Notify &notify) {
@@ -283,11 +292,11 @@ std::string generate(const std::string &path, const std::string &question, const
     auto *vocab = llama_model_get_vocab(model);
     const char *tmpl = llama_model_chat_template(model, nullptr);
     require(vocab && tmpl, "Model has no supported chat template. Use a compatible instruction model.");
-    const bool thinking_template = std::strstr(tmpl, "<think>") != nullptr;
+    const bool can_think = think_budget >= 0 && template_thinks(tmpl);
     constexpr const char *direct = "<think>\n\n</think>\n\n";
     const int answer_budget = std::clamp(requested_tokens, 32, 2048);
     const int reasoning_budget = think_budget > 0 ? std::min(think_budget, 4096) : 0;
-    int max_new = answer_budget + (thinking_template ? std::max(reasoning_budget, 64) : 0);
+    int max_new = answer_budget + (can_think ? std::max(reasoning_budget, 64) : 0);
 
     // Drop complete oldest exchanges until the real tokenizer result fits with the output allowance.
     std::vector<llama_token> tokens;
@@ -296,11 +305,11 @@ std::string generate(const std::string &path, const std::string &question, const
     auto fit = [&](int n_ctx) -> size_t {   // returns the number of dropped history entries
         max_new = wanted_new;
         for (size_t skip = 0;; skip += 2) {
-            std::string prompt = format_prompt(tmpl, system, history, std::min(skip, history.size()), question, thinking_template ? direct : "");
+            std::string prompt = format_prompt(tmpl, system, history, std::min(skip, history.size()), question, can_think ? direct : "");
             const size_t tail = prompt.find_last_not_of(" \t\r\n");
-            opens_reasoning = thinking_template && tail != std::string::npos && tail >= 6 && prompt.compare(tail - 6, 7, "<think>") == 0;
+            opens_reasoning = can_think && tail != std::string::npos && tail >= 6 && prompt.compare(tail - 6, 7, "<think>") == 0;
             // Qwen3-style templates: an empty reasoning block switches reasoning off for this reply.
-            if (think_budget == 0 && thinking_template) { prompt += opens_reasoning ? "\n</think>\n\n" : direct; opens_reasoning = false; }
+            if (think_budget == 0 && can_think) { prompt += opens_reasoning ? "\n</think>\n\n" : direct; opens_reasoning = false; }
             tokens = tokenize(vocab, prompt, true);
             const int nt = static_cast<int>(tokens.size());
             if (nt + max_new + 8 <= n_ctx) return skip;

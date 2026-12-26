@@ -40,6 +40,8 @@ final class GenerationPolicy {
     final Task task;
     private GenerationPolicy(int tokens,int seconds,Task task,float temperature,int thinkBudget){this.tokens=tokens;this.seconds=seconds;this.task=task;this.temperature=temperature;this.thinkBudget=thinkBudget;}
     private GenerationPolicy with(int tokens,int seconds,int thinkBudget){return new GenerationPolicy(tokens,seconds,task,temperature,thinkBudget);}
+    /** Update 78: for a model that never thinks before it answers. It writes its way into the answer instead, so the answer gets that room as well. */
+    GenerationPolicy direct(){return thinkBudget<0?this:with(Math.min(2048,tokens+thinkBudget),seconds,-1);}
     static Task classify(String text,boolean continuation){
         if(continuation)return Task.CONTINUATION;
         String key=text.toLowerCase(Locale.ROOT).trim();

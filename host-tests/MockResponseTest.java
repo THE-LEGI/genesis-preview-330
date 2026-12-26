@@ -104,6 +104,14 @@ public class MockResponseTest {
             Run first=run(think,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);int held=NativeChat.cachedTokens();
             Run next=run(think,"Thanks",new String[]{"Hello",first.text},"S",GenerationPolicy.forText("Thanks",false),KV);
             check(held==first.promptTokens+2&&next.cached==held&&next.text.equals("OK"),"the second turn reads only the new message ("+(next.promptTokens-next.cached)+" of "+next.promptTokens+" words)");
+            // A model that never thinks: nothing about thinking is added, and the words for thinking belong to the answer.
+            String never=model.get("never-");
+            Run plainWay=run(never,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);
+            check(plainWay.promptTokens==6&&plainWay.text.equals("ABC"),"a template that knows <think> only for past messages gets no think block");
+            check(run(never,"Bye",new String[]{"Hello","ABC"},"S",GenerationPolicy.forText("Bye",false),KV).cached==9,"nor does the history of such a model");
+            check(run(think,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false).direct(),KV).promptTokens==6,"nor any model when the catalogue says that it never thinks");
+            GenerationPolicy hard=GenerationPolicy.forText("Solve 2+2",false);
+            check(hard.thinkBudget==512&&hard.direct().thinkBudget==-1&&hard.direct().tokens==hard.tokens+512&&hard.direct().direct().tokens==hard.tokens+512,"without thinking the answer gets the room of both");
 
             // Finish reasons and failure handling.
             reply(model.get("length-"),4,96,false);
