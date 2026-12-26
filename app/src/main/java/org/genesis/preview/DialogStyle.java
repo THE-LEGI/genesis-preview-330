@@ -26,27 +26,86 @@ final class DialogStyle {
     private DialogStyle() {}
 
     /** A builder whose windows get the Gen look. */
-    static AlertDialog.Builder builder(Context context) {
-        return new AlertDialog.Builder(context) { @Override public AlertDialog create() { return watch(super.create()); } };
+    static Builder builder(Context context) { return new Builder(context); }
+
+    /** Update 78: remembers what its window is made of, so the window can move and ask in the right way. */
+    static class Builder extends AlertDialog.Builder {
+        private boolean list, words; private View body; private CharSequence yes; private android.content.DialogInterface.OnClickListener yesDoes; private boolean tap, still, unsure;
+        Builder(Context context) { super(context); }
+        @Override public AlertDialog.Builder setItems(CharSequence[] items, android.content.DialogInterface.OnClickListener l) { list = true; return super.setItems(items, l); }
+        @Override public AlertDialog.Builder setSingleChoiceItems(CharSequence[] items, int checked, android.content.DialogInterface.OnClickListener l) { list = true; return super.setSingleChoiceItems(items, checked, l); }
+        @Override public AlertDialog.Builder setMultiChoiceItems(CharSequence[] items, boolean[] checked, android.content.DialogInterface.OnMultiChoiceClickListener l) { list = true; return super.setMultiChoiceItems(items, checked, l); }
+        @Override public AlertDialog.Builder setMessage(CharSequence m) { words = m != null && m.length() > 0; return super.setMessage(m); }
+        @Override public AlertDialog.Builder setView(View v) { body = v; return super.setView(v); }
+        @Override public AlertDialog.Builder setPositiveButton(CharSequence t, android.content.DialogInterface.OnClickListener l) { yes = t; yesDoes = l; return super.setPositiveButton(t, l); }
+        /** The main button reacts to a tap although its word sounds final (for example because another question follows). */
+        Builder tap() { tap = true; return this; }
+        /** Whether the final action works is only known afterwards: the button then does not claim it. */
+        Builder unsure() { unsure = true; return this; }
+        /** The window takes the place of the same window: nothing moves. */
+        void still() { still = true; }
+        /** True when it only offers a list of choices. */
+        boolean menu() { return list && !words && body == null; }
+        @Override public AlertDialog create() { return watch(super.create(), this); }
     }
 
     /** Styles the window as soon as it is on screen (its buttons and list only exist from then on). */
-    static AlertDialog watch(final AlertDialog dialog) {
+    static AlertDialog watch(final AlertDialog dialog, final Builder made) {
         try {
-            Window w = dialog.getWindow(); if (w == null) return dialog;
+            final Window w = dialog.getWindow(); if (w == null) return dialog; final Origin from = Origin.now(); Origin.watch(w); w.setWindowAnimations(R.style.Pop11);
             w.getDecorView().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                @Override public void onViewAttachedToWindow(View v) { try { apply(dialog); } catch (RuntimeException ignored) {} }
+                private boolean placed;
+                @Override public void onViewAttachedToWindow(View v) {
+                    try { apply(dialog); } catch (RuntimeException ignored) {}
+                    try { if (made != null) hold(dialog, made); } catch (RuntimeException ignored) {}
+                    if (placed) return; placed = true;
+                    try { if (made != null && made.still) w.setWindowAnimations(0); else Origin.grow(w, from, made != null && made.menu(), Math.round(FRAME * v.getResources().getDisplayMetrics().density)); } catch (RuntimeException ignored) {}
+                }
                 @Override public void onViewDetachedFromWindow(View v) {}
             });
         } catch (RuntimeException ignored) {}
         return dialog;
+    }
+    /** Transparent frame around the visible card, in dp. */
+    private static final float FRAME = 14f;
+
+    /** Main buttons that cannot be taken back: the word in both languages, what holding does, what stands there afterwards. */
+    private static final String[][] FINAL = {
+        {"Delete", "Löschen", "Hold to delete", "Zum Löschen halten", "Deleted", "Gelöscht"}, {"Remove", "Entfernen", "Hold to remove", "Zum Entfernen halten", "Removed", "Entfernt"},
+        {"Clear", "Leeren", "Hold to clear", "Zum Leeren halten", "Cleared", "Geleert"}, {"Forget", "Vergessen", "Hold to forget", "Zum Vergessen halten", "Forgotten", "Vergessen"},
+        {"Reset", "Zurücksetzen", "Hold to reset", "Zum Zurücksetzen halten", "Reset", "Zurückgesetzt"}, {"Revoke", "Widerrufen", "Hold to revoke", "Zum Widerrufen halten", "Revoked", "Widerrufen"},
+        {"Disconnect", "Trennen", "Hold to disconnect", "Zum Trennen halten", "Disconnected", "Getrennt"}, {"Restore", "Wiederherstellen", "Hold to restore", "Zum Wiederherstellen halten", "", ""},
+        {"Install anyway", "Trotzdem installieren", "Hold to install anyway", "Halten: trotzdem installieren", "", ""},
+    };
+    /** The words of a final action in the current language {hold, done}, or null when a tap is fine. */
+    static String[] lasting(CharSequence word) {
+        if (word == null) return null; String w = word.toString().trim();
+        for (String[] f : FINAL) if (f[0].equalsIgnoreCase(w) || f[1].equalsIgnoreCase(w)) return new String[]{Lang.t(f[2], f[3]), Lang.t(f[4], f[5])};
+        return null;
+    }
+    private static boolean asksPassphrase(View v) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return false;   // the field is hidden when no passphrase is needed
+        if (v instanceof android.widget.EditText) return ((android.widget.EditText) v).getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) if (asksPassphrase(((ViewGroup) v).getChildAt(i))) return true;
+        return false;
+    }
+    /** Update 78, animation 2: what cannot be taken back wants to be held. The button of the window gives its place and its action to a HoldButton. */
+    private static void hold(final AlertDialog dialog, final Builder made) {
+        final String[] words = made.tap ? null : lasting(made.yes); final Button b = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (words == null || b == null || b.getVisibility() != View.VISIBLE || !(b.getParent() instanceof ViewGroup)) return;
+        final ViewGroup bar = (ViewGroup) b.getParent(); final boolean sure = !made.unsure && !words[1].isEmpty() && !asksPassphrase(made.body);   // with a passphrase nobody knows yet whether it will happen
+        HoldButton h = new HoldButton(dialog.getContext(), Motion.Look.DARK, words[0], sure ? words[1] : Lang.t("One moment…", "Moment…"), () -> {
+            if (made.yesDoes != null) made.yesDoes.onClick(dialog, AlertDialog.BUTTON_POSITIVE);
+            bar.postDelayed(() -> { try { dialog.dismiss(); } catch (RuntimeException ignored) {} }, 430);   // so the owner sees that it happened
+        });
+        h.tick(sure).shape(4, 22); bar.addView(h, bar.indexOfChild(b) + 1, new android.widget.LinearLayout.LayoutParams(-2, -2)); b.setVisibility(View.GONE);
     }
 
     static void apply(AlertDialog dialog) {
         Window w = dialog.getWindow(); if (w == null) return;
         final float d = dialog.getContext().getResources().getDisplayMetrics().density;
         GradientDrawable card = new GradientDrawable(); card.setColor(CARD); card.setCornerRadius(22 * d); card.setStroke(Math.max(1, Math.round(1.5f * d)), EDGE);
-        w.setBackgroundDrawable(new InsetDrawable(card, Math.round(14 * d)));
+        w.setBackgroundDrawable(new InsetDrawable(card, Math.round(FRAME * d)));
         int titleId = dialog.getContext().getResources().getIdentifier("alertTitle", "id", "android");
         View title = titleId == 0 ? null : dialog.findViewById(titleId);
         if (title instanceof TextView) { ((TextView) title).setTextColor(TEXT); ((TextView) title).setTypeface(android.graphics.Typeface.DEFAULT_BOLD); }
@@ -75,6 +134,7 @@ final class DialogStyle {
                 list.setAdapter(new Rows(base, d));
                 if (checked >= 0) list.setItemChecked(checked, true);
                 if (many != null) for (int i = 0; i < many.size(); i++) if (many.valueAt(i)) list.setItemChecked(many.keyAt(i), true);
+                RowGlide.on(list, Motion.Look.DARK);
             }
         }
     }

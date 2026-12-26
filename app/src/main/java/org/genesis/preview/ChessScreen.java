@@ -1257,6 +1257,6 @@ final class ChessScreen {
             return true;
         });
         g.showMenu();
-        dialog.show();
+        Origin.page(dialog); dialog.show();
     }
 }

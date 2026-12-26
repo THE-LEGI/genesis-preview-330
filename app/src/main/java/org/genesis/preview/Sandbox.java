@@ -70,7 +70,7 @@ final class Sandbox {
         d.setOnDismissListener(x -> { w.loadUrl("about:blank"); w.destroy(); });
         d.setTitle(title);
         w.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
-        d.show();
+        Origin.page(d); d.show();
     }
 
     interface ToolResult { void done(List<String[]> results, String problem); }

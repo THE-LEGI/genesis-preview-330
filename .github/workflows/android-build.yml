@@ -107,6 +107,9 @@ jobs:
           mkdir -p /tmp/genesis-u41-tests
           javac -encoding UTF-8 -d /tmp/genesis-u41-tests app/src/main/java/org/genesis/preview/DiagLog.java host-tests/DiagLogTest.java
           java -cp /tmp/genesis-u41-tests org.genesis.preview.DiagLogTest
+          mkdir -p /tmp/genesis-u78-tests
+          javac -encoding UTF-8 -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/MotionMath.java host-tests/MotionMathTest.java
+          java -cp /tmp/genesis-u78-tests org.genesis.preview.MotionMathTest
       - name: Test Update 31 studio (picture catalog, content policy, encrypted media vault)
         run: |
           set -euo pipefail

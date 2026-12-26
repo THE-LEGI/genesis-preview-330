@@ -87,7 +87,7 @@ final class GalleryScreen {
             if (e.getAction() == android.view.KeyEvent.ACTION_UP && !e.isCanceled()) { p.album = null; p.show(); }
             return true;
         });
-        dialog.show(); p.start();
+        Origin.page(dialog); dialog.show(); p.start();
     }
 
     private static final class Page {
@@ -265,7 +265,7 @@ final class GalleryScreen {
             box.setOnApplyWindowInsetsListener((v, in) -> { int t, b; if (Build.VERSION.SDK_INT >= 30) { android.graphics.Insets bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout()); t = bars.top; b = bars.bottom; } else { t = in.getSystemWindowInsetTop(); b = in.getSystemWindowInsetBottom(); } v.setPadding(0, t, 0, b); return in; });
             Window w = one.getWindow(); if (w != null) { w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF000000)); }
             Viewer.immerse(w); Viewer.track(one, true); one.setOnDismissListener(d -> { token[0]++; Viewer.track(one, false); });
-            one.show(); load.run();
+            Origin.page(one); one.show(); load.run();
         }
 
         static String key(Item it) { return (it.video ? "v" : "p") + it.id; }

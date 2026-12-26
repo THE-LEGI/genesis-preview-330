@@ -76,7 +76,7 @@ final class MusicScreen {
             if (e.getAction() == android.view.KeyEvent.ACTION_UP && !e.isCanceled()) p.leave();
             return true;
         });
-        dialog.show(); p.start(); p.tick.run();
+        Origin.page(dialog); dialog.show(); p.start(); p.tick.run();
     }
 
     /** Keeps a page clear of the phone's own bars and of the keyboard. */
@@ -414,7 +414,7 @@ final class MusicScreen {
             Window w = one.getWindow(); if (w != null) { w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF0B091C)); }
             Viewer.immerse(w); Viewer.track(one, true); nowRefresh = refresh;
             one.setOnDismissListener(d -> { if (nowRefresh == refresh) nowRefresh = null; ui.removeCallbacks(beat[0]); Viewer.track(one, false); });
-            one.show(); beat[0].run();
+            Origin.page(one); one.show(); beat[0].run();
         }
 
         /** A calm, dark colour taken from a cover, for the background of the large player. */
@@ -455,7 +455,7 @@ final class MusicScreen {
             Window w = one.getWindow(); if (w != null) { w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF0E0B22)); }
             Viewer.immerse(w); Viewer.track(one, true); queueRefresh = refresh;
             one.setOnDismissListener(d -> { if (queueRefresh == refresh) queueRefresh = null; Viewer.track(one, false); });
-            one.show(); refresh.run();
+            Origin.page(one); one.show(); refresh.run();
         }
     }
 

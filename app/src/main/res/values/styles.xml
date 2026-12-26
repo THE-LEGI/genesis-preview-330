@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Update 78: windows go back into the place they came from. Column and row: 0 = left/top, 1 = middle, 2 = right/bottom. -->
+<resources>
+    <style name="Pop00"><item name="android:windowEnterAnimation">@anim/pop_in</item><item name="android:windowExitAnimation">@anim/pop_out_00</item></style>
+    <style name="Page00"><item name="android:windowEnterAnimation">@anim/page_in_00</item><item name="android:windowExitAnimation">@anim/page_out_00</item></style>
+    <style name="Pop10"><item name="android:windowEnterAnimation">@anim/pop_in</item><item name="android:windowExitAnimation">@anim/pop_out_10</item></style>
+    <style name="Page10"><item name="android:windowEnterAnimation">@anim/page_in_10</item><item name="android:windowExitAnimation">@anim/page_out_10</item></style>
+    <style name="Pop20"><item name="android:windowEnterAnimation">@anim/pop_in</item><item name="android:windowExitAnimation">@anim/pop_out_20</item></style>
+    <style name="Page20"><item name="android:windowEnterAnimation">@anim/page_in_20</item><item name="android:windowExitAnimation">@anim/page_out_20</item></style>
+    <style name="Pop01"><item name="android:windowEnterAnimation">@anim/pop_in</item><item name="android:windowExitAnimation">@anim/pop_out_01</item></style>
+    <style name="Page01"><item name="android:windowEnterAnimation">@anim/page_in_01</item><item name="android:windowExitAnimation">@anim/page_out_01</item></style>
+    <style name="Pop11"><item name="android:windowEnterAnimation">@anim/pop_in</item><item name="android:windowExitAnimation">@anim/pop_out_11</item></style>
+    <style name="Page11"><item name="android:windowEnterAnimation">@anim/page_in_11</item><item name="android:windowExitAnimation">@anim/page_out_11</item></style>
+    <style name="Pop21"><item name="android:windowEnterAnimation">@anim/pop_in</item><item name="android:windowExitAnimation">@anim/pop_out_21</item></style>
+    <style name="Page21"><item name="android:windowEnterAnimation">@anim/page_in_21</item><item name="android:windowExitAnimation">@anim/page_out_21</item></style>
+    <style name="Pop02"><item name="android:windowEnterAnimation">@anim/pop_in</item><item name="android:windowExitAnimation">@anim/pop_out_02</item></style>
+    <style name="Page02"><item name="android:windowEnterAnimation">@anim/page_in_02</item><item name="android:windowExitAnimation">@anim/page_out_02</item></style>
+    <style name="Pop12"><item name="android:windowEnterAnimation">@anim/pop_in</item><item name="android:windowExitAnimation">@anim/pop_out_12</item></style>
+    <style name="Page12"><item name="android:windowEnterAnimation">@anim/page_in_12</item><item name="android:windowExitAnimation">@anim/page_out_12</item></style>
+    <style name="Pop22"><item name="android:windowEnterAnimation">@anim/pop_in</item><item name="android:windowExitAnimation">@anim/pop_out_22</item></style>
+    <style name="Page22"><item name="android:windowEnterAnimation">@anim/page_in_22</item><item name="android:windowExitAnimation">@anim/page_out_22</item></style>
+</resources>

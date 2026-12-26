@@ -140,7 +140,7 @@ final class Viewer {
         clear(content);
         // The volume keys change the media volume here, not the ringtone.
         d.setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
-        OPEN.add(d);
+        OPEN.add(d); Origin.page(d);
         return d;
     }
 
@@ -440,22 +440,16 @@ final class Viewer {
                 final Runnable open = () -> { if (current[0] == 1) savedPicture(a, h, uri, name); else play(a, h, uri, mime, name, null); };
                 TextView dots = chip(a, h, "⋮", h.text()); dots.setTextSize(20); dots.setContentDescription(Lang.t("More for ", "Mehr zu ") + name);
                 dots.setOnClickListener(v -> {
-                    android.widget.PopupMenu menu = new android.widget.PopupMenu(a, v);
-                    menu.getMenu().add(0, 1, 0, Lang.t("Open", "Öffnen")); menu.getMenu().add(0, 2, 1, Lang.t("Share", "Teilen")); menu.getMenu().add(0, 3, 2, Lang.t("Delete", "Löschen"));
-                    menu.setOnMenuItemClickListener(m -> {
-                        if (m.getItemId() == 1) open.run();
-                        else if (m.getItemId() == 2) {
+                    final Runnable share = () -> {
                             try { a.startActivity(android.content.Intent.createChooser(new android.content.Intent(android.content.Intent.ACTION_SEND).setType(mime).putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), Lang.t("Share file", "Datei teilen"))); }
                             catch (RuntimeException e) { say(a, Lang.t("No app can take this file.", "Keine App kann diese Datei annehmen.")); }
-                        } else new android.app.AlertDialog.Builder(a).setTitle(Lang.t("Delete this file?", "Diese Datei löschen?")).setMessage(name + "\n\n" + Lang.t("It is removed from the phone. This cannot be undone.", "Sie wird vom Handy entfernt. Das lässt sich nicht rückgängig machen."))
+                    }, delete = () -> DialogStyle.builder(a).unsure().setTitle(Lang.t("Delete this file?", "Diese Datei löschen?")).setMessage(name + "\n\n" + Lang.t("It is removed from the phone. This cannot be undone.", "Sie wird vom Handy entfernt. Das lässt sich nicht rückgängig machen."))
                             .setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).setPositiveButton(Lang.t("Delete", "Löschen"), (d, w) -> {
                                 boolean gone = false; try { gone = a.getContentResolver().delete(uri, null, null) > 0; } catch (RuntimeException ignored) {}
                                 if (gone) { items.remove(item); fill[0].run(); }
                                 else say(a, Lang.t("Android did not let me delete this file. It was probably saved before the app was last installed. You can delete it in the phone's file app.", "Android hat mich diese Datei nicht löschen lassen. Sie wurde vermutlich vor der letzten Installation der App gespeichert. Du kannst sie in der Dateien-App des Handys löschen."));
                             }).show();
-                        return true;
-                    });
-                    menu.show();
+                    Origin.menu(a, v, new CharSequence[]{Lang.t("Open", "Öffnen"), Lang.t("Share", "Teilen"), Lang.t("Delete", "Löschen")}, new Runnable[]{open, share, delete});
                 });
                 row.addView(dots); row.setOnClickListener(v -> open.run()); list.addView(row);
             }
@@ -759,13 +753,12 @@ final class Viewer {
     private static TextView more(final Activity a, Host h, int color, final Runnable download, final Runnable listen, final Runnable saveSound, final Runnable site) {
         TextView dots = chip(a, h, "⋮", color); dots.setTextSize(22); dots.setContentDescription(Lang.t("More", "Mehr"));
         dots.setOnClickListener(v -> {
-            android.widget.PopupMenu menu = new android.widget.PopupMenu(a, v);
-            menu.getMenu().add(0, 1, 0, Lang.t("Download", "Herunterladen"));
-            if (listen != null) menu.getMenu().add(0, 2, 1, Lang.t("Listen to the sound only", "Nur den Ton anhören"));
-            if (saveSound != null) menu.getMenu().add(0, 3, 2, Lang.t("Save the sound only", "Nur den Ton speichern"));
-            if (site != null) menu.getMenu().add(0, 4, 3, Lang.t("Open website", "Website öffnen"));
-            menu.setOnMenuItemClickListener(item -> { if (item.getItemId() == 2) listen.run(); else if (item.getItemId() == 3) saveSound.run(); else if (item.getItemId() == 4) site.run(); else download.run(); return true; });
-            menu.show();
+            java.util.List<CharSequence> names = new java.util.ArrayList<>(); java.util.List<Runnable> acts = new java.util.ArrayList<>();
+            names.add(Lang.t("Download", "Herunterladen")); acts.add(download);
+            if (listen != null) { names.add(Lang.t("Listen to the sound only", "Nur den Ton anhören")); acts.add(listen); }
+            if (saveSound != null) { names.add(Lang.t("Save the sound only", "Nur den Ton speichern")); acts.add(saveSound); }
+            if (site != null) { names.add(Lang.t("Open website", "Website öffnen")); acts.add(site); }
+            Origin.menu(a, v, names.toArray(new CharSequence[0]), acts.toArray(new Runnable[0]));
         });
         return dots;
     }
@@ -1384,7 +1377,7 @@ final class Viewer {
         d.setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         d.setContentView(root);
         if (d.getWindow() != null) { d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); d.getWindow().setGravity(Gravity.BOTTOM); d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(h.surface())); }
-        OPEN.add(d);
+        OPEN.add(d); Origin.page(d);
         close.setOnClickListener(v -> d.dismiss());
         player.setOnPreparedListener(mp -> { ready[0] = true; note.setVisibility(View.GONE); mp.start(); });
         player.setOnErrorListener((mp, what, extra) -> { ready[0] = false; note.setVisibility(View.VISIBLE); note.setTextColor(Face.COLOR[Face.SAD]); note.setText(Lang.t("This sound cannot be played here.", "Dieser Ton lässt sich hier nicht abspielen.")); return true; });

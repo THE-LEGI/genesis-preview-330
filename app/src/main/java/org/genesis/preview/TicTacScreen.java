@@ -35,7 +35,7 @@ final class TicTacScreen {
         if (w != null) { w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF0E0B22)); }
         Viewer.immerse(w); Viewer.track(dialog, true);
         dialog.setOnDismissListener(d -> { g.closed = true; g.token++; g.ui.removeCallbacksAndMessages(null); Viewer.track(dialog, false); });
-        dialog.show(); g.round(false);
+        Origin.page(dialog); dialog.show(); g.round(false);
     }
 
     private static final class Game {

@@ -8,7 +8,7 @@ def ok(cond,name):
     global n
     assert cond,name
     n+=1
-ok('AlertDialog dialog=DialogStyle.watch(super.create());dialogs.add(dialog);' in JAVA,'every window of the app goes through the shared look')
+ok('private final class PrivateDialogBuilder extends DialogStyle.Builder {' in JAVA and 'final AlertDialog dialog=super.create();dialogs.add(dialog);' in JAVA and '@Override public AlertDialog create() { return watch(super.create(), this); }' in STYLE,'every window of the app goes through the shared look')
 ok(VIEW.count('DialogStyle.builder(a)')>=3 and 'new AlertDialog.Builder(' not in VIEW,'the browser windows too')
 plain=[f for f in glob.glob(os.path.join(DIR,'*.java')) if 'new AlertDialog.Builder(' in open(f,encoding='utf-8').read() and not f.endswith('DialogStyle.java')]
 ok(not plain,'no window is built without the shared look: '+str(plain))
@@ -17,7 +17,10 @@ ok('button(dialog.getButton(AlertDialog.BUTTON_POSITIVE), true, d);' in STYLE an
 ok('-android.R.attr.state_enabled' in STYLE,'a button that cannot be pressed looks switched off')
 ok('list.setAdapter(new Rows(base, d));' in STYLE and 'child.setMinimumHeight(Math.round(56 * d))' in STYLE,'list choices are drawn as separate rows, measured with their real height')
 ok('if (checked >= 0) list.setItemChecked(checked, true);' in STYLE,'a chosen entry stays chosen')
-ok('setOnClickListener' not in STYLE and STYLE.count('setText(')==1 and 'm.setText(RichText.of(shown.toString(), d))' in STYLE,'only the look changes: the same words, marks shown as formatting, no behaviour')
+ok('setOnClickListener' not in STYLE and STYLE.count('setText(')==1 and 'm.setText(RichText.of(shown.toString(), d))' in STYLE,'the same words, marks shown as formatting')
+# Update 78: what cannot be taken back is held, not tapped; the window's own action runs, nothing else
+ok('if (made.yesDoes != null) made.yesDoes.onClick(dialog, AlertDialog.BUTTON_POSITIVE);' in STYLE and 'final String[] words = made.tap ? null : lasting(made.yes);' in STYLE,'a final button asks for a hold and then does exactly what the button did')
+ok('&& !asksPassphrase(made.body)' in STYLE and '!made.unsure' in STYLE,'the button does not claim a deletion that still has to be checked')
 # body check
 BODY=src('Body.java');JOB=src('BodyJob.java');MAN=open(os.path.join(ROOT,'app','src','main','AndroidManifest.xml'),encoding='utf-8').read()
 ok('this::bodyCheck' in JAVA and 'BODY_ASK.matcher(text).matches()' in JAVA,'the body check is in Settings and answers to "check my phone"')

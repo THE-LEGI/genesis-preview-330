@@ -368,6 +368,7 @@ public class MainActivity extends Activity {
     }
     /** Tap to interrupt (Update 30): touching the conversation while GENESIS reads aloud stops the reading. */
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
+        Origin.note(getWindow().peekDecorView(),e);// Update 78: windows grow out of the place that was tapped
         if(e.getActionMasked()==android.view.MotionEvent.ACTION_DOWN&&scroll!=null&&((voice!=null&&voice.speaking())||cloudPlayer!=null)){
             android.graphics.Rect r=new android.graphics.Rect();
             if(scroll.getGlobalVisibleRect(r)&&r.contains((int)e.getRawX(),(int)e.getRawY())){
@@ -552,7 +553,7 @@ public class MainActivity extends Activity {
     private final java.util.Map<AlertDialog,AlertDialog> dialogParent=new java.util.HashMap<>();
     private final java.util.Map<AlertDialog,String> dialogTitle=new java.util.HashMap<>();
     private AlertDialog openingFrom,waitingParent; private boolean openingLinked,jobResult; private final java.util.Set<android.content.DialogInterface> dialogActed=new java.util.HashSet<>(); private long lastDialogMade;// dialogActed: windows in which something was done; they do not lead back
-    private final class PrivateDialogBuilder extends AlertDialog.Builder {
+    private final class PrivateDialogBuilder extends DialogStyle.Builder {
         private android.content.DialogInterface.OnClickListener itemListener; private boolean cancelable=true,hasNegative; private String title;
         PrivateDialogBuilder(android.content.Context context){super(context);}
         private android.content.DialogInterface.OnClickListener acts(android.content.DialogInterface.OnClickListener l){return l==null?null:(d,w)->{dialogActed.add(d);l.onClick(d,w);};}
@@ -569,9 +570,9 @@ public class MainActivity extends Activity {
             AlertDialog from=openingFrom!=null?openingFrom:jobResult?waitingParent:null;// a waiting menu adopts only the window its own job opens
             // A list without a button of its own gets one, so there is always one tap that leads a step back.
             if(itemListener!=null&&!hasNegative&&cancelable)super.setNegativeButton(from!=null?Lang.t("Back","Zurück"):Lang.t("Close","Schließen"),null);
-            final AlertDialog dialog=DialogStyle.watch(super.create());dialogs.add(dialog);lastDialogMade=android.os.SystemClock.uptimeMillis();if(title!=null)dialogTitle.put(dialog,title);
+            final AlertDialog dialog=super.create();dialogs.add(dialog);lastDialogMade=android.os.SystemClock.uptimeMillis();if(title!=null)dialogTitle.put(dialog,title);
             if(from!=null&&dialogs.contains(from)){
-                if(title!=null&&title.equals(dialogTitle.get(from))){AlertDialog before=dialogParent.remove(from);if(before!=null)dialogParent.put(dialog,before);if(from==waitingParent)from.dismiss();}// the same window again, fresh: it takes the place of the old one
+                if(title!=null&&title.equals(dialogTitle.get(from))){still();if(from.getWindow()!=null)from.getWindow().setWindowAnimations(0);AlertDialog before=dialogParent.remove(from);if(before!=null)dialogParent.put(dialog,before);if(from==waitingParent)from.dismiss();}// the same window again, fresh: it takes the place of the old one
                 else{dialogParent.put(dialog,from);if(from==openingFrom)openingLinked=true;}
                 if(from==waitingParent)waitingParent=null;
             }
@@ -580,7 +581,7 @@ public class MainActivity extends Activity {
                 if(parent==null||!dialogs.contains(parent))return;
                 if(acted||closed){dialogActed.add(parent);parent.dismiss();return;}
                 // One step back, unless the same tap already opened a new window.
-                root.post(()->{if(!dialogs.contains(parent))return;if(closed||android.os.SystemClock.uptimeMillis()-lastDialogMade<250)parent.dismiss();else parent.show();});
+                root.post(()->{if(!dialogs.contains(parent))return;if(closed||android.os.SystemClock.uptimeMillis()-lastDialogMade<250)parent.dismiss();else{parent.show();Origin.again(parent);}});
             });
             if(cancelable)dialog.setOnKeyListener((d,code,e)->{
                 if(code!=android.view.KeyEvent.KEYCODE_BACK)return false;
@@ -589,8 +590,9 @@ public class MainActivity extends Activity {
             });
             final android.widget.ListView list=itemListener==null?null:dialog.getListView();final android.content.DialogInterface.OnClickListener chosen=itemListener;
             if(list!=null)list.setOnItemClickListener((parentView,view,position,id)->{
-                final boolean viewerBefore=Viewer.showing(),busyBefore=busy;openingFrom=dialog;openingLinked=false;dialog.hide();
+                final boolean viewerBefore=Viewer.showing(),busyBefore=busy;openingFrom=dialog;openingLinked=false;Origin.from(view);
                 try{chosen.onClick(dialog,position);}finally{openingFrom=null;}
+                if(dialogs.contains(dialog))dialog.hide();                      // after the choice, so the next window grows out of this row and the same window again does not flicker
                 if(!dialogs.contains(dialog)||openingLinked)return;             // a window opened from here: this one waits behind it
                 if(!viewerBefore&&Viewer.showing()){Viewer.whenClosed(()->{if(!closed&&dialogs.contains(dialog))dialog.show();},()->closeDialogs());return;}
                 if(!busyBefore&&busy){waitingParent=dialog;return;}             // she loads something first; the window that follows comes back here
@@ -3859,7 +3861,7 @@ public class MainActivity extends Activity {
         if(!check.isEmpty())m.append("\n\n").append(check.startsWith("confirmed")?Lang.t("✓ Checked: ","✓ Geprüft: "):check.startsWith("sources disagree")?Lang.t("⚠ Disputed: ","⚠ Umstritten: "):Lang.t("Checked: ","Geprüft: ")).append(check);
         m.append("\n\n").append(fact.optString("created")).append(Lang.t(" · written by me from web pages, not independently verified"," · von mir aus Webseiten geschrieben, nicht unabhängig geprüft"));
         TextView text=label(m.toString(),15);text.setTextIsSelectable(true);text.setLineSpacing(dp(3),1f);text.setPadding(dp(20),dp(8),dp(20),dp(8));ScrollView sc=new ScrollView(this);sc.addView(text);
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Key fact","Merksatz")).setView(sc).setNegativeButton(Lang.t("Back","Zurück"),(d,w)->myFacts())
+        new PrivateDialogBuilder(this).tap().setTitle(Lang.t("Key fact","Merksatz")).setView(sc).setNegativeButton(Lang.t("Back","Zurück"),(d,w)->myFacts())
             .setPositiveButton(Lang.t("Delete","Löschen"),(d,w)->{
                 final EditText password=actionPassword();
                 new PrivateDialogBuilder(this).setTitle(Lang.t("Delete this key fact?","Diesen Merksatz löschen?")).setMessage(Lang.t("I forget it and no longer use it in answers. This cannot be undone.","Ich vergesse ihn und nutze ihn nicht mehr in Antworten. Das lässt sich nicht rückgängig machen.")).setView(password).setNegativeButton(Lang.t("Cancel","Abbrechen"),(d2,w2)->password.setText(""))
