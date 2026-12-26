@@ -1851,7 +1851,9 @@ def _command(command,payload):
                         summary,used,problem=research.cite_check(raw,_last_research['numbers'])
                         # Update 78: a sentence whose figure stands on none of the pages is left out. When nothing is left, the passages of the pages speak for themselves.
                         if _last_research.get('rows'):
-                            summary,gone=research.proven(summary,_last_research['rows'],_last_research.get('asked',''))
+                            seen=research.checked(summary,_last_research['rows'],_last_research.get('asked',''),native_english.language(),task=bool(_last_research.get('task')));summary,gone=seen['text'],seen['gone']
+                            # She gave the asked thing a figure of another thing: the app asks her once more, with the mistake in plain words.
+                            if seen['again'] and data.get('second') is not True:return json.dumps({'again':seen['again']})
                             if gone:used=[n for n in used if n in research.cite_check(summary,_last_research['numbers'])[1]]
                         if not summary.strip():raise ValueError('Empty summary.')
                         de=native_english.language()=='de'

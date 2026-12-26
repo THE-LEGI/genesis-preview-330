@@ -264,20 +264,23 @@ class Reading:
 
     @staticmethod
     def open(core, name, way, seed, first_day=False, real=False):
-        return {'name': name, 'ok': None, 'way': {**research.WAY, **way}, 'seed': seed, 'why': ''}
+        return {'name': name, 'ok': None, 'way': {**research.WAY, **way}, 'seed': seed, 'why': '', 'again': ''}
 
     @staticmethod
     def step(v):
         if v['ok'] is not None:
             return None
         t = reading.by_name(v['name']); way = v['way']; plan = research.web_prompt(t['question'], t['rows'], 'en', limit=6, way=way)
-        return {'op': 'ask', 'prompt': plan['prompt'], 'grammar': '', 'tokens': 260, 'temperature': way['temp'], 'think': way['think'], 'seed': v['seed'], 'line': ('Practising to read pages…', 'Übe, Seiten zu lesen…')}
+        return {'op': 'ask', 'prompt': plan['prompt'] + v['again'], 'grammar': plan['grammar'], 'tokens': 260, 'temperature': way['temp'], 'think': way['think'], 'seed': v['seed'], 'line': ('Practising to read pages…', 'Übe, Seiten zu lesen…')}
 
     @staticmethod
     def take(v, data):
         t = reading.by_name(v['name']); plan = research.web_prompt(t['question'], t['rows'], 'en', limit=6, way=v['way']); text = str(data.get('text') or '')[:6000]
         try:
-            text = research.proven(research.cite_check(text, plan['numbers'])[0], t['rows'], t['question'])[0]
+            out = research.checked(research.cite_check(text, plan['numbers'])[0], t['rows'], t['question']); text = out['text']
+            if out['again'] and not v['again']:              # a second look, exactly as the owner gets it
+                v['again'] = out['again']
+                return
         except ValueError:
             text = ''
         v['ok'] = reading.right(t, text, research.figures)

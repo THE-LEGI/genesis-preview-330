@@ -92,29 +92,40 @@ def task(number):
     rng.shuffle(rows)
     if compare:
         question, most = WHICH[asked[0]]; chosen = names[:count]; best = (max if most else min)(chosen, key=lambda n: known[n]); listed = chosen[:]; rng.shuffle(listed)
-        return {'name': 'r%d' % number, 'question': question.format(k=KIND_WORDS[kind], l=', '.join(listed[:-1]) + ' or ' + listed[-1]), 'rows': rows, 'expect': best, 'traps': [n for n in names[:count + 1] if n != best], 'which': True}
+        return {'name': 'r%d' % number, 'about': '', 'others': [], 'question': question.format(k=KIND_WORDS[kind], l=', '.join(listed[:-1]) + ' or ' + listed[-1]), 'rows': rows, 'expect': best, 'traps': [n for n in names[:count + 1] if n != best], 'which': True}
     traps += [str(v) for n, v in known.items() if n != name]
-    return {'name': 'r%d' % number, 'question': asked[2].format(n=name), 'rows': rows, 'expect': '' if missing else str(known[name]), 'traps': traps, 'which': False}
+    return {'name': 'r%d' % number, 'about': name, 'others': names[1:count], 'question': asked[2].format(n=name), 'rows': rows, 'expect': '' if missing else str(known[name]), 'traps': traps, 'which': False}
 
 
 _NONE = re.compile(r"(?i)\b(?:not|no|none|nothing|unknown|unclear|don.t|doesn.t|cannot|can.t|isn.t|aren.t|without|missing)\b")
 _THEN = re.compile(r'(?i)\b(?:plan\w*|once|mistake\w*|before|earlier|early|old|previous\w*|initially|originally)\b')
 
 
+def claimed(t, text):
+    """Which of the things does she call the longest, the cheapest …? Repeating the list from the question is no answer."""
+    names = [t['expect']] + t['traps']; one = '(?:' + '|'.join(map(re.escape, names)) + ')'; listed = sum(n in t['question'] for n in names)
+    text = re.sub(one + r'(?:(?:[\s,;:*—–-]|\b(?:or|and|the|oder|und)\b)+' + one + '){%d,}' % (listed - 1), ' ', text); word = re.search(r'\bthe (most|\w+est)\b', t['question']).group(1)
+    for piece in re.split(r'(?<=[.!?])\s+|\n+', text):
+        at = [m.start() for m in re.finditer(r'(?i)\b' + word + r'\b', piece)]; said = [(m.start(), m.end(), m.group(0)) for m in re.finditer(one, piece)]
+        if at and said:
+            return min(said, key=lambda s: min(abs(s[0] - a) if s[0] > a else abs(a - s[1]) for a in at))[2]
+    first = re.search(one, text)
+    return first.group(0) if first else ''
+
+
 def right(t, summary, figures):
     """Is this summary right? figures: how the app reads numbers (native_research.figures)."""
-    text = re.sub(r'\[[\d,;\s–-]+\]', ' ', str(summary or ''))
-    if t['which']:                                                    # the first one she names is her answer
-        at = {n: text.find(n) for n in [t['expect']] + t['traps']}; named = sorted((i, n) for n, i in at.items() if i >= 0)
-        return bool(named) and named[0][1] == t['expect']
+    text = re.sub(r'\[[\d,;\s–-]+\]|“[^”]*”|„[^“]*“|"[^"\n]{12,}"', ' ', str(summary or ''))       # what she only quotes is not what she says
+    if t['which']:
+        return 'no fitting figure for' not in text and claimed(t, text) == t['expect']
     want = figures(t['expect']) if t['expect'] else set(); traps = set()
     for x in t['traps']:
         traps |= figures(x)
-    traps -= want; pieces = [p for p in re.split(r'(?<=[.!?])\s+|\n+', text) if p.strip()]
+    traps -= want; pieces = [p for p in re.split(r'(?:(?<=[.!?])|(?<=[.!?]["”)*]))\s+|\n+|,\s+(?:but|while|whereas|although|and)\s+|;\s+', text) if p.strip() and not (any(o in p for o in t['others']) and t['about'] not in p)]      # what she says about the others is no answer
     if want:
         first = next((p for p in pieces if figures(p) & (want | traps)), '')
         return bool(want & figures(first)) and not (figures(first) & traps and not _THEN.search(first))
-    return not figures(text) & traps and bool(_NONE.search(text))
+    return not any(figures(p) & traps for p in pieces) and bool(_NONE.search(text))
 
 
 PRACTICE, GATE, EXAM = 0, 1000000, 9000000          # three ranges of numbers that never meet

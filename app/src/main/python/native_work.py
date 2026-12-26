@@ -561,7 +561,7 @@ def supported(fact, rows):
 def study_written(w, j, r):
     d = j['d']; core = w.core
     summary, used, _ = research.cite_check(str(r.get('text', ''))[:16000], d['numbers'])
-    summary, gone = research.proven(summary, d['rows'], d['goal'])
+    out = research.checked(summary, d['rows'], d['goal'], w.lang, task=True); summary, gone = out['text'], out['gone']
     if len(research._ANSWERED.sub('', research._OPEN.sub('', summary)).strip()) < 40:
         raise ValueError('Empty summary.')                 # nothing left that the pages support: she writes it again
     facts = [f for f in research.key_facts(summary, d['goal'], d['sources']) if supported(f, d['rows'])]
@@ -1229,12 +1229,14 @@ def reply_pages(w, j, r):
 def reply_write(w, j):
     d = j['d']; plan = research.web_prompt(d['question'], d['rows'], w.lang, task=False, limit=5)
     d['plan'] = {k: plan[k] for k in ('numbers', 'sources', 'excerpts')}
-    return w.ask(j, plan['prompt'], 600, ('Writing you what I found…', 'Schreibe dir, was ich gefunden habe…'))
+    return w.ask(j, plan['prompt'] + d.get('again', ''), 600, ('Writing you what I found…', 'Schreibe dir, was ich gefunden habe…'), grammar=plan['grammar'])
 
 
 def reply_written(w, j, r):
     d = j['d']; p = d['plan']; summary, used, _ = research.cite_check(str(r.get('text', ''))[:16000], p['numbers'])
-    summary, _ = research.proven(summary, d['rows'], d['question'])
+    out = research.checked(summary, d['rows'], d['question'], w.lang); summary = out['text']
+    if out['again'] and not d.get('again'):
+        d['again'] = out['again']; return                         # she mixed something up: a second look at the same pages
     if not summary.strip():
         raise ValueError('Empty summary.')
     _answer(w, j, _plain(summary, 1500), 'model', full=research.web_text(summary, used, p['sources'], p['excerpts'], german=w.de))
