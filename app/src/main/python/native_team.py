@@ -81,7 +81,9 @@ def guests(value):
 def on_phone(core, can):
     """The app has just said which models are on the phone. It is kept for the chat, also while she does no work of her own."""
     import native_work as work
-    s = work.load(core); now = guests(can.get('guests')), known(can.get('leader')) or {}
+    if not isinstance(can, dict) or not isinstance(can.get('guests'), list):
+        return                                                    # nothing was said about the team
+    s = work.load(core); now = guests(can['guests']), known(can.get('leader')) or {}
     if (s['guests'], s['leader']) != now:
         s['guests'], s['leader'] = now; work.store(core, s)
 
@@ -929,7 +931,7 @@ def opinion(core, data, model=''):
     """The command "opinion": begin, then one result after the other, then the end. {'op': 'no'}: the chat answers this message as always."""
     op = data.get('op'); text_ = lambda key, most: data[key][:most] if isinstance(data.get(key), str) else ''
     if op == 'begin':
-        can = data.get('can') if isinstance(data.get('can'), dict) else {}; on_phone(core, can)
+        can = data.get('can') if isinstance(data.get('can'), dict) else {}; on_phone(core, data.get('can'))
         r = lay(core, text_('text', 4000), text_('question', 8000), text_('answer', 20000), guests(can.get('guests')), known(can.get('leader')), 'doubt' if data.get('by') == 'doubt' else 'owner', can.get('web') is True and core.online_enabled())
         if 'o' in r:
             r['o']['look'] = r['o']['look'] and _may_look(core, r['o'])
@@ -1201,7 +1203,7 @@ def _capital(text):
 def run(core, data, model=''):
     op = data.get('op'); one = lambda key: (known(data.get(key)) or {}).get('id') or str(data.get(key) or '')[:61]
     if op == 'show':
-        on_phone(core, data['can'] if isinstance(data.get('can'), dict) else {})
+        on_phone(core, data.get('can'))
         return show(core, data)
     if op == 'pairs':
         return {'pairs': pairs(core, one('id'), one('leader'))}

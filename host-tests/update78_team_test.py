@@ -238,6 +238,7 @@ def opinion_checks():
     key = lambda question, answer='It is so.', **k: call('record_chat', text=question, answer=answer, kind='model', model='Qwen3 4B', **k).get('second'); core = fresh()
     ok(key(q) == '', 'nobody else is on this phone: no key'); call('team', op='show', can=CAN); ok(key(q) == 'fact' and key('Why is the sky blue?') == 'open', 'with a guest there is the key "Second opinion"')
     ok([key(x) for x in ('How are you today?', 'What is my password?', 'How old is my sister Anna?', 'What is 17 times 23?', 'Write me a poem about the sea')] == [''] * 5 and call('record_chat', text=q, answer='x', kind='tool', tool_origin='clock').get('second') is None, 'but not where nobody could say anything about it')
+    call('team', op='show'); call('opinion', op='begin', text='Are you sure?'); call('opinion', op='forget'); ok(key(q) == 'fact', 'a call that says nothing about the phone changes nothing')
     call('opinion', op='begin', text='Are you sure?', can={**CAN, 'guests': []}); ok(key(q) == '', 'the guest is gone, and the key with it')
 
 
