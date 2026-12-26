@@ -110,7 +110,7 @@ PEOPLE = P(('Cities', 'Berlin has 3.9 million inhabitants. Madrid has 3,416,771 
 ok(seen(PEOPLE, 'Which has more inhabitants, Berlin or Madrid?', 'Berlin: 3.9 million inhabitants [1]\nMadrid: 3,416,771 inhabitants [1]')['text'].startswith('The answer is Berlin: 3.9 million inhabitants'), 'million is a million')
 plan = rs.web_prompt(Q, [{**r, 'url': 'https://example.org/%d' % i, 'kind': 'Page excerpt', 'family': 'Website'} for i, r in enumerate(PEAKS)], 'en')
 ok('Alalhaven; Toroholm; Zelalbrook' in plan['prompt'] and 'Answer: ' in plan['prompt'] and 'at most 200 words' not in plan['prompt'], 'for a comparison she only looks up the figures')
-ok(plan['grammar'].startswith('root ::= "Alalhaven: " value "\\n" "Toroholm: " value') and rs.web_prompt('How high is Alalhaven?', [{**PEAKS[2], 'url': 'https://example.org/1', 'kind': 'Page excerpt', 'family': 'Website'}], 'en')['grammar'] == '', 'the engine keeps the form, no thing is left out')
+ok(plan['grammar'].startswith('root ::= "Alalhaven: " value "\\n" "Toroholm: " value') and rs.web_prompt('How high does the Alalhaven telescope stand above the sea?', [{**r, 'url': 'https://example.org/%d' % i, 'kind': 'Page excerpt', 'family': 'Website'} for i, r in enumerate(PEAKS)], 'en')['grammar'] == '', 'the engine keeps the form, no thing is left out')
 
 # ---- the judge of her practice ------------------------------------------------------------------------------------------------------------
 t = rd.task(102); right = lambda s, t=t: rd.right(t, s, rs.figures)
