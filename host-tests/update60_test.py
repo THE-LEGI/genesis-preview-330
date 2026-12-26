@@ -21,6 +21,8 @@ ok(os.path.getsize(FILE)<300*1024,'the puzzle file is small')
 PZ=SCREEN.split('// ---------- Update 60: puzzles ----------')[1].split('// ---------- Update 60: achievements and numbers ----------')[0]
 ok(not re.search(r'(?i)timer|countdown|deadline|per day|daily|streak',PZ),'no timer, no daily limit, no streak in the puzzles')
 ok('void askNumber()' in PZ and 'showPuzzle(puzzleAt - 1)' in PZ and 'showPuzzle(puzzleAt + 1)' in PZ,'any puzzle can be opened: by number, back and forward')
+ok('if (puzzle != null) root.addView(puzzleRow()); else { buildReplay();' in SCREEN and 'reviewRow' not in PZ and 'before.setEnabled(puzzleAt > 0); after.setEnabled(puzzleAt < puzzles.size() - 1);' in PZ,'Update 78: a puzzle has its own row of buttons, without the arrows of a finished game')
+ok('"chess-puzzles").start();' in PZ and 'if (closed) return; puzzles = all; if (wanted >= 0 && atMenu) showPuzzle(wanted);' in PZ and 'if (puzzles == null) { wanted = index; return; }' in PZ,'Update 78: the puzzles are read beside the screen; an early tap is answered as soon as they are there')
 ok('ChessPuzzles.right(puzzle, board, puzzleStep, m)' in PZ and 'if (puzzle != null) { puzzleMove(m); return; }' in SCREEN,'a puzzle move is checked by the puzzle rules')
 ok('if (!viewing && puzzle == null) {' in SCREEN and 'if (viewing || puzzle != null) { viewing = false; puzzle = null; load(); }' in SCREEN,'a puzzle never replaces the game in progress')
 ok('prefs.edit().putString("pz", solved.toString()).apply()' in PZ,'solved puzzles are remembered')

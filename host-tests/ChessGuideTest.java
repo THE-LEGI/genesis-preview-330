@@ -32,6 +32,16 @@ public final class ChessGuideTest {
         ChessRules e = at("En passant"); int ep = e.find(ChessGuide.square("e5"), ChessGuide.square("d6"), 0); ok(ep != 0 && (ChessRules.flags(ep) & ChessRules.F_EP) != 0, "en passant is legal in the picture");
         ChessRules p = at("Promotion"); ok(p.find(ChessGuide.square("e7"), ChessGuide.square("e8"), ChessRules.Q) != 0 && p.find(ChessGuide.square("e7"), ChessGuide.square("e8"), ChessRules.N) != 0, "promotion is legal in the picture");
         ChessRules x = at("Capturing"); int cap = x.find(ChessGuide.square("e2"), ChessGuide.square("c4"), 0); ok(cap != 0 && x.sq[ChessGuide.square("c4")] < 0, "the capture in the picture is legal");
+        // Update 78: the search in the rules and the achievements
+        ok(java.util.Arrays.equals(ChessGuide.find("Weiß zieht", "WEISS"), new int[]{0, 4}) && java.util.Arrays.equals(ChessGuide.find("Der Läufer", "laufer"), new int[]{4, 10}) && java.util.Arrays.equals(ChessGuide.find("Laufer", "läufer"), new int[]{0, 6}), "capitals, accents and ß do not matter, and the place fits the text");
+        ok(ChessGuide.find("King", "queen") == null && ChessGuide.find("King and queen", "queen rook") == null && ChessGuide.find("", "a") == null, "a missing word means not found");
+        ok(ChessGuide.find("King", "").length == 0 && ChessGuide.find("King", "   ").length == 0 && ChessGuide.find("", "").length == 0, "an empty question finds everything and marks nothing");
+        ok(java.util.Arrays.equals(ChessGuide.find("En passant", "pass  en"), new int[]{3, 7, 0, 2}) && java.util.Arrays.equals(ChessGuide.find("check, checkmate", "check"), new int[]{0, 5, 7, 12}), "words in any order, and every place of a word");
+        ok(java.util.Arrays.equals(ChessGuide.find("En passant. An enemy pawn", " en   passant "), new int[]{0, 10}) && java.util.Arrays.equals(ChessGuide.find("mate, check", "check mate"), new int[]{6, 11, 0, 4}), "words that stand together are one place");
+        ok(ChessGuide.find("a a a a a a a a a a a a a a a a a a a a", "a").length == 40 && ChessGuide.find("ßßß", "ss").length == 6, "many places");
+        for (String[] page : ChessGuide.PAGES) for (int k = 1; k < 3; k++) { int found = 0; for (String[] q : ChessGuide.PAGES) if (ChessGuide.find(q[k] + "\n" + q[k + 2], page[k]) != null) found++; int[] own = ChessGuide.find(page[k] + "\n" + page[k + 2], page[k]);
+            ok(own != null && own.length >= 2 && own[0] == 0 && found < ChessGuide.PAGES.length, "a page is found by its title: " + page[k]);
+            for (int i = 0; i < own.length; i += 2) ok(own[i] < own[i + 1] && own[i + 1] <= page[k].length() + 1 + page[k + 2].length(), "places are inside the text: " + page[k]); }
         // Update 63: replay speeds and the cut of a profile picture
         ok(ChessReplay.SPEEDS.length == 6 && ChessReplay.SPEEDS[0] == 0.25f && ChessReplay.SPEEDS[5] == 3f && ChessReplay.SPEEDS[ChessReplay.NORMAL] == 1f, "six speeds from 0.25 to 3, normal is 1");
         ok(ChessReplay.delay(ChessReplay.NORMAL) == 1000 && ChessReplay.delay(0) == 4000 && ChessReplay.delay(5) == 333 && ChessReplay.delay(99) == 333 && ChessReplay.delay(-1) == 4000, "one move a second at 1x");

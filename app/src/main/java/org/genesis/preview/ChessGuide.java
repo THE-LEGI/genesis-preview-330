@@ -66,6 +66,28 @@ final class ChessGuide {
         return java.util.Arrays.copyOf(out, n);
     }
 
+    /**
+     * Update 78: the search in the rules and in the achievements. Every word of the question has to be in the text; capitals, accents and ß do not matter.
+     * Gives null when a word is missing, otherwise the first and the last-plus-one letter of every place in the text, so that it can be marked.
+     */
+    static int[] find(String text, String question) {
+        StringBuilder plain = new StringBuilder(), words = new StringBuilder(); int[] from = new int[text.length() * 3 + 1];      // from[i]: the letter of the text that plain letter i stands for; none becomes more than three
+        for (int i = 0; i < text.length(); i++) { int n = plain.length(); plain(text.charAt(i), plain); while (n < plain.length()) from[n++] = i; }
+        for (int i = 0; i < question.length(); i++) plain(question.charAt(i), words);
+        int[] out = new int[16]; int n = 0; String all = words.toString().trim().replaceAll("\\s+", " ");
+        for (String word : plain.indexOf(all) >= 0 ? new String[]{all} : all.split(" ")) {      // words that stand together are one place
+            if (word.isEmpty()) continue;
+            int at = plain.indexOf(word); if (at < 0) return null;
+            for (; at >= 0; at = plain.indexOf(word, at + word.length())) { if (n == out.length) out = java.util.Arrays.copyOf(out, n * 2); out[n++] = from[at]; out[n++] = from[at + word.length() - 1] + 1; }
+        }
+        return java.util.Arrays.copyOf(out, n);
+    }
+    private static void plain(char c, StringBuilder out) {
+        if (c < 128) { out.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c); return; }
+        if (c == 'ß' || c == 'ẞ') { out.append("ss"); return; }
+        for (char d : java.text.Normalizer.normalize(String.valueOf(c), java.text.Normalizer.Form.NFD).toCharArray()) if (Character.getType(d) != Character.NON_SPACING_MARK) out.append(Character.toLowerCase(d));
+    }
+
     /** Arrows as from | to << 6. */
     static int[] arrows(String text) {
         if (text.isEmpty()) return new int[0];
