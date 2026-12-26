@@ -28,16 +28,20 @@ THINGS = {
     'park': [('area', 'The {n} park covers {v} hectares.', 'How large is the {n} park?', 23, 940, 'hectares'), ('trees', 'About {v} trees grow in the {n} park.', 'How many trees grow in the {n} park?', 420, 9700, 'trees'), ('paths', 'There are {v} kilometres of paths in the {n} park.', 'How many kilometres of paths are there in the {n} park?', 12, 86, 'kilometres')],
 }
 _FILL = ['People from the area like to come here at the weekend.', 'A small group of volunteers looks after it.', 'The local paper has written about it many times.', 'In winter it is much quieter than in summer.', 'Schools often plan a trip there.', 'A guide explains the history twice a day.', 'Several photographs from the early years still exist.',
-         'The town council talks about new plans every few years.', 'Not everybody was happy about it in the beginning.', 'An old map in the archive shows the place.', 'Reaching it is easy by bus.', 'The name goes back to a family from the region.', 'Engineers check it regularly.', 'There is a small café nearby.']
+         'The town council talks about new plans every few years.', 'Not everybody was happy about it in the beginning.', 'An old map in the archive shows the place.', 'Reaching it is easy by bus.', 'The name goes back to a family from the region.', 'Engineers check it regularly.', 'There is a small café nearby.',
+         'Most visitors stay for about two hours.', 'The car park has room for {a} cars.', 'A ticket for the guided tour costs {b} euros.', 'The work was delayed twice because of bad weather.', 'A family of owls has lived close by for years.', 'The best photographs are taken shortly after sunrise.', 'A short film about it is shown on request.',
+         'The information desk speaks four languages.', 'Bus {b} stops right in front of it.', 'The region has about {c} inhabitants.', 'Many of the old documents were lost in a fire.', 'A student wrote a thesis about it in {y}.', 'The street next to it was renamed in {y}.', 'Dogs are welcome when they are kept on a lead.', 'A second opinion was asked for before the work began.',
+         'The lights are switched off at midnight.', 'A model of it stands in the town hall.', 'Its colour was chosen by the citizens.', 'The phone number of the office ends with {a}.', 'The oldest visitor so far was {b} years old.', 'A storm caused some damage, which was soon repaired.', 'Every spring the paths around it are cleaned.', 'The project had many names before the final one was chosen.', 'Experts from abroad came to have a look.',
+         'The shop sells postcards and honey from the region.', 'It is closed on some public holidays.', 'The surroundings are popular with cyclists.', 'A plaque tells the story in a few lines.', 'More than one book has been written about it.', 'The architect never saw the finished work.']
 _OLD = ['An early plan from {y} had still named {o}.', 'A newspaper once wrote {o} by mistake.', 'Before the change it was {o}.']
+KIND_WORDS = {'bridge': 'bridges', 'tower': 'towers', 'lake': 'lakes', 'tunnel': 'tunnels', 'museum': 'museums', 'railway': 'railways', 'battery': 'batteries', 'telescope': 'telescopes', 'ship': 'ships', 'dam': 'dams', 'festival': 'festivals', 'glacier': 'glaciers', 'phone': 'phones', 'park': 'parks'}
+# attribute asked for as "which of them": (question, does the largest value win?)
+WHICH = {'length': ('Which of these {k} is the longest: {l}?', True), 'height': ('Which of these {k} is the highest: {l}?', True), 'depth': ('Which of these {k} is the deepest: {l}?', True), 'weight': ('Which of these {k} is the lightest: {l}?', False), 'speed': ('Which of these {k} has the fastest trains: {l}?', True),
+         'visitors': ('Which of these {k} has the most visitors: {l}?', True), 'area': ('Which of these {k} is the largest: {l}?', True), 'price': ('Which of these {k} is the cheapest: {l}?', False), 'range': ('With which of these {k} does the car drive the farthest: {l}?', True), 'mirror': ('Which of these {k} has the largest mirror: {l}?', True)}
 
 
 def _name(rng):
     return rng.choice(_START) + rng.choice(_MIDDLE) + rng.choice(_END)
-
-
-def _value(rng, low, high):
-    return rng.randint(low, high)
 
 
 def _show(value, unit, rng):
@@ -45,66 +49,75 @@ def _show(value, unit, rng):
 
 
 def task(number):
-    """The task with this number: {'name','question','rows','expect','traps'}. expect '' means that the pages do not answer it."""
+    """The task with this number: {'name','question','rows','expect','traps','which'}. expect '' means that the pages do not answer it; which: the answer is a name, not a figure."""
     rng = random.Random('reading:%d' % number); kind = sorted(THINGS)[number % len(THINGS)]; facts = THINGS[kind][:]; rng.shuffle(facts)
-    name = _name(rng); others = []
-    while len(others) < 2:
-        o = _name(rng)
-        if o != name and o not in others:
-            others.append(o)
-    asked = facts[0]; answered = rng.random() < 0.75; rows = []; expect = ''; traps = []; used = set()
+    names = []
+    while len(names) < 6:
+        n = _name(rng)
+        if all(n[:4] != o[:4] for o in names):
+            names.append(n)
+    way = rng.random(); compare = [f for f in facts if f[0] in WHICH]
+    if way < 0.2 and compare:
+        facts.remove(compare[0]); facts.insert(0, compare[0])
+    else:
+        compare = []
+    asked = facts[0]; missing = not compare and way < 0.45; name = names[0]; used = set(); known = {}; traps = []
 
     def value(f):
-        v = _value(rng, f[3], f[4])
+        v = rng.randint(f[3], f[4])
         while v in used:
-            v = _value(rng, f[3], f[4])
+            v = rng.randint(f[3], f[4])
         used.add(v)
         return v
 
-    def page(n, some, title, sure=False):
-        text = [];
+    def fill(n):
+        return [x.format(a=rng.randint(21, 99) * 10, b=rng.randint(11, 97), c=rng.randint(21, 98) * 1000, y=rng.randint(1901, 2019)) for x in rng.sample(_FILL, n)]
+
+    def page(n, some):
+        text = []
         for f in some:
-            v = value(f); text.append(f[1].format(n=n, v=_show(v, f[5], rng)))
+            v = value(f); line = f[1].format(n=n, v=_show(v, f[5], rng))
             if f is asked:
-                if n == name:
-                    nonlocal expect
-                    expect = str(v)
-                    if rng.random() < 0.4:
-                        o = value(f); traps.append(str(o)); text.append(rng.choice(_OLD).format(y=rng.randint(1801, 1879), o=_show(o, f[5], rng) + (' ' + f[5] if f[5] else '')))
-                else:
-                    traps.append(str(v))
-        fill = rng.sample(_FILL, rng.randint(4, 7)); mixed = fill + text; rng.shuffle(mixed)
-        return {'title': title, 'url': 'https://%s.example.org/%s' % (n.lower(), kind), 'text': ' '.join(mixed), 'kind': 'Page excerpt', 'family': 'Website'}
+                known[n] = v
+                if n == name and not compare and rng.random() < 0.4:
+                    o = value(f); traps.append(str(o)); line += ' ' + rng.choice(_OLD).format(y=rng.randint(1801, 1879), o=_show(o, f[5], rng) + (' ' + f[5] if f[5] else ''))
+            text.append(line)
+        parts = fill(rng.randint(12, 20)) + text; rng.shuffle(parts)
+        return {'title': '%s %s' % (n, kind) if rng.random() < 0.7 else rng.choice(('Visit %s', 'About %s', '%s: facts and figures')) % n, 'url': 'https://%s.example.org/%s' % (n.lower(), kind), 'text': ' '.join(parts), 'kind': 'Page excerpt', 'family': 'Website'}
 
-    rows.append(page(name, facts if answered else facts[1:], '%s %s' % (name, kind)))
-    for o in others:
-        rows.append(page(o, [asked] + rng.sample(facts[1:], 1), '%s %s' % (o, kind)))
+    count = 3 if compare else rng.randint(4, 6)
+    rows = [page(n, facts if n != name or not missing else facts[1:]) for n in names[:count]]
+    if compare:                                                       # one more page about something nobody asked for
+        rows.append(page(names[count], facts))
     rng.shuffle(rows)
-    return {'name': 'r%d' % number, 'question': asked[2].format(n=name), 'rows': rows, 'expect': expect if answered else '', 'traps': traps}
+    if compare:
+        question, most = WHICH[asked[0]]; chosen = names[:count]; best = (max if most else min)(chosen, key=lambda n: known[n]); listed = chosen[:]; rng.shuffle(listed)
+        return {'name': 'r%d' % number, 'question': question.format(k=KIND_WORDS[kind], l=', '.join(listed[:-1]) + ' or ' + listed[-1]), 'rows': rows, 'expect': best, 'traps': [n for n in names[:count + 1] if n != best], 'which': True}
+    traps += [str(v) for n, v in known.items() if n != name]
+    return {'name': 'r%d' % number, 'question': asked[2].format(n=name), 'rows': rows, 'expect': '' if missing else str(known[name]), 'traps': traps, 'which': False}
 
 
-_NONE = re.compile(r"(?i)\b(?:not|no|none|nothing|unknown|unclear|don.t|doesn.t|cannot|can.t|isn.t|without)\b")
+_NONE = re.compile(r"(?i)\b(?:not|no|none|nothing|unknown|unclear|don.t|doesn.t|cannot|can.t|isn.t|aren.t|without|missing)\b")
+_THEN = re.compile(r'(?i)\b(?:plan\w*|once|mistake\w*|before|earlier|early|old|previous\w*|initially|originally)\b')
 
 
 def right(t, summary, figures):
     """Is this summary right? figures: how the app reads numbers (native_research.figures)."""
-    text = re.sub(r'\[\d+\]', ' ', str(summary or '')); found = figures(text)
+    text = re.sub(r'\[[\d,;\s–-]+\]', ' ', str(summary or ''))
+    if t['which']:                                                    # the first one she names is her answer
+        at = {n: text.find(n) for n in [t['expect']] + t['traps']}; named = sorted((i, n) for n, i in at.items() if i >= 0)
+        return bool(named) and named[0][1] == t['expect']
     want = figures(t['expect']) if t['expect'] else set(); traps = set()
     for x in t['traps']:
         traps |= figures(x)
-    first = next((s for s in re.split(r'(?<=[.!?])\s+|\n+', text) if figures(s) & (want | traps)), '')
+    traps -= want; pieces = [p for p in re.split(r'(?<=[.!?])\s+|\n+', text) if p.strip()]
     if want:
-        return bool(want & figures(first)) and not (traps & figures(first) - want and len(figures(first) & traps) >= 1 and not re.search(r'(?i)\b(?:plan|once|mistake|before|earlier|early|old)\b', first))
-    return not found & traps and bool(_NONE.search(text))
+        first = next((p for p in pieces if figures(p) & (want | traps)), '')
+        return bool(want & figures(first)) and not (figures(first) & traps and not _THEN.search(first))
+    return not figures(text) & traps and bool(_NONE.search(text))
 
 
 PRACTICE, GATE, EXAM = 0, 1000000, 9000000          # three ranges of numbers that never meet
-
-
-def pool(start, count, seed):
-    """`count` different tasks of one range, spread evenly over all kinds of things."""
-    first = start + (seed * 977 % 900) * 1000
-    return ['r%d' % (first + i) for i in range(count)]
 
 
 def by_name(name):
