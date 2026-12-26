@@ -427,10 +427,32 @@ public final class StudioTest {
         ok(v.delete(i.id) && v.list(MediaVault.PICTURE).isEmpty(), "delete");
         ok(!MediaVault.validId("../etc-0000000000000-00000000") && fails(() -> v.readBytes("../x", 10)), "path tricks rejected");
         ok(fails(() -> v.save("virus", "x", "", "", null, small)), "unknown kind rejected");
-        new File(dir, "picture-0000000000000-00000000.part").createNewFile(); v.cleanup();
-        ok(!new File(dir, "picture-0000000000000-00000000.part").exists(), "cleanup removes interrupted writes");
+        File half = new File(dir, "picture-0000000000000-00000000.part"), fresh = new File(dir, "picture-0000000000001-00000000.part"); half.createNewFile(); fresh.createNewFile();
+        ok(half.setLastModified(System.currentTimeMillis() - 2 * 3600000L), "an old half file"); v.cleanup();
+        ok(!half.exists(), "cleanup removes interrupted writes"); ok(fresh.delete(), "a creation that is being saved right now is left alone");
+        shelf(dir, key);
     }
 
+    static void shelf(File dir, SecretKey key) throws Exception {
+        // Update 78: the gallery reads every entry once, not at every visit; nothing old is ever shown.
+        File shelf = new File(dir, "shelf"); byte[] small = "a small picture".getBytes("UTF-8"); int[] asked = {0};
+        MediaVault g = new MediaVault(shelf, () -> { asked[0]++; return key; }), second = new MediaVault(shelf, () -> key);
+        MediaVault.Item p1 = g.save(MediaVault.PICTURE, "One", "image/png", "p", null, small), p2 = g.save(MediaVault.PICTURE, "Two", "image/png", "p", null, small), d1 = g.save(MediaVault.DOCUMENT, "Text", "text/html", "p", null, small);
+        asked[0] = 0; ok(g.list(null).size() == 3 && asked[0] == 1, "the key is fetched once for the whole list");
+        ok(g.list(null).size() == 3 && g.list(MediaVault.PICTURE).size() == 2 && asked[0] == 1, "a second look reads nothing again");
+        File m1 = new File(shelf, p1.id + ".gmeta"); long stamp = m1.lastModified();
+        g.rename(p1.id, "Uno"); m1.setLastModified(stamp); ok(title(g, p1.id).equals("Uno"), "a new name shows at once, also with the same time and size");
+        second.rename(p2.id, "Another name"); ok(title(g, p2.id).equals("Another name"), "a change made elsewhere shows too");
+        MediaVault.Item late = second.save(MediaVault.PICTURE, "Late", "image/png", "p", null, small);
+        List<MediaVault.Item> now = g.list(null); boolean sorted = true; for (int n = 1; n < now.size(); n++) sorted &= now.get(n - 1).created >= now.get(n).created;
+        ok(now.size() == 4 && title(g, late.id).equals("Late") && sorted, "new entries appear, the newest first");
+        ok(second.delete(d1.id) && g.list(null).size() == 3 && g.list(MediaVault.DOCUMENT).isEmpty(), "entries deleted elsewhere are gone");
+        asked[0] = 0; g.list(null); ok(asked[0] == 0, "still nothing to read"); g.forget(); ok(g.list(null).size() == 3 && asked[0] == 1, "after locking everything is read afresh");
+        MediaVault shut = new MediaVault(shelf, () -> { throw new java.io.IOException("busy"); }); ok(shut.list(null).isEmpty(), "without the key nothing is shown");
+        try (FileOutputStream x = new FileOutputStream(m1)) { x.write(1); } ok(g.list(null).size() == 2 && title(g, p1.id) == null, "a damaged entry is left out, also when it was known before");
+    }
+
+    static String title(MediaVault v, String id) { for (MediaVault.Item i : v.list(null)) if (i.id.equals(id)) return i.title; return null; }
     interface Action { void run() throws Exception; }
     static boolean fails(Action a) { try { a.run(); return false; } catch (Exception e) { return true; } }
 }

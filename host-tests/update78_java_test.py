@@ -29,6 +29,7 @@ QUICK=java('BiometricVault');unlock=body(QUICK,'static void unlock(Activity a, D
 ok('} catch (Exception e) { trouble(a, done); return; }' in unlock and 'catch (javax.crypto.IllegalBlockSizeException busy) { trouble(a, done); }' in unlock and 'if (times < 5)' in QUICK and 'remove(DATA).remove(TROUBLE)' in QUICK,'a key store that does not answer once does not turn quick unlock off')
 # Nothing that is being saved is swept away; the chat model and a picture model are never loaded together
 ok("if (f.lastModified() < hourAgo) f.delete();" in body(java('MediaVault'),'void cleanup() {'),'only old part files are swept away')
+ok('MainActivity' not in java('MediaVault') and 'void forget() { synchronized (known) { known.clear(); } }' in java('MediaVault') and 'return k.item;' in body(java('MediaVault'),'private Item entry(MediaVault reader, String id)'),'the gallery reads an entry once until Gen locks')
 STUDIO=java('StudioService');pic=body(STUDIO,'private void picture(StudioJobs.Job j, PictureTask t, MediaVault vault)');up=body(STUDIO,'private void upscaleItem(StudioJobs.Job j, UpscaleTask t, MediaVault vault)')
 ok(pic.index('makeRoom(j);')<pic.index('ImageEngine.load(') and up.index('makeRoom(j);')<up.index('upscale(j,') and 'NativeChat.release();' in body(STUDIO,'private void makeRoom(StudioJobs.Job j)'),'the chat model leaves the memory before a picture model comes in')
 ok(pic.count('if (j.cancel.get()) throw new IOException("cancelled");')>=2 and 'if (j.cancel.get()) throw new IOException("cancelled");' in up,'Cancel while sharpening counts')
