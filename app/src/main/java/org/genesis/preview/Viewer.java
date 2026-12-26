@@ -1506,13 +1506,13 @@ final class Viewer {
         final boolean video = kindOrMime != null && kindOrMime.startsWith("video");
         final Handler ticks = new Handler(Looper.getMainLooper()); final Runnable[] tick = new Runnable[1]; final boolean[] ready = {false};
         final TextView name = new TextView(a); name.setText(title == null ? "" : title); name.setTextSize(14); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        if (!video) { sound(a, h, title, download, closed, () -> new Object[]{uri, headers}); return; }
+        if (!video) { sound(a, h, title, download, closed, () -> new Object[]{uri, headers}, closed == null && EarsScreen.can(uri) ? uri : null); return; }
         {
             LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.BLACK);
             LinearLayout top = new LinearLayout(a); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
             TextView close = chip(a, h, "✕", Color.WHITE); name.setTextColor(Color.WHITE);
-            top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) top.addView(more(a, h, Color.WHITE, download)); root.addView(top);
             FrameLayout stage = new FrameLayout(a); final VideoView view = new VideoView(a);
+            top.addView(close); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (closed == null && EarsScreen.can(uri)) top.addView(ears(a, h, Color.WHITE, uri, title, view::pause)); if (download != null) top.addView(more(a, h, Color.WHITE, download)); root.addView(top);
             stage.addView(view, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)); root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1f));
             final LoadCover cover = new LoadCover(a, Motion.Look.DARK, Color.BLACK, LoadCover.VIDEO, SMALL.get(String.valueOf(uri))); stage.addView(cover, new FrameLayout.LayoutParams(-1, -1));
             Control c = new Control() {
@@ -1552,7 +1552,12 @@ final class Viewer {
     /** Where a sound lies: {address, headers} or null. Worker thread. */
     private interface Find { Object[] find(); }
     /** The small player for a sound. Its keys come as soon as it can play; until then their place shows the light. */
-    private static void sound(final Activity a, final Host h, String title, final Runnable download, final Runnable closed, final Find where) {
+    private static void sound(final Activity a, final Host h, String title, final Runnable download, final Runnable closed, final Find where) { sound(a, h, title, download, closed, where, null); }
+    /** Update 78: Gen listens to it and writes down what is said. The player pauses, so nobody hears it twice. */
+    private static TextView ears(final Activity a, Host h, int color, final Uri uri, final String title, final Runnable pause) {
+        TextView key = chip(a, h, "", color); key.setText(Icons.sign(a, R.drawable.ic_ear, Icons.MID)); key.setContentDescription(Lang.t("What is said here?", "Was wird hier gesagt?")); key.setOnClickListener(v -> { try { pause.run(); } catch (RuntimeException ignored) {} EarsScreen.open(a, uri, title); }); return key;
+    }
+    private static void sound(final Activity a, final Host h, String title, final Runnable download, final Runnable closed, final Find where, final Uri heard) {
         final Handler ticks = new Handler(Looper.getMainLooper()); final Runnable[] tick = new Runnable[1]; final boolean[] ready = {false}, shut = {false};
         final TextView name = new TextView(a); name.setText(title == null ? "" : title); name.setTextSize(14); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         final TextView note = new TextView(a); note.setTextSize(14); note.setVisibility(View.GONE); note.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -1561,7 +1566,7 @@ final class Viewer {
         LinearLayout top = new LinearLayout(a); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
         name.setTextColor(h.text()); name.setPadding(h.dp(12), 0, 0, 0); note.setTextColor(h.text()); note.setPadding(h.dp(12), h.dp(6), h.dp(12), h.dp(18));
         TextView close = chip(a, h, "✕", h.text());
-        top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (download != null) top.addView(more(a, h, h.text(), download)); top.addView(close); root.addView(top); root.addView(note);
+        top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f)); if (heard != null) top.addView(ears(a, h, h.text(), heard, title, () -> { if (ready[0] && player.isPlaying()) player.pause(); })); if (download != null) top.addView(more(a, h, h.text(), download)); top.addView(close); root.addView(top); root.addView(note);
         Control c = new Control() {
             public void start() { player.start(); } public void pause() { player.pause(); } public boolean playing() { return player.isPlaying(); }
             public int duration() { return Math.max(0, player.getDuration()); } public int position() { return Math.max(0, player.getCurrentPosition()); } public void seek(int ms) { player.seekTo(ms); }

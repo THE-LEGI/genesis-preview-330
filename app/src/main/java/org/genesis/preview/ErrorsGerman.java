@@ -658,5 +658,21 @@ final class ErrorsGerman {
         m.put("This book is not complete. Load it again.", "Dieses Buch ist nicht vollständig. Lade es noch einmal.");
         m.put("I do not know the search index of this book.", "Das Suchverzeichnis dieses Buches kenne ich nicht.");
         m.put("This search takes too long.", "Diese Suche dauert zu lange.");
+        m.put("There is no text yet.", "Es gibt noch keinen Text.");
+        m.put("This recording is too long.", "Diese Aufnahme ist zu lang.");
+        m.put("I could not sum this up. Try again.", "Das konnte ich nicht zusammenfassen. Versuch es noch einmal.");
+        m.put("I found nothing in this recording that is worth remembering.", "Ich habe in dieser Aufnahme nichts gefunden, das man sich merken sollte.");
+        m.put("Ask in 2–300 characters.", "Frag mit 2–300 Zeichen.");
+        // Update 78: what the hearing engine says when it cannot go on.
+        m.put("The hearing model could not be read. Download it again or free some memory.", "Das Hörmodell lässt sich nicht lesen. Lade es noch einmal oder mach etwas Speicher frei.");
+        m.put("The hearing model does not fit this version. Download it again.", "Das Hörmodell passt nicht zu dieser Version. Lade es noch einmal.");
+        m.put("Not enough memory for the hearing model.", "Für das Hörmodell ist zu wenig Speicher frei.");
+        m.put("The hearing model could not work on this piece.", "Das Hörmodell kam mit diesem Stück nicht zurecht.");
+        m.put("This phone's processor is older than the engine requires (it needs ARM dot-product instructions, 2018 or newer).", "Der Prozessor dieses Handys ist zu alt für die eingebaute Engine. Sie braucht ein Handy von 2018 oder neuer.");
+        m.put("The hearing model is not loaded.", "Das Hörmodell ist nicht geladen.");
+        m.put("The piece of sound is too long.", "Das Stück Ton ist zu lang.");
+        m.put("The piece of sound has too many words.", "In diesem Stück Ton sind zu viele Wörter.");
+        m.put("The sound data does not match its size.", "Die Tondaten passen nicht zu ihrer Größe.");
+        m.put("This way of writing down speech is unknown.", "Diese Art, Sprache aufzuschreiben, kenne ich nicht.");
     }
 }

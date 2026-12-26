@@ -709,6 +709,11 @@ GERMAN={
     'This book is not complete. Load it again.':'Dieses Buch ist nicht vollständig. Lade es noch einmal.',
     'I do not know the search index of this book.':'Das Suchverzeichnis dieses Buches kenne ich nicht.',
     'This search takes too long.':'Diese Suche dauert zu lange.',
+    'There is no text yet.':'Es gibt noch keinen Text.',
+    'This recording is too long.':'Diese Aufnahme ist zu lang.',
+    'I could not sum this up. Try again.':'Das konnte ich nicht zusammenfassen. Versuch es noch einmal.',
+    'I found nothing in this recording that is worth remembering.':'Ich habe in dieser Aufnahme nichts gefunden, das man sich merken sollte.',
+    'Ask in 2–300 characters.':'Frag mit 2–300 Zeichen.',
 }
 
 def german(message):

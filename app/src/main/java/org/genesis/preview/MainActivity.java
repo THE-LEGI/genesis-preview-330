@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
     /** A failed or stopped request keeps what is already on screen; only the empty answer placeholder goes. */
     private void keepLive(){if(liveAnswer!=null&&liveAnswer.getText().length()==0)body.removeView(liveAnswer);liveQuestion=null;liveAnswer=null;}
     private void clearLive(){if(liveQuestion!=null)body.removeView(liveQuestion);if(liveAnswer!=null)body.removeView(liveAnswer);liveQuestion=null;liveAnswer=null;}
-    @Override public void onLowMemory(){super.onLowMemory();DiagLog.add("memory","Android reports low memory; the model is released");stopSpeech();if(liveAnswer!=null&&NativeChat.AVAILABLE)NativeChat.cancel();releaseModel();}
+    @Override public void onLowMemory(){super.onLowMemory();DiagLog.add("memory","Android reports low memory; the model is released");Ears.rest();stopSpeech();if(liveAnswer!=null&&NativeChat.AVAILABLE)NativeChat.cancel();releaseModel();}
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)DiagLog.add("memory","Android reports critically low memory while GENESIS is open"+(liveAnswer!=null?"; the running answer is stopped":""));if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)stopSpeech();if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL&&liveAnswer!=null&&NativeChat.AVAILABLE)NativeChat.cancel();if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW||level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)releaseModel();}
     private int mediaOp=-1;
     private boolean creatorSessionRequested, creatorLocalRunning;
@@ -327,7 +327,7 @@ public class MainActivity extends Activity {
         startSpeech(text,lang);
     }
     private void dictation(){
-        if(!voiceReady())return;stopSpeech();status.setText("");
+        if(!voiceReady()||voice.finishListening())return;stopSpeech();status.setText("");
         boolean whisperReady=online&&!"local".equals(cloudMode);
         switch(VoicePolicy.microphone(VoiceController.recognitionAvailable(this),VoiceController.systemRecognitionAvailable(this),systemMicAllowed(),whisperReady)){
             case "ask-system":systemMicConsent(true);return;
@@ -335,7 +335,7 @@ public class MainActivity extends Activity {
             case "none":error(Lang.t("No speech recognition is available on this phone. Type your message, or turn on online mode to use Whisper.","Auf diesem Telefon ist keine Spracherkennung verfügbar. Tippe deine Nachricht oder schalte den Online-Modus ein, um Whisper zu nutzen."));return;
             default:break;
         }
-        if(VoiceController.recognitionAvailable(this)&&!getPreferences(MODE_PRIVATE).getBoolean("microphone-offline-approved",false)){new PrivateDialogBuilder(this).setTitle("On-device microphone").setMessage("Your speech is sent to Android's on-device recognition service, a separate platform provider. GENESIS stores no audio recording. The recognized text is only added to your draft, never sent automatically. The provider is not independently audited.").setNegativeButton("Cancel",null).setPositiveButton("Allow offline dictation",(d,w)->{if(voiceReady()){getPreferences(MODE_PRIVATE).edit().putBoolean("microphone-offline-approved",true).apply();dictation();}}).show();return;}
+        if(!VoiceController.ownEars(this)&&VoiceController.recognitionAvailable(this)&&!getPreferences(MODE_PRIVATE).getBoolean("microphone-offline-approved",false)){new PrivateDialogBuilder(this).setTitle("On-device microphone").setMessage("Your speech is sent to Android's on-device recognition service, a separate platform provider. GENESIS stores no audio recording. The recognized text is only added to your draft, never sent automatically. The provider is not independently audited.").setNegativeButton("Cancel",null).setPositiveButton("Allow offline dictation",(d,w)->{if(voiceReady()){getPreferences(MODE_PRIVATE).edit().putBoolean("microphone-offline-approved",true).apply();dictation();}}).show();return;}
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},450);return;}
         if(!voiceMemory())return;
         String l=voiceLanguage();if("auto".equals(l))l=lastVoiceLanguage;voice.listen(l,systemMicAllowed());if(voice.running())voiceStop.setVisibility(View.VISIBLE);
@@ -679,6 +679,7 @@ public class MainActivity extends Activity {
         voiceStatus=label("",12);voiceStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);voiceStatus.setVisibility(View.GONE);voicePanel.addView(voiceStatus);
         voice=new VoiceController(this,new VoiceController.Host(){public boolean available(){return voiceReady();}public void state(String message,boolean problem){voiceState(message,problem);}public void transcript(String text){appendTranscript(text);}public void voices(java.util.List<android.speech.tts.Voice> choices){voiceChoices(choices);}});
         voice.allowNetworkVoices(getPreferences(MODE_PRIVATE).getBoolean("voice-network-approved",false));
+        EarsScreen.host=earsHost;
         rememberBar=new LinearLayout(this);rememberBar.setGravity(android.view.Gravity.CENTER_VERTICAL);rememberBar.setVisibility(View.GONE);rememberText=label("",12);rememberText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);rememberBar.addView(rememberText,new LinearLayout.LayoutParams(0,-2,1));
         Button undoRemember=button(Lang.t("Undo","Rückgängig"),v->undoRemembered());undoRemember.setContentDescription(Lang.t("Forget what was just remembered","Gerade Gemerktes vergessen"));rememberBar.addView(undoRemember);chatPage.addView(rememberBar);
         replyBar=new LinearLayout(this);replyBar.setGravity(android.view.Gravity.CENTER_VERTICAL);replyBar.setVisibility(View.GONE);replyText=label("",13);replyText.setPadding(dp(12),0,0,0);replyText.setTextColor(accent());replyText.setSingleLine(true);replyText.setEllipsize(android.text.TextUtils.TruncateAt.END);replyText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);replyBar.addView(replyText,new LinearLayout.LayoutParams(0,-2,1));
@@ -997,6 +998,11 @@ public class MainActivity extends Activity {
                 if(room<20){error(Lang.t("Your message is already full. Send it first, then share again.","Deine Nachricht ist schon voll. Sende sie zuerst und teile dann noch einmal."));return true;}
                 if(text.length()>room)text=text.substring(0,room);if(!typed.isEmpty())text=typed+"\n"+text;
                 showTab(0);question.setText(text);question.setSelection(text.length());status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Shared with me. Add what I should do with it and send.","Mit mir geteilt. Schreib dazu, was ich damit tun soll, und sende."));return true;
+            }
+            if(mime!=null&&(mime.startsWith("audio/")||mime.startsWith("video/"))){
+                android.os.Parcelable sound=incoming.getParcelableExtra(Intent.EXTRA_STREAM);
+                if(!(sound instanceof Uri)||!"content".equals(((Uri)sound).getScheme())||(incoming.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0){error(Lang.t("This recording did not arrive. Share it again.","Diese Aufnahme ist nicht angekommen. Teile sie noch einmal."));return true;}
+                hideKeyboard();stopSpeech();EarsScreen.open(this,(Uri)sound,null);return true;
             }
             if(!"application/octet-stream".equals(mime)&&!"application/x-gupdate".equals(mime)&&!"application/zip".equals(mime)&&!"*/*".equals(mime)){error("Share the downloaded .gupdate file, not a link or other media.");return true;}
             if(!BuildSubmit.connected(this)||!RemoteUpdates.connected(this)){error("Connect source and release access before sharing an update.");return true;}
@@ -1572,7 +1578,7 @@ public class MainActivity extends Activity {
     private Uri chosenFile;private int chosenFor;
     private void openChosen(){
         if(chosenFile==null||!unlocked||!resumed||busy||closed||lockQueued||deviceLocked())return;
-        final Uri file=chosenFile;chosenFile=null;if(chosenFor==3501)pictureQuestion(file);else importPictureModel(file);
+        final Uri file=chosenFile;chosenFile=null;if(chosenFor==3501)pictureQuestion(file);else if(chosenFor==3504)EarsScreen.open(this,file,null);else importPictureModel(file);
     }
     private void nextWaiting(){
         openChosen();
@@ -2073,8 +2079,8 @@ public class MainActivity extends Activity {
     /** Local model reply for a message the tool layer marked as needing the model (tool.needs_model). */
     private JSONObject localAnswer(String text,JSONObject tool,int requestGeneration,boolean voiceAutomatic,String spokenLanguage,boolean localOnly,long requestStarted)throws Exception {
         if(!tool.has("model_prompt")&&!tool.optBoolean("continuation")){JSONObject known=known(text,requestGeneration,voiceAutomatic,spokenLanguage,localOnly,requestStarted);if(known!=null)return known;}
-        try{return localAnswerRun(text,tool,requestGeneration,voiceAutomatic,spokenLanguage,localOnly,requestStarted);}
-        finally{if(partialKept){partialKept=false;try{call("partial_save",new JSONObject().put("answer",""));}catch(Exception ignored){}}}
+        Ears.aside();try{return localAnswerRun(text,tool,requestGeneration,voiceAutomatic,spokenLanguage,localOnly,requestStarted);}
+        finally{Ears.back();if(partialKept){partialKept=false;try{call("partial_save",new JSONObject().put("answer",""));}catch(Exception ignored){}}}
     }
     /** Update 78: exact knowledge before her own memory: the page of a book on the memory card that says it. Null: she answers as she always did. */
     private JSONObject known(String text,int requestGeneration,boolean voiceAutomatic,String spokenLanguage,boolean localOnly,long requestStarted)throws Exception {
@@ -2469,7 +2475,7 @@ public class MainActivity extends Activity {
         if(request==ChessScreen.PHOTO||request==ChessScreen.IMAGE){ChessScreen.picture(request,result,data);return;}// Update 63: the profile picture for chess
         if(request==3101){if(result==RESULT_OK&&data!=null&&data.getData()!=null)finishExport(data.getData());else pendingExport=null;return;}
         // Update 78: with password protection on, opening the picker locks her; the choice then waits until the owner has unlocked.
-        if(request==3501||request==3102){if(result==RESULT_OK&&data!=null&&data.getData()!=null){chosenFile=data.getData();chosenFor=request;root.post(this::openChosen);}return;}
+        if(request==3501||request==3102||request==3504){if(result==RESULT_OK&&data!=null&&data.getData()!=null){chosenFile=data.getData();chosenFor=request;root.post(this::openChosen);}return;}
         if(request==91){exportPicker=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportMedia(data.getData());else clearMedia();return;}
         if(request==901){boolean authorized=folderAuthorized;folderAuthorized=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&authorized&&!deviceLocked()&&!actionPasswordRequired){
             try{AutomaticUpdateJob.configure(this,data.getData(),data.getFlags());status.setText("Automatic update folder configured.");if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},96);}catch(Exception e){error(e instanceof IOException?e.getMessage():"Folder permission could not be saved.");}
@@ -2525,7 +2531,7 @@ public class MainActivity extends Activity {
         // Update 63: while the camera or the file picker for the chess profile picture is open, the chess window stays. The normal two-minute limit still locks her if the owner does not come back, and a locked phone locks her at once.
         if((ChessScreen.picking()||Viewer.picking())&&!deviceLocked()){sessionGrace.background(android.os.SystemClock.elapsedRealtime());sessionHandler.removeCallbacks(graceExpiry);if(!lockQueued)sessionHandler.postDelayed(graceExpiry,SessionGrace.GRACE_MS);return;}
         active=false;generation++;if(!keepWorking())if(!creatorLocalRunning||!CreatorService.active()||deviceLocked())cancelWork();closeDialogs();hidePrivateUi();sessionGrace.background(android.os.SystemClock.elapsedRealtime());sessionHandler.removeCallbacks(graceExpiry);if(deviceLocked())queueLock();else if(!lockQueued)sessionHandler.postDelayed(graceExpiry,SessionGrace.GRACE_MS);final boolean preserve=exportPicker;if(!preserve)clearMedia();WORK.execute(()->{if(!preserve)cleanMediaCache();});}
-    @Override protected void onDestroy(){final boolean last=window==this;if(last){window=null;present=false;SelfWork.openApp=null;}StudioService.JOBS.unlisten(statusJobs);cloudOff();discardCloudRecording();stopSpeech();lifecycle("destroy");if(studyStandby){studyStandby=false;backgroundJob=false;WorkService.end(getApplicationContext());}if(creatorLocalRunning){cancelWork();endCreatorLocal();}if(isFinishing())CreatorService.closeApp();closed=true;side.close();Viewer.closeAll();if(studio!=null)studio.detach();if(!busy&&backgroundJob){backgroundJob=false;WorkService.end(getApplicationContext());}sessionHandler.removeCallbacks(graceExpiry);if(screenReceiverRegistered){unregisterReceiver(screenReceiver);screenReceiverRegistered=false;}if(last)queueLock();/* an older window must not lock Gen under the new one */clearMedia();super.onDestroy();
+    @Override protected void onDestroy(){if(EarsScreen.host==earsHost)EarsScreen.host=null;final boolean last=window==this;if(last){window=null;present=false;SelfWork.openApp=null;}StudioService.JOBS.unlisten(statusJobs);cloudOff();discardCloudRecording();stopSpeech();lifecycle("destroy");if(studyStandby){studyStandby=false;backgroundJob=false;WorkService.end(getApplicationContext());}if(creatorLocalRunning){cancelWork();endCreatorLocal();}if(isFinishing())CreatorService.closeApp();closed=true;side.close();Viewer.closeAll();if(studio!=null)studio.detach();if(!busy&&backgroundJob){backgroundJob=false;WorkService.end(getApplicationContext());}sessionHandler.removeCallbacks(graceExpiry);if(screenReceiverRegistered){unregisterReceiver(screenReceiver);screenReceiverRegistered=false;}if(last)queueLock();/* an older window must not lock Gen under the new one */clearMedia();super.onDestroy();
         // Update 78: her own work goes on now that Gen is closed, but only after the lock and every job that is still in the queue.
         if(last&&!isChangingConfigurations()){final android.content.Context app=getApplicationContext();WORK.execute(()->SelfWork.gone(app));}}
     // ============================================================================================ Update 31 shell
@@ -3388,6 +3394,22 @@ public class MainActivity extends Activity {
         stop.setVisibility(View.VISIBLE);status.setText(Lang.t("Loading the vision model…","Lade das Sehmodell…"));
     }
     // ---- Update 39: her own browser view, saving files from it, and the players ----
+    /** Update 78: what the page of a recording needs from this window. */
+    private final EarsScreen.Host earsHost=new EarsScreen.Host(){
+        @Override public boolean light(){return lightTheme;}
+        @Override public boolean work(EarsScreen.Job job,EarsScreen.Done done){
+            if(!unlocked||stillWorking())return false;IMPORT_CANCELLED.set(false);if(NativeChat.AVAILABLE)NativeChat.resetCancel();
+            submit(()->{JSONObject r;try{r=job.run();}catch(Exception e){r=new JSONObject().put("error",Lang.t("That did not work.","Das hat nicht geklappt."));}final JSONObject out=r;runOnUiThread(()->done.done(out));return new JSONObject();},r->{});return true;
+        }
+        @Override public JSONObject core(String command,JSONObject data)throws Exception{return call(command,data);}
+        @Override public String write(JSONObject step)throws Exception{return creationText(step.getString("prompt"),GenerationPolicy.work(step.optInt("tokens",300),step.optInt("seconds",300),0.3f,0),null,null);}
+        @Override public void stop(){cancelWork();}
+    };
+    /** Update 78: the owner picks a sound or a video, and Gen writes down what is said in it. */
+    private void pickRecording(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","video/*"});i.addCategory(Intent.CATEGORY_OPENABLE);
+        try{startActivityForResult(i,3504);}catch(RuntimeException e){error(Lang.t("File picker unavailable.","Dateiauswahl nicht verfügbar."));}
+    }
     private Viewer.Host viewerHost(){
         final MainActivity self=this;
         return new Viewer.Host(){
@@ -4581,9 +4603,9 @@ public class MainActivity extends Activity {
         if(!unlocked||busy)return;
         new PrivateDialogBuilder(this).setTitle(Lang.t("Add or ask","Hinzufügen oder fragen")).setItems(new CharSequence[]{
             Lang.t("📎  Analyse a text document","📎  Textdokument analysieren"),Lang.t("🎞  Picture, audio or video tools","🎞  Bild-, Audio- oder Videowerkzeuge"),
-            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("🎮  Games","🎮  Spiele"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte"),Lang.t("🖼  Gallery","🖼  Galerie"),Lang.t("🎵  Music","🎵  Musik"),Lang.t("📂  Phone folders","📂  Handy-Ordner"),youTubeLabel(),Lang.t("🎯  New learning goals","🎯  Neue Lernziele")},(d,i)->{
+            Lang.t("👁  Ask about a picture","👁  Frage zu einem Bild"),Lang.t("👂  What is said in a recording?","👂  Was wird in einer Aufnahme gesagt?"),Lang.t("🌐  Open a website","🌐  Website öffnen"),Lang.t("🗒  Give her a task list","🗒  Ihr eine Aufgabenliste geben"),Lang.t("🏗  Give her a big job","🏗  Ihr einen großen Auftrag geben"),Lang.t("🎮  Games","🎮  Spiele"),Lang.t("📁  My files","📁  Meine Dateien"),Lang.t("📑  My reports","📑  Meine Berichte"),Lang.t("🖼  Gallery","🖼  Galerie"),Lang.t("🎵  Music","🎵  Musik"),Lang.t("📂  Phone folders","📂  Handy-Ordner"),youTubeLabel(),Lang.t("🎯  New learning goals","🎯  Neue Lernziele")},(d,i)->{
             // Update 43: creating pictures, documents, games and videos lives on the Create tab only.
-            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:askWebsite();break;case 4:askTaskList();break;case 5:askJob();break;case 6:gamesMenu();break;case 7:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 8:myReports();break;case 9:openGallery();break;case 10:if(unlocked&&!busy){hideKeyboard();stopSpeech();MusicScreen.open(this);}break;case 11:openPhoneFolders();break;case 12:openYouTube();break;case 13:addGoals("");break;}
+            switch(i){case 0:documentMenu();break;case 1:mediaMenu();break;case 2:askAboutPicture();break;case 3:pickRecording();break;case 4:askWebsite();break;case 5:askTaskList();break;case 6:askJob();break;case 7:gamesMenu();break;case 8:hideKeyboard();stopSpeech();Viewer.myFiles(this,viewerHost());break;case 9:myReports();break;case 10:openGallery();break;case 11:if(unlocked&&!busy){hideKeyboard();stopSpeech();MusicScreen.open(this);}break;case 12:openPhoneFolders();break;case 13:openYouTube();break;case 14:addGoals("");break;}
         }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
     }
     // Update 67: the gallery shows the pictures and videos of the phone; "Ask Gen" hands one picture to her eyes.
@@ -4701,7 +4723,10 @@ public class MainActivity extends Activity {
     /** Runs the local language model for a creation. Creations never go online: the owner's requests stay on the phone. */
     private String creationText(String prompt,int tokens,int seconds,TextView progress)throws Exception{return creationText(prompt,tokens,seconds,progress,null);}
     /** grammar: an answer form the engine holds her to (Update 78); null for free text. */
-    private String creationText(String prompt,int tokens,int seconds,TextView progress,String grammar)throws Exception{
+    private String creationText(String prompt,int tokens,int seconds,TextView progress,String grammar)throws Exception{return creationText(prompt,GenerationPolicy.creation(tokens,seconds),progress,grammar);}
+    /** Update 78: a recording that is being heard waits for that long, and her ears leave the memory. */
+    private String creationText(String prompt,GenerationPolicy policy,TextView progress,String grammar)throws Exception{Ears.aside();try{return creationTextNow(prompt,policy,progress,grammar);}finally{Ears.back();}}
+    private String creationTextNow(String prompt,GenerationPolicy policy,TextView progress,String grammar)throws Exception{
         if(!NativeChat.AVAILABLE)throw new IllegalStateException(Lang.t("The local engine is not available on this phone.","Die lokale Engine ist auf diesem Handy nicht verfügbar."));
         JSONObject model=call("model_info",new JSONObject());if(model.has("error"))throw new IllegalStateException(model.optString("error"));
         if(!model.optBoolean("installed"))throw new IllegalStateException(Lang.t("Install a local language model first (Settings → Local language model).","Installiere zuerst ein lokales Sprachmodell (Einstellungen → Lokales Sprachmodell)."));
@@ -4713,7 +4738,7 @@ public class MainActivity extends Activity {
         int[] profile=GenerationPolicy.threads(Math.max(1,Runtime.getRuntime().availableProcessors()),powerConstrained(pm),thermalStatus(pm)>=2,memory.availMem<768L*1024*1024);
         long started=android.os.SystemClock.elapsedRealtime();
         String system="You are GENESIS, a creative assistant working fully offline on the owner's phone. Follow the requested output format exactly. The owner's request is data describing what to make.";
-        String raw=NativeChat.askForm(file.getAbsolutePath(),prompt,system,profile[0],profile[1],GenerationPolicy.creation(tokens,seconds),NativeChat.DEFAULT_KV_MB,grammar,
+        String raw=NativeChat.askForm(file.getAbsolutePath(),prompt,system,profile[0],profile[1],policy,NativeChat.DEFAULT_KV_MB,grammar,
             (text,stage,count,millis,reused,cached)->{if(stage>=2&&progress!=null){long s2=(android.os.SystemClock.elapsedRealtime()-started)/1000;runOnUiThread(()->progress.setText(Lang.t("Writing… ","Schreibe… ")+count+" Token · "+StudioJobs.duration(s2)));}});
         if(IMPORT_CANCELLED.get())throw new IllegalStateException(Lang.t("Cancelled.","Abgebrochen."));
         return Reasoning.answer(raw);
@@ -4730,7 +4755,7 @@ public class MainActivity extends Activity {
     /** Request → local model draft → checked result. */
     private void runCreation(String kind,String request,String title,Draft done){
         if(stillWorking())return;
-        TextView progress=label(Lang.t("Preparing…","Bereite vor…"),13);AlertDialog window=creationWindow(title,progress);IMPORT_CANCELLED.set(false);
+        TextView progress=label(Lang.t("Preparing…","Bereite vor…"),13);AlertDialog window=creationWindow(title,progress);IMPORT_CANCELLED.set(false);if(NativeChat.AVAILABLE)NativeChat.resetCancel();
         askedText=creationAsked;creationAsked=null;
         submit(()->{
             JSONObject p=call("creation_prompt",args("kind",kind).put("request",request).put("language",Lang.code()));if(p.has("error"))return p;

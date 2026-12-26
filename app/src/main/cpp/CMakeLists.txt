@@ -44,6 +44,9 @@ target_link_libraries(genesis_native PRIVATE llama mtmd)
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     target_compile_definitions(genesis_native PRIVATE GENESIS_REQUIRE_DOTPROD=1)
 endif()
+# Update 78: her ears. Speech is understood with the same engine, so there is no second ggml for it; only the writing half of the
+# hearing model is our own code on ggml. That model needs llama.cpp b13719 or newer.
+target_sources(genesis_native PRIVATE native_ears.cpp)
 
 # ---------------------------------------------------------------------------------------------
 # Update 31: on-device picture engine (stable-diffusion.cpp). It brings its own ggml revision, so it
