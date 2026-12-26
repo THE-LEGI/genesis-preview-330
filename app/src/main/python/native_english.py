@@ -401,6 +401,7 @@ GERMAN={
     'Invalid context budget.':'Ungültige Größe für den Gesprächsverlauf.',
     'Invalid conversation record.':'Ungültiger Gesprächseintrag.',
     'Invalid note.':'Ungültige Notiz.',
+    'This page is not in my library.':'Diese Seite ist nicht in meiner Bibliothek.',
     'Open the Gen page to change this.':'Öffne die Seite „Gen“, um das zu ändern.',
     'Confirm the self-study setting.':'Bestätige die Einstellung für das Selbststudium.',
     'No fact check is running.':'Es läuft keine Merksatz-Prüfung.',

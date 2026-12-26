@@ -36,6 +36,7 @@ import native_lessons as lessons
 import native_screen as screen
 import native_record as record
 import native_langs as langs
+import native_bags as bags
 import native_find as memsearch
 _cloud_mode=None
 _cloud_history=[]
@@ -567,7 +568,7 @@ def _other_data(protect=True):
     whatever was chosen for the data that was here before."""
     global _unlocked,_session_action,_recall_authorized,_model_metadata,_conversations_ready,_CONTEXT_START
     _unlocked=_session_action=_recall_authorized=_conversations_ready=False;_model_metadata=None;_CONTEXT_START=None
-    _core._VAULT_KEY=None;_core._SCHEMA_READY=None;finder.forget(_core)
+    _core._VAULT_KEY=None;_core._SCHEMA_READY=None;finder.forget(_core);bags.clear()
     lab.clear();cloud_revoke();remember._fresh.clear()
     for kept in (_task,_last_research,_last_read,_study,_gallery,_media,_waiting_notes,_waiting_rules):kept.clear()
     if protect:_set_app_password_required(True)

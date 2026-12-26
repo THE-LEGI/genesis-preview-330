@@ -83,7 +83,7 @@ lib=Core2()
 def page(u,t,body,kind='Page excerpt'):return dict(title=t,url=u,text=body,kind=kind,family='Website')
 pump='A heat pump moves heat with a compressor and a refrigerant. '*8;garden='Tomatoes need sun, water and good soil in the garden. '*8
 ok(R.library_save(lib,[page('https://a.example/pump','Heat pumps',pump),page('https://b.example/garden','Garden',garden),page('note #3','Own',pump,'Own note'),page('http://c.example/x','Plain http',pump),page('https://d.example/short','Short','too short')],'heat pumps',now=1000)==2,'only real https pages with text are kept; her own notes are not')
-info=R.library_info(lib);ok(info['pages']==2 and info['max']==1200 and info['newest'][0]['day']=='1970-01-01' and {x['url'] for x in info['newest']}=={'https://a.example/pump','https://b.example/garden'},'the library lists what it holds')
+info=R.library_info(lib);ok(info['pages']==2 and info['max']==R.LIBRARY_MAX and info['newest'][0]['day']=='1970-01-01' and {x['url'] for x in info['newest']}=={'https://a.example/pump','https://b.example/garden'},'the library lists what it holds')
 hit=R.library_find(lib,'how does a heat pump compressor work')
 ok(len(hit)==1 and hit[0]['url']=='https://a.example/pump' and hit[0]['title'].startswith('Saved page (read 1970-01-01): Heat pumps') and hit[0]['kind']=='Saved page','a later question finds the fitting page, marked as saved and with its date')
 ok(R.library_find(lib,'how does a heat pump compressor work',skip={'https://a.example/pump'})==[] and R.library_find(lib,'pump')==[] and R.library_find(lib,'history of medieval castles in Wales')==[],'not twice, not on one loose word, not for another topic')

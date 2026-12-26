@@ -2277,20 +2277,17 @@ public class MainActivity extends Activity {
     private int embedThreads(){return Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()/2));}
     private SemanticIndex semanticIndex(String model)throws Exception{
         SemanticIndex idx=semIndex;if(idx!=null&&model.equals(semIndexModel))return idx;
-        JSONObject r=call("semantic_vectors",new JSONObject().put("model",model));org.json.JSONArray items=r.optJSONArray("items");
-        if(r.has("error")||items==null||items.length()==0)return null;
-        int[] ids=new int[items.length()];float[][] v=new float[items.length()][];
-        for(int i=0;i<ids.length;i++){JSONObject x=items.getJSONObject(i);ids[i]=x.getInt("id");v[i]=SemanticIndex.prepare(SemanticIndex.decode(x.getString("v")),0);}
-        idx=new SemanticIndex(v[0].length,ids,v);semIndex=idx;semIndexModel=model;return idx;
+        idx=SemanticIndex.read(model,ask->call("semantic_vectors",ask));keepIndex(model,idx);return idx;   // Update 78: every note, in blocks
     }
+    /** Worker thread. Nothing of it stays when Gen was locked in the meantime. */
+    private void keepIndex(String model,SemanticIndex idx){semIndexModel=model;semIndex=idx;if(!unlocked)semIndex=null;}
     /** Note ids similar in meaning to the text, best first; null when unavailable (keyword search remains). */
     private org.json.JSONArray semanticHits(String text){
         try{
             JSONObject p=embedProfile();if(p==null)return null;
             SemanticIndex idx=semanticIndex(p.getString("model"));if(idx==null)return null;
             float[] q=SemanticIndex.prepare(NativeChat.embedding(ModelStore.slot(modelDir(),ModelStore.EMBED).getAbsolutePath(),p.optString("query")+text,embedThreads()),p.optInt("dims"));
-            org.json.JSONArray out=new org.json.JSONArray();
-            for(int[] t:idx.top(q,8,(float)p.optDouble("min_score",0.55)))out.put(new JSONObject().put("id",t[0]).put("score",t[1]/10000.0));
+            org.json.JSONArray out=idx.hits(q,8,(float)p.optDouble("min_score",0.55));
             android.util.Log.i("GENESIS_SEMANTIC","query hits="+out.length()+" indexed="+idx.ids.length);
             return out;
         }catch(Exception|LinkageError e){android.util.Log.w("GENESIS_SEMANTIC","query unavailable "+e.getClass().getSimpleName());return null;}
@@ -2310,12 +2307,19 @@ public class MainActivity extends Activity {
         NativeChat.resetCancel();   // only reached while no chat is running (single work queue)
         String model=p.getString("model"),path=ModelStore.slot(modelDir(),ModelStore.EMBED).getAbsolutePath();
         JSONObject todo=call("semantic_todo",new JSONObject().put("model",model).put("limit",8));org.json.JSONArray items=todo.optJSONArray("items");
-        if(todo.has("error")||items==null||items.length()==0)return false;
-        org.json.JSONArray put=new org.json.JSONArray();
+        if(todo.has("error")||items==null)return false;
+        SemanticIndex idx=model.equals(semIndexModel)?semIndex:null;
+        if(items.length()==0){   // every note is known: fetch the index now, also again after notes were deleted
+            if(idx!=null&&!idx.matches(todo.optInt("count")))semIndex=idx=null;
+            if(idx==null&&recallNotes&&todo.optBoolean("ready")&&todo.optInt("count")>0)semanticIndex(model);
+            return false;
+        }
+        org.json.JSONArray put=new org.json.JSONArray();SemanticIndex.Batch fresh=new SemanticIndex.Batch();
         for(int i=0;i<items.length()&&unlocked&&!busy&&!closed;i++){JSONObject x=items.getJSONObject(i);
             float[] v=SemanticIndex.prepare(NativeChat.embedding(path,p.optString("document")+x.getString("text"),embedThreads()),p.optInt("dims"));
-            put.put(new JSONObject().put("id",x.getInt("id")).put("revision",x.getString("revision")).put("vector",SemanticIndex.encode(v)));}
-        if(put.length()>0){JSONObject r=call("semantic_put",new JSONObject().put("model",model).put("items",put));if(r.has("error"))throw new IOException("index store failed");semIndex=null;}
+            fresh.add(x,v);put.put(new JSONObject().put("id",x.getInt("id")).put("revision",x.getString("revision")).put("vector",SemanticIndex.encode(v)));}
+        if(put.length()>0){JSONObject r=call("semantic_put",new JSONObject().put("model",model).put("items",put));if(r.has("error"))throw new IOException("index store failed");
+            if(idx!=null)keepIndex(model,idx.with(fresh));}   // worked in, instead of reading everything again
         ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);
         boolean more=put.length()==items.length()&&todo.optInt("remaining")>0;
         if(!more&&m.availMem<1024L*1024*1024)NativeChat.releaseEmbedding();

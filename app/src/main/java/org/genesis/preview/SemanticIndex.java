@@ -23,17 +23,6 @@ final class SemanticIndex {
 
     private SemanticIndex(int dim, int[] ids, short[][] vectors, float[] scale, byte[] kinds) { this.dim = dim; this.ids = ids; this.vectors = vectors; this.scale = scale; this.kinds = kinds; }
 
-    // For a main screen that still reads everything in one piece.
-    SemanticIndex(int dim, int[] ids, float[][] vectors) throws JSONException {
-        Batch b = new Batch(); for (int i = 0; i < ids.length; i++) b.add(new JSONObject().put("id", ids[i]), vectors[i]);
-        this.dim = dim; this.ids = ids; this.vectors = b.vectors; this.scale = b.scale; this.kinds = b.kinds;
-    }
-    int[][] top(float[] query, int k, float minScore) {
-        float[] scores = query.length == dim ? scores(query) : new float[0]; int[] best = best(scores, k, minScore, -1); int[][] out = new int[best.length][];
-        for (int i = 0; i < out.length; i++) out[i] = new int[]{ids[best[i]], Math.round(scores[best[i]] * 10000)};
-        return out;
-    }
-
     /** Collects the vectors of notes that were just computed or read. */
     static final class Batch {
         private int n, dim; private int[] ids = new int[16]; private short[][] vectors = new short[16][]; private float[] scale = new float[16]; private byte[] kinds = new byte[16];
