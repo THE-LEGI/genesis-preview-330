@@ -17,8 +17,9 @@ for word in ('READ_MEDIA_IMAGES','READ_MEDIA_VIDEO','READ_MEDIA_VISUAL_USER_SELE
 assert 'MANAGE_EXTERNAL_STORAGE' not in MAN and 'WRITE_EXTERNAL_STORAGE' not in MAN,'the gallery only reads pictures and videos; no wider storage access'
 assert 'a.requestPermissions(wanted(), PERMISSION)' in GAL and 'if(code==GalleryScreen.PERMISSION){GalleryScreen.answered();return;}' in MAIN,'Android asks the owner before she reads anything'
 for bad in ('.delete(','getContentResolver().update(','getContentResolver().insert(','HttpURLConnection','openOutputStream'):
-    assert bad not in GAL,'the gallery does not change, delete or send anything: '+bad
+    assert bad not in GAL,'the gallery itself does not change, delete or send anything: '+bad
+assert GAL.count('createDeleteRequest(')==1 and 'a.startIntentSenderForResult(MediaStore.createDeleteRequest(a.getContentResolver(), uris).getIntentSender()' in GAL and 'createTrashRequest' not in GAL and 'createWriteRequest' not in GAL,'Update 78: deleting goes only through the window of Android itself, which asks the owner'
 assert 'setUserAgentString' not in MAIN[MAIN.index('private void openYouTube'):MAIN.index('/** Opens the phone')],'no disguise as another browser to get past the sign-in rule'
 assert 'GalleryRulesTest' in CI,'the gallery rules are tested on GitHub'
 assert 'update67_test.py' in CI,'this test runs on GitHub'
-print('PASS update67 22 checks')
+print('PASS update67 23 checks')

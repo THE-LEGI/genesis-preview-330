@@ -18,6 +18,7 @@ ok('GenKey v = new GenKey(a); v.setText(text);' in VIEW and 'case "✕": return 
 for word in ('DOWNLOAD = 22','FOLDER = 23','READ = 24','SHARE = 25','INFO = 26','EYE = 27'):
     ok(word in ICON,'the sign set has: '+word)
 ok('TextView t = new GenKey(a); t.setText(text);' in GAL and '"🖼' not in GAL,'the gallery uses the drawn signs')
+ok('@Override public void setSingleLine(boolean one) { int s = sign; boolean a = alone; super.setSingleLine(one); sign = s; alone = a; }' in KEY,'a key keeps its drawn sign when it becomes a single line (Android sets the text again then)')
 ok('if (media && !k.isEmpty() && ViewerRules.fresh(touched[0], android.os.SystemClock.elapsedRealtime())) {' in VIEW and 'if ("image".equals(k)) picture(a, h, fileUrl, shown, save); else watch(a, h, fileUrl, k, shown, page, save);' in VIEW,'a tapped site download opens first; its download key saves')
 ok('} else askSave(a, h, fileUrl, m, length, agent, page, media);' in VIEW and 'ask.setNeutralButton(Lang.t("Open first", "Erst ansehen")' in VIEW,'any other file still asks, with "Open first" for media')
 STUDIO=read(*J,'StudioService.java')

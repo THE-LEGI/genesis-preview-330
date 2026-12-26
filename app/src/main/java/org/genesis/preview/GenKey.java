@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.view.Gravity;
 import android.widget.TextView;
 
 /**
@@ -34,11 +35,19 @@ final class GenKey extends TextView {
         if (getContentDescription() == null && !rest.isEmpty()) setContentDescription(rest);
         super.setText(alone ? "" : rest, type); room(); invalidate();
     }
+    /** Update 78: Android hands a key its own text once more when it becomes a single line. The symbol has left that text by then, so the sign is kept here. Before this the keys of the gallery were empty circles. */
+    @Override public void setSingleLine(boolean one) { int s = sign; boolean a = alone; super.setSingleLine(one); sign = s; alone = a; }
     /** Keeps room on the left for the sign when a word follows. */
     private void room() { if (sign > 0 && !alone) setCompoundDrawablePadding(0); }
     private float size() { return Math.min(getHeight() * 0.42f, getResources().getDisplayMetrics().density * 22f); }
 
     @Override public int getCompoundPaddingLeft() { return super.getCompoundPaddingLeft() + (sign > 0 && !alone ? Math.round(getResources().getDisplayMetrics().density * 26f) : 0); }
+
+    /** Update 78: in a wide key with a word in the middle the sign stands beside its word and not alone at the edge. */
+    private float beside() {
+        if ((getGravity() & Gravity.HORIZONTAL_GRAVITY_MASK) != Gravity.CENTER_HORIZONTAL || getLayout() == null || getLayout().getLineCount() != 1) return 0f;
+        return Math.max(0f, (getWidth() - getCompoundPaddingLeft() - getCompoundPaddingRight() - getLayout().getLineWidth(0)) / 2f);
+    }
 
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
@@ -47,7 +56,7 @@ final class GenKey extends TextView {
         float s = size(); int colour = getCurrentTextColor();
         c.save();
         if (alone) c.translate(getScrollX() + (getWidth() - s) / 2f, getScrollY() + (getHeight() - s) / 2f);
-        else c.translate(getScrollX() + super.getCompoundPaddingLeft(), getScrollY() + (getHeight() - s) / 2f);
+        else c.translate(getScrollX() + super.getCompoundPaddingLeft() + beside(), getScrollY() + (getHeight() - s) / 2f);
         GenIcon.draw(c, sign - 1, colour, s, s, 0f, paint, path, box);
         c.restore();
     }

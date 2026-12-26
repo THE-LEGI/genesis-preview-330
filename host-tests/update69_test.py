@@ -10,8 +10,9 @@ def ok(c,name):
     global n
     assert c,name
     n+=1
-ok('lv.setOnItemLongClickListener((p, v, position, id) -> { songMenu(songs.get(position), position); return true; });' in SCREEN,'holding a song opens its menu')
-for word in ('Lang.t("Play next", "Als Nächstes spielen")','Lang.t("Add to the end of the queue", "Ans Ende der Warteliste")','Lang.t("Add to playlist…", "Zur Playlist hinzufügen…")','Lang.t("Save as playlist", "Als Playlist speichern")','Lang.t("Remove from this playlist", "Aus dieser Playlist entfernen")','Lang.t("Delete playlist", "Playlist löschen")','Lang.t("Rename", "Umbenennen")'):
+# Update 78: every page has its own rows; the menu also learns the song's place in the playlist, so the right entry is removed
+ok('list.setOnItemLongClickListener((p, v, position, id) -> {' in SCREEN and 'rows.menu(position); return true; });' in SCREEN and 'void menu(int i) { if (kind == SONGS) p.songMenu(songs.get(i), i, places.get(i)); else p.groupMenu(groups.get(i)); }' in SCREEN,'holding a song opens its menu')
+for word in ('Lang.t("Play next", "Als Nächstes spielen")','Lang.t("Add to the end of the queue", "Ans Ende der Warteliste")','Lang.t("Add to playlist…", "Zur Playlist hinzufügen…")','Lang.t("Save as playlist", "Als Playlist speichern")','Lang.t("Hold to remove from this playlist", "Halten: aus Playlist entfernen")','Lang.t("Delete playlist", "Playlist löschen")','Lang.t("Rename", "Umbenennen")'):
     ok(word in SCREEN,'the menu offers: '+word)
 ok('order = MusicRules.insert(order, pos + 1 + nextCount, queue.size() - 1); nextCount++;' in SERVICE,'each further song is put behind those already waiting')
 ok('static void removeAt(int place) { if (place <= pos || place >= order.length) return;' in SERVICE and 'static void clearUpcoming()' in SERVICE,'waiting songs can be taken out')

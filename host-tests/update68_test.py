@@ -20,7 +20,7 @@ for word in ('FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK','new MediaSession(this, "G
     ok(word in SERVICE,'the player behaves like a music app: '+word)
 ok('if (live == null && !PLAY.equals(action)) return;' in SERVICE,'the player only starts when the owner plays a song')
 ok('errors < 5 && errors < order.length' in SERVICE,'a broken file does not make the player run through the whole list')
-for word in ('"is_music != 0"','MusicRules.matches(query, t.title, t.artist, t.album)','Lang.t("Shuffle", "Zufall")','Lang.t("Sleep timer", "Schlaf-Timer")','Lang.t("Up next", "Als Nächstes")','putStringSet("favourites"','Lang.t("Albums", "Alben")','Lang.t("Artists", "Interpreten")'):
+for word in ('"is_music != 0"','MusicRules.words(t.title, t.artist, t.album)','MusicRules.finds(asked, library.words.get(t.id))','Lang.t("Shuffle", "Zufall")','Lang.t("Sleep timer", "Schlaf-Timer")','Lang.t("Up next", "Als Nächstes")','putStringSet("favourites"','Lang.t("Albums", "Alben")','Lang.t("Artists", "Künstler")'):
     ok(word in SCREEN,'the music screen has: '+word)
 for bad in ('.delete(','getContentResolver().update(','getContentResolver().insert(','HttpURLConnection','openOutputStream'):
     ok(bad not in SCREEN and bad not in SERVICE,'music files are only played, never changed or sent: '+bad)
