@@ -1,0 +1,145 @@
+# Requests from the chat and what has to happen with them. native_langs.named and CreationIntent.detect both read this file (update78_langs_test.py, StudioTest.java).
+# language that is named (- for none) | what it becomes (tool, app, game ... or chat) | its language in the workshop (- in the chat) | the request
+
+# She can run it: her workshop makes it, in the language that was asked for.
+python | tool | python | Write a Python program that counts the words of a text
+python | tool | python | Write a program in Python that counts the words of a text
+python | tool | python | Please write me a small Python script that sorts the lines
+python | tool | python | Can you write me a Python program that adds up all numbers?
+python | tool | python | Write Python code that adds up all numbers
+python | tool | python | Create a python3 script to reverse a text
+python | tool | python | Write a program that counts words, in Python
+python | tool | python | Write a program that counts words. Use Python.
+python | tool | python | Code me a prime number checker in Python
+python | tool | python | Write an algorithm in Python that finds the longest word
+java | tool | java | Write a Java program which reverses every line
+java | tool | java | Program a calculator in Java that adds two numbers
+c | tool | c | Write a C program that prints the largest number
+c | tool | c | Write a program in C that prints the largest number
+cpp | tool | cpp | Create a C++ program which counts the vowels
+cpp | tool | cpp | Write a cpp program that counts the vowels
+csharp | tool | csharp | Write a C# program that sorts names
+csharp | tool | csharp | Write a function in C# that sorts names
+typescript | tool | typescript | Write a TypeScript function that checks brackets
+typescript | tool | typescript | Write a TS script that checks brackets
+go | tool | go | Write a Go program that sorts lines
+go | tool | go | Write Go code that sorts lines
+go | tool | go | Write a program in Go that sorts lines
+go | tool | go | Make a script in golang that sorts lines
+php | tool | php | Write a PHP script that counts letters
+rust | tool | rust | Write a Rust program that finds duplicates
+rust | tool | rust | Write a small program in Rust that finds duplicates
+dart | tool | dart | Write a Dart program that prints a triangle
+lua | tool | lua | Write a Lua script that sums the numbers
+sql | tool | sql | Write an SQL script that adds up the amounts per name
+js | tool | js | Write a JavaScript function that counts words
+js | tool | js | Write a JS function that counts words
+python | tool | python | Schreib ein Python-Programm, das Wörter zählt
+python | tool | python | Schreibe mir ein kleines Programm in Python, das Wörter zählt
+python | tool | python | Kannst du mir ein Python-Programm schreiben, das Primzahlen ausgibt?
+python | tool | python | Könntest du mir ein Programm in Python schreiben, das Primzahlen ausgibt?
+python | tool | python | Kannst du ein Python-Skript für Primzahlen schreiben?
+python | tool | python | Schreib mir in Python ein Programm, das Primzahlen ausgibt
+python | tool | python | Programmiere mir in Python einen Zähler für Wörter
+python | tool | python | Bitte schreib Python-Code, der alle Zahlen addiert
+python | tool | python | Erstell mir einen Rechner in Python, der zwei Zahlen addiert
+java | tool | java | Schreib ein Java-Programm, das jede Zeile umdreht
+cpp | tool | cpp | Schreibe ein C++-Programm, das Vokale zählt
+cpp | tool | cpp | Programmiere in C++ ein Programm, das Vokale zählt
+c | tool | c | Schreib ein C-Programm, das die größte Zahl ausgibt
+c | tool | c | Schreib ein Programm in C, das die größte Zahl ausgibt
+csharp | tool | csharp | Schreib ein C#-Programm, das Namen sortiert
+go | tool | go | Schreib ein Go-Programm, das Zeilen sortiert
+go | tool | go | Schreib ein Programm in Go, das Zeilen sortiert
+rust | tool | rust | Schreib eine Rust-Funktion, die Doppelte findet
+typescript | tool | typescript | Schreib eine TypeScript-Funktion, die Klammern prüft
+php | tool | php | Schreib ein kleines PHP-Skript, das Buchstaben zählt
+dart | tool | dart | Schreib ein Programm in Dart, das ein Dreieck ausgibt
+lua | tool | lua | Mach mir ein Lua-Skript, das Zahlen addiert
+sql | tool | sql | Schreib ein SQL-Skript, das die Beträge je Name addiert
+js | tool | js | Schreib eine JavaScript-Funktion, die Wörter zählt
+python | tool | python | Schreib ein Programm in Python (nicht in Java), das Wörter zählt
+
+# No language is named: JavaScript, as always.
+- | tool | js | Bau mir ein Werkzeug das Wörter zählt
+- | tool | js | Write a program that counts words
+- | tool | js | Write a function that counts how often the letter C appears
+- | tool | js | Write a program that converts C to F
+- | tool | js | Write a program that converts a temperature in C to Fahrenheit
+- | tool | js | Schreib ein Programm, das Grad in C in Fahrenheit umrechnet
+- | tool | js | Write a program that tells me where to go
+- | tool | js | Write a script that prints ready, set, go
+- | tool | js | Write a program that lists words starting with R
+- | tool | js | Write a program for the scores of a dart game
+- | tool | js | Write a program that finds the word "python" in a text
+- | tool | js | Schreib ein Programm, das das Wort „Java“ zählt
+- | tool | js | Write a program that needs swift answers
+- | tool | js | Kannst du mir ein Programm schreiben, das Primzahlen ausgibt?
+- | tool | js | Create a tip calculator
+- | app | js | Create an app that shows a stopwatch
+
+# Names that only look like a language, and other makers.
+- | xlsx | - | Create an Excel sheet for my monthly budget
+- | xlsx | - | Mach mir eine Excel-Tabelle mit meinen Ausgaben
+- | game | - | Programmier mir ein Spiel, in dem ich Sterne fange
+- | picture | - | Mal ein Bild von einer Schlange im Gras
+python | docx | - | Schreib einen Bericht über Python
+
+# She can write it but not run it: an ordinary answer in the chat.
+kotlin | chat | - | Write a Kotlin program that counts words
+kotlin | chat | - | Schreib ein Kotlin-Programm, das Wörter zählt
+swift | chat | - | Write a program in Swift that sorts names
+swift | chat | - | Schreib ein Swift-Programm, das Namen sortiert
+ruby | chat | - | Write a Ruby script that counts letters
+r | chat | - | Write an R script that draws a curve
+r | chat | - | Schreib ein Programm in R, das den Mittelwert berechnet
+bash | chat | - | Write a bash script that renames my files
+bash | chat | - | Schreib ein Shell-Skript, das Dateien umbenennt
+batch | chat | - | Write a batch script that renames my files
+powershell | chat | - | Write a PowerShell script that lists big files
+perl | chat | - | Write a Perl script that counts words
+haskell | chat | - | Write a Haskell function that reverses a list
+scheme | chat | - | Write a Scheme function that reverses a list
+pascal | chat | - | Schreib ein Pascal-Programm, das bis zehn zählt
+prolog | chat | - | Write a Prolog program about a family
+arduino | chat | - | Write an Arduino program that blinks a light
+vba | chat | - | Write a VBA function that cleans a column
+matlab | chat | - | Write a MATLAB function that solves an equation
+mysql | chat | - | Write a MySQL script that adds an index
+
+# It needs more than text in and text out: a page from the web, files, a window, other packages, another system.
+python | chat | - | Write a Python script that downloads a web page
+python | chat | - | Write a Python script that renames all files in a folder
+python | chat | - | Write a Python program with a window and two buttons
+python | chat | - | Write a Python program with tkinter that shows a clock
+python | chat | - | Schreib ein Python-Skript, das eine Webseite herunterlädt
+python | chat | - | Schreib ein Python-Programm mit einer grafischen Oberfläche
+python | chat | - | Schreib ein Python-Programm, das alle Dateien in einem Ordner umbenennt
+python | chat | - | Write a Python program that calls a REST API
+python | chat | - | Write a Python script that sends an email
+python | chat | - | Write a Discord bot program in Python
+php | chat | - | Write a PHP script that saves a form in MySQL
+java | chat | - | Write an Android app in Java
+java | chat | - | Write a Java program for Android that shows a map
+csharp | chat | - | Write a C# program for Windows with a menu
+js | chat | - | Write a React app in JavaScript
+js | chat | - | Write a Node program in JavaScript that starts a server
+
+# Questions and talk stay talk.
+python | chat | - | What is Python?
+python | chat | - | Can you program in Python?
+python | chat | - | Kannst du in Python programmieren?
+python | chat | - | Explain this Python program to me
+python | chat | - | Wie schreibe ich ein Programm in Python?
+python | chat | - | Why is my Python program so slow?
+sql | chat | - | Write an SQL query that shows the three most expensive products
+sql | chat | - | Schreib eine SQL-Abfrage für alle Kunden aus Berlin
+java | chat | - | What is the difference between Java and JavaScript?
+java | chat | - | Ist Java schwer zu lernen?
+go | chat | - | How do I write a loop in Go?
+- | chat | - | Let us go to the lake tomorrow
+- | chat | - | Let's go code something
+- | chat | - | I had an A in maths and a C in art
+- | chat | - | The old car is full of rust
+- | chat | - | Can you go through this text with me?
+- | chat | - | Give me the basic idea of photosynthesis

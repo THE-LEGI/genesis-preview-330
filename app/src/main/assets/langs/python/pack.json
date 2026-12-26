@@ -1,0 +1,154 @@
+{
+ "id": "python",
+ "name": "Python",
+ "engine": "CPython 3.14.2 (Pyodide 314.0.8)",
+ "about": {
+  "en": "For almost everything: text, numbers, data, small helpers.",
+  "de": "Für fast alles: Texte, Zahlen, Daten, kleine Helfer."
+ },
+ "licence": "MPL-2.0 (Python itself: PSF-2.0)",
+ "home": "https://github.com/pyodide/pyodide",
+ "webview": 130,
+ "csp": "default-src 'none'; script-src https://pack.invalid 'wasm-unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",
+ "limit_ms": 15000,
+ "memory_mb": 245,
+ "compile": "",
+ "example": {
+  "input": "apple 3\npear 5\n\napple 4\n",
+  "code": "import sys\n\ntotals = {}\nnumbers = []\nfor line in sys.stdin:\n    parts = line.split()\n    if not parts:\n        continue\n    name, amount = parts[0], int(parts[1])\n    totals[name] = totals.get(name, 0) + amount\n    numbers.append(amount)\n\nfor name in sorted(totals):\n    print(name, totals[name])\nprint(f\"total {sum(numbers)}, average {sum(numbers) / len(numbers):.2f}\")",
+  "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
+ },
+ "downloads": [
+  {
+   "url": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.8.tgz",
+   "size": 6487361,
+   "sha256": "9a52704e0ae5b07aaacb8e4fed9f1658e8024694a078695ea45ac79dee4cefcb",
+   "files": [
+    [119077, "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010", "pack/pyodide-lock.json", "package/pyodide-lock.json"],
+    [1250259, "22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972", "pack/pyodide.asm.mjs", "package/pyodide.asm.mjs"],
+    [9597892, "e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329", "pack/pyodide.asm.wasm", "package/pyodide.asm.wasm"],
+    [17758, "1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70", "pack/pyodide.mjs", "package/pyodide.mjs"],
+    [2545550, "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28", "pack/python_stdlib.zip", "package/python_stdlib.zip"]
+   ]
+  }
+ ],
+ "modules": [
+  {
+   "id": "numpy",
+   "version": "2.4.6",
+   "licence": "BSD-3-Clause",
+   "imports": ["numpy"],
+   "needs": [],
+   "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+   "size": 2960568,
+   "sha256": "a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf",
+   "files": [
+    [2960568, "a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf", "pack/wheels/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl", null]
+   ]
+  },
+  {
+   "id": "scipy",
+   "version": "1.18.0",
+   "licence": "BSD-3-Clause",
+   "imports": ["scipy"],
+   "needs": ["numpy"],
+   "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/scipy-1.18.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+   "size": 14029750,
+   "sha256": "17ee329a957863516d1bb6a6aaa0c60576fac027e9cd3d43de27f58b5b599b50",
+   "files": [
+    [14029750, "17ee329a957863516d1bb6a6aaa0c60576fac027e9cd3d43de27f58b5b599b50", "pack/wheels/scipy-1.18.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl", null]
+   ]
+  },
+  {
+   "id": "pandas",
+   "version": "3.0.2",
+   "licence": "BSD-3-Clause",
+   "imports": ["pandas"],
+   "needs": ["numpy", "python-dateutil", "pytz"],
+   "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+   "size": 4177749,
+   "sha256": "45ff57772cc2f366a8582c7d3097cc4e6676342ecd5a3c08184a43462d5a02ae",
+   "files": [
+    [4177749, "45ff57772cc2f366a8582c7d3097cc4e6676342ecd5a3c08184a43462d5a02ae", "pack/wheels/pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl", null]
+   ]
+  },
+  {
+   "id": "scikit-learn",
+   "version": "1.8.0",
+   "licence": "BSD-3-Clause",
+   "imports": ["sklearn"],
+   "needs": ["scipy", "joblib", "threadpoolctl"],
+   "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/scikit_learn-1.8.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+   "size": 4449204,
+   "sha256": "432f560f54c5283d13e9d7c11dddc8bdf2f15aec326cc1d7314f600786154181",
+   "files": [
+    [4449204, "432f560f54c5283d13e9d7c11dddc8bdf2f15aec326cc1d7314f600786154181", "pack/wheels/scikit_learn-1.8.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl", null]
+   ]
+  },
+  {
+   "id": "python-dateutil",
+   "version": "2.9.0.post0",
+   "licence": "Apache-2.0 or BSD-3-Clause",
+   "imports": ["dateutil"],
+   "needs": ["six"],
+   "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+   "size": 229892,
+   "sha256": "9b13365edf9c188f570baf9c540bbb3029ada2a2dacb9694b3659941693ee9e5",
+   "files": [
+    [229892, "9b13365edf9c188f570baf9c540bbb3029ada2a2dacb9694b3659941693ee9e5", "pack/wheels/python_dateutil-2.9.0.post0-py2.py3-none-any.whl", null]
+   ]
+  },
+  {
+   "id": "pytz",
+   "version": "2026.1.post1",
+   "licence": "MIT",
+   "imports": ["pytz"],
+   "needs": [],
+   "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pytz-2026.1.post1-py2.py3-none-any.whl",
+   "size": 510489,
+   "sha256": "b8249d6450146e0b61e6d710dc02ebb35a904796c4c2f97fe87d4ac5872db36a",
+   "files": [
+    [510489, "b8249d6450146e0b61e6d710dc02ebb35a904796c4c2f97fe87d4ac5872db36a", "pack/wheels/pytz-2026.1.post1-py2.py3-none-any.whl", null]
+   ]
+  },
+  {
+   "id": "six",
+   "version": "1.17.0",
+   "licence": "MIT",
+   "imports": ["six"],
+   "needs": [],
+   "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/six-1.17.0-py2.py3-none-any.whl",
+   "size": 11050,
+   "sha256": "228c50f73aa7addf2c2ccf2979c256802a59ab69cad8152b31b9443cc8140f42",
+   "files": [
+    [11050, "228c50f73aa7addf2c2ccf2979c256802a59ab69cad8152b31b9443cc8140f42", "pack/wheels/six-1.17.0-py2.py3-none-any.whl", null]
+   ]
+  },
+  {
+   "id": "joblib",
+   "version": "1.5.3",
+   "licence": "BSD-3-Clause",
+   "imports": ["joblib"],
+   "needs": [],
+   "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/joblib-1.5.3-py3-none-any.whl",
+   "size": 180317,
+   "sha256": "fb2860ff70d0b6b43a3df5e3ce52d3a938ad2fcacd80a3f2f3f37e930843e607",
+   "files": [
+    [180317, "fb2860ff70d0b6b43a3df5e3ce52d3a938ad2fcacd80a3f2f3f37e930843e607", "pack/wheels/joblib-1.5.3-py3-none-any.whl", null]
+   ]
+  },
+  {
+   "id": "threadpoolctl",
+   "version": "3.6.0",
+   "licence": "BSD-3-Clause",
+   "imports": ["threadpoolctl"],
+   "needs": [],
+   "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/threadpoolctl-3.6.0-py3-none-any.whl",
+   "size": 18638,
+   "sha256": "3521783ffb6bf212e03fb67ec1955af206d6ba7ea09ac21f200875077bbbe7c2",
+   "files": [
+    [18638, "3521783ffb6bf212e03fb67ec1955af206d6ba7ea09ac21f200875077bbbe7c2", "pack/wheels/threadpoolctl-3.6.0-py3-none-any.whl", null]
+   ]
+  }
+ ]
+}

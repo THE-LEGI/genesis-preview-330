@@ -1,0 +1,46 @@
+{
+ "id": "cpp",
+ "name": "C++",
+ "engine": "Clang 22, C++20 with libc++ (packages 0.1.1)",
+ "about": {
+  "en": "For games and very fast programs.",
+  "de": "Für Spiele und sehr schnelle Programme."
+ },
+ "licence": "Apache-2.0 WITH LLVM-exception",
+ "home": "https://github.com/YoWASP/clang",
+ "webview": 137,
+ "csp": "default-src 'none'; script-src https://pack.invalid 'wasm-unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",
+ "limit_ms": 10000,
+ "memory_mb": 1040,
+ "compile": "^main\\.cpp:\\d+:\\d+: (?:fatal )?error:",
+ "example": {
+  "input": "apple 3\npear 5\n\napple 4\n",
+  "code": "#include <iomanip>\n#include <iostream>\n#include <map>\n#include <sstream>\n#include <string>\nusing namespace std;\n\nint main() {\n    map<string, int> totals;\n    int sum = 0, count = 0;\n    string line;\n    while (getline(cin, line)) {\n        istringstream words(line);\n        string name;\n        int amount;\n        if (!(words >> name >> amount)) continue;\n        totals[name] += amount;\n        sum += amount;\n        count++;\n    }\n    for (const auto& item : totals) {\n        cout << item.first << \" \" << item.second << \"\\n\";\n    }\n    cout << fixed << setprecision(2);\n    cout << \"total \" << sum << \", average \" << (double)sum / count << \"\\n\";\n    return 0;\n}",
+  "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
+ },
+ "downloads": [
+  {
+   "url": "https://registry.npmjs.org/@browserrun/clang/-/clang-0.1.1.tgz",
+   "size": 13695065,
+   "sha256": "3a2e6d03bd562e0dcc21b06ee24807f51ed2adc27f231bde4a12a446b200998f",
+   "files": [
+    [9355, "19cf5d13fa62df4ebdf3fcefddeefa54b41fd7cca83be2b553dd5a1e9c81b2d0", "pack/gen/brotli_dec_wasm.js", "package/gen/brotli_dec_wasm.js"],
+    [208439, "79b29cb1790560f0a0f32b4a31d935e2782875e4a367fde23c81d986b327ec3f", "pack/gen/brotli_dec_wasm_bg.wasm", "package/gen/brotli_dec_wasm_bg.wasm"],
+    [248160, "95af2bfa43eeabd3e75777cc71f10d09f4061a46e84debf667366f655c9159ca", "pack/gen/bundle.js", "package/gen/bundle.js"],
+    [2092354, "ac795c9754faf3871f629225158aaa42199749836a1936923c53df12f437fcdc", "pack/gen/llvm-resources.tar.br", "package/gen/llvm-resources.tar.br"],
+    [11452880, "8bcb392514aa3697b768407fc82b60476580bb2e955bc60eedb342bbf6716113", "pack/gen/llvm.core.wasm.br", "package/gen/llvm.core.wasm.br"],
+    [36666, "427d1c4f66fab42561297735e0524448e6b9fbb9e042be868b7759563c6d80a0", "pack/gen/llvm.core2.wasm", "package/gen/llvm.core2.wasm"],
+    [5266, "2c2969bf967403bfbc658fa322909aba176fe038407ec4d746633e4190c8840b", "pack/gen/llvm.core3.wasm", "package/gen/llvm.core3.wasm"],
+    [754, "356cefcf3b6829d6a82c62d6fdd223f182594873f9b8a0faf81ba43661e6a638", "pack/gen/llvm.core4.wasm", "package/gen/llvm.core4.wasm"]
+   ]
+  },
+  {
+   "url": "https://registry.npmjs.org/wasi-sysroot-wasm32-wasip1/-/wasi-sysroot-wasm32-wasip1-0.1.1.tgz",
+   "size": 4366522,
+   "sha256": "3664161849532e0c6202b95992580a2c205f77b8ad75ff0e9542c43799fe209a",
+   "files": [
+    [4366522, "3664161849532e0c6202b95992580a2c205f77b8ad75ff0e9542c43799fe209a", "pack/sysroot.tgz", null]
+   ]
+  }
+ ]
+}

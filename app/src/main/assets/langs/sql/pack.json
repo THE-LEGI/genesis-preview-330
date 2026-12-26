@@ -1,0 +1,34 @@
+{
+ "id": "sql",
+ "name": "SQL",
+ "engine": "SQLite 3.55.0 (official WebAssembly build)",
+ "about": {
+  "en": "Asks tables: sort, count, join.",
+  "de": "Fragt Tabellen ab: sortieren, zählen, verbinden."
+ },
+ "licence": "Apache-2.0 (SQLite itself: public domain)",
+ "home": "https://sqlite.org/wasm",
+ "webview": 130,
+ "csp": "default-src 'none'; script-src https://pack.invalid 'wasm-unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",
+ "limit_ms": 10000,
+ "memory_mb": 130,
+ "compile": "",
+ "example": {
+  "input": "apple 3\npear 5\n\napple 4\n",
+  "code": "CREATE TABLE items AS\n  SELECT substr(text, 1, instr(text, ' ') - 1) AS name,\n         CAST(substr(text, instr(text, ' ') + 1) AS INTEGER) AS amount\n  FROM input\n  WHERE text LIKE '% %';\n\nSELECT name || ' ' || sum(amount)\nFROM items\nGROUP BY name\nORDER BY name;\n\nSELECT printf('total %d, average %.2f', sum(amount), avg(amount)) FROM items;",
+  "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
+ },
+ "downloads": [
+  {
+   "url": "https://registry.npmjs.org/@sqlite.org/sqlite-wasm/-/sqlite-wasm-3.55.0-build1.tgz",
+   "size": 830992,
+   "sha256": "cb8a26df81c9f9673922d58c09af23454ca6c38a4f0910db09ce38d5f3c1cacb",
+   "files": [
+    [458, "adb72e72dc9548add1eeb660a14647574a28992ad5f81c2626097424ed484b18", "pack/dist/index.mjs", "package/dist/index.mjs"],
+    [674353, "95029f9310456109eb7bc51e62ff1321ec712b35cd992b5322d0f543e978edd9", "pack/dist/sqlite3-bundler-friendly-CKJF5XEn.mjs", "package/dist/sqlite3-bundler-friendly-CKJF5XEn.mjs"],
+    [9837, "884271839b88ae75bff3bdd4c79d87c7520c76a2dd076581e386062d89d1b4a1", "pack/dist/sqlite3-worker1-promiser.mjs", "package/dist/sqlite3-worker1-promiser.mjs"],
+    [909466, "179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5", "pack/dist/sqlite3.wasm", "package/dist/sqlite3.wasm"]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,35 @@
+{
+ "id": "java",
+ "name": "Java",
+ "engine": "javac + TeaVM (package 0.1.0), program becomes WebAssembly",
+ "about": {
+  "en": "For Android apps and large programs.",
+  "de": "Für Android-Apps und große Programme."
+ },
+ "licence": "Apache-2.0; javac inside: GPL-2.0 with Classpath Exception",
+ "home": "https://github.com/live-codes/java",
+ "webview": 130,
+ "csp": "default-src 'none'; script-src https://pack.invalid 'unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",
+ "limit_ms": 10000,
+ "memory_mb": 708,
+ "compile": "^Main\\.java:\\d+: error:",
+ "example": {
+  "input": "apple 3\npear 5\n\napple 4\n",
+  "code": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        Map<String, Integer> totals = new TreeMap<>();\n        int sum = 0, count = 0;\n        while (in.hasNextLine()) {\n            String line = in.nextLine().trim();\n            if (line.isEmpty()) continue;\n            String[] parts = line.split(\"\\\\s+\");\n            int amount = Integer.parseInt(parts[1]);\n            totals.put(parts[0], totals.getOrDefault(parts[0], 0) + amount);\n            sum += amount;\n            count++;\n        }\n        for (String name : totals.keySet()) {\n            System.out.println(name + \" \" + totals.get(name));\n        }\n        System.out.println(String.format(\"total %d, average %.2f\", sum, (double) sum / count));\n    }\n}",
+  "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
+ },
+ "downloads": [
+  {
+   "url": "https://registry.npmjs.org/@live-codes/java-wasm/-/java-wasm-0.1.0.tgz",
+   "size": 4463264,
+   "sha256": "885006c6a8f97cb90e93bf37498d4b16ca4f386731f9f8b5f08898e5b6c37de0",
+   "files": [
+    [221666, "2148f03d1ff554c8114d434cb826d4c4abad9d898df82f9115daa6ac1be16dba", "pack/dist/teavm/compile-classlib-teavm.bin", "package/dist/teavm/compile-classlib-teavm.bin"],
+    [5459727, "bad2b9856e263d185d09bb377daa85f25a09598da8b2854111e3db5358dc3dc8", "pack/dist/teavm/compiler.wasm", "package/dist/teavm/compiler.wasm"],
+    [40499, "aaa8c0b6fec394dbbf8a5f900a66824e554c7157cc9e8a402f37a4a7df144c73", "pack/dist/teavm/compiler.wasm-deobfuscator.wasm", "package/dist/teavm/compiler.wasm-deobfuscator.wasm"],
+    [16781, "4709a64b0b979090bb14999720576d614f13127932109ea3c9638154c04887cc", "pack/dist/teavm/compiler.wasm-runtime.js", "package/dist/teavm/compiler.wasm-runtime.js"],
+    [2367751, "f677a5f6a2e9daa94a1438982737e7778777cf23ec93eca303e49aa9dee45a16", "pack/dist/teavm/runtime-classlib-teavm.bin", "package/dist/teavm/runtime-classlib-teavm.bin"]
+   ]
+  }
+ ]
+}
