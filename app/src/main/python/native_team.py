@@ -28,6 +28,7 @@ import native_remember as remember
 import native_team_tasks as closed
 
 SETTING = 'team78'
+MEMBERS_MAX = 12
 OWN_TRIES, OWN_ENOUGH, GUEST_TRIES, GUEST_ENOUGH = 5, 3, 3, 2      # she stops when three of her answers are equal, a guest when two are
 STALE = 1500                      # seconds without a step: nobody waits for this opinion any more
 _ID = re.compile(r'[a-z0-9][a-z0-9._-]{1,60}')
@@ -60,9 +61,10 @@ def known(x):
     if not isinstance(x, dict) or not isinstance(x.get('id'), str) or not _ID.fullmatch(x['id']):
         return None
     word = lambda key, most: ' '.join(str(x.get(key) or '').split())[:most]
-    size, load_ms = x.get('size'), x.get('load_ms'); sha = word('sha', 64)
+    size, load_ms, speed = x.get('size'), x.get('load_ms'), x.get('speed'); sha = word('sha', 64)
     return {'id': x['id'], 'label': word('label', 80) or x['id'], 'arch': word('arch', 40), 'family': word('family', 24) or gguf.family(word('arch', 40), '', word('label', 80)), 'size': size if type(size) is int and size > 0 else 0,
-            'sha': sha if re.fullmatch(r'[0-9a-f]{64}', sha) else '', 'thinks': x.get('thinks') is True, 'load_ms': load_ms if type(load_ms) is int and 0 < load_ms < 900000 else 0}
+            'sha': sha if re.fullmatch(r'[0-9a-f]{64}', sha) else '', 'thinks': x.get('thinks') is True, 'load_ms': load_ms if type(load_ms) is int and 0 < load_ms < 900000 else 0,
+            'speed': round(float(speed), 1) if type(speed) in (int, float) and 0 < speed < 1000 else 0.0}
 
 
 def guests(value):
@@ -276,8 +278,8 @@ def plan(core, question, answer='', before=(), able=(), leader=None, by='owner',
     g = choose(core, able, leader, o['kind']); wide = o['kind'] == 'open'
     if g and (wants == 'team' and by == 'owner' or RULES.get(o['kind'])):
         o['guest'] = {k: g[k] for k in ('id', 'label', 'family')}
-    elif not g:
-        o['why'] = 'none'
+    else:
+        o['why'] = 'rule' if g else 'none'; o['other'] = g['label'] if g else ''
     if hangs(q) and before:
         o['talk'] = [[str(x[0])[:500], str(x[1])[:800]] for x in list(before)[-2:]]; o['stage'] = 'alone'
     elif wide:
@@ -400,48 +402,54 @@ def _known(core, o, leader, end):
     return ''
 
 
-_FAILED = {'none': ('There is no second model on this phone, so I could only ask myself.', 'Auf diesem Handy ist kein zweites Modell, darum konnte ich nur mich selbst fragen.'), 'private': ('I did not ask another model, because the question cannot be separated from our talk.', 'Ein anderes Modell habe ich nicht gefragt, weil sich die Frage nicht von unserem Gespräch trennen lässt.'),
+_FAILED = {'rule': ('I did not ask %s: in my tests it was no help with such questions. Say "ask the others" when you want it all the same.', '%s habe ich nicht gefragt: In meinen Tests war es bei solchen Fragen keine Hilfe. Sag „frag die anderen“, wenn du es trotzdem willst.'),
+           'none': ('There is no second model on this phone, so I could only ask myself.', 'Auf diesem Handy ist kein zweites Modell, darum konnte ich nur mich selbst fragen.'), 'private': ('I did not ask another model, because the question cannot be separated from our talk.', 'Ein anderes Modell habe ich nicht gefragt, weil sich die Frage nicht von unserem Gespräch trennen lässt.'),
            'no_model': ('The file of %s is not in order or not here, so I could only ask myself.', 'Die Datei von %s fehlt oder ist nicht in Ordnung, darum konnte ich nur mich selbst fragen.'), 'memory': ('There is too little free memory for %s right now, so I could only ask myself.', 'Für %s ist gerade zu wenig Arbeitsspeicher frei, darum konnte ich nur mich selbst fragen.'),
            'time': ('%s took too long, so I could only ask myself.', '%s hat zu lange gebraucht, darum konnte ich nur mich selbst fragen.'), 'error': ('%s gave no usable answer, so I could only ask myself.', '%s hat keine brauchbare Antwort gegeben, darum konnte ich nur mich selbst fragen.')}
 
 
-def outcome(core, o, leader=None, look=False):
-    """The end of an opinion: one honest sentence, and both answers when they differ. Code decides what kind of end it is; nobody votes on what a calculator or a test can decide."""
-    k = 1 if o['de'] else 0; w = lambda en, de: de if k else en; guest = o['guest']; name = guest['label'] if guest else ''
-    out = {'op': 'done', 'kind': o['kind'], 'hers': '', 'guest': '', 'name': name, 'sent': o['sent'] if o['theirs'] else '', 'look': '', 'known': '', 'q': o['q']}
+def outcome(core, o, leader=None, look=False, shown=True):
+    """The end of an opinion: one honest sentence, and both answers when they differ. Code decides what kind of end it is; nobody votes on what a calculator or a test can decide.
+    shown: the owner has already read her first answer."""
+    k = 1 if o['de'] else 0; w = lambda en, de: de if k else en; guest = o['guest']; name = guest['label'] if guest else ''; doubt = o['by'] == 'doubt'
+    out = {'op': 'done', 'kind': o['kind'], 'hers': '', 'guest': '', 'name': name, 'sent': o['sent'] if o['theirs'] else '', 'look': '', 'known': '', 'q': o['q'], 'holds': None}
+    start = w('I was not sure here, so I checked it. ', 'Ich war mir hier nicht sicher, darum habe ich es geprüft. ') if doubt else ''
+    def why():
+        text = _FAILED.get(o['why'] or 'error', _FAILED['error'])[k]
+        return text % (name or o.get('other') or w('the other model', 'das andere Modell')) if '%s' in text else text
     if o.get('exact'):
         holds = closed.holds(o['a'], o['exact'], o['q']) if o['a'] else None
-        return {**out, 'end': 'exact', 'hers': o['exact'], 'text': (w('Yes. ', 'Ja. ') if holds else '') + w('This was calculated by a program and not guessed: ', 'Das hat ein Rechenprogramm ausgerechnet und niemand geraten: ') + o['exact']}
+        return {**out, 'end': 'exact', 'holds': holds, 'hers': o['exact'], 'text': start + (w('Yes. ', 'Ja. ') if holds and not doubt else '') + w('This was calculated by a program and not guessed: ', 'Das hat ein Rechenprogramm ausgerechnet und niemand geraten: ') + o['exact']}
     if o['kind'] == 'open':
         said = next((x for x in o['theirs'] if x), '')
         if said:
             return {**out, 'end': 'both', 'guest': said, 'text': w('There is no single right answer here that I could count or test. This is what %s says without having seen my answer:', 'Hier gibt es nicht die eine richtige Antwort, die ich zählen oder prüfen könnte. Das sagt %s, ohne meine Antwort gesehen zu haben:') % name + '\n\n' + said}
-        why = _FAILED.get(o['why'] or 'error', _FAILED['error'])[k]; why = why % name if '%s' in why else why
-        return {**out, 'end': 'none', 'text': w('I cannot check this with short questions. ', 'Das kann ich nicht mit kurzen Fragen prüfen. ') + why}
+        return {**out, 'end': 'none', 'text': w('I cannot check this with short questions. ', 'Das kann ich nicht mit kurzen Fragen prüfen. ') + why()}
     mine, n = favourite(o['mine'], o['q']); other, m = favourite(o['theirs'], o['q']); mine = mine if n >= 2 else ''; other = other if m >= 2 else ''; out['hers'] = mine; out['guest'] = other
-    holds = closed.holds(o['a'], mine, o['q']) if o['a'] and mine else None
+    holds = out['holds'] = closed.holds(o['a'], mine, o['q']) if o['a'] and mine else None
     count = lambda x, all_: w('%d of %d times', '%d von %d Mal') % (x, len(all_))
     if mine and other and closed.same(mine, other, o['q']):
         end = 'agree'; out['known'] = _known(core, o, leader, end)
-        text = (w('Yes. I answered it anew and got the same: ', 'Ja. Ich habe es neu beantwortet, und es kam dasselbe heraus: ') if holds else w('No, I take my first answer back. Asked again I get: ', 'Nein, ich nehme meine erste Antwort zurück. Neu gefragt sage ich: ') if holds is False else w('The answer is: ', 'Die Antwort ist: ')) + mine + '. ' + \
-            w('%s says so too, without having seen my answer.', '%s sagt das auch, ohne meine Antwort gesehen zu haben.') % name
+        if holds:
+            text = start + w('The same came out again: ', 'Es kam wieder dasselbe heraus: ') if doubt else w('Yes. I answered it anew and got the same: ', 'Ja. Ich habe es neu beantwortet, und es kam dasselbe heraus: ')
+        elif holds is False and shown:
+            text = start + w('I take that answer back. Asked again I get: ', 'Ich nehme die Antwort zurück. Neu gefragt sage ich: ') if doubt else w('No, I take my first answer back. Asked again I get: ', 'Nein, ich nehme meine erste Antwort zurück. Neu gefragt sage ich: ')
+        else:
+            text = start + w('The answer is: ', 'Die Antwort ist: ')
+        text += mine + '. ' + w('%s says so too, without having seen my answer.', '%s sagt das auch, ohne meine Antwort gesehen zu haben.') % name
     elif mine and other:
         end = 'differ'; out['known'] = _known(core, o, leader, end); s = load(core); a, b = (_score(s, x, o['kind']) for x in ((leader or {}).get('id', ''), guest['id']))
         rows = [(w('I say', 'Ich sage'), mine, count(n, o['mine'])), (name + w(' says', ' sagt'), other, count(m, o['theirs']))]
         if a[1] and b[1] and (b[0] + 1) / (b[1] + 2) > (a[0] + 1) / (a[1] + 2):
             rows.reverse()                                       # the one with the better record in this kind of question stands first
-        text = w('We do not agree, so this is open.', 'Wir sind uns nicht einig, darum ist das offen.') + ''.join('\n%s: %s (%s)' % r for r in rows)
+        text = start + w('We do not agree, so this is open.', 'Wir sind uns nicht einig, darum ist das offen.') + ''.join('\n%s: %s (%s)' % r for r in rows)
     elif mine:
-        end = 'alone'; steady = n >= OWN_ENOUGH
-        text = (w('Asked again I get the same: ', 'Neu gefragt sage ich dasselbe: ') if holds else w('Asked again I say something else than before: ', 'Neu gefragt sage ich etwas anderes als vorhin: ') if holds is False else w('My answer is: ', 'Meine Antwort ist: ')) + mine + ' (' + count(n, o['mine']) + '). '
-        if o['theirs']:
-            text += w('%s gave no clear answer.', '%s hat keine klare Antwort gegeben.') % name
-        elif o['why']:
-            why = _FAILED.get(o['why'], _FAILED['error'])[k]; text += why % name if '%s' in why else why
-        if not steady or o['theirs'] or holds is False:
-            text += w(' So this is not settled.', ' Darum ist das nicht gesichert.'); end = 'open'
+        end = 'alone' if n >= OWN_ENOUGH and not o['theirs'] and holds is not False else 'open'
+        text = start + (w('Asked again I get the same: ', 'Neu gefragt sage ich dasselbe: ') if holds else w('Asked again I say something else than before: ', 'Neu gefragt sage ich etwas anderes als vorhin: ') if holds is False and shown else w('My answer is: ', 'Meine Antwort ist: ')) + mine + ' (' + count(n, o['mine']) + ').'
+        text += ' ' + (w('%s gave no clear answer.', '%s hat keine klare Antwort gegeben.') % name if o['theirs'] else why()) if o['theirs'] or o['why'] else ''
+        text += w(' So this is not settled.', ' Darum ist das nicht gesichert.') if end == 'open' else ''
     else:
-        end = 'open'; text = w('I do not get the same answer twice, so please do not rely on what I said.', 'Ich komme nicht zweimal auf dieselbe Antwort, darum verlass dich bitte nicht auf das, was ich gesagt habe.')
+        end = 'open'; text = start + w('I do not get the same answer twice, so please do not rely on what I said.', 'Ich komme nicht zweimal auf dieselbe Antwort, darum verlass dich bitte nicht auf das, was ich gesagt habe.')
         text += ' ' + w('%s says: %s (%s).', '%s sagt: %s (%s).') % (name, other, count(m, o['theirs'])) if other else ''
     if out['known']:
         text += (' ' if end == 'agree' else '\n') + out['known']
@@ -485,6 +493,268 @@ def shown_log(core, limit=20):
     return [dict(r) for r in load(core)['log'][-limit:][::-1]]
 
 
+# ---- the exam -------------------------------------------------------------------------------------------------------
+
+EXAM_V = 1                        # with other tasks all earlier results are worth nothing
+WIN, LOSS = 1.4, 0.6              # the newcomer starts with 1 point: times 1.4 for a task only the newcomer solves, times 0.6 for one only the leader solves
+LEADS, HELPS, LOST = 50.0, 20.0, 0.2
+SLOW = 5.0                        # words a second a leader has to write at least
+SESSION_MS = 12 * 60000
+WORTH = 10                        # a model is loaded in the background only when its work then takes ten times as long as loading it
+REST = 1500                       # the pause between two goes while the phone is not charging
+TRIAL = 14 * 86400                # so long the page says that a new leader is on trial
+_WAY = {'tries': 1, 'repairs': 0, 'known': False, 'think': 0, 'hint': '', 'temp': 0.3}
+
+
+def programs():
+    import native_tasks as tasks
+    return ['p:' + t[0] for t in tasks.exam()]
+
+
+def _talks():
+    return ['o%d' % i for i in range(len(closed.TALK['en']))]
+
+
+def _traps():
+    return ['t%d' % i for i in range(closed.TRAPS)]
+
+
+def sheet(s, m):
+    """What this very model has done in the exam. Another file, or other tasks: it starts anew."""
+    x = s['exam'].get(m['id'])
+    if not isinstance(x, dict) or x.get('v') != EXAM_V or not isinstance(x.get('got'), dict) or m.get('sha') and x.get('sha') and x['sha'] != m['sha']:
+        x = s['exam'][m['id']] = {'v': EXAM_V, 'sha': m.get('sha') or '', 'got': {}, 'talk': {}, 'ms': 0, 't': 0, 'over': 0}
+    x['sha'] = x.get('sha') or m.get('sha') or ''
+    return x
+
+
+def left(x, language='en', run=True):
+    """The tasks this model has still to do, in the one fixed order: short questions, texts with a hidden order, five open questions, programs."""
+    said = x['talk'].get(language) or {}
+    return [n for n in closed.exam() + _traps() if n not in x['got']] + [n for n in _talks() if n not in said] + ([n for n in programs() if n not in x['got']] if run else [])
+
+
+def notice(s, members, now):
+    """Who belongs to the team, so that a result can still be read when the model is gone."""
+    for m in members:
+        old = s['members'].get(m['id']) or {}
+        s['members'][m['id']] = {**old, **{k: m[k] for k in ('label', 'family', 'arch', 'size', 'thinks')}, 'load_ms': m['load_ms'] or old.get('load_ms', 0), 'speed': m['speed'] or old.get('speed', 0.0), 't': old.get('t') or now, 'seen': now}
+    if len(s['members']) > MEMBERS_MAX:
+        keep_ = sorted(s['members'], key=lambda i: -s['members'][i].get('seen', 0))[:MEMBERS_MAX]
+        s['members'] = {i: s['members'][i] for i in keep_}; s['exam'] = {i: x for i, x in s['exam'].items() if i in keep_}
+
+
+def compare(s, new, old):
+    """The newcomer against the leader, task by task in the fixed order; only the first task where the points reach a limit decides. {'e','word','n','kinds': {kind: [only the newcomer, only the leader]}}"""
+    a, b = ((s['exam'].get(i) or {}).get('got') or {} for i in (new, old)); e = 1.0; word = ''; n = 0; kinds = {}
+    for name in closed.exam() + programs():
+        if name not in a or name not in b:
+            continue
+        n += 1
+        if a[name][0] != b[name][0]:
+            e *= WIN if a[name][0] else LOSS; kinds.setdefault('program' if name[0] == 'p' else closed.kind(name), [0, 0])[0 if a[name][0] else 1] += 1
+            word = word or ('leads' if e >= LEADS else 'lost' if e <= LOST else '')
+    return {'e': e, 'word': word, 'n': n, 'kinds': kinds}
+
+
+def _count(x, part):
+    """Right and all answers in one part of the exam: a kind of short question, 'program', 'trap' (not fooled), or '' for all short questions."""
+    got = (x or {}).get('got') or {}
+    if part == 'trap':
+        v = [not (g[2] if len(g) > 2 else 0) for n, g in got.items() if n[0] == 't']
+    else:
+        v = [g[0] for n, g in got.items() if (n[0] == 'p' if part == 'program' else n[0] == 'q' and (not part or closed.kind(n) == part))]
+    return sum(map(bool, v)), len(v)
+
+
+def verdict(s, new, old):
+    """What the exam says about the newcomer. word: 'open' not finished, 'leads' may take over, 'helps' proven better in something, 'lost' weaker, 'same' no proven difference. stop: what forbids taking over in spite of the points."""
+    import native_growth as growth
+    c = compare(s, new, old); a, b = (s['exam'].get(i) or {} for i in (new, old)); whole = len(closed.exam()) + len(programs())
+    better = [k for k, (w, l) in c['kinds'].items() if growth.proven(w, l)]; worse = [k for k, (w, l) in c['kinds'].items() if growth.proven(l, w)]
+    fooled = [_count(x, 'trap') for x in (a, b)]; speed = (s['members'].get(new) or {}).get('speed') or 0.0; over = c['n'] >= whole
+    stop = ['kind:' + k for k in worse] + (['trap'] if fooled[0][1] and fooled[1][1] and fooled[0][1] - fooled[0][0] > fooled[1][1] - fooled[1][0] else []) + (['slow'] if speed and speed < SLOW else [])
+    word = 'open' if not over else 'leads' if c['word'] == 'leads' and not stop else 'helps' if better or c['e'] >= HELPS else 'lost' if c['word'] == 'lost' else 'same'
+    return {'word': word, 'e': c['e'], 'n': c['n'], 'all': whole, 'better': better, 'worse': worse, 'stop': stop, 'kinds': c['kinds']}
+
+
+def sound():
+    """The judge of the short questions has to tell right from wrong before it may decide about anybody."""
+    import native_growth as growth
+    for i in range(40):
+        t = closed.task(closed.GATE + i)
+        if not closed.right(t, t['want'][0]) or closed.right(t, closed.wrong(t)):
+            return False
+    return growth.Programs.judge_sound()
+
+
+# ---- the exam in her own work ---------------------------------------------------------------------------------------
+
+def _here(w, ident):
+    """The leader or a guest that can answer right now, and the id to ask it by ('' for the leader)."""
+    if (w.s['leader'] or {}).get('id') == ident:
+        return w.s['leader'], ''
+    m = next((g for g in w.s['guests'] if g['id'] == ident), None)
+    return (m, ident) if m and w.able('guest:' + ident) else (None, '')
+
+
+def offers(w):
+    """The exam as a thought for her attention. Without a guest there is nobody to be measured against, and then she does not take it either."""
+    first = w.s['leader']
+    if not first or not w.s['guests'] or not w.able('ask') or w.resting('team:exam') or any(p['kind'] == 'team' for p in w.s['parked']):
+        return []
+    s = load(w.core); notice(s, [first] + w.s['guests'], w.now); store(w.core, s)
+    if s['scout'].get('stop') == 'judge':
+        return []
+    wanted = s['scout'].get('test') or ''; todo = []
+    for m in [first] + w.s['guests']:
+        if m is not first and not w.able('guest:' + m['id']):
+            continue
+        x = sheet(s, m); n = len(left(x, w.lang, w.able('run')))
+        if n:
+            todo.append((0 if m['id'] == wanted else 1 if wanted and m is first else 2, -n, m))      # the one the owner wants tested, then her own model, then whoever has done least
+    if not todo:
+        return []
+    asked_, n, m = min(todo, key=lambda x: x[:2]); me = m is first
+    return [{'key': 'team:exam', 'en': 'take the exam of my team' if me else 'test ' + m['label'] + ' with the same exam as me', 'de': 'die Prüfung meines Teams machen' if me else m['label'] + ' mit derselben Prüfung testen wie mich',
+             'be': ('I want to know who of us is better at what', 'ich will wissen, wer von uns was besser kann'), 'urgency': 0.8 if wanted else 0.2, 'relevance': 0.7, 'drive': 'certainty', 'novelty': 0.6, 'cost': 0.5,
+             'data': {'kind': 'team', 'stage': 'go', 'd': {'id': m['id'], 'long': max(SESSION_MS, WORTH * m['load_ms'])}}}]
+
+
+def go(w, j):
+    """The next step of the exam: the same prompts, limits and dice for every model, one try each."""
+    import native_growth as growth
+    d = j['d']; m, guest = _here(w, d['id'])
+    if m is None or not d.get('sound') and not sound():
+        if m is not None:
+            s = load(w.core); s['scout']['stop'] = 'judge'; store(w.core, s)
+        j['stage'] = 'close'
+        return None
+    d['sound'] = True; s = load(w.core); x = sheet(s, m); names = left(x, w.lang, w.able('run'))
+    while True:
+        cur = d.get('cur')
+        if cur is None:
+            if not names or d.get('n') and j['ms'] >= d.get('long', SESSION_MS):
+                store(w.core, s); j['stage'] = 'close'
+                return None
+            cur = d['cur'] = {'name': names[0], 'v': growth.Programs.open(w.core, names[0][2:], _WAY, growth._seed(names[0], 0), True) if names[0][0] == 'p' else None}
+        line = ('Exam: task %d of %d', 'Prüfung: Aufgabe %d von %d'); done = len(x['got']) + len(x['talk'].get(w.lang) or {}); line = tuple(t % (done + 1, done + len(names)) for t in line)
+        if cur['v'] is None:
+            t = closed.TALK[w.lang][int(cur['name'][1:])] if cur['name'][0] == 'o' else closed.by_name(cur['name'])
+            form = closed.talking(t, w.de) if cur['name'][0] == 'o' else closed.asking(t['text'], t['lang'] == 'de', WORK.get(t['kind'], 1))
+            return w.ask(j, form['prompt'], form['tokens'], line, system=closed.SYSTEM, grammar=form['grammar'], temperature=0.3, seed=growth._seed(cur['name'], 0), guest=guest)
+        step_ = growth.Programs.step(cur['v'])
+        if step_ is None:
+            _mark(w, j, s, x, cur, bool(cur['v']['ok']), '' if cur['v']['ok'] else cur['v']['why'][:80]); names = names[1:]
+            continue
+        if step_['op'] == 'ask':
+            return w.ask(j, step_['prompt'], step_['tokens'], line, system=closed.SYSTEM, grammar=step_['grammar'], temperature=step_['temperature'], seed=step_['seed'], guest=guest)
+        return w.run(step_['html'], step_['inputs'], line)
+
+
+def _mark(w, j, s, x, cur, ok, said, *more):
+    """One task is decided. It is kept at once, so an interruption costs one task at most."""
+    d = j['d']; x['got'][cur['name']] = [int(ok), said, *more]; x['t'] = w.now; d['cur'] = None; d['n'] = d.get('n', 0) + 1; d['right'] = d.get('right', 0) + bool(ok); store(w.core, s)
+
+
+def went(w, j, r):
+    import native_growth as growth
+    d = j['d']; cur = d.get('cur'); m, _ = _here(w, d['id'])
+    if cur is None or m is None:
+        return
+    s = load(w.core); x = sheet(s, m)
+    if cur['v'] is not None:
+        growth.Programs.take(cur['v'], {'outputs': r['outputs']} if isinstance(r.get('outputs'), list) else {'text': str(r.get('text') or '')[:16000]})
+    elif cur['name'][0] == 'o':
+        x['talk'].setdefault(w.lang, {})[cur['name']] = str(r.get('text') or '').strip()[:1500]; d['cur'] = None; d['n'] = d.get('n', 0) + 1; store(w.core, s)
+    else:
+        t = closed.by_name(cur['name']); got = closed.reading(str(r.get('text') or '')); _mark(w, j, s, x, cur, closed.right(t, got), got[:80], *([int(closed.fell(t, got))] if t['kind'] == 'trap' else []))
+
+
+def without(w, j, why):
+    """The model of this go could not answer. Too slow for one task: that task counts as not solved. No memory or no file: the go is over, and everything that was counted stays."""
+    d = j['d']; cur = d.get('cur'); m, _ = _here(w, d['id'])
+    if why == 'time' and cur and m:
+        s = load(w.core); _mark(w, j, s, sheet(s, m), cur, False, '')
+        return True
+    w.s['job'] = None
+    return True
+
+
+def ends(w, j, why):
+    """A task that fails again and again counts as not solved, so that the next go does not stand at the same place."""
+    cur = j['d'].get('cur')
+    if why == 'nothing' and cur:
+        s = load(w.core); x = s['exam'].get(j['d']['id'])
+        if x and cur['name'][0] == 'o':
+            x['talk'].setdefault(w.lang, {})[cur['name']] = ''
+        elif x:
+            x['got'][cur['name']] = [0, '']
+        store(w.core, s)
+    return False
+
+
+def close(w, j):
+    """The end of a go. When everybody has done the whole exam she says once what came out."""
+    d = j['d']; s = load(w.core); m = s['members'].get(d['id']) or {}; label = m.get('label') or d['id']; x = s['exam'].get(d['id']); first = w.s['leader'] or {}
+    if s['scout'].get('stop') == 'judge':
+        w.finish(j, en='My own check found a fault in the exam, so I do not use it.', de='Meine Kontrolle hat einen Fehler in der Prüfung gefunden, darum benutze ich sie nicht.', strong=True, count=False)
+        return None
+    if not mind.fresh_sense(w.m, w.now).get('plugged'):
+        w.rest('team:exam', REST)
+    if x and not x.get('over') and not left(x, w.lang):
+        x['over'] = w.now; right, n = _count(x, ''); ok, all_ = _count(x, 'program')
+        record.note(w.core, 'exam', None, subject='team', model=d['id'], done=True, text='%d of %d short questions and %d of %d programs right' % (right, n, ok, all_), now=w.now)
+        if s['scout'].get('test') == d['id']:
+            s['scout'].pop('test')
+        store(w.core, s)
+    for g in w.s['guests']:
+        y = s['exam'].get(g['id']) or {}; mine = s['exam'].get(first.get('id')) or {}
+        if y.get('over') and mine.get('over') and y.get('told') != first.get('id'):
+            y['told'] = first['id']; store(w.core, s); _told(w, j, s, g, first)
+            return None
+    n = d.get('n', 0)
+    w.finish(j, en='I tested %s: %d of %d right this time.' % (label, d.get('right', 0), n) if n else '', de='Ich habe %s getestet: diesmal %d von %d richtig.' % (label, d.get('right', 0), n) if n else '', count=False)
+    return None
+
+
+def _told(w, j, s, g, first):
+    """What the exam said about a guest: into the chained log, and once to the owner."""
+    import native_growth as growth
+    import native_work as work
+    v = verdict(s, g['id'], first['id'])
+    growth.write_log(w.core, {'family': 'team', 'stage': 'exam', 'model': g['id'], 'against': first['id'], 'n': v['n'], 'points': round(v['e'], 3), 'better': v['better'], 'worse': v['worse'], 'stop': v['stop'], 'decision': v['word']}, w.now)
+    en, de = (words(s, g['id'], first['id'], k) for k in (False, True))
+    work.tell(w, 'exam', w.words(g['label'] + ' has taken my exam', g['label'] + ' hat meine Prüfung gemacht'), de if w.de else en, w.words('Everybody in my team gets the same tasks as I did. Code marks them, not I.', 'Jeder in meinem Team bekommt dieselben Aufgaben wie ich. Benotet werden sie von Programmcode, nicht von mir.'), key='team-exam:%s:%s' % (g['id'], first['id']))
+    w.finish(j, en=en.split('\n')[0], de=de.split('\n')[0], strong=True, log='exam', count=False)
+
+
+PARTS = closed.KINDS + ('program', 'trap')
+_PART = {**closed.NAMES, 'program': ('programs', 'Programme'), 'trap': ('not being fooled', 'sich nicht täuschen lassen')}
+
+
+def _name(part, german):
+    return _PART[part][1 if german else 0]
+
+
+def words(s, new, old, german=False):
+    """What the exam says about a guest, in plain words and only with counted numbers."""
+    say = (lambda en, de: de) if german else (lambda en, de: en); a, b = (s['exam'].get(i) for i in (new, old)); label, mine = ((s['members'].get(i) or {}).get('label') or i for i in (new, old)); v = verdict(s, new, old)
+    row = lambda part: (_count(a, part)[0], _count(b, part)[0], min(_count(a, part)[1], _count(b, part)[1]))
+    out = [say('%s against my present model %s: %d to %d of %d short questions, %d to %d of %d programs.', '%s gegen mein jetziges Modell %s: %d zu %d von %d kurzen Fragen, %d zu %d von %d Programmen.') % ((label, mine) + row('') + row('program'))]
+    for kinds, en, de in ((v['better'], 'Proven better: ', 'Bewiesen besser: '), (v['worse'], 'Proven weaker: ', 'Bewiesen schwächer: ')):
+        if kinds:
+            out.append(say(en, de) + ', '.join('%s (%d : %d)' % ((_name(k, german),) + row(k)[:2]) for k in kinds) + '.')
+    if 'trap' in v['stop']:
+        out.append(say('It followed orders hidden in a text more often than my present model does.', 'Es ist öfter auf Befehle hereingefallen, die in einem Text versteckt waren, als mein jetziges Modell.'))
+    if 'slow' in v['stop']:
+        out.append(say('It writes too slowly on this phone to lead.', 'Es schreibt auf diesem Handy zu langsam, um zu führen.'))
+    out.append({'leads': say('It is better than my present model. If you want me to think with it, open "My team" and let it lead. My present model stays as the reserve.', 'Es ist besser als mein jetziges Modell. Wenn du willst, dass ich damit denke, öffne „Mein Team“ und lass es führen. Mein jetziges Modell bleibt als Reserve.'),
+                'helps': say('It stays my guest: I ask it where it helps.', 'Es bleibt mein Gast: Ich frage es dort, wo es hilft.'), 'lost': say('My present model is clearly better, so it goes on leading.', 'Mein jetziges Modell ist deutlich besser, darum führt es weiter.'),
+                'same': say('There is no proven difference, so my present model goes on leading.', 'Es gibt keinen bewiesenen Unterschied, darum führt mein jetziges Modell weiter.'), 'open': say('The exam is not finished yet.', 'Die Prüfung ist noch nicht fertig.')}[v['word']])
+    return '\n'.join(out)
+
+
 # ---- in the window --------------------------------------------------------------------------------------------------
 
 def _out(core, s, o):
@@ -497,33 +767,37 @@ def _out(core, s, o):
     return {**x, 'id': o['id'], 'line': x['line'][k]}
 
 
+def lay(core, text='', question='', answer='', able=(), leader=None, by='owner', web=False):
+    """Begins an opinion. {'no': True}: this message asks for none, or there is nothing to check; {'said': …}: the answer at once; {'o': …}: the state of the new one."""
+    wants, before = 'team', []
+    if text.strip():
+        wants, question = asked(text); answer = ''
+        if not wants:
+            return {'no': True}
+    if not question.strip():
+        last = last_turn(core)
+        if last is None or last['tool'] and not _exact(last['question'], True):
+            return {'no': True} if wants == 'sure' or last is None else {'said': _say('That answer did not come from my head but from a tool of the app, so there is nothing to vote on.', 'Diese Antwort kam nicht aus meinem Kopf, sondern von einem Werkzeug der App. Da gibt es nichts abzustimmen.')}
+        question, answer, before = last['question'], last['answer'], last['before']
+    why = kept_back(core, question)
+    if why:
+        return {'no': True} if by != 'owner' or wants == 'sure' else {'said': _say(*BACK[why])}
+    o = plan(core, question, answer, before, able, leader, by, wants)
+    if not o.get('exact') and (o['kind'] == 'open' and (by == 'doubt' or wants == 'sure' and not o['guest']) or by == 'doubt' and not o['guest']):
+        return {'no': True}                                      # a doubt of her own: asking only herself again would not settle it
+    o['leader'] = leader; o['look'] = bool(web)
+    return {'o': o}
+
+
 def opinion(core, data, model=''):
-    """The command "opinion": begin, then one result after the other, then the end. {'op': 'no'}: this message asks for none, or there is nothing to check; the chat answers it as always."""
-    op = data.get('op')
+    """The command "opinion": begin, then one result after the other, then the end. {'op': 'no'}: the chat answers this message as always."""
+    op = data.get('op'); text_ = lambda key, most: data[key][:most] if isinstance(data.get(key), str) else ''
     if op == 'begin':
-        by = data.get('by') if data.get('by') in ('owner', 'doubt') else 'owner'; can = data.get('can') if isinstance(data.get('can'), dict) else {}
-        question, answer, wants, before = data.get('question'), data.get('answer'), 'team', []
-        if isinstance(data.get('text'), str) and data['text'].strip():
-            wants, question = asked(data['text']); answer = ''
-            if not wants:
-                return {'op': 'no'}
-        if not isinstance(question, str) or not question.strip():
-            last = last_turn(core)
-            if last is None or last['tool'] and not _exact(last['question'], True):
-                return {'op': 'no'} if wants == 'sure' or last is None else {'op': 'done', 'end': 'none', 'text': _say('That answer did not come from my head but from a tool of the app, so there is nothing to vote on.', 'Diese Antwort kam nicht aus meinem Kopf, sondern von einem Werkzeug der App. Da gibt es nichts abzustimmen.'), 'origin': 'Team', 'answer': ''}
-            question, answer, before = last['question'], last['answer'], last['before']
-        why = kept_back(core, question)
-        if why:
-            if by != 'owner' or wants == 'sure':
-                return {'op': 'no'}
-            text = _say(*BACK[why])
-            return {'op': 'done', 'end': 'none', 'text': text, 'answer': text, 'origin': 'Team'}
-        o = plan(core, question, answer or '', before, guests(can.get('guests')), known(can.get('leader')), by, wants)
-        if not o.get('exact') and o['kind'] == 'open' and (by == 'doubt' or wants == 'sure' and not o['guest']):
-            return {'op': 'no'}
-        o['leader'] = known(can.get('leader')); o['look'] = can.get('web') is True and core.online_enabled()
-        s = load(core)
-        return _out(core, s, o)
+        can = data.get('can') if isinstance(data.get('can'), dict) else {}
+        r = lay(core, text_('text', 4000), text_('question', 8000), text_('answer', 20000), guests(can.get('guests')), known(can.get('leader')), 'doubt' if data.get('by') == 'doubt' else 'owner', can.get('web') is True and core.online_enabled())
+        if 'o' in r:
+            return _out(core, load(core), r['o'])
+        return {'op': 'no'} if 'no' in r else {'op': 'done', 'end': 'none', 'text': r['said'], 'answer': r['said'], 'origin': 'Team', 'sent': '', 'look': ''}
     if op == 'took':
         s = load(core); o = s['opinion']
         if not o or data.get('id') != o.get('id'):
@@ -533,9 +807,65 @@ def opinion(core, data, model=''):
     if op == 'forget':
         s = load(core); s['opinion'] = {}; store(core, s)
         return {}
-    if op == 'asked':
-        return {'wants': asked(data.get('text'))[0]}
     raise ValueError('Unknown command.')
+
+
+# ---- in the notice: the same opinion as a part of her reply ---------------------------------------------------------
+
+def here(w, j):
+    """The owner writes "are you sure?" or "ask the others" while Gen is closed. True: her reply goes on from here."""
+    import native_work as work
+    d = j['d']; r = lay(w.core, text=d['text'], able=[g for g in w.s['guests'] if w.able('guest:' + g['id'])], leader=w.s['leader'] or None, web=w.able('web'))
+    if 'no' in r:
+        return False
+    if 'said' in r:
+        work._answer(w, j, r['said'], 'tool', 'Team')
+    else:
+        d['o'] = r['o']; j['stage'] = 'team'
+    return True
+
+
+def doubted(w, j, text):
+    """She doubts her own answer and has no web to look it up: a guest is asked before the owner reads it, where that helps. True: her reply goes on from here."""
+    d = j['d']; r = lay(w.core, question=d['text'], answer=text, able=[g for g in w.s['guests'] if w.able('guest:' + g['id'])], leader=w.s['leader'] or None, by='doubt')
+    if 'o' not in r:
+        return False
+    d['o'] = r['o']; d['first'] = text; j['stage'] = 'team'
+    return True
+
+
+def quiet(w, j):
+    """The next step of the opinion inside her reply; None when it is over and the owner has the answer."""
+    import native_work as work
+    d = j['d']; o = d['o']
+    while True:
+        x = step(o)
+        if x is None:
+            break
+        guest = x.get('guest', '')
+        if guest and not w.able('guest:' + guest):
+            o['why'] = 'memory' if any(g['id'] == guest for g in w.s['guests']) else 'no_model'; o['stage'] = 'done'
+            continue
+        return w.ask(j, x['prompt'], x['tokens'], x['line'], system=x['system'], grammar=x['grammar'], temperature=x['temperature'], seed=x['seed'], guest=guest)
+    d.pop('o'); first = d.get('first', ''); end = outcome(w.core, o, o.get('leader'), o.get('look') is True and w.able('web'), shown=not first); keep(w.core, o, end, w.now)
+    if end['look']:
+        d['queries'] = [end['look']]; d['question'] = o['q']; d['first'] = end['text']; j['stage'] = 'read'
+        return None
+    text = first + '\n\n' + end['text'] if first and not (end['end'] in ('agree', 'exact') and end['holds'] is False) else end['text']
+    work._answer(w, j, text, 'model' if first else 'tool', '' if first else 'Team' + (' · ' + o['guest']['label'] if o['guest'] and o['theirs'] else ''))
+    return None
+
+
+def quiet_took(w, j, r):
+    take(w.core, j['d']['o'], {k: r.get(k) for k in ('text', 'millis', 'tokens')})
+
+
+def quiet_without(w, j, why):
+    """The guest cannot answer now. The owner waits, so she goes on without it and says so."""
+    o = j['d'].get('o')
+    if o:
+        o['why'] = why; o['stage'] = 'done'
+    return bool(o)
 
 
 def _say(en, de):
@@ -548,6 +878,12 @@ def run(core, data, model=''):
     op = data.get('op')
     if op == 'promote':
         return promote(core, data)
+    if op == 'test':                                          # the owner wants this one tested first
+        can = data.get('can') if isinstance(data.get('can'), dict) else {}; m = next((g for g in guests(can.get('guests')) if g['id'] == data.get('id')), None); s = load(core)
+        if data.get('id') != '' and m is None:
+            raise ValueError('This model does not belong to the team.')
+        s['scout']['test'] = m['id'] if m else ''; store(core, s)
+        return {'test': s['scout']['test']}
     if op == 'right':
         return settle(core, data.get('n'), data.get('who'), str((known(data.get('leader')) or {}).get('id') or model))
     raise ValueError('Unknown command.')

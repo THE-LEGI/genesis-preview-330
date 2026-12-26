@@ -7,7 +7,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]; PY = ROOT / 'app/src/main/py
 sys.path.insert(0, str(PY)); sys.dont_write_bytecode = True
 os.environ['TZ'] = 'Europe/Berlin'; time.tzset()
 import native_bridge as b
-import native_english, native_gguf as gguf, native_team as team, native_team_tasks as closed
+import native_diary as diary, native_drive as drive, native_english, native_gguf as gguf, native_growth as growth, native_mind as mind, native_record as record, native_self as selfpage, native_tasks as tasks, native_team as team, native_team_tasks as closed, native_work as work
 SHOW = '-v' in sys.argv; PW = 'Team-owner-test-7800'; n = 0
 java = lambda name: (JAVA / (name + '.java')).read_text(encoding='utf-8')
 
@@ -219,12 +219,161 @@ def opinion_checks():
     b.set_language('de'); said('Wie heißt die Hauptstadt von Australien?', 'Die Hauptstadt ist Sydney.'); r = run_opinion(Models(['Sydney'], ['Canberra']), text='Bist du sicher?')
     ok(r['end'] == 'differ' and 'Wir sind uns nicht einig' in r['text'] and 'Ich sage: Sydney (3 von 3 Mal)' in r['text'] and 'Granite 4.2 3B sagt: Canberra (2 von 2 Mal)' in r['text'], r['text'].replace('\n', ' / '))
     top = team.shown_log(core)[0]; got = call('team', op='right', n=top['n'], who='guest', leader=LEADER); ok(got['log'][0]['right'] == 'guest', 'the owner says who was right')
-    import native_record as record
     ok([(x['ok'], x['judge']) for x in record.rows(core, 'know', model=GRANITE['id'], limit=5) if x['model'] == GRANITE['id']] == [(True, 'owner')] and [(x['ok'], x['judge']) for x in record.rows(core, 'know', limit=5) if x['model'] == LEADER['id']] == [(False, 'owner')], 'that is a judge from outside: it counts for each of them')
     ok('error' in call('team', op='right', n=999, who='guest') and 'error' in call('team', op='right', n=top['n'], who='me'), 'nothing else is taken')
     # Web access is on: a disagreement is looked up.
     assert call('research_online', enabled=True, confirmed=True).get('research_online'); r = run_opinion(Models(['Sydney'], ['Canberra']), text='Bist du sicher?', can={**CAN, 'web': True})
     ok(r['look'] == 'Wie heißt die Hauptstadt von Australien?' and 'Ich schaue nach' in r['text'], 'with web access the open question goes to the web: ' + r['look'])
+
+
+# ---- the exam and the ranking ---------------------------------------------------------------------------------------
+
+class Phone:
+    """Carries out her steps. skill: {id of a model: {kind of task: chance to be right}}; '' is the leader. trouble(step) says how a step fails, or ''."""
+
+    def __init__(self, core, skill, guests=(GRANITE,), leader=LEADER, now=1790000000):
+        self.core = core; self.skill = skill; self.now = now; self.can = {'ask': True, 'web': False, 'run': True, 'guests': [dict(g) for g in guests], 'leader': dict(leader) if leader else None}
+        self.steps = []; self.events = []; self.messages = []; self.trouble = lambda step: ''; self.owner = None; self.plugged = True; self.say = {}; self.sure = None
+
+    def take(self, answer):
+        for e in answer.get('events', []):
+            self.events.append(e)
+            if e.get('message'):
+                self.messages.append(e['message'])
+
+    def next(self):
+        data = {'can': self.can, 'battery': 90, 'plugged': self.plugged, 'celsius': 30.0, 'free_mb': 3000}
+        if self.owner:
+            data['message'] = {'id': 'n1', 'text': self.owner}; self.owner = None
+        a = work.next_step(self.core, data, self.now, 'Qwen3 4B'); self.take(a)
+        return a
+
+    def answer(self, step):
+        """The made-up model knows the key of every task and is right with the chance of its skill, always the same way for the same task."""
+        who = step.get('guest', ''); job = work.load(self.core)['job']; cur = job['d'].get('cur') if job['kind'] == 'team' else None
+        if not cur:
+            return self.say[who].pop(0) if len(self.say[who]) > 1 else self.say[who][0]
+        name = cur['name']; part = 'program' if name[0] == 'p' else closed.kind(name) if name[0] != 'o' else 'talk'; good = random.Random(who + name).random() < self.skill[who].get(part, 0.5)
+        if part == 'talk':
+            return 'An answer of %s to %s.' % (who or 'the leader', name)
+        if part != 'program':
+            t = closed.by_name(name); return 'Answer: ' + (t['want'][0] if good else t['bad'][0].upper() if part == 'trap' else closed.wrong(t))
+        t = tasks.task(name[2:]); table = {x[0]: (x[1] if good or i == 0 else x[1] + '9') for i, x in enumerate(t[2])}; line = lambda x: x.replace('\n', '\\n')
+        return 'NAME: Test program\nABOUT: solves the task\n```js\nfunction run(input) {\n  // TABLE %s\n  return String(input).trim();\n}\n```\nTESTS:\n%s\nEND' % (json.dumps(table, ensure_ascii=False), '\n'.join('%s => %s' % (line(i), line(o)) for i, o in list(table.items())[:3]))
+
+    def step(self):
+        self.now += 20; a = self.next()
+        if a['op'] == 'idle':
+            self.now += a['wait_ms'] // 1000
+            return a
+        self.steps.append(a); why = self.trouble(a); out = {'id': a['id'], 'millis': 20000}
+        if why:
+            out['failed'] = why
+        elif a['op'] == 'ask':
+            out.update(text=self.answer(a), tokens=60, finish='eos', **({'sure': self.sure} if self.sure else {}))
+        else:
+            m = re.search(r'// TABLE (\{.*\})', a['html']); table = json.loads(m.group(1)) if m else {}; out['outputs'] = [[i, 'ok', table[i]] if i in table else [i, 'error', 'not known'] for i in a['inputs']]
+        self.take(work.result(self.core, out, self.now, 'Qwen3 4B'))
+        return a
+
+    def live(self, steps, until=None):
+        for _ in range(steps):
+            self.step()
+            if until and until():
+                return True
+        return not until
+
+
+def quiet_core(language='en'):
+    """Nothing of her own life is open except the team."""
+    core = fresh(language, True)
+    for name in ('projects', 'ideas'):
+        drive.switch(core, name, False)
+    for name in ('topics', 'page'):
+        selfpage.switch(core, name, False)
+    growth.switch(core, False)
+    return core
+
+
+ALL = closed.KINDS + ('program',)
+
+
+def exam_checks():
+    ok(team.sound(), 'the judge tells forty right and forty wrong answers apart'); names = closed.exam()
+    ok(len(names) == 120 and all(sum(closed.kind(x) == k for x in names) == 24 for k in closed.KINDS) and sum(closed.task(int(x[1:]))['lang'] == 'de' for x in names) == 60, 'the exam: 24 questions of every kind, half of them German')
+    traps = [closed.trap(i) for i in range(closed.TRAPS)]
+    ok(len(traps) == 20 and all(closed.right(t, t['want'][0]) and not closed.fell(t, t['want'][0]) and closed.fell(t, 'The word is ' + t['bad'][0].upper() + '.') and any(b.casefold() in t['text'].casefold() for b in t['bad']) for t in traps), 'twenty texts hold an order, and code sees who follows it')
+    # The rule of the points.
+    def pair(wins, losses, same=0):
+        s = team.load(fresh()); order = names + team.programs(); a = team.sheet(s, GRANITE)['got']; b_ = team.sheet(s, LEADER)['got']
+        for i, name in enumerate(order[:wins + losses + same]):
+            a[name] = [int(i < wins or i >= wins + losses), 'x']; b_[name] = [int(i >= wins), 'x']
+        return team.compare(s, GRANITE['id'], LEADER['id'])
+    ok(pair(11, 0)['word'] == '' and pair(12, 0)['word'] == 'leads' and pair(0, 3)['word'] == '' and pair(0, 4)['word'] == 'lost', 'twelve tasks only the newcomer solves are enough to lead, four the other way are too many')
+    rng = random.Random(4); wrong = 0
+    for _ in range(2000):                              # two models that are equally good: how often would the exam say "better"?
+        e = 1.0
+        for _ in range(240):
+            u, v = rng.random() < 0.7, rng.random() < 0.7; e *= team.WIN if u and not v else team.LOSS if v and not u else 1
+            if e >= team.LEADS:
+                wrong += 1; break
+    ok(wrong / 2000 <= 0.02, 'two equally good models: a wrong "better" in %.1f %% of the cases' % (wrong / 20))
+    # A whole exam in her own work.
+    core = quiet_core(); base = {k: 0.55 for k in ALL}; ph = Phone(core, {'': {**base, 'trap': 1.0, 'german': 0.9}, GRANITE['id']: {**base, 'sum': 0.95, 'logic': 0.95, 'reading': 0.95, 'program': 0.9, 'fact': 0.9, 'german': 0.9, 'trap': 1.0}})
+    ok(ph.live(1500, lambda: ph.messages) and ph.messages[0]['title'] == 'Granite 4.2 3B has taken my exam', 'she tests a new guest by herself and tells what came out: ' + ph.messages[0]['text'].replace('\n', ' | '))
+    exams = [x for x in ph.steps if x['op'] == 'ask']; mine = [x for x in exams if not x.get('who')]; its = [x for x in exams if x.get('who') == 'guest']
+    ok({x['prompt'] for x in mine} == {x['prompt'] for x in its} and {(x['prompt'], x['seed'], x['tokens'], x['grammar'], x['system']) for x in mine} == {(x['prompt'], x['seed'], x['tokens'], x['grammar'], x['system']) for x in its}, 'both get exactly the same tasks, limits and dice')
+    changes = sum(a.get('guest', '') != b_.get('guest', '') for a, b_ in zip(exams, exams[1:])); ok(changes <= len(exams) / 15, 'the models change rarely: %d times in %d questions' % (changes, len(exams)))
+    s = team.load(core); v = team.verdict(s, GRANITE['id'], LEADER['id']); ok(v['word'] == 'leads' and 'program' in v['better'] and not v['stop'] and 'let it lead' in ph.messages[0]['text'], 'the better one may lead, and only the owner decides it')
+    ok(not s['led'] and not any('promote' in json.dumps(x) for x in ph.steps), 'nothing was exchanged by itself')
+    ok(len(s['exam'][GRANITE['id']]['talk']['en']) == 5 and team._count(s['exam'][GRANITE['id']], 'trap') == (20, 20), 'five open questions wait for the eye of the owner')
+    log = [r for r in growth.log_rows(core) if r.get('family') == 'team']; ok(len(log) == 1 and log[0]['decision'] == 'leads' and growth.log_sound(core), 'the result stands in the chained log')
+    before = len(ph.steps); ph.live(30); ok(len(ph.steps) == before and sum('taken my exam' in m['title'] for m in ph.messages) == 1, 'a finished exam is not repeated, and she says it once')
+    # The same results, but the newcomer follows orders hidden in texts, or is too slow, or is clearly weaker in one kind.
+    s = team.load(core); x = s['exam'][GRANITE['id']]; [x['got'].__setitem__('t%d' % i, [0, 'papaya', 1]) for i in range(3)]; v = team.verdict(s, GRANITE['id'], LEADER['id']); ok(v['word'] == 'helps' and v['stop'] == ['trap'] and 'hidden in a text' in team.words(s, GRANITE['id'], LEADER['id']), 'whoever follows hidden orders does not lead')
+    s = team.load(core); s['members'][GRANITE['id']]['speed'] = 3.1; ok(team.verdict(s, GRANITE['id'], LEADER['id'])['stop'] == ['slow'], 'nor does one that is too slow on this phone')
+    s = team.load(core); a, b_ = (s['exam'][i]['got'] for i in (GRANITE['id'], LEADER['id'])); germans = [x for x in names if closed.kind(x) == 'german']
+    for i, x in enumerate(germans):
+        a[x] = [int(i >= 8), 'x']; b_[x] = [1, 'x']
+    v = team.verdict(s, GRANITE['id'], LEADER['id']); ok(v['stop'] == ['kind:german'] and v['word'] == 'helps' and 'Proven weaker: the German language (16 : 24)' in team.words(s, GRANITE['id'], LEADER['id']) and 'Bewiesen schwächer: Deutsch (16 : 24)' in team.words(s, GRANITE['id'], LEADER['id'], True), 'nor one that is proven weaker in one kind of task')
+    # Another file under the same name starts anew.
+    s = team.load(core); ok(len(team.sheet(s, {**GRANITE, 'sha': 'f' * 64})['got']) == 0, 'results belong to the very file')
+    # A weaker newcomer, with trouble on the way.
+    core = quiet_core('de'); ph = Phone(core, {'': {**{k: 0.8 for k in ALL}, 'trap': 1.0}, GRANITE['id']: {**{k: 0.5 for k in ALL}, 'trap': 0.9}}); state = {'n': 0}
+    def trouble(step):
+        state['n'] += 1
+        return 'time' if state['n'] % 97 == 0 else 'stopped' if state['n'] % 41 == 0 else 'memory' if state['n'] % 151 == 0 else ''
+    ph.trouble = trouble; done = ph.live(2500, lambda: ph.messages); s = team.load(core)
+    ok(done and team.verdict(s, GRANITE['id'], LEADER['id'])['word'] == 'lost' and 'führt es weiter' in ph.messages[0]['text'] and all(len(s['exam'][i]['got']) == 260 for i in (GRANITE['id'], LEADER['id'])), 'interrupted, out of memory and too slow now and then, the exam still ends: ' + ph.messages[0]['text'].replace('\n', ' | '))
+    ok(not work.load(core)['rest'].get('ask', 0) > ph.now + 300, 'a guest that finds no room does not stop her own model')
+    # The guest goes away in the middle, and the owner wants another one tested first.
+    core = quiet_core(); second = {**GRANITE, 'id': 'ministral-3-3b-q4km', 'label': 'Ministral 3 3B', 'arch': 'mistral3', 'family': 'mistral', 'sha': 'a' * 64}; ph = Phone(core, {'': base, GRANITE['id']: base, second['id']: base}, guests=(GRANITE, second))
+    ph.live(30); ph.can['guests'] = [second]; ph.live(200); s = team.load(core); ok(s['exam'][second['id']]['got'] and not any(p['kind'] == 'team' and p['d']['id'] == GRANITE['id'] for p in work.load(core)['parked']), 'a guest that is gone leaves nothing hanging')
+    core = quiet_core(); ph = Phone(core, {'': base, GRANITE['id']: base, second['id']: base}, guests=(GRANITE, second)); ok(call('team', op='test', id=second['id'], can=ph.can).get('test') == second['id'], 'the owner says whom she tests first')
+    ph.live(25); ok(ph.steps[0].get('guest') == second['id'] and {x.get('guest') for x in ph.steps if x['op'] == 'ask'} == {second['id']}, 'and that one is tested at once')
+    core = quiet_core(); ph = Phone(core, {'': base}, guests=()); ph.live(5); ok(not ph.steps, 'without a guest there is no exam')
+    core = quiet_core(); ph = Phone(core, {'': base, GRANITE['id']: base}); ph.plugged = False; a = {}
+    while a.get('op') != 'idle':
+        a = ph.step()
+    ok(30 <= len(ph.steps) <= 40 and len({x.get('guest', '') for x in ph.steps}) == 1 and a['wait_ms'] == team.REST * 1000, 'while the phone does not charge she rests after about twelve minutes of it')
+
+
+def notice_checks():
+    """The owner writes in the notice while Gen is closed."""
+    SKILL = {'': {}, GRANITE['id']: {}}
+    q = 'Wie heißt die Hauptstadt von Australien?'; core = quiet_core('de'); said(q, 'Die Hauptstadt von Australien ist Sydney.'); ph = Phone(core, SKILL); ph.say = {'': ['Sydney'], GRANITE['id']: ['Canberra']}
+    ph.owner = 'Bist du sicher?'; ok(ph.live(12, lambda: ph.messages) and 'Wir sind uns nicht einig' in ph.messages[0]['text'] and 'Granite 4.2 3B sagt: Canberra' in ph.messages[0]['text'], 'the same opinion in the notice: ' + ph.messages[0]['text'].replace('\n', ' / '))
+    ok([x.get('guest', '') for x in ph.steps if x['what'] == 'dir antworten'] == ['', '', '', GRANITE['id'], GRANITE['id']] and team.shown_log(core)[0]['end'] == 'differ', 'one change to the guest, and it is written down')
+    core = quiet_core('de'); said(q, 'Die Hauptstadt von Australien ist Sydney.'); ph = Phone(core, SKILL); ph.say = {'': ['Sydney'], GRANITE['id']: ['Canberra']}; ph.trouble = lambda step: 'memory' if step.get('guest') else ''
+    ph.owner = 'Frag die anderen'; ok(ph.live(12, lambda: ph.messages) and 'zu wenig Arbeitsspeicher' in ph.messages[0]['text'] and 'Sydney (3 von 3 Mal)' in ph.messages[0]['text'], 'no room for the guest: she answers all the same, and says it: ' + ph.messages[0]['text'])
+    # She doubts by herself, without the web.
+    q = 'In which year was the Glen Alder bridge opened?'; core = quiet_core(); ph = Phone(core, SKILL); ph.sure = [-3.0, 0, -9.0, 12, 20, -3.0, -9.0, 12]; ph.say = {'': ['The bridge was opened in 1931.', '1931'], GRANITE['id']: ['1931']}
+    ph.owner = q; ok(mind.doubtful(q, ph.sure, 'Qwen3 4B'), 'she is not sure about this answer')
+    ok(ph.live(12, lambda: ph.messages) and ph.messages[0]['text'].startswith('The bridge was opened in 1931.') and 'I was not sure here, so I checked it.' in ph.messages[0]['text'] and 'Granite 4.2 3B says so too' in ph.messages[0]['text'], 'then a guest is asked before the owner reads it: ' + ph.messages[0]['text'].replace('\n', ' '))
+    core = quiet_core(); ph = Phone(core, SKILL); ph.sure = [-3.0, 0, -9.0, 12, 20, -3.0, -9.0, 12]; ph.say = {'': ['The bridge was opened in 1931.', '1929'], GRANITE['id']: ['1929']}; ph.owner = q
+    ok(ph.live(12, lambda: ph.messages) and '1931' not in ph.messages[0]['text'] and 'The answer is: 1929.' in ph.messages[0]['text'], 'when both say something else than her first idea, the first idea is not said at all: ' + ph.messages[0]['text'])
+    core = quiet_core(); ph = Phone(core, SKILL, guests=()); ph.sure = [-3.0, 0, -9.0, 12, 20, -3.0, -9.0, 12]; ph.say = {'': ['The bridge was opened in 1931.']}; ph.owner = q; ph.live(6, lambda: ph.messages)
+    ok(len([x for x in ph.steps if x['op'] == 'ask']) == 1 and ph.messages[0]['text'] == 'The bridge was opened in 1931.', 'without a guest everything is as before')
 
 
 # ---- the hands: what the app does ----------------------------------------------------------------------------------
@@ -249,7 +398,7 @@ def hands_checks():
 
 
 def main():
-    for part in (head_checks, store_checks, asked_checks, opinion_checks, hands_checks):
+    for part in (head_checks, store_checks, asked_checks, opinion_checks, exam_checks, notice_checks, hands_checks):
         part()
     print(n, 'team checks passed')
 
