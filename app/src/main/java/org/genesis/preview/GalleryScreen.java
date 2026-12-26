@@ -163,7 +163,7 @@ final class GalleryScreen {
         void end() { closed = true; try { a.getContentResolver().unregisterContentObserver(eye); } catch (RuntimeException ignored) {} ui.removeCallbacksAndMessages(null); pool.shutdownNow(); small.close(); thumbs.evictAll(); }
 
         int dp(float n) { return Math.round(n * a.getResources().getDisplayMetrics().density); }
-        TextView label(String text, float size, int colour, boolean bold) { TextView t = new TextView(a); t.setText(text); t.setTextSize(size); t.setTextColor(colour); if (bold) t.setTypeface(Typeface.DEFAULT_BOLD); return t; }
+        TextView label(String text, float size, int colour, boolean bold) { TextView t = new Icons.Label(a); t.setText(text); t.setTextSize(size); t.setTextColor(colour); if (bold) t.setTypeface(Typeface.DEFAULT_BOLD); return t; }
         GradientDrawable glass(float radius) { GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x2BFFFFFF, 0x0FFFFFFF}); d.setCornerRadius(radius); d.setStroke(Math.max(1, dp(1)), 0x2EFFFFFF); return d; }
         TextView chip(String text, View.OnClickListener tap) { TextView t = new GenKey(a); t.setText(text); t.setTextSize(15); t.setTypeface(Typeface.DEFAULT_BOLD);      // Update 71: drawn signs instead of emoji
             t.setGravity(Gravity.CENTER); t.setSingleLine(true); t.setMinHeight(dp(44)); t.setPadding(dp(8), 0, dp(8), 0); t.setOnClickListener(tap); t.setBackground(glass(dp(24))); t.setTextColor(0xFFD9D2FF); return t; }

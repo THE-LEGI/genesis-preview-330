@@ -32,9 +32,9 @@ final class DialogStyle {
     static class Builder extends AlertDialog.Builder {
         private boolean list, words; private View body; private CharSequence yes; private android.content.DialogInterface.OnClickListener yesDoes; private boolean tap, still, unsure;
         Builder(Context context) { super(context); }
-        @Override public AlertDialog.Builder setItems(CharSequence[] items, android.content.DialogInterface.OnClickListener l) { list = true; return super.setItems(items, l); }
-        @Override public AlertDialog.Builder setSingleChoiceItems(CharSequence[] items, int checked, android.content.DialogInterface.OnClickListener l) { list = true; return super.setSingleChoiceItems(items, checked, l); }
-        @Override public AlertDialog.Builder setMultiChoiceItems(CharSequence[] items, boolean[] checked, android.content.DialogInterface.OnMultiChoiceClickListener l) { list = true; return super.setMultiChoiceItems(items, checked, l); }
+        @Override public AlertDialog.Builder setItems(CharSequence[] items, android.content.DialogInterface.OnClickListener l) { list = true; return super.setItems(Icons.lead(getContext(), items, Icons.MID), l); }
+        @Override public AlertDialog.Builder setSingleChoiceItems(CharSequence[] items, int checked, android.content.DialogInterface.OnClickListener l) { list = true; return super.setSingleChoiceItems(Icons.lead(getContext(), items, Icons.MID), checked, l); }
+        @Override public AlertDialog.Builder setMultiChoiceItems(CharSequence[] items, boolean[] checked, android.content.DialogInterface.OnMultiChoiceClickListener l) { list = true; return super.setMultiChoiceItems(Icons.lead(getContext(), items, Icons.MID), checked, l); }
         @Override public AlertDialog.Builder setMessage(CharSequence m) { words = m != null && m.length() > 0; return super.setMessage(m); }
         @Override public AlertDialog.Builder setView(View v) { body = v; return super.setView(v); }
         @Override public AlertDialog.Builder setPositiveButton(CharSequence t, android.content.DialogInterface.OnClickListener l) { yes = t; yesDoes = l; return super.setPositiveButton(t, l); }
@@ -216,7 +216,7 @@ final class DialogStyle {
         states.addState(new int[]{-android.R.attr.state_enabled}, off); states.addState(new int[]{android.R.attr.state_pressed}, down); states.addState(new int[0], on);
         int gap = Math.round(4 * d);
         b.setBackground(new InsetDrawable(states, gap, gap, gap, gap));
-        b.setAllCaps(false); b.setTextSize(15); b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        b.setAllCaps(false); Icons.lead(b, Icons.MID); b.setTextSize(15); b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         b.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}}, new int[]{0xFF8A8796, main ? 0xFF15131C : ACCENT}));
         b.setMinHeight(Math.round(48 * d)); b.setMinimumHeight(Math.round(48 * d)); b.setMinWidth(Math.round(72 * d));
         b.setPadding(Math.round(18 * d), 0, Math.round(18 * d), 0);

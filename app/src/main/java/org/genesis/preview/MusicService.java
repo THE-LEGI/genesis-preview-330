@@ -229,10 +229,10 @@ public final class MusicService extends Service {
         b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(t == null ? Lang.t("Music", "Musik") : t.title).setContentText(t == null ? "" : t.artist).setOnlyAlertOnce(true).setShowWhen(false).setOngoing(playing).setVisibility(Notification.VISIBILITY_PUBLIC);
         Bitmap cover = t == null ? null : ART.get(t.albumId); if (cover != null) b.setLargeIcon(cover);
         try { Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName()); if (open != null) b.setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)); } catch (RuntimeException ignored) {}
-        b.addAction(button(android.R.drawable.ic_media_previous, Lang.t("Previous", "Zurück"), PREV, 1))
-         .addAction(button(playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play, playing ? Lang.t("Pause", "Pause") : Lang.t("Play", "Abspielen"), TOGGLE, 2))
-         .addAction(button(android.R.drawable.ic_media_next, Lang.t("Next", "Weiter"), NEXT, 3))
-         .addAction(button(android.R.drawable.ic_menu_close_clear_cancel, Lang.t("Close", "Schließen"), STOP, 4));
+        b.addAction(button(R.drawable.ic_skip_back_on, Lang.t("Previous", "Zurück"), PREV, 1))
+         .addAction(button(playing ? R.drawable.ic_pause_on : R.drawable.ic_play_on, playing ? Lang.t("Pause", "Pause") : Lang.t("Play", "Abspielen"), TOGGLE, 2))
+         .addAction(button(R.drawable.ic_skip_forward_on, Lang.t("Next", "Weiter"), NEXT, 3))
+         .addAction(button(R.drawable.ic_x, Lang.t("Close", "Schließen"), STOP, 4));
         Notification.MediaStyle style = new Notification.MediaStyle().setShowActionsInCompactView(0, 1, 2); if (session != null) style.setMediaSession(session.getSessionToken()); b.setStyle(style);
         return b.build();
     }

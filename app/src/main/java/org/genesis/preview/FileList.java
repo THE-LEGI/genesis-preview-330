@@ -126,7 +126,7 @@ final class FileList extends LinearLayout {
         }
     };
     private View extra(Extra e) {
-        TextView t = new TextView(a); t.setText(e.text); t.setTextSize(e.act != null ? 15 : e.head ? 13 : 14); t.setTextColor(e.act != null ? h.accent() : h.secondary()); t.setLineSpacing(h.dp(2), 1f);
+        TextView t = new Icons.Label(a); t.setText(e.text); t.setTextSize(e.act != null ? 15 : e.head ? 13 : 14); t.setTextColor(e.act != null ? h.accent() : h.secondary()); t.setLineSpacing(h.dp(2), 1f);
         if (e.act == null) { t.setPadding(h.dp(6), h.dp(e.head ? 14 : 18), h.dp(6), h.dp(e.head ? 2 : 6)); return t; }
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); t.setGravity(Gravity.CENTER_VERTICAL); t.setMinHeight(h.dp(52)); t.setPadding(h.dp(16), h.dp(8), h.dp(16), h.dp(8)); t.setFocusable(true); t.setBackground(card(look, h.surface(), h.dp(16))); t.setOnClickListener(v -> e.act.run()); return t;
     }
