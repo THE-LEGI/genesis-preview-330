@@ -3,8 +3,8 @@
  "name": "Rust",
  "engine": "Rust 1.78.0-dev, Miri",
  "about": {
-  "en": "Fast and very strict: it finds many mistakes before the start.",
-  "de": "Schnell und sehr streng: Sie findet viele Fehler schon vor dem Start."
+  "en": "Fast. Finds many mistakes before the start.",
+  "de": "Schnell. Findet viele Fehler vor dem Start."
  },
  "licence": "MIT · Rust: MIT / Apache-2.0",
  "home": "https://github.com/live-codes/rust-wasm",

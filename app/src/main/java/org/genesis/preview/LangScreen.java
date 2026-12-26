@@ -20,7 +20,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
+import android.text.SpannableString;
 import android.text.TextUtils;
+import android.text.style.TypefaceSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -243,6 +245,10 @@ final class LangScreen {
         /** Everything below the title scrolls. */
         LinearLayout body() { ScrollView s = new ScrollView(a); s.setClipToPadding(false); LinearLayout c = column(a); c.setPadding(px(Cards.SIDE), 0, px(Cards.SIDE), px(Cards.GROUP)); s.addView(c, new FrameLayout.LayoutParams(-1, -2)); root.addView(s, new LinearLayout.LayoutParams(-1, 0, 1f)); return c; }
         ImageView arrow() { return Icons.view(a, R.drawable.ic_caret_down, k.soft, Icons.SMALL); }
+        /** One surface for lines that open. */
+        LinearLayout card() { LinearLayout l = column(a); l.setBackground(Cards.shape(a, k.surface, Cards.CARD)); l.setClipToOutline(true); return l; }
+        /** What a touch looks like on such a line. */
+        RippleDrawable press() { return new RippleDrawable(ColorStateList.valueOf(MotionMath.alpha(k.accent, 0.2f)), null, new ColorDrawable(Color.WHITE)); }
         TextView soft(CharSequence text) { TextView t = Cards.text(a, text, Cards.DETAIL, k.soft); t.setLineSpacing(0f, 1.1f); return t; }
     }
 
@@ -281,8 +287,7 @@ final class LangScreen {
 
         /** One surface with thin lines. JavaScript stands first: it needs nothing, because every phone has it. */
         private View list(List<State> all) {
-            LinearLayout l = column(a); l.setBackground(Cards.shape(a, k.surface, Cards.CARD)); l.setClipToOutline(true);
-            LinearLayout js = head("JS", "JavaScript", Lang.t("For small tools, games and apps.", "Für kleine Werkzeuge, Spiele und Apps."), true); ((TextView) js.findViewWithTag("end")).setText(Lang.t("Always here", "Immer da")); js.setFocusable(true); js.setContentDescription("JavaScript. " + Lang.t("For small tools, games and apps. Always here.", "Für kleine Werkzeuge, Spiele und Apps. Immer da.")); l.addView(js);
+            LinearLayout l = card(), js = head("JS", "JavaScript", Lang.t("For small tools, games and apps.", "Für kleine Werkzeuge, Spiele und Apps."), true); ((TextView) js.findViewWithTag("end")).setText(Lang.t("Always here", "Immer da")); js.setFocusable(true); js.setContentDescription("JavaScript. " + Lang.t("For small tools, games and apps. Always here.", "Für kleine Werkzeuge, Spiele und Apps. Immer da.")); l.addView(js);
             for (State s : all) {
                 View thin = new View(a); thin.setBackgroundColor(k.edge); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, Math.max(1, px(1))); p.setMarginStart(px(72)); l.addView(thin, p);
                 Line x = new Line(s); lines.add(x); l.addView(x);
@@ -311,7 +316,7 @@ final class LangScreen {
             Line(State s) {
                 super(a); setOrientation(VERTICAL); id = s.p.id; head = head(id.equals("python") ? "Py" : id.equals("typescript") ? "TS" : s.p.name, s.p.name, s.p.about(), s.here); sign = head.findViewWithTag("sign"); end = head.findViewWithTag("end");
                 ImageView arrow = arrow(); LayoutParams p = new LayoutParams(px(16), px(16)); p.setMarginStart(px(Cards.GAP)); ((LinearLayout) end.getParent()).addView(arrow, p);
-                head.setBackground(new RippleDrawable(ColorStateList.valueOf(MotionMath.alpha(k.accent, 0.2f)), null, new ColorDrawable(Color.WHITE))); addView(head);
+                head.setBackground(press()); addView(head);
                 LinearLayout in = CreateStudio.free(column(a)); in.setPadding(px(Cards.SIDE), 0, px(Cards.SIDE), px(Cards.SIDE));
                 facts = soft(""); in.addView(facts, wide(0)); keys = new Keys(a, k, () -> LangScreen.stop(id), Lang.t("Hold to delete", "Zum Löschen halten"), () -> drop(false)); in.addView(keys, wide(px(Cards.GAP)));
                 LinearLayout m = CreateStudio.free(column(a)); TextView t = Cards.text(a, Lang.t("Modules for AI and data", "Module für KI und Daten"), Cards.DETAIL, k.text); t.setTypeface(Cards.medium()); m.addView(t, wide(px(Cards.SIDE))); extras = soft(""); m.addView(extras, wide(px(2)));
@@ -377,9 +382,9 @@ final class LangScreen {
         First(Activity a, LangPacks packs, LangPacks.Pack p, boolean here, List<String> modules, long need, Runnable then, Runnable no, boolean alone) {
             this.a = a; this.packs = packs; this.p = p; this.modules = modules; this.need = need; this.then = then; this.no = no; Motion.Look k = CreateStudio.WINDOW;
             LinearLayout box = CreateStudio.free(column(a)); int side = Cards.px(a, 24); box.setPadding(side, Cards.px(a, 4), side, Cards.px(a, 4));
-            box.addView(Cards.text(a, here ? Lang.t("Modules for ", "Module für ") + p.name + ": " + String.join(", ", modules) + ". " + LangPacks.mb(need) + Lang.t(", loaded once.", ", einmal geladen.") : p.about() + Lang.t(" It is loaded once (", " Sie wird einmal geladen (") + LangPacks.mb(need) + Lang.t(") and then works without the internet.", ") und geht dann ohne Internet."), Cards.READ, k.text));
+            box.addView(Cards.text(a, here ? String.join(", ", modules) + ". " + LangPacks.mb(need) + Lang.t(", loaded once. After that it works without the internet.", ", einmal geladen. Danach geht es ohne Internet.") : p.about() + Lang.t(" It is loaded once (", " Sie wird einmal geladen (") + LangPacks.mb(need) + Lang.t(") and then works without the internet.", ") und geht dann ohne Internet."), Cards.READ, k.text));
             keys = new Keys(a, k, () -> LangScreen.stop(p.id), "", null); box.addView(keys, wide(Cards.px(a, Cards.GAP))); rest("");
-            d = DialogStyle.builder(a).setTitle(Lang.t("I need " + p.name + " for this", "Dafür brauche ich " + p.name)).setView(box).setNegativeButton(Lang.t("Not now", "Jetzt nicht"), null).create();
+            d = DialogStyle.builder(a).setTitle(here ? Lang.t(p.name + " needs modules", p.name + " braucht Module") : Lang.t("I need " + p.name + " for this", "Dafür brauche ich " + p.name)).setView(box).setNegativeButton(Lang.t("Not now", "Jetzt nicht"), null).create();
             WATCH.add(watch); Viewer.track(d, true); d.setOnDismissListener(x -> { WATCH.remove(watch); Viewer.track(d, false); if (over) return; over = true; if (ran) LangScreen.stop(p.id); no.run(); }); d.show(); if (alone) load();
         }
         private void rest(String why) { keys.rests((why.isEmpty() ? Lang.t("Download · ", "Laden · ") : calm(why) ? Lang.t("Continue · ", "Weiterladen · ") : Lang.t("Try again · ", "Nochmal · ")) + LangPacks.mb(why.isEmpty() ? need : packs.need(p.id, modules)), v -> load(), false, false, why); }
@@ -408,7 +413,7 @@ final class LangScreen {
         Play(Activity a, LangPacks packs, String title, String lang, String code, String text) {
             super(a, title); this.packs = packs; this.lang = lang; this.code = code; box = new QuietBox(a); langs = new LangBox(a, box); LangPacks.Pack found = null; try { found = packs.pack(lang); } catch (IOException ignored) {} p = found; LinearLayout c = body();
             c.addView(soft(name() + (p == null ? "" : " · " + p.engine)));
-            c.addView(group(Lang.t("Input", "Eingabe"), null)); input = new EditText(a); input.setText(text); input.setHint(Lang.t("What the program gets to read. It may stay empty.", "Was das Programm zu lesen bekommt. Darf leer bleiben.")); field(input); c.addView(input, wide(0));
+            c.addView(group(Lang.t("Input", "Eingabe"), null)); input = new EditText(a); input.setText(text); input.setHint(plain(Lang.t("What the program gets to read. It may stay empty.", "Was das Programm zu lesen bekommt. Darf leer bleiben."))); field(input); c.addView(input, wide(0));
             run = new ProgressButton(a, k, Lang.t("Run", "Ausführen"), true); run.setOnClickListener(v -> run()); c.addView(run, wide(px(Cards.GAP))); stop = quiet(a, k, Lang.t("Stop", "Stoppen"), v -> halt()); stop.setVisibility(View.GONE); c.addView(stop, wide(0));
             result = column(a); copy = word(a, k, R.drawable.ic_copy, Lang.t("Copy", "Kopieren"), Lang.t("Copy the output", "Ausgabe kopieren"), v -> copy(a, whole)); result.addView(group(Lang.t("Output", "Ausgabe"), copy));
             LinearLayout card = column(a); card.setBackground(Cards.shape(a, k.surface, Cards.CARD)); card.setPadding(px(Cards.SIDE), px(12), px(Cards.SIDE), px(12)); output = mono(""); card.addView(output); fault = Cards.text(a, "", Cards.DETAIL, k.dangerText); fault.setTextIsSelectable(true); card.addView(fault, wide(0)); result.addView(card, wide(0));
@@ -417,6 +422,8 @@ final class LangScreen {
         }
         private String name() { return p == null ? lang : p.name; }
         private View group(String title, View end) { LinearLayout r = new LinearLayout(a); r.setGravity(Gravity.BOTTOM); r.addView(Cards.group(a, k, title), new LinearLayout.LayoutParams(0, -2, 1f)); if (end != null) r.addView(end); return r; }
+        /** Her words in a field that otherwise shows the letters of a program. */
+        private static CharSequence plain(String text) { SpannableString s = new SpannableString(text); s.setSpan(new TypefaceSpan("sans-serif"), 0, text.length(), 0); return s; }
         private TextView mono(String text) { TextView t = Cards.text(a, text, Cards.DETAIL, k.text); t.setTypeface(Typeface.MONOSPACE); t.setTextIsSelectable(true); t.setHighlightColor(MotionMath.alpha(k.accent, 0.35f)); return t; }
         private void field(EditText e) {
             e.setTextSize(Cards.READ); e.setTypeface(Typeface.MONOSPACE); e.setTextColor(k.text); e.setHintTextColor(k.soft); e.setHighlightColor(MotionMath.alpha(k.accent, 0.35f)); e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS); e.setMinLines(2); e.setMaxLines(8); e.setGravity(Gravity.TOP | Gravity.START); e.setPadding(px(Cards.SIDE), px(12), px(Cards.SIDE), px(12));
@@ -424,10 +431,10 @@ final class LangScreen {
         }
         /** The program itself, closed at first when it is one the owner knows already. */
         private void program(LinearLayout c, boolean open) {
-            LinearLayout all = column(a), head = new LinearLayout(a); head.setGravity(Gravity.CENTER_VERTICAL); head.setPadding(px(Cards.SIDE), 0, 0, 0); head.setMinimumHeight(px(56)); head.setBackground(Cards.touch(a, k, k.surface, Cards.CARD));
+            LinearLayout all = card(), head = new LinearLayout(a); head.setGravity(Gravity.CENTER_VERTICAL); head.setPadding(px(Cards.SIDE), 0, 0, 0); head.setMinimumHeight(px(56)); head.setBackground(press());
             head.addView(Cards.text(a, Lang.t("The program", "Das Programm"), Cards.READ, k.text), new LinearLayout.LayoutParams(0, -2, 1f)); head.addView(word(a, k, R.drawable.ic_copy, Lang.t("Copy", "Kopieren"), Lang.t("Copy the program", "Programm kopieren"), v -> copy(a, code)));
             ImageView arrow = arrow(); LinearLayout.LayoutParams s = new LinearLayout.LayoutParams(px(16), px(16)); s.setMarginEnd(px(Cards.SIDE)); head.addView(arrow, s); all.addView(head);
-            TextView t = mono(code); t.setTextSize(13); t.setHorizontallyScrolling(true); HorizontalScrollView side = new HorizontalScrollView(a); side.addView(t); FrameLayout in = new FrameLayout(a); in.setPadding(px(Cards.SIDE), px(Cards.GAP), px(Cards.SIDE), px(Cards.GAP)); in.addView(side);
+            TextView t = mono(code); t.setTextSize(13); t.setHorizontallyScrolling(true); HorizontalScrollView side = new HorizontalScrollView(a); side.addView(t); FrameLayout in = new FrameLayout(a); in.setPadding(px(Cards.SIDE), 0, px(Cards.SIDE), px(Cards.SIDE)); in.addView(side);
             Fold f = new Fold(a, head, arrow, Lang.t("The program", "Das Programm"), in); all.addView(f); c.addView(all, wide(px(Cards.GROUP))); if (open) f.set(true);
         }
 
@@ -453,8 +460,8 @@ final class LangScreen {
             if (why != null && why.why.equals("pack")) { run.back(Lang.t("Run", "Ausführen")); first(a, lang, code, this::run, () -> {}); return; }
             boolean ok = r != null && r.optBoolean("ok"); if (ok) run.finish(again, v -> run()); else run.back(again);
             String said = r == null ? failed(why) : LangPage.said(r, p), out = r == null ? "" : ok ? r.optString("out") : r.optString("printed"), wrong = r == null || !said.isEmpty() ? said : ok ? "" : r.optString("out");
-            whole = out + (wrong.isEmpty() ? "" : (out.isEmpty() ? "" : "\n") + wrong); output.setText(out.length() > SHOWN ? out.substring(0, SHOWN) + "…" : out); LangScreen.show(output, !out.isEmpty()); fault.setText(wrong.length() > SHOWN ? wrong.substring(0, SHOWN) + "…" : wrong); fault.setTypeface(said.isEmpty() ? Typeface.MONOSPACE : Typeface.DEFAULT); fault.setPadding(0, out.isEmpty() ? 0 : px(Cards.GAP), 0, 0); LangScreen.show(fault, !wrong.isEmpty());
-            if (whole.isEmpty()) { output.setText(Lang.t("It ran and printed nothing.", "Es lief und hat nichts ausgegeben.")); LangScreen.show(output, true); } LangScreen.show(copy, !whole.isEmpty());
+            whole = out + (wrong.isEmpty() ? "" : (out.isEmpty() ? "" : "\n") + wrong); String seen = out.length() > SHOWN ? out.substring(0, SHOWN) + "…" : out.replaceAll("\\s+$", ""); output.setText(seen); LangScreen.show(output, !seen.isEmpty()); fault.setText(wrong.length() > SHOWN ? wrong.substring(0, SHOWN) + "…" : wrong); fault.setTypeface(said.isEmpty() ? Typeface.MONOSPACE : Typeface.DEFAULT); fault.setPadding(0, seen.isEmpty() ? 0 : px(Cards.GAP), 0, 0); LangScreen.show(fault, !wrong.isEmpty());
+            if (seen.isEmpty() && wrong.isEmpty()) { output.setText(plain(whole.isEmpty() ? Lang.t("It ran and printed nothing.", "Es lief und hat nichts ausgegeben.") : Lang.t("It ran and printed only empty lines.", "Es lief und hat nur leere Zeilen ausgegeben."))); LangScreen.show(output, true); } LangScreen.show(copy, !whole.isEmpty());
             line.setText(r == null ? "" : (ok ? Lang.t("Done in ", "Fertig in ") : Lang.t("Ended after ", "Beendet nach ")) + seconds(r.optLong("ms")) + (out.length() > SHOWN ? Lang.t(" · shown are the first ", " · gezeigt sind die ersten ") + SHOWN + Lang.t(" characters, “Copy” takes more", " Zeichen, „Kopieren“ nimmt mehr") : "")); LangScreen.show(line, line.length() > 0);
             LangScreen.show(result, true); result.post(() -> result.requestRectangleOnScreen(new Rect(0, 0, result.getWidth(), Math.min(result.getHeight(), px(220))), false));
         }

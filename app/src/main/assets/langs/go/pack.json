@@ -3,8 +3,8 @@
  "name": "Go",
  "engine": "Go 1.26.5",
  "about": {
-  "en": "For servers and tools. Simple and fast.",
-  "de": "Für Server und Werkzeuge. Einfach und schnell."
+  "en": "For servers and fast tools.",
+  "de": "Für Server und schnelle Werkzeuge."
  },
  "licence": "BSD-3-Clause",
  "home": "https://github.com/golang/go",

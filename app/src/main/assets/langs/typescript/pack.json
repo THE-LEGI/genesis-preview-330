@@ -3,8 +3,8 @@
  "name": "TypeScript",
  "engine": "TypeScript 6.0.3",
  "about": {
-  "en": "JavaScript with types. For web pages and larger programs.",
-  "de": "JavaScript mit Typen. Für Webseiten und größere Programme."
+  "en": "JavaScript with types, for larger programs.",
+  "de": "JavaScript mit Typen, für größere Programme."
  },
  "licence": "Apache-2.0 · node-inspect-extracted: MIT",
  "home": "https://github.com/microsoft/TypeScript",

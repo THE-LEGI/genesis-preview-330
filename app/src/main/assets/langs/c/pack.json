@@ -3,8 +3,8 @@
  "name": "C",
  "engine": "Clang 22, C17",
  "about": {
-  "en": "Close to the machine. It runs devices and systems.",
-  "de": "Nah an der Maschine. Damit laufen Geräte und Systeme."
+  "en": "Close to the machine: devices and systems.",
+  "de": "Nah an der Maschine: Geräte und Systeme."
  },
  "licence": "Apache-2.0 + LLVM Exception",
  "home": "https://github.com/YoWASP/clang",

@@ -3,8 +3,8 @@
  "name": "Python",
  "engine": "CPython 3.14.2, Pyodide 314.0.8",
  "about": {
-  "en": "For almost everything: text, numbers, data, small helpers.",
-  "de": "Für fast alles: Texte, Zahlen, Daten, kleine Helfer."
+  "en": "For almost everything: text, numbers, data.",
+  "de": "Für fast alles: Texte, Zahlen, Daten."
  },
  "licence": "MPL-2.0 · Python: PSF-2.0",
  "home": "https://github.com/pyodide/pyodide",
