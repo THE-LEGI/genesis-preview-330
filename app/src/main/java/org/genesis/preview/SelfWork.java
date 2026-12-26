@@ -94,10 +94,8 @@ final class SelfWork {
     /** The owner ended her in Android's own list of active apps. She waits until Gen is opened. */
     static void halted(Context c) { prefs(c).edit().putBoolean("halted", true).apply(); }
     /** The owner opened Gen: what only the window can change is asked anew. */
-    static void opened(Context c) {
-        prefs(c).edit().remove("halted").remove("sealed").remove("study_off").apply();
-        look(c, false); changed(c);
-    }
+    static void opened(Context c) { anew(c); look(c, false); changed(c); }
+    private static void anew(Context c) { prefs(c).edit().remove("halted").remove("sealed").remove("study_off").apply(); }
 
     // ---- the window of Gen ----
 
@@ -110,7 +108,7 @@ final class SelfWork {
     /** The owner often comes back after a moment. So long she leaves the model and what it has read as they are. */
     static final long SETTLE = 90_000L;
     /** The window goes behind other apps, her data is open and nothing is going on in it. Call it while the window is still visible; then Android allows the service. */
-    static void lend(Context c) { if (!on(c)) return; lent = android.os.SystemClock.elapsedRealtime(); look(c, true); changed(c); }
+    static void lend(Context c) { if (!on(c)) return; lent = android.os.SystemClock.elapsedRealtime(); anew(c); look(c, true); changed(c); }
     /** The owner is back. Does not wait; before the window uses the model it calls handOver. */
     static void takeBack() { if (lent == 0) return; lent = 0; halt(); }
     /** The window is closed for good. A run that is going on simply goes on. */
