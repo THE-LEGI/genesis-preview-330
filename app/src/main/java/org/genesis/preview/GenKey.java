@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.view.Gravity;
 import android.widget.TextView;
 
 /**
@@ -42,6 +43,12 @@ final class GenKey extends TextView {
 
     @Override public int getCompoundPaddingLeft() { return super.getCompoundPaddingLeft() + (sign > 0 && !alone ? Math.round(getResources().getDisplayMetrics().density * 26f) : 0); }
 
+    /** Update 78: in a wide key with a word in the middle the sign stands beside its word and not alone at the edge. */
+    private float beside() {
+        if ((getGravity() & Gravity.HORIZONTAL_GRAVITY_MASK) != Gravity.CENTER_HORIZONTAL || getLayout() == null || getLayout().getLineCount() != 1) return 0f;
+        return Math.max(0f, (getWidth() - getCompoundPaddingLeft() - getCompoundPaddingRight() - getLayout().getLineWidth(0)) / 2f);
+    }
+
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
         if (sign <= 0) return;
@@ -49,7 +56,7 @@ final class GenKey extends TextView {
         float s = size(); int colour = getCurrentTextColor();
         c.save();
         if (alone) c.translate(getScrollX() + (getWidth() - s) / 2f, getScrollY() + (getHeight() - s) / 2f);
-        else c.translate(getScrollX() + super.getCompoundPaddingLeft(), getScrollY() + (getHeight() - s) / 2f);
+        else c.translate(getScrollX() + super.getCompoundPaddingLeft() + beside(), getScrollY() + (getHeight() - s) / 2f);
         GenIcon.draw(c, sign - 1, colour, s, s, 0f, paint, path, box);
         c.restore();
     }

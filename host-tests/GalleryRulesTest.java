@@ -3,6 +3,7 @@ package org.genesis.preview;
 /** Update 67: the gallery's small decisions. */
 public final class GalleryRulesTest {
     static int n;
+    private static boolean finds(String query, String words) { return GalleryRules.finds(GalleryRules.asked(query), words); }
     static void ok(boolean c, String name) { if (!c) throw new AssertionError(name); n++; }
     public static void main(String[] args) {
         ok(GalleryRules.shows(GalleryRules.ALL, true) && GalleryRules.shows(GalleryRules.ALL, false), "All shows pictures and videos");
@@ -13,6 +14,14 @@ public final class GalleryRulesTest {
         ok(GalleryRules.sample(4000, 3000, 2048) == 1 && GalleryRules.sample(8000, 6000, 2048) == 2 && GalleryRules.sample(12000, 9000, 2048) == 4 && GalleryRules.sample(800, 600, 2048) == 1, "big pictures are read smaller");
         ok(GalleryRules.hold(500f, 1000f, 400f) == 300f && GalleryRules.hold(-500f, 1000f, 400f) == -300f && GalleryRules.hold(80f, 300f, 400f) == 0f && GalleryRules.hold(100f, 1000f, 400f) == 100f, "a zoomed picture leaves no gap");
         ok(GalleryRules.step(0, -1, 10) == 0 && GalleryRules.step(9, 1, 10) == 9 && GalleryRules.step(4, 1, 10) == 5, "next and previous stay inside the list");
+        String snow = GalleryRules.words("IMG_20251225_101500.jpg", "Camera", false, 2025, 12, 25), film = GalleryRules.words("clip.mp4", "Berlin März", true, 2024, 3, 7), odd = GalleryRules.words(null, null, false, 2020, 1, 1);
+        ok(finds("", snow) && finds(null, snow) && finds("   ", film), "an empty search finds everything");
+        ok(finds("dezember 2025", snow) && finds("December", snow) && finds("25.12.2025", snow) && finds("2025-12-25", snow) && finds("camera foto", snow), "the day, the month in both languages, the album and the kind are found: " + snow);
+        ok(finds("berlin video", film) && finds("7.3.2024", film) && finds("07.03.2024", film) && finds("März", film) && finds("maerz", film), "a video of an album, days with and without zeros");
+        ok(!finds("november", snow) && !finds("camera video", snow) && !finds("x", null) && finds("januar", odd), "every word must fit; a missing name is no fault");
+        ok(GalleryRules.turn(-400, 1000, 0, 900) == 1 && GalleryRules.turn(400, 1000, 0, 900) == -1 && GalleryRules.turn(-200, 1000, 0, 900) == 0, "a picture pushed by a third goes on, otherwise it slides back");
+        ok(GalleryRules.turn(-60, 1000, -1500, 900) == 1 && GalleryRules.turn(60, 1000, 1500, 900) == -1 && GalleryRules.turn(0, 1000, -1500, 900) == 1, "a quick swipe is enough");
+        ok(GalleryRules.turn(-500, 1000, 1500, 900) == 0, "pushed one way and thrown back: it stays");
         order();
         System.out.println("PASS gallery rules " + n + " checks");
     }
