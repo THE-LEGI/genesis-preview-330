@@ -151,6 +151,11 @@ def has_books(core=None):
     return bool(_files(folder(core)))
 
 
+def instead(core, text):
+    """Whether a book may answer "look up …" while web access is off. Who names the web wants the web."""
+    return not re.search(r'(?i)\b(?:web|internet|interent|online|netz|goog\w+|research\w*|recherch\w*)\b', str(text or '')) and has_books(core) and wanted(text)
+
+
 # ---- when she looks into a book -----------------------------------------------------------------------------------------
 
 _OWN = re.compile(r"(?i:\b(?:mein\w{0,2}|mir|mich|uns|unse?re?[nmrs]?|my|mine|myself|our|ours)\b)|\b(?:Ich|ich|wir|Wir|I|I'm|we|We|me|us)\b")
@@ -158,7 +163,7 @@ _HERS = re.compile(r'(?i)\b(?:du|dich|dir|dein\w{0,2}|deiner|euch|euer|eure\w?|y
 # "How do I …", "what can I do about …": the person means everybody.
 _HOW_TO = re.compile(r"(?i)^\W*(?:wie (?:kann|könnte|soll|sollte|muss|mache?|repariere?|tausche?|wechsle|wechsele|reinige|öffne|koche|backe|bekomme|kriege|baue|berechne|messe|erkenne|lerne|pflanze|pflege|entferne) ich|was (?:kann|soll|muss|sollte) ich (?:tun|machen|bei|gegen)|was hilft|woran erkenne ich|how (?:do|can|should|could|would) (?:i|we)|what (?:can|should|do) (?:i|we) do|how to)\b")
 _NOW = re.compile(r"(?i)\b(?:heute|gestern|vorgestern|morgen|übermorgen|jetzt|gerade|aktuell\w*|derzeit\w*|momentan\w*|zurzeit|neueste\w*|neuste\w*|neuigkeiten|letzte (?:woche|nacht)|diese[nr]? (?:woche|monat|jahr)|today|tonight|yesterday|tomorrow|now|currently|current|latest|newest|recent\w*|this (?:week|month|year)|at the moment|right now|live(?: |-)?(?:score|ticker|stream)\w*|wetter|weather|nachrichten|news|neues|schlagzeilen|(?:aktien|börsen|wechsel|dollar|euro|bitcoin|gold)[- ]?(?:kurs|preis)\w*|exchange rate|(?:stock|share|bitcoin|gold) price|spielstand)\b")
-_ORDER = re.compile(r"(?i)^\W*(?:schreib\w*|verfass\w*|dichte|mach|mache|erstell\w*|übersetz\w*|rechne|berechne|zeichne|male?|spiel\w?|öffne|starte|stell\w?|erinner\w*|such\w*|google|lade|schick\w*|sende|ruf|programmier\w*|bau|baue|entwirf|plane|korrigier\w*|verbesser\w*|lies|merk\w?|lösch\w*|hör|stopp|fass\w*|formulier\w*|"
+_ORDER = re.compile(r"(?i)^\W*(?:schreib\w*|verfass\w*|dichte|mach|mache|erstell\w*|übersetz\w*|rechne|berechne|check|prüf\w*|schau\w*|guck\w*|look|zeichne|male?|spiel\w?|öffne|starte|stell\w?|erinner\w*|such\w*|google|lade|schick\w*|sende|ruf|programmier\w*|bau|baue|entwirf|plane|korrigier\w*|verbesser\w*|lies|merk\w?|lösch\w*|hör|stopp|fass\w*|formulier\w*|"
                     r"write|compose|make|create|translate|calculate|draw|paint|play|open|start|set|remind|search|look up|download|send|call|code|program|build|design|plan|correct|improve|fix|read|remember|delete|stop|summari[sz]e|generate|rewrite|imagine|pretend|let'?s|lass uns|stell dir)\b")
 _OPINION = re.compile(r"(?i)\b(?:findest|magst|meinst|denkst|glaubst|empfiehlst|empfehl\w*|rätst|soll ich|sollte ich|was ist (?:besser|dein|deine)|lohnt|lieblings\w+|do you (?:like|think|believe|feel|want|prefer|recommend)|should i|would you|favou?rite|recommend|better for me|worth it|witz|joke|gedicht|poem|geschichte erzählen|story)\b")
 _CODE = re.compile(r'```|;\s*$|\{\s*$|^\s*(?:def|class|import|public|function|const|var|let)\s|Traceback \(most recent|\b\w+(?:Error|Exception)\b|=>|::|\b\w+\([^)]*\)\s*[;{]', re.M)

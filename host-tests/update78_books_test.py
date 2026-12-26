@@ -238,12 +238,24 @@ FINDS_EN = (('How tall is the Eiffel Tower?', 'Eiffel Tower', '330 m'), ('What i
 NEVER = ('Wie hoch ist der Turm von Quarlingen?', 'Wer erfand den Zwirbelmotor?', 'Wie funktioniert ein Gravitationsschneebesen?', 'Wer ist Hannelore Pfiffendahl?', 'Wann wurde die Firma Knorzel gegründet?')
 
 
+# How people ask for a look into a book, and what they ask then.
+LOOK = (('Schau mal nach, wie hoch der Eiffelturm ist', 'wie hoch der Eiffelturm ist'), ('Schau in deinen Büchern nach, wie hoch der Eiffelturm ist', 'wie hoch der Eiffelturm ist'), ('Kannst du bitte mal nachschlagen, wann Einstein geboren wurde?', 'wann Einstein geboren wurde?'),
+        ('Finde heraus, wer Faust schrieb', 'wer Faust schrieb'), ('Was steht in deinen Büchern über den Blauwal?', 'den Blauwal?'), ('Was sagt Wikipedia über den Mond?', 'den Mond?'), ('Wie hoch ist der Eiffelturm laut Wikipedia?', 'Wie hoch ist der Eiffelturm?'),
+        ('Sieh nach, ob der Eiffelturm höher als der Kölner Dom ist', 'der Eiffelturm höher als der Kölner Dom ist'), ('Can you look up who invented the light bulb?', 'who invented the light bulb?'), ('Look up the Battle of Hastings', 'the Battle of Hastings'),
+        ('What do your books say about the Nile?', 'the Nile?'), ('Check in your books who wrote Faust', 'who wrote Faust'), ('According to Wikipedia, how tall is the Eiffel Tower?', 'how tall is the Eiffel Tower?'), ('Find out when Mozart was born', 'when Mozart was born'), ('Suche nach dem Eiffelturm', 'dem Eiffelturm'))
+NO_LOOK = ('Look up my notes about Berlin', 'Schau in meinen Notizen nach, wie das Projekt heißt', 'Check this text for mistakes', 'Check my spelling please', 'Schau dir das Bild an', 'Prüfe bitte diesen Satz', 'Kannst du mal schauen?', 'Look at this')
+
+
 def questions():
     section('From a question to the page and the part that answers it')
     import native_bookfind
     for ask, german in (('Who was Ada Lovelace?', False), ('When did Elvis die?', False), ('Where was Napoleon born?', False), ('What was D-Day?', False), ('I am looking for the tallest tower', False), ('Why was the wall built?', False),
                         ('Wer war Ada Lovelace?', True), ('Was ist Photosynthese?', True), ('Wann war die Schlacht bei Waterloo?', True), ('Was war der Wiener Kongress?', True), ('Wann hat Mozart gelebt?', True), ('Wie alt ist die Erde?', True)):
         ok(native_bookfind.Question(ask, '').german == german, 'the language of: ' + ask)
+    for said, core in LOOK:
+        ok(books.wanted(said) and native_bookfind.core_of(said) == core, 'the question in: %s → %s' % (said, native_bookfind.core_of(said)))
+    for said in NO_LOOK:
+        ok(not books.wanted(said), 'no question for a book: ' + said)
     folder = FOLDER / 'one'
     folder.mkdir(exist_ok=True)
     (folder / DE.name).write_bytes(DE.read_bytes())
@@ -255,6 +267,8 @@ def questions():
         ok(all(len(x['text']) >= 80 or len(r['rows']) == 1 for x in r['rows']) and sum(len(x['text']) for x in r['rows']) <= books.ROOM, 'few and full parts')
     for q in NEVER:
         ok(books.look_up(None, q)['rows'] == [], 'nothing about things that do not exist: ' + q)
+    for q, title in (('Schau mal nach, wie hoch der Eiffelturm ist', 'Eiffelturm'), ('Kannst du bitte mal nachschlagen, wann Einstein geboren wurde?', 'Albert Einstein'), ('Finde heraus, wer Faust schrieb', 'Faust'), ('Was steht in deinen Büchern über den Blauwal?', 'Blauwal'), ('Suche nach dem Eiffelturm', 'Eiffelturm')):
+        ok([x['title'].startswith(title) for x in books.look_up(None, q)['rows'][:1]] == [True], 'the same page as for the plain question: ' + q)
     r = books.look_up(None, 'Was ist höher, der Eiffelturm oder der Kölner Dom?')['rows']
     ok({'Eiffelturm', 'Kölner Dom'} <= {x['title'].split(' (')[0].split(' – ')[0] for x in r}, 'a comparison brings a page for each of the two')
     x = books.look_up(None, 'Wie hoch ist der Eiffelturm?')['rows'][0]
@@ -317,10 +331,14 @@ def chat():
     ok('error' not in call('create', password=pw, confirm=pw), 'a new installation')
     b.set_language('de')
     ok(call('book_answer', text='Wie hoch ist der Eiffelturm?') == {'wanted': False}, 'no book, no answer')
+    b._core.put_setting('online', '0')
+    ok('error' in call('ask', text='Suche nach dem Eiffelturm'), 'and a search still says that the web is off')
     ok(call('books_folder', folder=str(folder))['books'] >= 1 and 'error' in call('books_folder', folder='relative/x'), 'the app says where the books are')
     b._core.put_setting('online', '0')
     ok(not b._core.online_enabled(), 'she has no web access here: the books do not need it')
     ok(call('book_answer', text='Wie geht es dir?') == {'wanted': False}, 'small talk stays with her')
+    ok(call('ask', text='Suche nach dem Eiffelturm').get('needs_model') and '330 m' in call('book_answer', text='Suche nach dem Eiffelturm')['synthesis_prompt'], 'without the web "look it up" goes to the book')
+    ok('error' in call('ask', text='Suche im Internet nach dem Eiffelturm') and 'error' in call('ask', text='Google den Eiffelturm'), 'who names the web hears that it is off')
     r = call('book_answer', text='Wie hoch ist der Eiffelturm?')
     ok(r['wanted'] and '330 m' in r['synthesis_prompt'] and 'Wie hoch ist der Eiffelturm?' in r['synthesis_prompt'] and len(r['synthesis_prompt']) < 7000, 'the question with the parts of the book')
     ok(r['origin'] == 'GENESIS offline knowledge · Wikipedia, Stand August 2025 · 1 page · without internet', r['origin'])

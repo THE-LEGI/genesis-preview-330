@@ -121,17 +121,30 @@ _YEAR = re.compile(r'\b(?:1\d{3}|20\d\d|\d{1,2}\. (?:Jan|Feb|Mär|Apr|Mai|Jun|Ju
 # What stands in front of a question and says nothing about it.
 _FRONT = re.compile(r'''(?ix)^\W*(?:(?:hey|hi|hallo|ok(?:ay)?|gen|genesis|und|also|so|and|well|now|please|bitte|danke|thanks|sag(?:\ mal)?|say)\b[\s,.!:]*)*
  (?:(?:kannst|könntest|würdest)\ du\ (?:mir\ |uns\ )?(?:bitte\ |mal\ |kurz\ |genau\ |vielleicht\ )*(?:etwas\ |was\ |mehr\ )?(?:über|zu|von)\ (?=.*(?:sagen|erzählen|erklären|verraten)\W*$)
- |(?:kannst|könntest|würdest)\ du\ (?:mir\ |uns\ )?(?:bitte\ |mal\ |kurz\ |genau\ |vielleicht\ )*(?:(?:sagen|erklären|erzählen|verraten|beschreiben)\b,?\s*)?
+ |(?:kannst|könntest|würdest)\ du\ (?:mir\ |uns\ )?(?:bitte\ |mal\ |kurz\ |genau\ |vielleicht\ )*(?:(?:sagen|erklären|erzählen|verraten|beschreiben|nachsehen|nachschauen|nachschlagen|nachgucken|herausfinden|prüfen|schauen|gucken|sehen)\b,?\s*(?:ob\ )?)?
+ |(?:(?:schau|guck|sieh|seh|schlag)e?(?:\ (?:doch|bitte|mal|kurz|schnell|eben|einmal))*(?:\ nach)?|finde?(?:\ (?:bitte|mal))*\ (?:heraus|raus))\W+(?=(?:ob|wer|was|wann|wo\w{0,5}|wie\w{0,3}|warum|weshalb|welche\w?|wem|wen|wessen|in\ welche\w|seit\ wann)\b)(?:ob\ )?
+ |such(?:e)?\ (?:bitte\ |mal\ )*nach\ |(?:please\ )?search\ for\ 
+ |(?:(?:can|could|would|will)\ you\ (?:please\ |kindly\ |quickly\ )?|please\ )?(?:look\ up|check|find\ out|look|see)(?:\ for\ (?:me|us))?\W+(?=(?:if|whether|who|what|when|where|which|why|how|whose|whom|in\ which|since\ when)\b)(?:(?:if|whether)\ )?
+ |(?:(?:can|could|would|will)\ you\ (?:please\ |kindly\ |quickly\ )?|please\ )?look\ (?:up|into)\ 
  |(?:sag|erklär|erkläre|erzähl|erzähle|nenn|nenne|beschreib|beschreibe|verrat|zeig|zeige)\ (?:mir\ |uns\ |doch\ )*(?:bitte\ |mal\ |kurz\ |genau\ |doch\ )*(?:etwas\ |was\ |mehr\ |alles\ )?(?:über\ |zu\ |von\ |vom\ |zum\ )?
  |(?:was|wie\ viel)\ weißt\ du\ (?:alles\ |so\ )?(?:über|zu|von)\ |weißt\ du(?:\ vielleicht|\ zufällig|\ eigentlich)?,?\s+
  |ich\ (?:möchte|will|würde|wüsste|muss)\ (?:gern(?:e)?\ |mal\ |bitte\ )*(?:wissen|etwas\ über|mehr\ über|alles\ über),?\s*|ich\ (?:frage\ mich|suche\ informationen\ (?:über|zu)),?\s*|mich\ interessiert,?\s*
  |(?:can|could|would|will)\ you\ (?:please\ |kindly\ )?(?:tell\ (?:me|us)|explain|describe|say)\ (?:to\ (?:me|us)\ )?(?:please\ )?(?:something\ |more\ |a\ bit\ |all\ )?(?:about\ )?
  |(?:please\ )?(?:tell|give|show)\ (?:me|us)\ (?:please\ )?(?:something\ |more\ |a\ bit\ |everything\ |all\ |information\ |facts\ |some\ facts\ )*(?:about\ |on\ )?|(?:explain|describe|define)\ (?:to\ (?:me|us)\ |me\ )?
  |what\ do\ you\ know\ about\ |do\ you\ (?:happen\ to\ )?know,?\s+|i(?:'d|\ would)\ (?:like|love)\ to\ know,?\s*(?:more\ about\ |about\ )?|i\ (?:want|need)\ to\ know,?\s*(?:about\ )?|i\ wonder,?\s*)?''')
+# "Schau in deinen Büchern nach, …", "What does Wikipedia say about …": the book is only named, it is not what is asked for.
+_BOOK = r'(?:(?:deine[nmr]?|meinen?|unseren?|your|my|our) (?:offline[- ]?)?(?:bücher|büchern|buch|lexikon|lexika|books|encyclop\w+)|(?:der |die |the )?(?:deutschen? |englischen? |german |english )?wikipedia)'
+_TOLD = re.compile(r'(?i)^\W*(?:was (?:(?:steht|findest du|findet man) (?:in|bei)|sagt|sagen|schreibt|schreiben|weiß|wissen) ' + _BOOK + r'|what (?:does|do) ' + _BOOK + r' (?:say|know|write|tell (?:me|us))|what (?:is|can you find|do you find) (?:there )?in ' + _BOOK + r') (?:über|zu|zum|zur|von|about|on) ')
+_SHELF = re.compile(r'(?i),?\s*(?<!\w)(?:(?:laut|according to) ' + _BOOK + r'|(?:in|aus|from) (?:deine[nm]|meinen|unseren|your|my|our) (?:offline[- ]?)?(?:büchern|buch|lexikon|lexika|books|encyclop\w+))(?!\w),?')
+
+
 def core_of(text):
-    """The question itself: without "Can you tell me …" in front."""
+    """The question itself: without "Can you tell me …" or "Look in your books …" in front."""
     text = ' '.join(str(text or '').split())
-    return _FRONT.sub('', text, count=1).strip(' ,:') or text
+    said = _TOLD.sub('', text, count=1)
+    if _SHELF.search(said):
+        said = re.sub(r' (?=[?!.,])', '', ' '.join(_SHELF.sub(' ', said).split()))
+    return _FRONT.sub('', said, count=1).strip(' ,:') or text
 
 
 _stem_cache = {}

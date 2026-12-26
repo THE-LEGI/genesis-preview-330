@@ -467,7 +467,9 @@ def _research_route(text):
         try:action=('search',research.query_text(_core,text))
         except ValueError:return None
     if not action:return None
-    if not _core.online_enabled():raise ValueError('Web research is disabled. Tap Web off to enable it, then retry.')
+    if not _core.online_enabled():
+        if action[0]=='search' and _books().instead(_core,text):return None     # Update 78: "look up …" without the web: a book on the card may know it
+        raise ValueError('Web research is disabled. Tap Web off to enable it, then retry.')
     mode,topic=action
     topic=_core.web_url120(topic,owner=True) if mode=='read' else research.query_text(_core,topic)
     return {'research_action':mode,'research_topic':topic}
