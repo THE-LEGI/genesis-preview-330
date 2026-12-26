@@ -62,8 +62,10 @@ final class PageAnswer{
         final JSONObject seen=checked(h,text,plan.optString("topic"),prompt,form,local);
         if(seen.optBoolean("nothing"))return null;
         if(seen.has("error")||seen.optString("answer").trim().isEmpty())return passages;       // nothing of what she wrote stands in the book
-        local.put("answer",seen.getString("answer")).put("origin",origin+" · written by the local model, checked against the book");
-        if(seen.has("problem"))local.put("problem",seen.getString("problem"));
-        return local;
+        // A new object without the marks of the model: the chat keeps it as an answer from the book, not as one from her memory.
+        final JSONObject told=new JSONObject().put("answer",seen.getString("answer")).put("origin",origin+" · written by the local model, checked against the book");
+        if(local.optBoolean("stopped"))told.put("stopped",true);
+        if(seen.has("problem"))told.put("problem",seen.getString("problem"));
+        return told;
     }
 }

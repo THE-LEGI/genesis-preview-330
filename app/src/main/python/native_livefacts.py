@@ -136,7 +136,7 @@ class Money:
             if 'coin' not in got:
                 return {'requests': [ask('coin', COIN + coin + '-' + money + '/spot', 60)]}
             data = got['coin'].get('data') if isinstance(got['coin'], dict) else None
-            price = _num(data.get('amount'), 1e-9, 1e12) if isinstance(data, dict) and data.get('base') == coin and data.get('currency') == money else None
+            price = _num(data.get('amount'), 1e-9, 1e12) if isinstance(data, dict) and data.get('base', coin) == coin and data.get('currency') == money else None
             if price is None:
                 return None
             name, amount = _COINS[coin][1], job['amount']

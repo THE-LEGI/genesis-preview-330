@@ -73,7 +73,7 @@ public final class PageAnswerTest {
 
         p = new Play().core(PLAN).core("{'answer':'330 m [1]\\n\\nSources: …','cited':[1]}").model("{'answer':'330 m [1]','native_model':true,'model_name':'Q'}");
         JSONObject r = PageAnswer.book(p, "How tall?");
-        check(r.optString("answer").startsWith("330 m [1]") && r.optBoolean("native_model") && r.optString("origin").equals("O · written by the local model, checked against the book"), "an answer from a book with its source");
+        check(r.optString("answer").startsWith("330 m [1]") && !r.has("native_model") && r.optString("origin").equals("O · written by the local model, checked against the book"), "an answer from a book with its source, kept as that and not as one from her memory");
         check(p.asked.toString().equals("[book_answer, research_synthesis]") && "book: X".equals(p.data.get(1).optString("topic")) && "How tall?".equals(p.data.get(1).optString("text")), "the check gets the same question");
 
         p = new Play().core("{'wanted':true,'titles_prompt':'T'}").core(PLAN).core("{'answer':'Mars [1]'}").model("{'answer':'Mars [1]'}");

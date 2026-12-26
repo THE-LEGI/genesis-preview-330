@@ -323,6 +323,8 @@ def chat():
     out = call('research_synthesis', text='Wie hoch ist der Eiffelturm?', topic=r['topic'], answer='Der Eiffelturm ist 330 Meter hoch [1].')
     ok('330 Meter hoch' in out['answer'] and 'https://de.wikipedia.org/wiki/Eiffelturm' in out['answer'] and out['cited'] == [1], 'her answer with its source: ' + str(out))
     ok(out['answer'].count('https://') == 1, 'one page of the book is named once: ' + out['answer'])
+    kept = call('record_chat', text='Wie hoch ist der Eiffelturm?', answer=out['answer'], kind='tool', tool_origin=r['origin'], stopped=False, model='', runtime=None, problem='')
+    ok('GENESIS offline knowledge · ' in kept['history'][-1]['origin'], 'the main window sees that the answer came from a book: ' + kept['history'][-1]['origin'])
     r = call('book_answer', text='Wie hoch ist der Eiffelturm?')
     out = call('research_synthesis', text='Wie hoch ist der Eiffelturm?', topic=r['topic'], answer='Der Eiffelturm ist 512 Meter hoch [1].')
     ok('512' not in out.get('answer', '') and (out.get('again') or out.get('nothing')), 'a figure that stands nowhere never reaches the owner: ' + str(out)[:200])

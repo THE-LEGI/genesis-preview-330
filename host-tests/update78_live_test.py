@@ -603,6 +603,9 @@ def money():
     out = says('Dollarkurs', 'Frankfurter / Coinbase antwortet gerade nicht, deshalb habe ich keine genauen Zahlen.', net=samples.Net(NOW, down=['api.frankfurter.dev']))
     ok(out['failed'] and out['search'] and not re.search(r'\d', out['answer']), 'no number when the service is silent')
     ok(ask('Was sind 5 Rubel?', net=samples.Net(NOW, body={'api.frankfurter.dev': []}))['failed'], 'no rate: no number')
+    pair = lambda **row: samples.Net(NOW, body={'/v2/prices/BTC-EUR/spot': {'data': row}})
+    ok('89.765' in ask('Wie steht der Bitcoin?', net=pair(amount='89765.43', currency='EUR'))['answer'], 'a price without the name of the coin: the address has named it')
+    ok(ask('Wie steht der Bitcoin?', net=pair(amount='89765.43', base='ETH', currency='EUR')).get('failed') and ask('Wie steht der Bitcoin?', net=pair(amount='89765.43', base='BTC', currency='USD')).get('failed'), 'the price of another coin or in other money is no answer')
 
 
 def holidays():
@@ -786,7 +789,10 @@ def bridge():
     ok(last['origin'] == 'Local tool · GENESIS live data · Open-Meteo', 'it stands in the chat with its origin: %s' % last['origin'])
     turn = {'incomplete': False, 'problem': '', 'question': 'Wetter morgen', 'answer': last['answer'], 'origin': last['origin']}
     ok(b._context_eligible(turn) and not b._context_eligible({**turn, 'answer': 'x' * 901}), 'a short answer helps with the next question, a long list does not')
+    can = call('ask', text='Was kannst du?')['answer']
+    ok('Genaue Live-Daten direkt bei der Quelle' in can and 'noch ist keins geladen: Gedächtnis → Offline-Wissen' in can and 'Web an sein' not in can, 'she names both abilities: %s' % can[:900])
     b._core.put_setting('online', '0')
+    ok('dafür muss das Web an sein' in call('ask', text='Was kannst du?')['answer'], 'and says that the web is off')
     out = call('live_ask', text='Wetter in Köln', online=True)
     ok('requests' not in out and 'Webzugriff ist aus' in out['answer'], 'web access off in the settings: no address, whatever the app says')
     ok(call('live_ask', text='Wie viel Zucker hat Nutella?', online=True) == {'wanted': True} and 'Tage' in call('live_ask', text='Wie viele Tage bis Weihnachten?', online=True)['answer'], 'a book may know the first, the phone the second')

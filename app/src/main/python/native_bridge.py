@@ -373,9 +373,13 @@ def _self_report(kind,c,de):
             'I read a page when you send me its link. For bigger questions give me a task: "Task: …". '
             'Before every search I show you what is sent, and you can watch and stop. I do not sign in anywhere, pay for anything or get around a website\'s protections.')
     if kind=='capabilities':
+        try:shelf=_books().has_books(_core)
+        except Exception:shelf=False
         if de:return ('Das kann ich im Moment auf diesem Handy:\n'
             '- Mit dir sprechen und nachdenken, mit meinem eigenen Sprachmodell direkt auf dem Handy'+('' if model else ' (dafür fehlt noch eine Modelldatei)')+'.\n'
             '- Selbst im Web suchen, die besten Seiten lesen und mit Quellen antworten'+('' if on else ' (das Web ist gerade aus)')+'.\n'
+            '- Genaue Live-Daten direkt bei der Quelle nachschlagen: Wetter, Kurse, Feiertage, Fußball, Nachrichten, Lebensmittel und Erdbeben'+('' if on else ' (dafür muss das Web an sein)')+'.\n'
+            '- Fakten ohne Internet in Büchern auf der Speicherkarte nachschlagen, zum Beispiel in der Wikipedia'+('' if shelf else ' (noch ist keins geladen: Gedächtnis → Offline-Wissen)')+'.\n'
             '- Eine Aufgabe bearbeiten: mehrere Suchen, ein Bericht, den ich behalte („Aufgabe: …“).\n'
             '- Eine Website lesen, die du mir schickst, und ihre Bilder, Videos und Töne zeigen; frei angebotene Dateien lade ich herunter.\n'
             '- Mir Dinge merken und wiederfinden: Notizen, Fakten, frühere Berichte.\n'
@@ -390,6 +394,8 @@ def _self_report(kind,c,de):
         return ('This is what I can do on this phone right now:\n'
             '- Talk and think with my own language model, directly on the phone'+('' if model else ' (a model file is still missing for that)')+'.\n'
             '- Search the web myself, read the best pages and answer with sources'+('' if on else ' (web access is off at the moment)')+'.\n'
+            '- Look up exact live data at the source: weather, rates, holidays, football, news, food and earthquakes'+('' if on else ' (web access must be on for it)')+'.\n'
+            '- Look facts up without the internet in books on the memory card, for example in Wikipedia'+('' if shelf else ' (none is loaded yet: Memory → Offline knowledge)')+'.\n'
             '- Work on a task: several searches and one report that I keep ("Task: …").\n'
             '- Read a website you send me and show its pictures, videos and sounds; I download files that are offered freely.\n'
             '- Remember things and find them again: notes, facts, earlier reports.\n'
