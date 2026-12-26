@@ -10,6 +10,7 @@
 #include <llama.h>
 #include <ggml-cpu.h>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -38,8 +39,20 @@ std::mutex grammar_mutex; std::string pending_grammar; thread_local std::string 
 struct Once { uint32_t seed = 0; bool gentle = false; };
 Once pending_once; thread_local Once active_once;
 // Update 78: how sure the model was of the words of its last answer, from its own raw scores (before temperature and answer form change them).
-struct Sureness { double sum = 0, first = 0, lowest = 0, lead = 0; int n = 0; };
+// The fact usually stands in the first sentence; what follows is trimming and always less certain. So that sentence is also counted by itself (head).
+struct Sureness { double sum = 0, first = 0, lowest = 0, lead = 0, head_sum = 0, head_lowest = 0; int n = 0, head = 0; bool head_over = false; };
 Sureness last_sureness;                 // guarded by engine_mutex, like the chat slot
+// Is the first sentence of s (from its byte `from` on) over when a piece beginning with `next` follows? "St. Petersburg", "U.S. state" and "3. Oktober" do not end one.
+bool sentence_over(const std::string &s, size_t from, char next) {
+    if (next != ' ' && next != '\n') return false;
+    size_t e = s.size();
+    while (e > from && (s[e - 1] == '*' || s[e - 1] == '"' || s[e - 1] == '_' || s[e - 1] == ')')) --e;
+    if (e < from + 12) return false;
+    if (s[e - 1] != '.' && s[e - 1] != '!' && s[e - 1] != '?') return next == '\n';
+    size_t run = 0;
+    while (e - 1 - run > from) { const unsigned char c = static_cast<unsigned char>(s[e - 2 - run]); if (c < 0x80 && !std::isalnum(c)) break; ++run; }
+    return run == 0 || run >= 3;
+}
 std::mutex engine_mutex;
 std::once_flag backend;
 struct Deadline { Clock::time_point end; };
@@ -351,7 +364,7 @@ std::string generate(const std::string &path, const std::string &question, const
         }
         return true;
     };
-    Sureness sure;
+    Sureness sure; size_t answer_from = 0;
     while (generated < max_new) {
         soft_require(!cancelled.load(), "Cancelled.");
         if (stopped(&active_deadline)) { finish = 5; break; }
@@ -370,13 +383,15 @@ std::string generate(const std::string &path, const std::string &question, const
             const double norm = std::log(all), own = static_cast<double>(score[token] - top) - norm;
             if (sure.n == 0) sure.first = norm + spread / all;
             sure.sum += own; sure.lowest = std::min(sure.lowest, own); sure.lead += static_cast<double>(top - second); ++sure.n;
+            if (!sure.head_over && n > 0 && sentence_over(out, answer_from, piece[0])) sure.head_over = true;
+            if (!sure.head_over) { sure.head_sum += own; sure.head_lowest = std::min(sure.head_lowest, own); ++sure.head; }
         }
         if (out.size() + static_cast<size_t>(n) > 64000) { finish = 7; break; }
         scan = out.size() > 8 ? out.size() - 8 : 0;
         out.append(piece, static_cast<size_t>(n)); ++generated;
         // Reasoning detection: "<think>" opens, "</think>" closes (only the first block counts).
         if (!reasoning_seen && out.find("<think>", scan) != std::string::npos) { reasoning_seen = true; in_reasoning = true; }
-        if (in_reasoning && out.find("</think>", scan) != std::string::npos) { in_reasoning = false; sure = {}; }     // only the answer counts
+        if (in_reasoning && out.find("</think>", scan) != std::string::npos) { in_reasoning = false; sure = {}; answer_from = out.size(); }     // only the answer counts
         else if (!reasoning_seen && out.find("</think>", scan) != std::string::npos) { reasoning_seen = true; reasoning_tokens += answer_tokens; answer_tokens = 0; }
         if (in_reasoning) ++reasoning_tokens; else ++answer_tokens;
         const long now = elapsed();
@@ -387,7 +402,7 @@ std::string generate(const std::string &path, const std::string &question, const
             const std::string close = "\n</think>\n\n";
             auto extra = tokenize(vocab, close, false);
             if (static_cast<int>(pos) + static_cast<int>(extra.size()) + 2 >= n_ctx) { finish = 4; break; }
-            out += close; in_reasoning = false; sure = {};
+            out += close; in_reasoning = false; sure = {}; answer_from = out.size();
             if (!feed(extra)) { finish = stopped(&active_deadline) ? 5 : 6; break; }
         }
         if (!in_reasoning && answer_tokens >= answer_budget) { finish = 4; break; }
@@ -487,8 +502,10 @@ extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_setNext(JN
 extern "C" JNIEXPORT jfloatArray JNICALL Java_org_genesis_preview_NativeChat_sureness(JNIEnv *env, jclass) {
     Sureness s; { std::lock_guard<std::mutex> serial(engine_mutex); s = last_sureness; }
     if (s.n < 1) return nullptr;
-    const jfloat v[5] = {static_cast<jfloat>(s.sum / s.n), static_cast<jfloat>(s.first), static_cast<jfloat>(s.lowest), static_cast<jfloat>(s.lead / s.n), static_cast<jfloat>(s.n)};
-    auto a = env->NewFloatArray(5); if (a) env->SetFloatArrayRegion(a, 0, 5, v); return a;
+    const double head = s.head ? s.head_sum / s.head : s.sum / s.n;
+    const jfloat v[8] = {static_cast<jfloat>(s.sum / s.n), static_cast<jfloat>(s.first), static_cast<jfloat>(s.lowest), static_cast<jfloat>(s.lead / s.n), static_cast<jfloat>(s.n),
+                         static_cast<jfloat>(head), static_cast<jfloat>(s.head ? s.head_lowest : s.lowest), static_cast<jfloat>(s.head ? s.head : s.n)};
+    auto a = env->NewFloatArray(8); if (a) env->SetFloatArrayRegion(a, 0, 8, v); return a;
 }
 extern "C" JNIEXPORT jint JNICALL Java_org_genesis_preview_NativeChat_grammarRuns(JNIEnv *, jclass) { return grammar_runs.load(); }
 extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_release(JNIEnv *, jclass) {

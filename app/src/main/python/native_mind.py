@@ -255,16 +255,19 @@ def choose(core, m, thoughts, now=None, least=IGNITION):
 def _brief(row, now):
     s, key, t, value = row
     why = 'must' if t.get('must') else max(PARTS, key=lambda k: WEIGHTS[k] * float(value[k] or 0.0))
-    return {'key': key, 'en': t.get('en', ''), 'de': t.get('de', ''), 'why': why, 'need': t.get('drive') if why == 'drive' else '', 'score': round(s, 3), 't': now, 'data': t.get('data')}
+    return {'key': key, 'en': t.get('en', ''), 'de': t.get('de', ''), 'why': why, 'need': t.get('drive') if why == 'drive' else '', 'score': round(s, 3), 't': now, 'data': t.get('data'), 'be': list(t.get('be') or ())[:2]}
 
 
 def why_words(focus, german=False):
     """The reason in words, from the part that really decided."""
     if not focus:
         return ''
+    own = focus['be'][1 if german else 0] if len(focus.get('be') or ()) == 2 else ''
     if focus.get('why') == 'drive' and focus.get('need') in NEEDS:
         name = NEEDS[focus['need']][1 if german else 0]
-        return ('mein stärkstes Bedürfnis gerade: ' if german else 'my strongest need right now: ') + (name if german else name[0].lower() + name[1:])
+        return (own + '; ' if own else '') + ('mein stärkstes Bedürfnis gerade: ' if german else 'my strongest need right now: ') + (name if german else name[0].lower() + name[1:])
+    if own and focus.get('why') != 'must':
+        return own
     return WHY.get(focus.get('why'), ('', ''))[1 if german else 0]
 
 
@@ -423,7 +426,9 @@ def thought_line(m, german=False):
 
 
 def think(core, m, text_en, text_de, kind='', now=None):
-    """Keeps one line of her inner voice, for her page and for the evening."""
+    """Keeps one line of her inner voice, for her page and for the evening. The same thought of her own is not written down twice."""
+    if kind == 'own' and any(x.get('k') == 'own' and x.get('en') == str(text_en)[:400] for x in log(core, 'thought', 60)):
+        return
     if text_en or text_de:
         remember(core, 'thought', {'en': str(text_en)[:400], 'de': str(text_de)[:400], 'k': kind}, now)
 
@@ -493,3 +498,39 @@ def show(core, m, working=False, german=False, now=None):
         'days': max(1, (now - m['born']) // 86400 + 1),
         'surprises': [{'text': x.get(k, ''), 'when': ago(now - x['t'], german)} for x in log(core, 'surprise', 5) if x.get(k)],
     }
+
+
+# ---- how sure she is of an answer -------------------------------------------------------------------------------------
+
+# How likely an answer about a fact is right: 1 / (1 + e^-(a + b*average + c*lowest)), from the certainty of the words of its first sentence.
+# Measured on 343 questions with known answers in the real engine: Qwen3 1.7B had 74 % right, 4B 86 %. Below 0.75 the small one answered 54 % right,
+# above it 87 %. In German both were surer than they were right, so German counts half a step less.
+SURE = {'small': (2.08, 3.05, 0.77), 'large': (2.77, 5.45, 0.84)}
+GERMAN_LESS = 0.5
+_GERMAN = re.compile(r"(?i)\b(?:wer|wann|wo|wie|welche\w*|der|die|das|ist|hat|wurde|von|nicht|und)\b")
+_LEAD = re.compile(r"(?i)^\W*(?:(?:and|so|ok|okay|hey|gen|please|und|also|bitte|sag mal|weißt du|do you know|can you tell me|could you tell me|kannst du mir sagen|sag mir|tell me)\b[\s,]*)+")
+_FACT = re.compile(r"(?i)^\W*(?:who|whom|whose|when|where|which|what(?:'s| is| was| are| were| year| does| did)|how (?:many|much|old|tall|high|long|big|far|deep|heavy|fast)|in which|on which|at what|"
+                   r"wer|wem|wen|wessen|wann|wo|woher|wohin|welche\w*|in welche\w*|was (?:ist|war|sind|waren|bedeutet|heißt)|wie (?:viele?|alt|hoch|groß|lang|weit|tief|schwer|schnell|heißt|hieß)|ist es wahr|stimmt es|is it true)\b")
+_NOT_FACT = re.compile(r"(?i)\b(?:you|your|yourself|me|my|we|our|should|would you|do you think|best|favou?rite|better|du|dein\w*|dir|dich|ich|mein\w*|mir|mich|wir|unser\w*|sollte|findest|meinst|beste\w*|lieblings\w*|besser)\b")
+_GRAVE = re.compile(r"(?i)\b(?:dose|dosage|medicine|medication|mg|symptom\w*|poison\w*|toxic|pregnan\w*|allerg\w*|law|legal|illegal|tax\w*|fine|contract|interest rate|loan|invest\w*|dosis|medikament\w*|tablette\w*|giftig|schwanger\w*|gesetz\w*|erlaubt|verboten|strafe|steuer\w*|vertrag|zins\w*|kredit|notice period|kündigungsfrist)\b")
+
+
+def chance(sure, model='', question=''):
+    """How likely an answer about a fact is right, from the engine's numbers for it. None when there are none."""
+    if not isinstance(sure, (list, tuple)) or len(sure) < 5 or not all(isinstance(x, (int, float)) and x == x for x in sure):
+        return None
+    a, b, c = SURE['large' if re.search(r'(?i)(?<![\d.])(?:[4-9]|\d\d+)(?:\.\d)?\s?B\b', str(model)) else 'small']
+    average, lowest = (sure[5], sure[6]) if len(sure) >= 8 else (sure[0], sure[2])
+    return 1 / (1 + math.exp(-max(-30.0, min(30.0, a + b * average + c * lowest - (GERMAN_LESS if _GERMAN.search(str(question)) else 0)))))
+
+
+def about_fact(question):
+    """A question whose answer is right or wrong. Not a question about her or the owner, not one of taste."""
+    q = _LEAD.sub('', ' '.join(str(question or '').split()))
+    return 6 <= len(q) <= 200 and bool(_FACT.match(q)) and not _NOT_FACT.search(q)
+
+
+def doubtful(question, sure, model=''):
+    """She should look this up instead of trusting her own head. Where a mistake would cost health or money she has to be surer."""
+    p = chance(sure, model, question)
+    return p is not None and about_fact(question) and p < (0.9 if _GRAVE.search(str(question)) else 0.75)

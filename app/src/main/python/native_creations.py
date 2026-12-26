@@ -300,6 +300,64 @@ def tool_prompt(request, language='de'):
              'At least 3 tests with the exact expected output.') + ('\nAufgabe: ' if de else '\nTask: ') + str(request)[:2000])
 
 
+_BEFORE_REGEX = re.compile(r'(?:^|[(,=:\[!&|?{};+\-*%<>~^\n]|\b(?:return|typeof|case|in|of|do|else|void|delete))\s*$')
+
+
+def code_only(code):
+    """The code without comments and without the contents of strings and patterns: those are data. What stands in ${…} of a template runs, so it stays."""
+    out = []; i = 0; n = len(code); depth = 0; templates = []; text = False
+    while i < n:
+        ch = code[i]
+        if text:                                                      # inside a template string
+            if ch == '\\':
+                i += 2
+            elif ch == '`':
+                text = False; out.append('" '); i += 1
+            elif code.startswith('${', i):
+                templates.append(depth); depth += 1; text = False; out.append('"+('); i += 2
+            else:
+                i += 1
+            continue
+        if code.startswith('//', i):
+            j = code.find('\n', i); i = n if j < 0 else j
+        elif code.startswith('/*', i):
+            j = code.find('*/', i + 2); i = n if j < 0 else j + 2; out.append(' ')
+        elif ch in '"\'':
+            j = i + 1
+            while j < n and code[j] != ch and code[j] != '\n':
+                j += 2 if code[j] == '\\' else 1
+            i = j + 1; out.append('""')
+        elif ch == '`':
+            text = True; out.append(' "'); i += 1
+        elif ch == '}' and templates and depth - 1 == templates[-1]:
+            templates.pop(); depth -= 1; text = True; out.append(')+"'); i += 1
+        elif ch == '/' and _BEFORE_REGEX.search(''.join(out[-24:])):
+            j = i + 1; group = False
+            while j < n and code[j] != '\n' and (group or code[j] != '/'):
+                if code[j] == '\\':
+                    j += 1
+                elif code[j] == '[':
+                    group = True
+                elif code[j] == ']':
+                    group = False
+                j += 1
+            j += 1
+            while j < n and code[j].isalpha():
+                j += 1
+            i = j; out.append('""')
+        else:
+            depth += (ch == '{') - (ch == '}'); out.append(ch); i += 1
+    return ''.join(out)
+
+
+def declared(bare):
+    """Names the program gives itself. "top" or "parent" as a variable of hers has nothing to do with the browser window."""
+    names = set(re.findall(r'\b(?:let|const|var|function|class)\s+([A-Za-z_$][\w$]*)', bare))
+    for part in re.findall(r'\b(?:let|const|var)\s+[\[{]([^\]}=]*)[\]}]', bare) + re.findall(r'\bfunction\b[^(]*\(([^)]*)\)', bare) + re.findall(r'\(([^()]*)\)\s*=>', bare):
+        names |= set(re.findall(r'[A-Za-z_$][\w$]*', part))
+    return names | set(re.findall(r'(?<![\w$.])([A-Za-z_$][\w$]*)\s*=>', bare))
+
+
 def tool_spec(plan):
     p = plan if isinstance(plan, dict) else {}
     code = p.get('code') if isinstance(p.get('code'), str) else ''
@@ -307,13 +365,13 @@ def tool_spec(plan):
         raise ValueError('The tool has no usable code.')
     if not re.search(r'function\s+run\s*\(', code):
         raise ValueError('The tool must define function run(input).')
-    bare = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|[^`\\])*`', '""', code)   # string contents are data, not code
-    bare = re.sub(r'/\*.*?\*/|//[^\n]*', ' ', bare, flags=re.S)
-    hit = _FORBIDDEN_RE.search(bare)
-    if not hit and re.search(r'constructor|__proto__|prototype|\\u|\\x', code):
+    bare = code_only(code)
+    own = declared(bare)
+    hit = next((m for m in _FORBIDDEN_RE.finditer(bare) if m.group(0) not in own), None)
+    if not hit and re.search(r'constructor|__proto__', code) or '\\' in bare:
         raise ValueError('The tool uses something that is not allowed: escape sequences or prototype access')
-    if hit or '`' in code and '${' in code:
-        raise ValueError('The tool uses something that is not allowed: ' + (hit.group(0).strip('. ') if hit else 'template expressions'))
+    if hit:
+        raise ValueError('The tool uses something that is not allowed: ' + hit.group(0).strip('. '))
     tests = []
     for t in (p.get('tests') or [])[:12] if isinstance(p.get('tests'), list) else []:
         if isinstance(t, dict) and isinstance(t.get('input'), (str, int, float)) and isinstance(t.get('expect'), (str, int, float)):

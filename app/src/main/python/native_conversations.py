@@ -82,16 +82,16 @@ def from_gen(core):
     return int(value) if value.isdigit() else 0
 
 
-def write_first(core, text, language='de', meta=None):
+def write_first(core, text, language='de', meta=None, question=''):
     """She says something without being asked. It stands in "From Gen", as a turn without a question; the open conversation stays as it is.
-    Returns {'turn', 'conversation'}. meta: more fields for the turn, for example 'native_label'."""
+    Returns {'turn', 'conversation'}. meta: more fields for the turn, for example 'native_label'. question: what the owner had answered in her notice."""
     text = text.strip() if isinstance(text, str) else ''
     if not 1 <= len(text) <= 16000:
         raise ValueError('Invalid conversation record.')
     with core.db() as c:
         c.execute('BEGIN IMMEDIATE')
         opened = c.execute('SELECT id,updated FROM conversations WHERE id=?', (active(core),)).fetchone()
-        turn = c.execute("INSERT INTO history(mode,prompt,answer) VALUES('chat',?,?)", (core.compact_text(''), core.compact_text(text))).lastrowid
+        turn = c.execute("INSERT INTO history(mode,prompt,answer) VALUES('chat',?,?)", (core.compact_text(str(question or '')[:4000]), core.compact_text(text))).lastrowid
         core.save_meta210(c, turn, {**core.response_meta210('system'), 'native_label': 'GENESIS wrote first', 'native_finish': 'eos', **(meta or {})})
         row = c.execute('SELECT value FROM settings WHERE name=?', (SETTING_OWN,)).fetchone()
         conv = int(row[0]) if row and str(row[0]).isdigit() else 0
