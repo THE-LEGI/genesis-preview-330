@@ -7,7 +7,7 @@ def ok(condition,label):
  global n
  assert condition,label;n+=1;print('PASS',label,flush=True)
 with tempfile.TemporaryDirectory() as t:
- p=pathlib.Path(t);b.configure(p);pw='Storage-Owner-123456'
+ p=pathlib.Path(t);b.configure(p);b.set_language('en');pw='Storage-Owner-123456'      # the app always says its language first; the answer follows it since Update 78
  ok('error' in c('native_context',text='Cedar engine',recall_owner_notes=True),'locked note recall denied')
  ok('error' in c('verify_backup',password=pw,confirmed=True),'locked verification denied')
  ok(c('create',password=pw,confirm=pw)['unlocked'],'vault created')

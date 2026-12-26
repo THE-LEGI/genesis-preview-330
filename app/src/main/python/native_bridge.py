@@ -11,6 +11,7 @@ import native_cloud as cloud
 import native_nexus as nexus
 import native_workspace as workspace
 import native_development as development
+import native_backup as backup
 import native_diary as diary
 import native_free as free
 import native_cognition as cognition
@@ -71,6 +72,7 @@ def configure(root, source=None):
         path=pathlib.Path(root).resolve()
         if _root is not None and _root!=path:raise ValueError('Host directory already bound.')
         path.mkdir(mode=0o700,parents=True,exist_ok=True)
+        if _core is None:backup.repair(path)      # Update 78: an exchange of the data that was interrupted is finished or undone first
         _root=path
         _unlocked=_session_action=False;_recall_authorized=False;lab.clear();cloud_revoke()
         if research is None: research=importlib.import_module("native_research")
@@ -149,19 +151,7 @@ def _first_start_snapshot():
 def _snapshot_owner(name,password):
     """Restore while locked: the passphrase must match the owner record inside that backup."""
     if not isinstance(password,str) or not 12<=len(password)<=256:raise ValueError('Passphrase: 12–256 characters.')
-    import time,secrets
-    with _core.OWNER_LOCK:
-        if time.monotonic()<_core.OWNER_NEXT:raise ValueError('Too many attempts. Try again later.')
-        saved=snapshot.owner_hash(_core,_root,name)
-        ok=False
-        if saved and ':' in saved:
-            salt,digest=saved.split(':',1)
-            try:ok=secrets.compare_digest(_core.owner_digest(password,salt),digest)
-            except ValueError:ok=False
-        if not ok:
-            _core.OWNER_FAILURES+=1;_core.OWNER_NEXT=time.monotonic()+min(60,2**min(_core.OWNER_FAILURES,6))
-            raise ValueError('Passphrase does not match this backup.')
-        _core.OWNER_FAILURES=0;_core.OWNER_NEXT=0
+    _record_matches(snapshot.owner_hash(_core,_root,name),password)
 
 def _short_key(text):
     return ' '.join(unicodedata.normalize('NFKC',text).casefold().strip().rstrip('?!.,').split())
@@ -209,6 +199,7 @@ _task={}              # the task of this session that a second round may continu
 _study={}             # Update 48: the open point she is looking into by herself right now
 _gallery={}
 _media={}
+_rest={}              # Update 78: the second half of a copy, by thread; dispatch runs it when the lock is free again
 _conversations_ready=False   # Update 31: conversations migrated in this process
 _CONTEXT_START=None   # first turn id of the cached conversation window (see evolution.stable_context)
 
@@ -516,6 +507,39 @@ def _set_app_password_required(required, convenience=False):
     finally:
         pathlib.Path(tmp).unlink(missing_ok=True)
 
+def _owner(data,setup=False):
+    """The owner's passphrase, always. Update 78: when it is right, the key for copies is made from it (once), so the daily copy opens on another phone too."""
+    ok=_core.owner_auth(data,setup)
+    try:backup.learn(_core,data['password'])
+    except Exception:pass      # an extra; the passphrase was right
+    return ok
+
+def _record_matches(saved,password):
+    """While she is locked: the passphrase must match the owner record inside the data to be opened."""
+    if not isinstance(password,str) or not 12<=len(password)<=256:raise ValueError('Passphrase: 12–256 characters.')
+    import time,secrets
+    with _core.OWNER_LOCK:
+        if time.monotonic()<_core.OWNER_NEXT:raise ValueError('Too many attempts. Try again later.')
+        ok=False
+        if saved and ':' in saved:
+            salt,digest=saved.split(':',1)
+            try:ok=secrets.compare_digest(_core.owner_digest(password,salt),digest)
+            except ValueError:ok=False
+        if not ok:
+            _core.OWNER_FAILURES+=1;_core.OWNER_NEXT=time.monotonic()+min(60,2**min(_core.OWNER_FAILURES,6))
+            raise ValueError('Passphrase does not match this backup.')
+        _core.OWNER_FAILURES=0;_core.OWNER_NEXT=0
+
+def _other_data(protect=True):
+    """The data behind the app is another one now: locked, and nothing of the old one stays in memory. protect: the passphrase is asked again,
+    whatever was chosen for the data that was here before."""
+    global _unlocked,_session_action,_recall_authorized,_model_metadata,_conversations_ready,_CONTEXT_START
+    _unlocked=_session_action=_recall_authorized=_conversations_ready=False;_model_metadata=None;_CONTEXT_START=None
+    _core._VAULT_KEY=None;_core._SCHEMA_READY=None
+    lab.clear();cloud_revoke();remember._fresh.clear()
+    for kept in (_task,_last_research,_last_read,_study,_gallery,_media,_waiting_notes,_waiting_rules):kept.clear()
+    if protect:_set_app_password_required(True)
+
 def _action_owner_auth(data):
     global _session_action
     _auth()
@@ -525,7 +549,7 @@ def _action_owner_auth(data):
         if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')
         if not _core.setting('owner_password_hash'):raise ValueError('Owner not configured.')
         return True
-    ok=_core.owner_auth(data)
+    ok=_owner(data)
     _session_action=True
     return ok
 
@@ -659,7 +683,15 @@ def dispatch(command,payload='{}'):
     with _lock:
         answer=_command(command,payload)
         if any(key in answer for key in _TOOL_KEYS):_tool_request(payload,answer)
-        return answer
+        rest=_rest.pop(threading.get_ident(),None)
+    if rest is None:return answer
+    # Update 78: sealing a copy and writing it to a card takes seconds and needs nothing of hers any more, so she can answer meanwhile.
+    try:return json.dumps(rest())
+    except Exception as e:return _failed(e)
+
+def _failed(e):
+    if isinstance(e,(ValueError,KeyError,TypeError)):return json.dumps({'error':native_english.shown(e.args[0] if isinstance(e,KeyError) and e.args else e)[:250]})
+    return json.dumps({'error':'Operation failed ('+type(e).__name__+'). Existing data has not been intentionally replaced.'})
 
 def _command(command,payload):
     global _unlocked,_model_metadata,_session_action,_recall_authorized,_cloud_mode,_CONTEXT_START,_conversations_ready
@@ -684,19 +716,19 @@ def _command(command,payload):
                 if not _action_password_required() and data.get('password','')=='':
                     _resume_app();_action_owner_auth(data)
                 else:
-                    _core.init_vault();_core.owner_auth(data);_unlocked=True;_session_action=True;_end_restore_stop()
+                    _core.init_vault();_owner(data);_unlocked=True;_session_action=True;_end_restore_stop()
                 return json.dumps(_status())
             if command=='convenience_mode':
                 _auth()
                 if data.get('confirmed') is not True or type(data.get('required')) is not bool:raise ValueError('Confirm the password setting.')
                 # An existing ordinary device-only setting is not sufficient consent.
-                _core.owner_auth(data)
+                _owner(data)
                 _set_app_password_required(data['required'],convenience=True)
                 return json.dumps(_status())
             if command=='app_password_mode':
                 _auth()
                 if data.get('confirmed') is not True or type(data.get('required')) is not bool:raise ValueError('Confirm the app password setting.')
-                _core.owner_auth(data)
+                _owner(data)
                 _set_app_password_required(data['required'])
                 return json.dumps(_status())
             if command=='pre_update_snapshot':
@@ -713,31 +745,44 @@ def _command(command,payload):
                 if _unlocked:_action_owner_auth(data)
                 else:_snapshot_owner(name,data.get('password'))
                 result=snapshot.restore(_core,_root,name,_core.VERSION)
-                # Fresh start on the restored data: lock and drop every session grant.
-                _unlocked=_session_action=False;_recall_authorized=False;_model_metadata=None;lab.clear();cloud_revoke()
-                return json.dumps({**_status(),**result})
+                # Fresh start on the restored data: lock and drop every session grant. The same installation keeps the owner's choice about the passphrase.
+                _other_data(protect=False);return json.dumps({**_status(),**result})
+            if command=='copies':
+                # Update 78: copies of her memory in a folder (the memory card), and data that a restore has replaced. Works before anything is unlocked or created: only names, dates and sizes.
+                return json.dumps({'copies':backup.copies(backup._folder(data['folder']),_core) if data.get('folder') is not None else [],'replaced':backup.replaced(_root),**({'ready':backup.ready(_core)} if _unlocked else {})})
+            if command=='copy_restore':
+                # Update 78: a copy becomes her memory. On a phone without data like an import; otherwise only unlocked, and the present data is kept whole beside it.
+                folder,name=backup._folder(data.get('folder')),data.get('name')
+                if not isinstance(name,str) or not backup.NAME.fullmatch(name):raise ValueError('Choose a listed backup.')
+                if data.get('confirmed') is not True:raise ValueError('Confirm the restore first.')
+                if _status()['has_data']:
+                    _auth()
+                    if data.get('replace') is not True:raise ValueError('Existing data cannot be replaced.')
+                room=backup.stage(_core,_root,folder/name,data.get('password'))
+                backup.publish(_root,room);_other_data()
+                return json.dumps({**_status(),'restored':name})
+            if command=='copy_undo':
+                # Update 78: back to the data from before a restore. What is live now takes its place.
+                if data.get('confirmed') is not True:raise ValueError('Confirm the restore first.')
+                if not _unlocked:_record_matches(backup.owner_of(_root,data.get('name')),data.get('password'))
+                backup.go_back(_root,data.get('name'));_other_data()
+                return json.dumps({**_status(),'restored':data['name']})
             if command=='create':
                 if _status()['has_data']:raise ValueError('Existing data cannot be replaced.')
                 pw=data.get('password');conf=data.get('confirm')
                 if not isinstance(pw,str) or not 12<=len(pw)<=256 or pw!=conf:raise ValueError('Passphrases must match and contain 12–256 characters.')
-                _set_app_password_required(True);_core.init_vault();_core.owner_auth(data,True);_unlocked=True
+                _set_app_password_required(True);_core.init_vault();_owner(data,True);_unlocked=True
             elif command=='restore':
                 if _status()['has_data']:raise ValueError('Existing data cannot be replaced.')
-                _set_app_password_required(True)
-                # Core import creates an empty data directory. Verify in a sibling, then publish by rename.
-                target=_root/'data'
-                if any(target.iterdir()):raise ValueError('Data folder is not empty.')
-                stage=pathlib.Path(tempfile.mkdtemp(prefix='restore-',dir=_root));dest=stage/'verified'
-                try:
-                    _core.migration_restore260(pathlib.Path(data['path']),dest,data['password'])
-                    # No data is published unless restoration fully verifies.
-                    if any(target.iterdir()):raise ValueError('Data folder is no longer empty.')
-                    os.replace(dest,target)
-                finally:shutil.rmtree(stage,ignore_errors=True)
-                _unlocked=_session_action=False
+                # Core import creates an empty data directory. Verify in a sibling, then publish by rename: no data is published unless restoration fully verifies.
+                if any((_root/'data').iterdir()):raise ValueError('Data folder is not empty.')
+                if not isinstance(data.get('path'),str):raise ValueError('Choose a listed backup.')
+                room=backup.stage(_core,_root,data['path'],data.get('password'))
+                if any((_root/'data').iterdir()):shutil.rmtree(room,ignore_errors=True);raise ValueError('Data folder is no longer empty.')
+                backup.publish(_root,room);_other_data()
             elif command=='unlock':
                 if not _status()['has_data']:raise ValueError('Create or import data first.')
-                _unlocked=_session_action=False;_recall_authorized=False;_conversations_ready=False;lab.clear();cloud_revoke();_core.init_vault();_core.owner_auth(data);_unlocked=True;_session_action=True;_end_restore_stop()
+                _unlocked=_session_action=False;_recall_authorized=False;_conversations_ready=False;lab.clear();cloud_revoke();_core.init_vault();_owner(data);_unlocked=True;_session_action=True;_end_restore_stop()
             else:
                 _auth()
                 if not _conversations_ready:
@@ -913,24 +958,24 @@ def _command(command,payload):
                     return json.dumps({'authorized':True})
                 if command=='check_passphrase':
                     # Always the real passphrase (also in convenience mode): it is what quick unlock will store.
-                    _core.owner_auth(data);return json.dumps({'verified':True})
+                    _owner(data);return json.dumps({'verified':True})
                 if command=='recall_disable':
                     _recall_authorized=False;return json.dumps({'authorized':False})
                 if command=='verify_backup':
                     if data.get('confirmed') is not True:raise ValueError('Confirm backup verification.')
-                    _core.owner_auth(data)
+                    _owner(data)
                     path=_root/'native-verify.gvault'
-                    if path.is_symlink() or not path.is_file() or path.stat().st_size>32*1024*1024+256:raise ValueError('Invalid native backup file.')
-                    report=_core.migration_verify260(_core.read_vault_export(path,data['password']))
-                    return json.dumps({'answer':'Encrypted backup authenticated. Database integrity verified. '+str(report['encrypted_fields_verified'])+' encrypted fields checked. No live data changed.'})
+                    if path.is_symlink() or not path.is_file():raise ValueError('Invalid native backup file.')
+                    count=backup.verify(_core,_root,path,data['password'])['encrypted_fields_verified']
+                    return json.dumps({'answer':('Die verschlüsselte Sicherung ist echt und vollständig. Die Datenbank ist in Ordnung, %d verschlüsselte Einträge geprüft. An deinen Daten wurde nichts geändert.' if _de() else 'Encrypted backup authenticated. Database integrity verified. %d encrypted fields checked. No live data changed.')%count})
                 if command=='export_backup':
                     if data.get('confirmed') is not True:raise ValueError('Confirm backup export.')
-                    _core.owner_auth(data)
-                    path=_root/'native-backup.gvault'
-                    blob,report=_core.migration_backup260(data['password'])
-                    if len(blob)>32*1024*1024+256:raise ValueError('Backup exceeds native restore size limit.')
-                    _core.atomic_bytes(path,blob)
-                    return json.dumps({'integrity':report['integrity'],'bytes':len(blob)})
+                    _owner(data);_rest[threading.get_ident()]=backup.export(_core,_root,data['password'],_root/'native-backup.gvault',_core.VERSION)
+                    return json.dumps({})
+                if command=='copy_drop':
+                    # Update 78: the owner deletes data that a restore has replaced.
+                    if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')
+                    _action_owner_auth(data);backup.drop(_root,data.get('name'));return json.dumps({'replaced':backup.replaced(_root)})
                 if command in ('model_info','staged_model_info'):
                     folder=(_root/'native-model').resolve()
                     slot=data.get('slot','chat')
@@ -1243,9 +1288,8 @@ def _command(command,payload):
                     if data.get('confirmed') is not True:raise ValueError('Confirm deleting everything learned from the screen.')
                     return json.dumps(screen.forget_all(_core))
                 if command=='card_snapshot':
-                    target=data.get('folder')
-                    if not isinstance(target,str) or not target.startswith('/') or '..' in target or len(target)>400:raise ValueError('Invalid memory card folder.')
-                    return json.dumps({'snapshot':snapshot.take(_core,_root,'card',_core.VERSION,'',into=target)})
+                    # Update 78: opens on another phone with the passphrase, once she knows the key made from it ('needs_passphrase' says when she does not).
+                    _rest[threading.get_ident()]=backup.card(_core,_root,backup._folder(data.get('folder')),_core.VERSION);return json.dumps({})
                 if command=='lessons':
                     _auth();return json.dumps(lessons.listing(_core,'en' if data.get('language')=='en' else 'de'))
                 if command=='lesson_forget':
@@ -1993,5 +2037,4 @@ def _command(command,payload):
                     return json.dumps({'answer':r['answer'],'origin':'local tool'} if r else {'needs_model':True,'answer':'Import a compatible local language model first. No model is bundled.'})
                 raise ValueError('Unsupported preview action.')
             return json.dumps(_status())
-        except (ValueError,KeyError,TypeError) as e:return json.dumps({'error':native_english.shown(e.args[0] if isinstance(e,KeyError) and e.args else e)[:250]})
-        except Exception as e:return json.dumps({'error':'Operation failed ('+type(e).__name__+'). Existing data has not been intentionally replaced.'})
+        except Exception as e:return _failed(e)

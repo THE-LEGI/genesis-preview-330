@@ -301,7 +301,6 @@ GERMAN={
     'Confirm backup verification.':'Bitte bestätige die Prüfung der Sicherung.',
     'Invalid native backup file.':'Das ist keine gültige Sicherungsdatei.',
     'Confirm backup export.':'Bitte bestätige den Export der Sicherung.',
-    'Backup exceeds native restore size limit.':'Die Sicherung ist zu groß für die Wiederherstellung.',
     'Invalid draft.':'Ungültiger Entwurf.',
     'Notification not found.':'Die Mitteilung wurde nicht gefunden.',
     'Confirm a new chat.':'Bitte bestätige den neuen Chat.',

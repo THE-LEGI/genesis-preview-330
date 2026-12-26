@@ -120,11 +120,11 @@ def take(core,root,reason,from_version='',to_version='',into=None):
     if not db.is_file():return {'skipped':'no data'}
     path=pathlib.Path(into) if into else folder(root);size=db.stat().st_size
     if into:path.mkdir(parents=True,exist_ok=True)
-    free=shutil.disk_usage(path).free
+    free=min(shutil.disk_usage(path).free,shutil.disk_usage(folder(root)).free)
     if free<size*2+32*1024*1024:
         raise ValueError('Not enough free storage for the automatic backup (needs about %d MB).'%((size*2)//(1024*1024)+32))
     stamp=time.strftime('%Y%m%dT%H%M%SZ',time.gmtime());name='snap-'+stamp+'-'+secrets.token_hex(3)
-    plain=path/(name+'.db.tmp');sealed=path/(name+'.gsnap.tmp')
+    plain=folder(root)/(name+'.db.tmp');sealed=path/(name+'.gsnap.tmp')      # Update 78: the unsealed copy never touches the card
     try:
         fd=os.open(plain,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600);os.close(fd)
         with closing(sqlite3.connect(db)) as src,closing(sqlite3.connect(plain)) as dst:src.backup(dst)

@@ -223,7 +223,6 @@ final class ErrorsGerman {
         m.put("Confirm local owner-note recall.", "Bestätige den Abruf deiner lokalen Notizen.");
         m.put("Confirm backup verification.", "Bestätige die Prüfung der Sicherung.");
         m.put("Confirm backup export.", "Bestätige den Export der Sicherung.");
-        m.put("Backup exceeds native restore size limit.", "Die Sicherung ist größer, als hier wiederhergestellt werden kann.");
         m.put("Confirm dismissal.", "Bestätige das Schließen.");
         m.put("Notification not found.", "Benachrichtigung nicht gefunden.");
         m.put("Confirm a new chat.", "Bestätige den neuen Chat.");

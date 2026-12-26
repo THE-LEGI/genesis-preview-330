@@ -11,13 +11,17 @@ def ok(value,label):
 def call(command,**data):return json.loads(b.dispatch(command,json.dumps(data)))
 def fresh(folder,language='de',web=False,study=False,per_day=None):
  """A new installation in this process (the app itself binds one folder for its whole life)."""
- b._root=None;b._core=None;sys.modules.pop('genesis_core',None)
+ b._root=None;b._core=None;b._conversations_ready=False;sys.modules.pop('genesis_core',None)
  pathlib.Path(folder).mkdir(parents=True,exist_ok=True);b.configure(folder);b.set_language(language)
  assert call('create',password=PW,confirm=PW).get('unlocked')
  assert 'error' not in call('convenience_mode',password=PW,required=False,confirmed=True)
  if web:assert call('research_online',enabled=True,confirmed=True).get('research_online')
  if study:assert 'error' not in call('self_study',enabled=True,confirmed=True,**({'per_day':per_day} if per_day else {}))
  return b._core
+def fresh_phone(folder,language='de'):
+ """The app on a phone without any data."""
+ b._root=None;b._core=None;b._conversations_ready=False;sys.modules.pop('genesis_core',None)
+ pathlib.Path(folder).mkdir(parents=True,exist_ok=True);b.configure(folder);b.set_language(language);return b._core
 def say(text,answer='Alles klar.',**more):
  """A finished chat message with the local model."""
  r=call('record_chat',text=text,answer=answer,kind='model',model='Qwen3',**more);assert 'error' not in r,r;return r
@@ -286,8 +290,77 @@ def second_round(folder):
  left=[core.note_detail(i)['text'] for i in notes(R.KEY_FACT_HEAD)]
  ok(len(facts)==3 and len(left)==3 and sum('20000' in t for t in left)==1 and not any('70 Prozent' in t for t in left) and any('35 Dezibel erlaubt' in t for t in left) and mine in notes(R.KEY_FACT_HEAD),'the key facts are those of the finished report, other facts stay')
 
+def copies_that_open(folder):
+ section('F8: copies of any size, a daily copy that opens on another phone, and a way back')
+ import native_backup as B,os,shutil,sqlite3,threading,tracemalloc
+ core=fresh(folder/'phone');say('Ich heiße Klara Beispiel.');say('Welcher Baum ist das?','Das ist eine Buche.')
+ pen='Der Schlüssel zum Gartenhaus liegt unter dem dritten Stein.';call('remember',text=pen)
+ with core.db() as c:
+  for i in range(36):c.execute('INSERT INTO chat_artifacts VALUES(?,?)',(900000+i,os.urandom(1<<20)))      # 36 pictures
+ big=os.path.getsize(core.DB);file=folder/'phone'/'native-backup.gvault'
+ tracemalloc.start();r=call('export_backup',password=PW,confirmed=True);peak=tracemalloc.get_traced_memory()[1]
+ ok(big>36<<20 and r.get('integrity')=='ok' and r['bytes']>big and file.stat().st_size==r['bytes'],'an export of %d MB (before: impossible above 32)'%(big>>20))
+ ok(peak<12<<20,'made in pieces: at most %.1f MB of memory'%(peak/(1<<20)))
+ (folder/'phone'/'native-verify.gvault').write_bytes(file.read_bytes())
+ ok('geprüft' in call('verify_backup',password=PW,confirmed=True).get('answer',''),'and it can be checked')
+ raw=file.read_bytes();ok(raw.startswith(B.MAGIC) and b'Gartenhaus' not in raw and b'owner_password_hash' not in raw and b'SQLite format' not in raw,'nothing in it is readable')
+ def broken(change,label):
+  bad=bytearray(raw);change(bad);(folder/'bad.gvault').write_bytes(bad)
+  try:B._read(folder/'bad.gvault',PW)
+  except ValueError:return ok(True,label)
+  raise AssertionError(label)
+ broken(lambda x:x.__setitem__(len(x)-1,x[-1]^1),'a changed byte is noticed');broken(lambda x:x.__delitem__(slice(len(x)-(1<<20),None)),'a missing end is noticed');broken(lambda x:x.extend(b'more'),'something added is noticed')
+ at=raw.index(b'"created":')+12;broken(lambda x:x.__setitem__(at,x[at]^1),'a changed head is noticed')
+ # The daily copy: no question, no waiting for the card
+ card=folder/'card';held=[];real=B._write
+ def slow(*a):
+  t=threading.Thread(target=lambda:held.append(call('status')['unlocked']));t.start();t.join(5);return real(*a)
+ B._write=slow;made=call('card_snapshot',folder=str(card));B._write=real
+ ok(made['snapshot']['portable'] is True and made['needs_passphrase'] is False and held==[True],'the daily copy needs no passphrase, and she answers while it is written')
+ ok([f.name for f in card.iterdir()]==[made['snapshot']['name']+'.gvault'] and not list((folder/'phone').glob('backup-*')),'one file on the card, nothing left behind')
+ listed=call('copies',folder=str(card))['copies'];ok(len(listed)==1 and listed[0]['portable'] and listed[0]['app']==core.VERSION and abs(listed[0]['created']-time.time())<60,'the copies of a folder can be listed')
+ now=int(time.time());head=lambda age:json.dumps({'v':2,'kdf':'scrypt','cost':65536,'salt':'00'*16,'id':'11'*16,'created':now-age,'app':'78.0.0','size':5000}).encode()
+ for age in (1,2,3,4,8,9,15,16,40,60,90):(card/('gen-old-%02d.gvault'%age)).write_bytes(B.MAGIC+len(head(age*86400)).to_bytes(2,'big')+head(age*86400)+b'x')
+ B._tidy(card);left=sorted(f.name for f in card.glob('gen-*'));ok(4<=len(left)<=6 and 'gen-old-01.gvault' in left and 'gen-old-02.gvault' in left and any(int(x[8:10])>7 for x in left if 'old' in x),'the three newest stay, and one of each of the last weeks: %d'%len(left))
+ for f in card.glob('gen-old-*'):f.unlink()
+ # Without the key (never typed the passphrase since the update): as before, and it says so
+ core.put_setting(B.SETTING,'');r=call('card_snapshot',folder=str(folder/'card2'));ok(r['needs_passphrase'] is True and r['snapshot']['portable'] is False and not call('copies',folder=str(folder/'card2'))['copies'][0]['portable'],'without the passphrase: the old kind of copy, and she says what is missing')
+ ok(call('copies')['ready'] is False and not list((folder/'card2').glob('*.db*')) and 'error' not in call('check_passphrase',password=PW) and call('copies')['ready'] is True,'typed once, the next copy opens everywhere')
+ with core.db() as c:c.execute('DELETE FROM chat_artifacts WHERE turn_id>=900000')
+ c=sqlite3.connect(core.DB);c.execute('VACUUM');c.close()
+ old_blob,_=core.migration_backup260(PW)
+ # Another phone, no data yet
+ core=fresh_phone(folder/'other');listed=call('copies',folder=str(card))['copies']
+ ok(len(listed)==1 and 'error' in call('copy_restore',folder=str(card),name=listed[0]['name'],password='Wrong-passphrase-99',confirmed=True) and not call('status')['has_data'],'a wrong passphrase opens nothing')
+ r=call('copy_restore',folder=str(card),name=listed[0]['name'],password=PW,confirmed=True)
+ ok(r.get('has_data') and not r['unlocked'] and call('unlock',password=PW)['unlocked'],'on another phone the copy from the card opens with the passphrase')
+ ok('Gartenhaus' in json.dumps(call('search',text='Schlüssel Gartenhaus'),ensure_ascii=False) and [t['question'] for t in call('status')['history']][-1]=='Welcher Baum ist das?' and b.backup.ready(b._core),'her memory and the talk are there, and the next daily copy works again')
+ (folder/'old.gvault').write_bytes(old_blob);core=fresh_phone(folder/'third')
+ ok(old_blob.startswith(B.OLD_MAGIC) and call('restore',path=str(folder/'old.gvault'),password=PW).get('has_data') and call('unlock',password=PW)['unlocked'] and 'Gartenhaus' in json.dumps(call('search',text='Schlüssel Gartenhaus'),ensure_ascii=False),'a backup of the old form still opens')
+ # A phone that has data already
+ core=fresh(folder/'fourth');call('remember',text='Auf diesem Handy steht nur diese eine Notiz über Lampen.')
+ name=listed[0]['name'];ask=dict(folder=str(card),name=name,password=PW,confirmed=True)
+ ok('error' in call('copy_restore',**ask),'existing data is not replaced without a clear yes')
+ call('lock');ok('error' in call('copy_restore',**ask,replace=True),'and never while she is locked');call('unlock',password=PW)
+ r=call('copy_restore',**ask,replace=True);kept=call('copies')['replaced']
+ ok(r.get('restored')==name and not r['unlocked'] and len(kept)==1 and call('unlock',password=PW)['unlocked'] and 'Gartenhaus' in json.dumps(call('search',text='Schlüssel Gartenhaus'),ensure_ascii=False) and 'Lampen' not in json.dumps(call('search',text='Lampen')),'with a yes the copy becomes her memory')
+ call('lock');ok('error' in call('copy_undo',name=kept[0]['name'],confirmed=True,password='Wrong-passphrase-99'),'going back while locked needs the passphrase of that data')
+ b._core.OWNER_NEXT=0;r=call('copy_undo',name=kept[0]['name'],confirmed=True,password=PW)
+ ok(r.get('restored') and call('unlock',password=PW)['unlocked'] and 'Lampen' in json.dumps(call('search',text='Lampen')),'and nothing was lost: the data from before is back')
+ kept=call('copies')['replaced'];ok(len(kept)==1 and call('copy_drop',name=kept[0]['name'],confirmed=True,password=PW)=={'replaced':[]},'the owner can delete the replaced data')
+ # The app dies in the middle of the exchange
+ root=folder/'fourth';data=root/'data';count=len(list(data.iterdir()));data.rename(root/B.SWAP);(root/'restore-x').mkdir();B.repair(root)
+ ok(len(list(data.iterdir()))==count and (data/'genesis.db').is_file() and not (root/B.SWAP).exists() and not (root/'restore-x').exists(),'interrupted before the new data stood: the old data is put back')
+ shutil.copytree(data,root/B.SWAP);B.repair(root);ok(len(B.replaced(root))==1 and not (root/B.SWAP).exists(),'interrupted after it: finished')
+ real=B.hashlib.scrypt
+ def none(*a,**k):raise ValueError('no scrypt')
+ B.hashlib.scrypt=none
+ try:key=B._new_key(PW)
+ finally:B.hashlib.scrypt=real
+ ok(key['kdf']=='pbkdf2-sha512' and key['key']==B.hashlib.pbkdf2_hmac('sha512',PW.encode(),bytes.fromhex(key['salt']),B.PBKDF2,32).hex(),'where Python has no scrypt another strong key is made')
+
 # ---- run -----------------------------------------------------------------------------------------------------------
-PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections,her_studies,her_diary,second_round]
+PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections,her_studies,her_diary,second_round,copies_that_open]
 with tempfile.TemporaryDirectory() as folder:
  wanted=sys.argv[1:]
  for part in PARTS:
