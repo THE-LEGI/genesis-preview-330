@@ -1246,7 +1246,8 @@ final class ChessScreen {
         Window w = dialog.getWindow();
         if (w != null) { w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(BG)); }
         Viewer.immerse(w); Viewer.track(dialog, true);
-        dialog.setOnDismissListener(d -> { g.closed = true; if (live == g) live = null; g.stopThinking(); g.ui.removeCallbacksAndMessages(null); g.save(); g.sound.release(); ChessArt.forget(); g.shapes.clear(); Viewer.track(dialog, false); });
+        Motion.quiet = true;   // no vibration in chess
+        dialog.setOnDismissListener(d -> { Motion.quiet = false; g.closed = true; if (live == g) live = null; g.stopThinking(); g.ui.removeCallbacksAndMessages(null); g.save(); g.sound.release(); ChessArt.forget(); g.shapes.clear(); Viewer.track(dialog, false); });
         // The back key leads from the game or the rules to the start page first, and only from there out.
         // Update 62: the phone's back key never ends a running match; there it only says how to leave. Everywhere else it goes one step back.
         dialog.setOnKeyListener((d, code, e) -> {

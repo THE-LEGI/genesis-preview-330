@@ -61,8 +61,10 @@ final class Motion {
         }
     }
 
+    /** True while a screen without any vibration is open (chess: the owner wants none there). */
+    static volatile boolean quiet;
     /** A short tick under the finger when something was confirmed. The phone's own touch-feedback setting decides. */
-    static void confirmTick(View v) { try { v.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS); } catch (RuntimeException ignored) {} }
+    static void confirmTick(View v) { if (!quiet) try { v.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS); } catch (RuntimeException ignored) {} }
 
     static Paint paint() { return new Paint(Paint.ANTI_ALIAS_FLAG); }
     static Paint stroke(float width) { Paint p = paint(); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(width); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); return p; }

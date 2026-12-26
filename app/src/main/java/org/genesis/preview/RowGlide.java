@@ -39,7 +39,7 @@ final class RowGlide extends Drawable implements View.OnTouchListener {
         if (glide) {
             // The edge in the direction of travel runs ahead, so the light stretches a little between two rows.
             boolean lower = v.getTop() > top.at; top.go(v.getTop(), lower ? 26f : 38f, 0.86f, 0f); bottom.go(v.getBottom(), lower ? 38f : 26f, 0.86f, 0f);
-            try { list.performHapticFeedback(Build.VERSION.SDK_INT >= 34 ? HapticFeedbackConstants.SEGMENT_FREQUENT_TICK : HapticFeedbackConstants.CLOCK_TICK); } catch (RuntimeException ignored) {}
+            if (!Motion.quiet) try { list.performHapticFeedback(Build.VERSION.SDK_INT >= 34 ? HapticFeedbackConstants.SEGMENT_FREQUENT_TICK : HapticFeedbackConstants.CLOCK_TICK); } catch (RuntimeException ignored) {}
         } else { top.jump(v.getTop()); bottom.jump(v.getBottom()); }
         loop.start();
     }
