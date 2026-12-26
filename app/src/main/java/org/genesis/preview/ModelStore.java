@@ -15,6 +15,12 @@ final class ModelStore {
         if(EMBED.equals(slot))return new File(dir,"embed.gguf");
         throw new IllegalArgumentException("Unknown model slot.");
     }
+    /** Update 78: the files in which the engine keeps what it read of the fixed beginning of the chat (native_chat.cpp, StartFile). They belong to one
+     *  chat model and go with it. */
+    static final String[] STARTS={"start-keys.state","start-both.state","start-wide.state"};
+    private static void dropStarts(File dir){for(String n:STARTS)new File(dir,n).delete();}
+    /** Removes the chat model and what the engine kept for it. False when the model file could not be deleted. */
+    static synchronized boolean remove(File dir){dropStarts(dir);return slot(dir).delete();}
     static File downloadPart(File dir,String slot){slot(dir,slot);return new File(dir,"download-"+slot+".part");}
     static boolean fitsRam(long model,long available){return model>0 && available>RAM_RESERVE && model<=available-RAM_RESERVE;}
     static void validateHeader(byte[] h)throws IOException{
@@ -59,6 +65,7 @@ final class ModelStore {
             validator.validate(tmp);
             if(cancelled.getAsBoolean())throw new IOException("Import cancelled.");
             if((!replace&&target.exists())||!tmp.renameTo(target))throw new IOException("Could not publish model.");
+            if(CHAT.equals(slotName))dropStarts(dir);
             return hex(digest.digest());
         }finally{if(tmp.exists())tmp.delete();}
     }
@@ -75,6 +82,7 @@ final class ModelStore {
         validator.validate(part);
         if(cancelled.getAsBoolean())throw new IOException("Cancelled.");
         if((!replace&&target.exists())||!part.renameTo(target))throw new IOException("Could not publish model.");
+        if(CHAT.equals(slotName))dropStarts(dir);
     }
     private ModelStore(){}
 }

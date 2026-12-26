@@ -29,7 +29,9 @@ include(FetchContent)
 # llama.cpp release b13719 (2026-12-25): current model architectures, memory API, Qwen3 support. Newer than b13000 because of
 # the fix for a memory overflow with manipulated model files (upstream #33802) and the later checks of the loader.
 # A pinned upstream release, not an independent security audit.
-FetchContent_Declare(llama_cpp GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git GIT_TAG 525dba5653262812d0a607e9ef1d81a9c74a2fee)
+# The commit is also built into the engine: a file that another version has written is never read (native_chat.cpp, StartFile).
+set(LLAMA_COMMIT 525dba5653262812d0a607e9ef1d81a9c74a2fee)
+FetchContent_Declare(llama_cpp GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git GIT_TAG ${LLAMA_COMMIT})
 FetchContent_MakeAvailable(llama_cpp)
 # Update 35: llama.cpp's multimodal library (picture understanding). It lives under tools/, which is
 # not built here, so only that one directory is added. Video input needs an ffmpeg program and stays off.
@@ -41,6 +43,7 @@ endif()
 add_subdirectory(${llama_cpp_SOURCE_DIR}/tools/mtmd ${CMAKE_CURRENT_BINARY_DIR}/genesis-mtmd EXCLUDE_FROM_ALL)
 add_library(genesis_native SHARED native_chat.cpp native_vision.cpp)
 target_link_libraries(genesis_native PRIVATE llama mtmd)
+target_compile_definitions(genesis_native PRIVATE GENESIS_ENGINE="${LLAMA_COMMIT}")
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     target_compile_definitions(genesis_native PRIVATE GENESIS_REQUIRE_DOTPROD=1)
 endif()
