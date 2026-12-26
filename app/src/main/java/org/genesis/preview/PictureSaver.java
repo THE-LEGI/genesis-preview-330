@@ -72,8 +72,8 @@ final class PictureSaver {
         throw last == null ? new IOException("The picture could not be saved.") : last;
     }
 
-    /** Pictures, Movies or Music, by the real file type. */
-    static String folder(String mime) { return mime.startsWith("video/") ? Environment.DIRECTORY_MOVIES : mime.startsWith("audio/") ? Environment.DIRECTORY_MUSIC : Environment.DIRECTORY_PICTURES; }
+    /** Pictures, Movies or Music, by the real file type. Update 78: a document from a website goes to the Download folder. */
+    static String folder(String mime) { return mime.startsWith("video/") ? Environment.DIRECTORY_MOVIES : mime.startsWith("audio/") ? Environment.DIRECTORY_MUSIC : ViewerRules.documentEnding(mime).isEmpty() ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_DOWNLOADS; }
 
     /** Update 40: a file that is written straight into the collection while it downloads, without a second copy on the phone. */
     static final class Pending {
@@ -130,7 +130,7 @@ final class PictureSaver {
                 v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
                 v.put(MediaStore.MediaColumns.RELATIVE_PATH, place);
                 v.put(MediaStore.MediaColumns.IS_PENDING, 1);
-                item = p.resolver.insert(mime.startsWith("video/") ? MediaStore.Video.Media.getContentUri(volume) : mime.startsWith("audio/") ? MediaStore.Audio.Media.getContentUri(volume) : MediaStore.Images.Media.getContentUri(volume), v);
+                item = p.resolver.insert(mime.startsWith("video/") ? MediaStore.Video.Media.getContentUri(volume) : mime.startsWith("audio/") ? MediaStore.Audio.Media.getContentUri(volume) : ViewerRules.documentEnding(mime).isEmpty() ? MediaStore.Images.Media.getContentUri(volume) : MediaStore.Downloads.getContentUri(volume), v);
                 if (item == null) throw new IOException("The collection refused the file.");
                 OutputStream o = p.resolver.openOutputStream(item);
                 if (o == null) throw new IOException("The collection refused the file.");

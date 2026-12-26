@@ -104,4 +104,71 @@ final class ViewerRules {
             default: String e = m.contains("/") ? m.substring(m.indexOf('/') + 1).replaceAll("[^a-z0-9]", "") : ""; return e.isEmpty() ? "bin" : e;
         }
     }
+
+    // ---- Update 78 ----
+
+    /** Documents a website may hand out, by their ending: the type they are saved as. Programs to install are not among them on purpose. */
+    private static final String[][] DOCUMENTS = {
+        {"pdf", "application/pdf"}, {"doc", "application/msword"}, {"docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+        {"xls", "application/vnd.ms-excel"}, {"xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+        {"ppt", "application/vnd.ms-powerpoint"}, {"pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+        {"odt", "application/vnd.oasis.opendocument.text"}, {"ods", "application/vnd.oasis.opendocument.spreadsheet"}, {"odp", "application/vnd.oasis.opendocument.presentation"},
+        {"rtf", "application/rtf"}, {"epub", "application/epub+zip"}, {"txt", "text/plain"}, {"md", "text/markdown"}, {"csv", "text/csv"}, {"ics", "text/calendar"}, {"json", "application/json"}, {"xml", "application/xml"},
+        {"zip", "application/zip"}, {"7z", "application/x-7z-compressed"}, {"rar", "application/vnd.rar"}, {"tar", "application/x-tar"}, {"gz", "application/gzip"}};
+    /** The type to save this file as when it is a document (PDF, Office, text, archive), or "" when it is a page or something else. */
+    static String document(String mime, String fileName) {
+        String m = mime == null ? "" : mime.toLowerCase(java.util.Locale.ROOT).replaceAll(";.*$", "").trim(), ext = ending(fileName);
+        if (m.equals("text/html") || m.equals("application/xhtml+xml")) return "";      // a page, also when its address looks like a file: often a sign-in page
+        for (String[] d : DOCUMENTS) if (d[0].equals(ext)) return d[1];
+        if (ext.isEmpty()) for (String[] d : DOCUMENTS) if (d[1].equals(m) && !m.equals("text/plain")) return m;
+        return "";
+    }
+    /** The usual ending of a document type, or "". */
+    static String documentEnding(String mime) { for (String[] d : DOCUMENTS) if (d[1].equals(mime)) return d[0]; return ""; }
+    /** The ending of a file name in small letters, "" without one. */
+    static String ending(String fileName) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\.([A-Za-z0-9]{1,6})$").matcher(fileName == null ? "" : fileName.trim());
+        return m.find() ? m.group(1).toLowerCase(java.util.Locale.ROOT) : "";
+    }
+
+    /** The secure address that shows the same as this link: http becomes https, a link into another app becomes the web page it names. Null when there is none. */
+    static String secure(String link) {
+        if (link == null) return null; String l = link.trim();
+        if (allowed(l)) return l;
+        if (l.regionMatches(true, 0, "http://", 0, 7)) { String s = "https://" + l.substring(7); return allowed(s) ? s : null; }
+        if (!l.startsWith("intent:")) return null;
+        java.util.regex.Matcher back = java.util.regex.Pattern.compile("[;#]S\\.browser_fallback_url=([^;]+)").matcher(l);
+        if (back.find()) try { String s = secure(java.net.URLDecoder.decode(back.group(1), "UTF-8")); if (s != null) return s; } catch (Exception ignored) {}
+        java.util.regex.Matcher web = java.util.regex.Pattern.compile("^intent://([^#]+)#Intent;(?:.*;)?scheme=https?;").matcher(l);
+        return web.find() && allowed("https://" + web.group(1)) ? "https://" + web.group(1) : null;
+    }
+    /** Why a link is not followed: 'a' it belongs to another app (mail, phone, shop), 'n' it leads to an address inside the phone or the home network, 0 it is only part of the page. */
+    static char refused(String link) {
+        String l = link == null ? "" : link.trim().toLowerCase(java.util.Locale.ROOT);
+        if (l.startsWith("http://") || l.startsWith("https://")) return 'n';
+        return l.isEmpty() || l.matches("^(?:about|blob|data|javascript|file|content|chrome|android-app-resource):.*") || !l.contains(":") ? 0 : 'a';
+    }
+
+    /** What the owner typed above the page: an address, or words that are searched for with DuckDuckGo. "" when nothing was typed. */
+    static String typed(String text) {
+        String t = text == null ? "" : text.trim(); if (t.isEmpty()) return "";
+        if (t.matches("(?i)^https?://\\S+$")) return "https://" + t.substring(t.indexOf("://") + 3);
+        if (t.matches("^(?:[\\p{L}\\p{N}](?:[\\p{L}\\p{N}-]*[\\p{L}\\p{N}])?\\.)+(?:\\p{L}{2,24}|\\d{1,3})(?::\\d{1,5})?(?:[/?#]\\S*)?$")) return "https://" + t;
+        try { return "https://duckduckgo.com/?q=" + java.net.URLEncoder.encode(t, "UTF-8"); } catch (java.io.UnsupportedEncodingException e) { return ""; }
+    }
+
+    /** A stopped download goes on only when the website sends exactly the part that is still missing. */
+    static boolean goesOn(int code, String range, long got, long total) {
+        if (code != 206 || range == null || got <= 0) return false;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)^\\s*bytes\\s+(\\d{1,18})-\\d{1,18}/(\\d{1,18}|\\*)\\s*$").matcher(range);
+        return m.matches() && Long.parseLong(m.group(1)) == got && (total <= 0 || m.group(2).equals("*") || Long.parseLong(m.group(2)) == total);
+    }
+
+    /** The time that is left, in steps one can read while it runs. */
+    static String left(long seconds) {
+        if (seconds < 8) return Lang.t("a few seconds left", "noch wenige Sekunden");
+        if (seconds < 90) return Lang.t("about ", "noch etwa ") + (seconds + 9) / 10 * 10 + Lang.t(" s left", " s");
+        if (seconds < 3600) return Lang.t("about ", "noch etwa ") + (seconds + 30) / 60 + Lang.t(" min left", " Min.");
+        long m = (seconds + 150) / 300 * 5; return Lang.t("about ", "noch etwa ") + m / 60 + " h" + (m % 60 > 0 ? " " + m % 60 + Lang.t(" min", " Min.") : "") + Lang.t(" left", "");
+    }
 }

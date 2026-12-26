@@ -32,7 +32,7 @@ public final class StudioService extends Service {
         boolean hires;
         byte[] sourceRgb; int sourceWidth, sourceHeight; float strength = 0.6f;
     }
-    static final class UpscaleTask { String itemId; int factor = 2; /** Update 71: a picture from a website instead of one from the gallery. */ byte[] data; String name, from; }
+    static final class UpscaleTask { String itemId; int factor = 2; /** Update 71: a picture from a website instead of one from the gallery. */ byte[] data; String name, from; /** Update 78: where that picture was saved, so it can be opened. */ PictureSaver.Saved kept; }
     static final class DownloadTask { String packId; }
     /** Videos are rendered by {@link VideoEngine}; the task carries its own renderer. */
     interface VideoTask { MediaVault.Item render(Context c, MediaVault vault, StudioJobs.Job job, StudioJobs jobs) throws IOException; }
@@ -247,6 +247,8 @@ public final class StudioService extends Service {
         JSONObject extra = new JSONObject();
         try {
             if (unsharpened) extra.put("unsharpened", true);
+            // Update 78: what the owner had chosen, so "Same again" and "Change description" can offer all of it again.
+            extra.put("avoid", t.negative).put("format", t.width > 0 ? t.width + "x" + t.height : "").put("sharpen", t.upscale);
             extra.put("pack", p.id).put("mode", mode.id).put("style", style.id).put("seed", r.seed).put("width", pic.width).put("height", pic.height)
                 .put("steps", r.steps).put("hires", r.hiresWidth > 0).put("adult", recipe.adult).put("seconds", (System.currentTimeMillis() - j.startedAt) / 1000);
         } catch (org.json.JSONException ignored) {}
@@ -287,7 +289,7 @@ public final class StudioService extends Service {
             try {
                 try (java.io.FileOutputStream f = new java.io.FileOutputStream(tmp)) { if (!big.compress(Bitmap.CompressFormat.PNG, 100, f)) throw new IOException("PNG encoding failed."); }
                 finally { big.recycle(); }
-                PictureSaver.Saved kept = PictureSaver.save(this, tmp, base + "-" + out.width + "x" + out.height + ".png", "image/png", String.valueOf(t.from));
+                PictureSaver.Saved kept = PictureSaver.save(this, tmp, base + "-" + out.width + "x" + out.height + ".png", "image/png", String.valueOf(t.from)); t.kept = kept;
                 DiagLog.add("sharpen", out.width + "×" + out.height + " · " + kept.where);
             } finally { if (!tmp.delete()) tmp.deleteOnExit(); }
             JOBS.done(j, "", System.currentTimeMillis());

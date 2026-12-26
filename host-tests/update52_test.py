@@ -2,14 +2,14 @@
 import os,glob
 ROOT=os.path.join(os.path.dirname(__file__),'..');DIR=os.path.join(ROOT,'app','src','main','java','org','genesis','preview')
 def src(name):return open(os.path.join(DIR,name),encoding='utf-8').read()
-STYLE=src('DialogStyle.java');JAVA=src('MainActivity.java');VIEW=src('Viewer.java')
+STYLE=src('DialogStyle.java');JAVA=src('MainActivity.java');VIEW=src('Viewer.java'); FETCH=src('FetchWindow.java')
 n=0
 def ok(cond,name):
     global n
     assert cond,name
     n+=1
 ok('private final class PrivateDialogBuilder extends DialogStyle.Builder {' in JAVA and 'final AlertDialog dialog=super.create();dialogs.add(dialog);' in JAVA and '@Override public AlertDialog create() { return watch(super.create(), this); }' in STYLE,'every window of the app goes through the shared look')
-ok(VIEW.count('DialogStyle.builder(a)')>=3 and 'new AlertDialog.Builder(' not in VIEW,'the browser windows too')
+ok('DialogStyle.builder(a)' in VIEW and 'DialogStyle.builder(a)' in FETCH and VIEW.count('new FetchWindow(a, ')>=4 and 'new AlertDialog.Builder(' not in VIEW+FETCH,'the browser windows too')
 plain=[f for f in glob.glob(os.path.join(DIR,'*.java')) if 'new AlertDialog.Builder(' in open(f,encoding='utf-8').read() and not f.endswith('DialogStyle.java')]
 ok(not plain,'no window is built without the shared look: '+str(plain))
 ok('addOnAttachStateChangeListener' in STYLE and 'try { apply(dialog); } catch (RuntimeException ignored) {}' in STYLE,'the look is applied when the window appears and can never break a window')

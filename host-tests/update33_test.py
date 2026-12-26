@@ -45,6 +45,6 @@ ok('setOngoing(true)' in service and 'STOP' in service and 'acquire(WAKE_LIMIT_M
 ok(all(x not in service for x in ('BOOT_COMPLETED','START_STICKY','native_bridge','Python.getInstance')),'the service never starts work by itself')
 manifest=(root/'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
 ok('android:name=".WorkService" android:exported="false"' in manifest,'service is private to the app')
-studio=(root/'app/src/main/java/org/genesis/preview/CreateStudio.java').read_text(encoding='utf-8')
+studio=(root/'app/src/main/java/org/genesis/preview/JobCards.java').read_text(encoding='utf-8')  # Update 78: the job cards have a file of their own
 ok('row.addView(cancel, new LinearLayout.LayoutParams(-2, -2));' in studio,'job card button no longer covers the card')
 print(n,'Update 33 checks passed')
