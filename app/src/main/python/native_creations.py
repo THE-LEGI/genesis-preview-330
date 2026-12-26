@@ -420,6 +420,11 @@ def tool_spec(plan):
         raise ValueError('The tool uses something that is not allowed: escape sequences or prototype access')
     if hit:
         raise ValueError('The tool uses something that is not allowed: ' + hit.group(0).strip('. '))
+    return _proved_by(p, code)
+
+
+def _proved_by(p, code):
+    """Name, description and tests of a program. Without two tests nothing is proven."""
     tests = []
     for t in (p.get('tests') or [])[:12] if isinstance(p.get('tests'), list) else []:
         if isinstance(t, dict) and isinstance(t.get('input'), (str, int, float)) and isinstance(t.get('expect'), (str, int, float)):
@@ -428,6 +433,19 @@ def tool_spec(plan):
         raise ValueError('The tool needs at least two tests.')
     name = _s(p.get('name'), 'Tool', 48)
     return {'name': name, 'description': _s(p.get('description'), '', 200), 'code': code, 'tests': tests}
+
+
+def program_spec(plan, lang):
+    """Update 78: a program in another language (native_langs). It only ever runs in a sealed page of its own, without a network, without files
+    and without a way into the app; so no word has to be forbidden here. It must be there, it must be her own answer, and it needs tests."""
+    import native_langs as langs
+    p = plan if isinstance(plan, dict) else {}
+    code = langs.whole(lang, p['code'].replace('\r\n', '\n')) if isinstance(p.get('code'), str) else ''
+    if not code.strip() or len(code) > 12000 or '\x00' in code:
+        raise ValueError('The tool has no usable code.')
+    if langs.copied(lang, code):
+        raise ValueError('The answer repeats the example instead of solving the task.')
+    return {**_proved_by(p, code), 'lang': lang}
 
 
 def tool_html(spec):

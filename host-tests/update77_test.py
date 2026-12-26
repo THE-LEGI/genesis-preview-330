@@ -96,6 +96,6 @@ ok('h.createTool());' in STUDIO and 'h.createApp());' in STUDIO and 'h.improve(i
 ok('private void workshopImprove(MediaVault.Item item){' in MAIN and 'save the new version beside the old one' in MAIN,'a change keeps the old version')
 ok('Whether every button does the right thing I cannot see' in MAIN,'she says honestly what an app check does not cover')
 ok('APP = "app"' in INTENT and 'case CreationIntent.APP:createApp();break;' in MAIN,'"make an app …" in the chat starts it')
-ok('OTHER_LANGUAGE.matcher(text).find()) return null;' in INTENT and 'python|java(?!script)' in INTENT,'a request that names another language stays a chat message')
+ok('if (!RUNS.contains(" " + lang + " ") || PLATFORM.matcher(t).find()) return null;' in INTENT and '"python(?:' in INTENT and '"java(?!' in INTENT and 'android|ios' in INTENT,'a request that names a language she cannot run, or another system, stays a chat message')
 ok('scripts/host-tests.sh' in CI,'runs on GitHub')
 print('PASS update77',n,'checks')

@@ -6,12 +6,16 @@ reads what failed, and fixes it herself, round after round. Two kinds:
   program  function run(input) with tests "input => expected output". A program is only saved when every test passes.
   app      one HTML page with its own interface. It is loaded once in the sealed box; script errors go back to her.
 
+Update 78: a program may also be written in one of the languages of native_langs (lang). It then reads its input as text from
+standard input and prints the result, and it runs in its own sealed page (LangBox). For JavaScript every word stays as it was measured.
+
 This module only builds prompts and checks text. It runs nothing and opens no network connection. What the model
 writes is data: it is checked here before the box sees it, and nothing it writes reaches the rest of the app.
 """
 import re
 
 import native_creations as creations
+import native_langs as langs
 
 ROUNDS = 4                 # model answers per build: the first draft and up to three repairs
 APP_MAX = 16000
@@ -47,6 +51,12 @@ def examples(text):
         if len(out) >= 8:
             break
     return out
+
+
+def proven(tests):
+    """Tests of a program of hers that a new one has to pass as well, exactly as they are."""
+    good = [t for t in tests if isinstance(t, dict) and isinstance(t.get('input'), str) and isinstance(t.get('expect'), str)] if isinstance(tests, list) else []
+    return [{'input': t['input'][:2000], 'expect': t['expect'][:2000]} for t in good[:8]]
 
 
 def _show(text):
@@ -100,16 +110,50 @@ _RULES = ('Rules: plain JavaScript, one function run(input) that takes a string 
           'Write exactly 3 different tests, then the word END. Work each expected output out by hand, step by step, before you write it down.')
 
 
-def _head(request, owner_tests=(), language='en', known=None, hint=''):
+def _form(lang, request=''):
+    """What to write, the answer form with a worked example, and the rules, for a language of native_langs."""
+    if lang == 'js':
+        return 'Write a small program.\n', _FORMAT, _RULES
+    L = langs.LANGS[lang]
+    return ('Write a small ' + L.name + ' program.\n',
+            'Answer in exactly this form and nothing else. This is an example for another task ("' + langs.TASK + '"):\n'
+            'NAME: Sums by name\n'
+            'ABOUT: Adds up the numbers of every name.\n'
+            + _fence(lang) + L.code + '\n```\n'
+            'TESTS:\n' + _tests_text([{'input': a, 'expect': b} for a, b in langs.EXAMPLE_TESTS]) + '\nEND\n',
+            'Rules: one complete ' + L.name + ' program, ' + langs.libraries(lang, request) + '. It reads its whole input as text from standard input and prints only the result: no question, no greeting, no explanation. '
+            'Print the words the task asks for (for example yes or no), never true or false unless the task asks for them. '
+            'No network, no files. Each test is one line: the input, then =>, then the exact text the program must print. '
+            'No quotes around the input or the output. Inside a test write \\n for a line break. '
+            'Write exactly 3 different tests, then the word END. Work each expected output out by hand, step by step, before you write it down.\n'
+            'In ' + L.name + ':\n' + L.hint)
+
+
+def _fence(lang):
+    return '```' + ('js' if lang == 'js' else langs.LANGS[lang].tag) + '\n'
+
+
+def _proven(known, lang):
+    """A program of hers for the same or a similar task. One in another language shows the way, and its tests are proven, too."""
+    if not known or not known.get('code'):
+        return ''
+    other = langs.checked(known.get('lang'))
+    if other == lang:
+        return '\nA program of yours that is proven to work for this similar task: ' + _show(str(known.get('task', '')))[:300] + '\n' + _fence(lang) + known['code'][:3000] + '\n```\nUse what fits and change what is different.\n'
+    return ('\nA ' + langs.shown(other) + ' program of yours that is proven to work for ' + ('this task' if known.get('same') else 'this similar task') + ': ' + _show(str(known.get('task', '')))[:300] + '\n' + _fence(other) + known['code'][:3000]
+            + '\n```\n' + ('Its tests:\n' + _tests_text(known['tests'][:4]) + '\n' if known.get('tests') else '') + 'Do it the same way in ' + langs.shown(lang) + (', with the same tests.\n' if known.get('same') else ' and change what is different.\n'))
+
+
+def _head(request, owner_tests=(), language='en', known=None, hint='', lang='js'):
     """The same beginning for the first answer, every repair and every fresh try, so the engine reads it only once (Update 78)."""
     fixed = ('\nThe person gave these examples. They must pass exactly; do not change them:\n' + _tests_text(owner_tests) + '\n') if owner_tests else ''
-    shown = ('\nA program of yours that is proven to work for this similar task: ' + _show(str(known.get('task', '')))[:300] + '\n```js\n' + known['code'][:3000] + '\n```\nUse what fits and change what is different.\n') if known and known.get('code') else ''
-    return ('Write a small program.\n' + _FORMAT + _RULES + ('\n' + ' '.join(str(hint).split())[:300] if hint else '') + shown + fixed
+    first, form, rules = _form(lang, request)
+    return (first + form + rules + ('\n' + ' '.join(str(hint).split())[:300] if hint else '') + _proven(known, lang) + fixed
             + '\nWrite NAME and ABOUT in ' + _lang(language) + '.\nTask: ' + _request(request))
 
 
-def program_prompt(request, owner_tests=(), language='en', known=None, hint=''):
-    return _head(request, owner_tests, language, known, hint)
+def program_prompt(request, owner_tests=(), language='en', known=None, hint='', lang='js'):
+    return _head(request, owner_tests, language, known, hint, lang)
 
 
 def _code(draft, tag):
@@ -119,13 +163,29 @@ def _code(draft, tag):
 
 
 # Update 78: the answer form as a grammar for the engine. With it she cannot leave the form: the code block, function run and three tests are always there, and the answer ends.
+# Every line has a length limit: without one a small model can write a single line without end.
 GRAMMAR_PROGRAM = ('root ::= "NAME: " line "\\nABOUT: " line "\\n```js\\nfunction run(input) {\\n" code "```\\nTESTS:\\n" test test test "END"\n'
                    'line ::= [^\\n]{1,160}\n'
                    'code ::= [^`]*\n'
                    'test ::= tin " => " [^\\n]{1,200} "\\n"\n'
                    'tin ::= tch{0,200}\n'
                    'tch ::= [^\\n=] | "=" [^\\n>]\n')
-# Every line has a length limit: without one a small model can write a single line without end.
+
+
+def grammar(lang='js'):
+    """The same form with the fence of the language and the first line of its programs. Backticks inside the code only where the language has them."""
+    if lang == 'js':
+        return GRAMMAR_PROGRAM
+    L = langs.LANGS[lang]; head = (_fence(lang) + L.first).replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
+    out = GRAMMAR_PROGRAM.replace('```js\\nfunction run(input) {\\n', head)
+    return out.replace('code ::= [^`]*\n', 'code ::= ([^`] | "`" [^`] | "``" [^`])*\n') if L.ticks else out
+
+
+def tokens(lang='js'):
+    """Room for one answer. Some languages need more words for the same thing; the form ends the answer long before that."""
+    return 800 if lang == 'js' else 1200
+
+
 GRAMMAR_VERDICT = 'root ::= "Reason: " [^\\n]{1,240} "\\nAnswer: " ("A" | "B")\n'
 VERDICTS_MAX = 3
 
@@ -151,7 +211,7 @@ def verdict_parse(answer, swap=False):
 def settle(spec, results, verdicts):
     """After the referee step: tests she judged wrong take the program's output. At least one test must pass as she first wrote it, else nothing is proven.
     verdicts: {test index: 'test'|'program'}. Returns the judge result with 'corrected' (how many tests she corrected)."""
-    first = judge(spec, results)
+    results = came(spec, results); first = judge(spec, results)
     if not first['failures']:
         first['corrected'] = 0
         return first
@@ -168,21 +228,21 @@ def settle(spec, results, verdicts):
 
 def disputed(spec, results):
     """Indexes of her own tests that ran without an error but returned something else than she expected (at most VERDICTS_MAX)."""
-    out = []; fixed = int(spec.get('fixed') or 0)
+    out = []; fixed = int(spec.get('fixed') or 0); results = came(spec, results)
     for i, t in enumerate(spec.get('tests') or []):
         r = results[i] if isinstance(results, list) and i < len(results) and isinstance(results[i], list) and len(results[i]) == 3 else None
-        if i >= fixed and r and r[1] == 'ok' and str(r[2]).strip() != t['expect'].strip() and str(r[2]).strip():
+        if i >= fixed and r and r[1] == 'ok' and not _same(spec, str(r[2]), t['expect']) and str(r[2]).strip():
             out.append(i)
     return out[:VERDICTS_MAX]
 
 
-def program_parse(draft, owner_tests=(), previous=None):
+def program_parse(draft, owner_tests=(), previous=None, lang='js'):
     """The checked program {name, description, code, tests} or ValueError with a reason she can act on.
     previous: her last program; a repair answer that only corrects the tests keeps its code."""
     if not isinstance(draft, str) or not draft.strip():
         raise ValueError('The answer was empty.')
     text = re.sub(r'<think>.*?</think>', '', draft[:creations.MAX_TEXT], flags=re.S)
-    code = _code(text, 'js|javascript')
+    code = _code(text, 'js|javascript' if lang == 'js' else langs.LANGS[lang].tags)
     name = ''; about = ''; tests = []
     kept = False
     if not code and isinstance(previous, dict) and isinstance(previous.get('code'), str) and re.search(r'(?im)^\s*TESTS?\s*[:：]?\s*$', text):
@@ -211,6 +271,8 @@ def program_parse(draft, owner_tests=(), previous=None):
         try:
             plan = creations.extract_json(text)            # the older form: one JSON object
         except ValueError:
+            if lang != 'js':
+                raise ValueError('I found no code block. The code must stand between ``` and ```.')
             raise ValueError('I found no code block. The code must stand between ```js and ```.')
         code = plan.get('code') if isinstance(plan.get('code'), str) else ''
         name = str(plan.get('name') or ''); about = str(plan.get('description') or '')
@@ -218,9 +280,16 @@ def program_parse(draft, owner_tests=(), previous=None):
     fixed = [dict(t) for t in owner_tests][:8]
     seen = {t['input'] for t in fixed}
     merged = fixed + [t for t in tests if isinstance(t.get('input'), (str, int, float)) and str(t.get('input')) not in seen]
-    spec = creations.tool_spec({'name': name, 'description': about, 'code': _entry(code) if isinstance(code, str) else code, 'tests': merged[:TESTS_MAX]})
+    plan = {'name': name, 'description': about, 'code': _entry(code) if isinstance(code, str) and lang == 'js' else code, 'tests': merged[:TESTS_MAX]}
+    spec = creations.tool_spec(plan) if lang == 'js' else creations.program_spec(plan, lang)
     spec['fixed'] = len(fixed)
     return spec
+
+
+def run_step(spec, inputs, line=''):
+    """What the phone runs: a page for JavaScript, the program itself for every other language."""
+    lang = langs.checked(spec.get('lang'))
+    return {'op': 'run', **({'html': program_html(spec)} if lang == 'js' else {'lang': lang, 'code': spec['code']}), 'inputs': inputs, 'line': line}
 
 
 def program_html(spec):
@@ -233,21 +302,31 @@ def program_html(spec):
             '<script>\n' + code + '\n</script></body></html>')
 
 
+def came(spec, results):
+    """The rows of the box. In another language the errors get short and name her own line."""
+    return langs.results(spec['lang'], spec['code'], results) if spec.get('lang') else results
+
+
+def _same(spec, got, expect):
+    """Blanks at the end of a printed line are no mistake in a language that prints."""
+    return got.strip() == expect.strip() or bool(spec.get('lang')) and langs.tidy(got).strip() == langs.tidy(expect).strip()
+
+
 def judge(spec, results):
     """Compares what the box returned with what was expected. results: [[input, 'ok'|'error', output], …] in test order."""
-    tests = spec.get('tests') or []
+    tests = spec.get('tests') or []; results = came(spec, results)
     rows = []; failures = []
     for i, t in enumerate(tests):
         r = results[i] if isinstance(results, list) and i < len(results) and isinstance(results[i], list) and len(results[i]) == 3 else None
         got = str(r[2]) if r else 'no result (the run was stopped)'
-        good = bool(r) and r[1] == 'ok' and got.strip() == t['expect'].strip()
+        good = bool(r) and r[1] == 'ok' and _same(spec, got, t['expect'])
         rows.append({'input': t['input'], 'expect': t['expect'], 'got': got[:400], 'ok': good, 'fixed': i < int(spec.get('fixed') or 0)})
         if not good:
             failures.append(rows[-1])
     return {'passed': len(tests) - len(failures), 'total': len(tests), 'rows': rows, 'failures': failures}
 
 
-def program_repair_prompt(request, spec, failures=(), problem='', owner_tests=(), language='en', again=False, known=None, hint=''):
+def program_repair_prompt(request, spec, failures=(), problem='', owner_tests=(), language='en', again=False, known=None, hint='', lang='js'):
     """What failed, with her own code, so the next answer fixes it."""
     lines = []
     for f in list(failures)[:6]:
@@ -256,20 +335,22 @@ def program_repair_prompt(request, spec, failures=(), problem='', owner_tests=()
     what = ('These tests failed when your program really ran:\n' + '\n'.join(lines)) if lines else ('Your answer could not be used: ' + str(problem)[:400])
     if again:
         # She gave the same program twice. Shown her own code she would copy it a third time, so she starts fresh with only the facts.
-        return ('Write a small program. An earlier try was wrong, and repeating it does not help. Use a different way, and choose new simple test inputs that fit the task.\n'
-                + ('What went wrong before:\n' + '\n'.join(lines[:3]) + '\n' if lines else '') + _FORMAT + _RULES
+        first, form, rules = _form(lang, request)
+        return (first.rstrip('\n') + ' An earlier try was wrong, and repeating it does not help. Use a different way, and choose new simple test inputs that fit the task.\n'
+                + ('What went wrong before:\n' + '\n'.join(lines[:3]) + '\n' if lines else '') + form + rules
                 + ('\nThe person gave these examples. They must pass exactly; do not change them:\n' + _tests_text(owner_tests) if owner_tests else '')
                 + '\nWrite NAME and ABOUT in ' + _lang(language) + '.\nTask: ' + _request(request))
-    code = ('Your program so far:\n```js\n' + spec['code'][:9000] + '\n```\n') if spec and spec.get('code') else ''
-    return (_head(request, owner_tests, language, known, hint) + '\n\nYou already wrote a program for this task, and it is not right yet.\n' + code + what
+    code = ('Your program so far:\n' + _fence(lang) + spec['code'][:9000] + '\n```\n') if spec and spec.get('code') else ''
+    return (_head(request, owner_tests, language, known, hint, lang) + '\n\nYou already wrote a program for this task, and it is not right yet.\n' + code + what
             + '\nFind the cause. If the program is wrong, fix the program. If one of your own tests expected the wrong output, correct that test; do not bend the program to a wrong test. '
             'Then write the whole corrected answer again, in the same form.')
 
 
 def program_change_prompt(spec, wish, language='en'):
-    return ('Here is a program that works, with its tests.\n```js\n' + spec['code'][:9000] + '\n```\nTESTS:\n' + _tests_text(spec.get('tests') or []) + '\n\n'
+    lang = langs.checked(spec.get('lang')); _, form, rules = _form(lang, wish)
+    return ('Here is a program that works, with its tests.\n' + _fence(lang) + spec['code'][:9000] + '\n```\nTESTS:\n' + _tests_text(spec.get('tests') or []) + '\n\n'
             'Change it as asked below. Keep what still applies, adjust or add tests for the new behaviour, and write the whole answer again.\n'
-            + _FORMAT + _RULES + '\nWrite NAME and ABOUT in ' + _lang(language) + '.\nChange: ' + _request(wish))
+            + form + rules + '\nWrite NAME and ABOUT in ' + _lang(language) + '.\nChange: ' + _request(wish))
 
 
 # ---- apps --------------------------------------------------------------------------------------------------------

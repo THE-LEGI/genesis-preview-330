@@ -9,7 +9,7 @@ import org.json.JSONObject;
  * out. They know nothing about studies, projects or tests. Every call blocks until its step is over, and ends soon after stop().
  */
 interface Hands {
-    /** A step that gave nothing. why is one of: stopped, memory, no_model, time, network, error. The message is short and never holds content. */
+    /** A step that gave nothing. why is one of: stopped, memory, no_model, time, network, pack, error. The message is short and never holds content; for pack it is the language. */
     final class Failed extends Exception {
         final String why;
         Failed(String why, String detail) { super(detail == null ? "" : detail); this.why = why; }
@@ -20,7 +20,7 @@ interface Hands {
 
     /** The name of the chat model that is or would be used, the same as in the chat; empty without one. What she learns about herself is kept per model. */
     default String model() { return ""; }
-    /** Which kinds of steps are possible right now: {"ask":…,"web":…,"run":…}. */
+    /** Which kinds of steps are possible right now: {"ask":…,"web":…,"run":…,"langs":[…]}. langs: the languages besides JavaScript that are on the phone or that she may load by herself now. */
     JSONObject can();
     /** One answer of the local model. step: prompt, system, history (question, answer, …, the oldest first), grammar, tokens, seconds, temperature, seed, think. */
     Answer ask(JSONObject step) throws Failed;
@@ -28,12 +28,16 @@ interface Hands {
     JSONArray web(List<String> queries, int perQuery) throws Failed;
     /** Sends each input once through a program of hers in a sealed page: [[input, "ok" or "error", output], …]. */
     JSONArray run(String html, List<String> inputs) throws Failed;
+    /** The same for a program in another language. Failed("pack"): that language is not on the phone, and loading it is up to the owner. */
+    JSONArray runLang(String lang, String code, List<String> inputs) throws Failed;
     /** Opens an app of hers once in a sealed page and returns the faults it showed. */
     JSONArray open(String html) throws Failed;
     /** Called right before each step: an earlier stop() no longer counts. owner: the owner waits for this one, so it may be as fast as in the chat. */
     void ready(boolean owner);
     /** Ends the running step soon; it then throws Failed("stopped"). Called from other threads and must not block. */
     void stop();
+    /** Where a line goes that says what takes so long, such as loading a language; an empty one when that is over. */
+    default void telling(java.util.function.Consumer<String> to) {}
     /** True when these hands belong to the open window of Gen, false in the background. */
     default boolean windowOpen() { return false; }
 }
