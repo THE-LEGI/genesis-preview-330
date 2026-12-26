@@ -242,15 +242,23 @@ void evaluate(const std::vector<llama_token> &tokens, size_t from, size_t to) {
     }
 }
 
-// before: what stands in front of every past answer. A model that can think got an empty reasoning block there when it answered directly;
-// with the same block in its history the words in its memory stay the same, and its last answer is not read again.
-std::string format_prompt(const char *tmpl, const std::string &system, const std::vector<std::string> &history, size_t skip, const std::string &question, const char *before) {
+// The empty reasoning block stood only in front of this one answer. The history of the next message does not hold it, because the models learned it that
+// way: with the block in front of past answers the 1.7B model answered 43 of 48 short conversations right instead of 48. So the block leaves the memory
+// after the answer, and the words behind it move up. The next message then finds her last answer there and does not read it again.
+void cut_block(const std::vector<llama_token> &block, size_t end) {
+    auto *mem = llama_get_memory(chat.ctx.get());
+    if (block.empty() || end <= block.size() || chat.tokens.size() < end || !llama_memory_can_shift(mem)) return;
+    const auto to = chat.tokens.begin() + static_cast<long>(end), from = to - static_cast<long>(block.size());
+    if (!std::equal(block.begin(), block.end(), from)) return;
+    const llama_pos at = static_cast<llama_pos>(end), n = static_cast<llama_pos>(block.size());
+    if (!llama_memory_seq_rm(mem, 0, at - n, at)) return;
+    llama_memory_seq_add(mem, 0, at, -1, -n);
+    chat.tokens.erase(from, to);
+}
+
+std::string format_prompt(const char *tmpl, const std::string &system, const std::vector<std::string> &history, size_t skip, const std::string &question) {
     std::vector<llama_chat_message> msgs = {{"system", system.c_str()}};
-    std::vector<std::string> said; said.reserve(history.size());      // the messages point into it
-    for (size_t i = skip; i < history.size(); ++i) {
-        said.push_back(i % 2 ? before + history[i] : history[i]);
-        msgs.push_back({i % 2 ? "assistant" : "user", said.back().c_str()});
-    }
+    for (size_t i = skip; i < history.size(); ++i) msgs.push_back({i % 2 ? "assistant" : "user", history[i].c_str()});
     msgs.push_back({"user", question.c_str()});
     std::vector<char> buf(16384);
     int n = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, buf.data(), static_cast<int>(buf.size()));
@@ -336,7 +344,7 @@ std::string generate(const std::string &path, const std::string &question, const
     auto fit = [&](int n_ctx) -> size_t {   // returns the number of dropped history entries
         max_new = wanted_new;
         for (size_t skip = 0;; skip += 2) {
-            std::string prompt = format_prompt(tmpl, system, history, std::min(skip, history.size()), question, can_think ? direct : "");
+            std::string prompt = format_prompt(tmpl, system, history, std::min(skip, history.size()), question);
             const size_t tail = prompt.find_last_not_of(" \t\r\n");
             opens_reasoning = can_think && tail != std::string::npos && tail >= 6 && prompt.compare(tail - 6, 7, "<think>") == 0;
             // Qwen3-style templates: an empty reasoning block switches reasoning off for this reply.
@@ -481,6 +489,7 @@ std::string generate(const std::string &path, const std::string &question, const
     }
     soft_require(!cancelled.load(), "Cancelled.");
     last_sureness = sure; last_work.filtered = chooser.filtered;
+    if (think_budget == 0 && can_think && finish != 6) cut_block(tokenize(vocab, direct, false), tokens.size());
     // The answer is the text after the reasoning block; an unfinished block means there is no answer yet.
     const size_t close_at = reasoning_seen ? out.find("</think>") : std::string::npos;
     const std::string answer = !reasoning_seen ? out : close_at == std::string::npos ? std::string() : out.substr(close_at + 8);

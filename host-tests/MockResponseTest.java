@@ -103,7 +103,9 @@ public class MockResponseTest {
             // Update 78: her last answer is not read again, also after a direct answer of a model that can think.
             Run first=run(think,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);int held=NativeChat.cachedTokens();
             Run next=run(think,"Thanks",new String[]{"Hello",first.text},"S",GenerationPolicy.forText("Thanks",false),KV);
-            check(held==first.promptTokens+2&&next.cached==held&&next.text.equals("OK"),"the second turn reads only the new message ("+(next.promptTokens-next.cached)+" of "+next.promptTokens+" words)");
+            check(held==first.promptTokens+2-6,"after a direct answer the empty think block (6 words here) leaves the memory again: "+first.promptTokens+" + 2 - "+held);
+            check(next.cached==held&&next.text.equals("OK"),"the next history has no block and still finds the whole answer there");
+            check(next.promptTokens-next.cached=="Thanks".length()+6,"the second turn reads only the new message and the block of its own answer ("+(next.promptTokens-next.cached)+" of "+next.promptTokens+" words)");
             // A model that never thinks: nothing about thinking is added, and the words for thinking belong to the answer.
             String never=model.get("never-");
             Run plainWay=run(never,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);
