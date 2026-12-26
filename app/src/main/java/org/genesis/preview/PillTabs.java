@@ -26,8 +26,8 @@ import android.widget.TextView;
 @SuppressLint("ViewConstructor")
 final class PillTabs extends LinearLayout {
     interface Pick { void pick(int index); }
-    /** Free room on both sides of a word, the smallest writing, and the smallest places for a finger, in dp. */
-    private static final float SIDE = 4f, SMALL = 10.5f, FINGER = 48f, SLIM = 40f;
+    /** Room on both sides of a word (at least, and when there is enough), the smallest writing, and the smallest places for a finger, in dp. */
+    private static final float SIDE = 4f, EASY = 8f, SMALL = 10.5f, FINGER = 48f, SLIM = 40f;
     private final MotionMath.Pill pill = new MotionMath.Pill();
     private final Motion.Loop loop = new Motion.Loop(this, this::advance);
     private final Paint paint = Motion.paint(); private final RectF box = new RectF(); private final Rect sign = new Rect(); private final Path clip = new Path();
@@ -78,11 +78,14 @@ final class PillTabs extends LinearLayout {
 
     /** Shares the width among the entries: as equal as possible, but none gets less than its word needs. When that is more than there is, all words become smaller together. */
     private void share(float room) {
-        if (tabs.length == 0) return; final float side = 2 * SIDE * d + 1, least = Math.min((bar ? FINGER : SLIM) * d, room / tabs.length), normal = tabs[0].getTextSize(); final float[] need = new float[tabs.length];
-        float size = MotionMath.fit(s -> { float all = 0f; for (int i = 0; i < need.length; i++) all += need[i] = Math.max(least, tabs[i].wide(s) + side); return all; }, normal, room + 0.5f, Math.min(normal, SMALL * d));
+        if (tabs.length == 0) return; final float least = Math.min((bar ? FINGER : SLIM) * d, room / tabs.length), normal = tabs[0].getTextSize(); final float[] need = new float[tabs.length];
+        float size = MotionMath.fit(s -> need(need, s, SIDE * d, least), normal, room + 0.5f, Math.min(normal, SMALL * d));
+        if (size == normal) MotionMath.fit(side -> need(need, normal, side, least), EASY * d, room + 0.5f, SIDE * d);      // room is left: first the long words get some air, so none of them sits tight in its pill
         float[] part = MotionMath.share(need, room); for (int i = 0; i < tabs.length; i++) ((LayoutParams) tabs[i].getLayoutParams()).weight = part[i];
-        float words = tabs[0].high(size); high = Math.round(Math.max((bar ? 60 : 48) * d, words + (bar ? 45 : 16) * d));      // bigger writing makes the row a little higher instead of narrower inside
+        float words = tabs[0].high(size); high = Math.round(Math.max((bar ? 60 : 48) * d, words + (bar ? 46 : 16) * d));      // bigger writing makes the row a little higher instead of narrower inside
     }
+    /** What every entry needs for its word in this size with so much room on both sides. Returns the sum. */
+    private float need(float[] out, float size, float side, float least) { float all = 0f; for (int i = 0; i < out.length; i++) all += out[i] = Math.max(least, tabs[i].wide(size) + 2 * side + 1); return all; }
     @Override protected void onMeasure(int w, int h) {
         int room = MeasureSpec.getMode(w) == MeasureSpec.UNSPECIFIED ? 0 : MeasureSpec.getSize(w) - getPaddingLeft() - getPaddingRight(); if (room > 0 && room != shared) share(shared = room);
         super.onMeasure(w, h);
@@ -91,7 +94,7 @@ final class PillTabs extends LinearLayout {
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b); if (tabs.length == 0) return;
         float normal = tabs[0].getTextSize(), size = normal; for (Tab one : tabs) size = Math.min(size, Motion.fit(one.getPaint(), one.word, normal, one.getWidth() - 2 * SIDE * d, Math.min(normal, SMALL * d))); for (Tab one : tabs) one.write(size);
-        if (alive != null) { Tab over = tabs[aliveAt]; over.sign(sign); int x = (over.getLeft() + over.getRight() - aliveSide) / 2, y = over.getTop() + sign.bottom + Math.round(0.5f * d) - aliveSide; alive.layout(x, y, x + aliveSide, y + aliveSide); }
+        if (alive != null) { Tab over = tabs[aliveAt]; over.sign(sign); int x = (over.getLeft() + over.getRight() - aliveSide) / 2, y = over.getTop() + sign.bottom + Math.round(1.5f * d) - aliveSide; alive.layout(x, y, x + aliveSide, y + aliveSide); }
         if (changed || !placed || pill.left.to != tabs[at].getLeft() || pill.right.to != tabs[at].getRight()) aim(false);
     }
     @Override protected void onDetachedFromWindow() { loop.stop(); placed = false; super.onDetachedFromWindow(); }

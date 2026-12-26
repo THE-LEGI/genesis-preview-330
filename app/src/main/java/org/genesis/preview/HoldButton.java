@@ -32,7 +32,7 @@ final class HoldButton extends Button {
     HoldButton(Context c, Motion.Look look, String label, String done, Done action) {
         super(c);
         this.look = look; this.done = done; this.action = action; d = c.getResources().getDisplayMetrics().density; line = Motion.stroke(1.7f * d);
-        setAllCaps(false); setBackground(null); setStateListAnimator(null); setTextSize(15); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        setAllCaps(false); setMaxLines(1); setBackground(null); setStateListAnimator(null); setTextSize(15); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         setMinHeight(Math.round(48 * d)); setMinimumHeight(Math.round(48 * d)); setMinWidth(0); setMinimumWidth(0); setPadding(Math.round(18 * d), 0, Math.round(18 * d), 0);
         setText(label); setWillNotDraw(false);
     }
@@ -89,6 +89,8 @@ final class HoldButton extends Button {
         // The state tells a row of buttons that this one does not fit, so the row puts its buttons below each other.
         if (MeasureSpec.getMode(w) != MeasureSpec.EXACTLY && getMeasuredWidth() < need) setMeasuredDimension(resolveSizeAndState(need, w, 0), getMeasuredHeight());
     }
+    /** The line on which the words really stand. For long words Android would count on two lines, and a row of buttons would push this one down. */
+    @Override public int getBaseline() { TextPaint p = getPaint(); return Math.round((getMeasuredHeight() - p.ascent() - p.descent()) / 2f); }
     /** Fits both labels into one line: first a little smaller, then shortened. */
     private void fit() {
         if (d == 0f || done == null || getWidth() == 0) return;

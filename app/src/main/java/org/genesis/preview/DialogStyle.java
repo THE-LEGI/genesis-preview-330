@@ -249,10 +249,10 @@ final class DialogStyle {
     private static void marks(View v) {
         if (v instanceof android.widget.CheckedTextView) { if (((TextView) v).getCompoundDrawableTintList() == null) ((TextView) v).setCompoundDrawableTintList(MARK); if (((android.widget.CheckedTextView) v).getCheckMarkTintList() == null) ((android.widget.CheckedTextView) v).setCheckMarkTintList(MARK); }
         if (v instanceof android.widget.CompoundButton && !(v instanceof SquashSwitch) && ((android.widget.CompoundButton) v).getButtonTintList() == null) ((android.widget.CompoundButton) v).setButtonTintList(MARK);
-        if (v instanceof android.widget.Switch) { android.widget.Switch s = (android.widget.Switch) v; if (s.getThumbTintList() == null) s.setThumbTintList(MARK); if (s.getTrackTintList() == null) s.setTrackTintList(MARK.withAlpha(0x80)); }
+        if (v instanceof android.widget.Switch) { android.widget.Switch s = (android.widget.Switch) v; if (s.getThumbTintList() == null) s.setThumbTintList(MARK); if (s.getTrackTintList() == null) s.setTrackTintList(MARK); }
         if (v instanceof android.widget.AbsSeekBar && ((android.widget.AbsSeekBar) v).getThumbTintList() == null) ((android.widget.AbsSeekBar) v).setThumbTintList(ColorStateList.valueOf(ACCENT));
         if (!(v instanceof android.widget.ProgressBar)) return; android.widget.ProgressBar p = (android.widget.ProgressBar) v; ColorStateList violet = ColorStateList.valueOf(ACCENT);
-        if (p.getProgressTintList() == null) { p.setProgressTintList(violet); p.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF6E6A7C)); } if (p.getIndeterminateTintList() == null) p.setIndeterminateTintList(violet);
+        if (p.getProgressTintList() == null) { p.setProgressTintList(violet); p.setSecondaryProgressTintList(violet); p.setProgressBackgroundTintList(ColorStateList.valueOf(SOFT)); }          // Android draws the tracks at 30 % if (p.getIndeterminateTintList() == null) p.setIndeterminateTintList(violet);
     }
     /** The solid colour a background gives to what stands on it, or 0 when one looks through it. */
     private static int ground(android.graphics.drawable.Drawable b) {

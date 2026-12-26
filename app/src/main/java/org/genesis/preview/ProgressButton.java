@@ -26,7 +26,7 @@ final class ProgressButton extends Button {
     ProgressButton(Context c, Motion.Look look, String label, boolean full) {
         super(c);
         this.look = look; this.full = full; d = c.getResources().getDisplayMetrics().density;
-        setAllCaps(false); setBackground(null); setStateListAnimator(null); setTextSize(15); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); setMinHeight(Math.round(56 * d)); setMinimumHeight(Math.round(56 * d));
+        setAllCaps(false); setMaxLines(1); setBackground(null); setStateListAnimator(null); setTextSize(15); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); setMinHeight(Math.round(56 * d)); setMinimumHeight(Math.round(56 * d));
         setMinWidth(0); setMinimumWidth(0); setPadding(Math.round(22 * d), 0, Math.round(22 * d), 0); setText(label); setWillNotDraw(false);
         super.setOnClickListener(v -> { if (go != null && !running()) go.onClick(v); });
     }
@@ -58,6 +58,8 @@ final class ProgressButton extends Button {
     @Override public void onVisibilityAggregated(boolean seen) { super.onVisibilityAggregated(seen); if (loop != null && seen && move.moving()) roll(); }
     @Override protected void onTextChanged(CharSequence t, int a, int b, int c) { super.onTextChanged(t, a, b, c); fit(); }
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) { super.onSizeChanged(w, h, ow, oh); fit(); }
+    /** The line on which the words really stand. For long words Android would count on two lines, and a row of buttons would push this one down. */
+    @Override public int getBaseline() { TextPaint p = getPaint(); return Math.round((getMeasuredHeight() - p.ascent() - p.descent()) / 2f); }
     private void fit() {
         if (d == 0f || getWidth() == 0) return;
         TextPaint p = getPaint(); float normal = getTextSize(), room = getWidth() - getPaddingLeft() - getPaddingRight(); String words = getText().toString();
