@@ -1616,6 +1616,7 @@ public class MainActivity extends Activity {
             if(automatic){
                 // The bridge first tries deterministic local commands, then selects the online route.
                 r=call("ask",args("text",text));
+                JSONObject exact=r.optBoolean("needs_model")||"search".equals(r.optString("research_action"))?live(text):null;if(exact!=null)r=exact;
                 if(r.optBoolean("needs_model")||"search".equals(r.optString("research_action"))||"deep".equals(r.optString("research_action"))){
                     if(IMPORT_CANCELLED.get())return new JSONObject().put("error","Cancelled.");
                     boolean smart=freeAutomatic&&"smart".equals(routePolicy)&&r.optBoolean("needs_model");
@@ -1727,7 +1728,7 @@ public class MainActivity extends Activity {
         while(!IMPORT_CANCELLED.get()&&android.os.SystemClock.elapsedRealtime()<until)try{Thread.sleep(150);}catch(InterruptedException stop){Thread.currentThread().interrupt();return;}
     }
     private void giveBack(String text){if(text!=null&&question.getText().toString().trim().isEmpty()){question.setText(text);question.setSelection(question.getText().length());}}
-    private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");if(r.has("error"))giveBack(text);clearLive();clearHers();render(r);offerWebInstead(text,r);offerOpenInstead(text,r);quickReplies(text,r);offerFresh(text,r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));showLearned(r.optJSONArray("learned"));semanticIndexSoon();
+    private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");if(r.has("error"))giveBack(text);clearLive();clearHers();render(r);showLive(text,r);offerWebInstead(text,r);offerOpenInstead(text,r);quickReplies(text,r);offerFresh(text,r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));showLearned(r.optJSONArray("learned"));semanticIndexSoon();
         org.json.JSONArray history=r.optJSONArray("history");JSONObject latest=history==null||history.length()==0?null:history.optJSONObject(history.length()-1);
         String answer=latest==null?"":latest.optString("answer"),lang=outputLanguage(answer);
         boolean turn=voiceTurns.thinking();boolean allowed=latest!=null&&text.equals(latest.optString("question"))&&VoicePolicy.canAutoRead(turn||automaticVoice(),voiceReady(),latest.optBoolean("incomplete"),latest.optBoolean("excerpt"),latest.optString("problem"),answer);
@@ -1783,7 +1784,7 @@ public class MainActivity extends Activity {
                     try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
                     catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
                     if(!local.has("error")){
-                        JSONObject merged=call("research_synthesis",args("text",text).put("topic",topic).put("answer",local.optString("answer")));
+                        JSONObject merged=PageAnswer.checked(pages(text,requestGeneration,false,inputLanguage(),android.os.SystemClock.elapsedRealtime()),text,topic,result.getString("synthesis_prompt"),result.optString("grammar"),local);
                         if(!merged.has("error")){
                             result.put("answer",merged.getString("answer")).put("origin",result.optString("origin")+" · local model summary, citations checked");
                             if(merged.has("problem"))result.put("problem",merged.getString("problem"));
@@ -2032,6 +2033,7 @@ public class MainActivity extends Activity {
         JSONObject tool=localOnly?call("local_only_ask",args("text",text)):voiceAutomatic?call("voice_ask",args("text",text).put("language",spokenLanguage)):call("ask",args("text",text));
         // Route only, never message content: how long the message was and whether the model must answer it.
         android.util.Log.i("GENESIS_ROUTE","ask chars="+text.length()+" model="+tool.optBoolean("needs_model"));
+        if(!localOnly&&(tool.optBoolean("needs_model")||"search".equals(tool.optString("research_action")))){JSONObject exact=live(text);if(exact!=null)return exact;}
         if(!tool.optBoolean("needs_model"))return tool;
         if(!localOnly&&!voiceAutomatic&&!"local".equals(cloudMode)){
             if(IMPORT_CANCELLED.get())return new JSONObject().put("error","Cancelled.");
@@ -2044,10 +2046,41 @@ public class MainActivity extends Activity {
         }
         return localAnswer(text,tool,requestGeneration,voiceAutomatic,spokenLanguage,localOnly,requestStarted);
     }
+    /** Update 78: the chat as PageAnswer needs it: the Python core, the local model (with a fixed form when the prompt has one), a few quick words, and Stop. */
+    private PageAnswer.Host pages(final String text,final int requestGeneration,final boolean voiceAutomatic,final String spokenLanguage,final long requestStarted){
+        return new PageAnswer.Host(){
+            @Override public JSONObject call(String command,JSONObject data)throws Exception{return MainActivity.this.call(command,data);}
+            @Override public JSONObject write(String prompt,String form)throws Exception{return localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",prompt).put("grammar",form),requestGeneration,voiceAutomatic,spokenLanguage,false,requestStarted);}
+            @Override public String words(String prompt)throws Exception{return creationText(prompt,40,60,null,null);}
+            @Override public boolean stopped(){return IMPORT_CANCELLED.get();}
+        };
+    }
+    /** Update 78: weather, rates, holidays, football, news, food and earthquakes: the exact answer of the service that knows it, or null when the message asks for none of them. Runs on the worker. */
+    private JSONObject live(String text){
+        if(!LiveScreen.on(this))return null;
+        final int asked=generation;
+        try{
+            JSONObject exact=LiveData.answer(this::call,text,online,IMPORT_CANCELLED::get,()->runOnUiThread(()->{if(!closed&&resumed&&busy&&asked==generation)status.setText(Lang.t("Asking the service that knows it…","Frage den Dienst, der es weiß…"));}));
+            if(exact!=null&&exact.optBoolean("failed"))DiagLog.add("live",exact.optString("origin")+" "+exact.optString("problem"));
+            return exact;
+        }catch(Exception failed){DiagLog.add("live","not answered: "+failed.getClass().getSimpleName());return null;}
+    }
+    /** Update 78: the weather as a card under the answer, made of the same numbers. */
+    private void showLive(String text,JSONObject r){
+        LiveCard card=r==null||r.has("error")?null:LiveCard.of(this,look(),LiveData.card(text));if(card==null)return;
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.setMargins(0,dp(8),0,dp(8));body.addView(card,p);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+    }
     /** Local model reply for a message the tool layer marked as needing the model (tool.needs_model). */
     private JSONObject localAnswer(String text,JSONObject tool,int requestGeneration,boolean voiceAutomatic,String spokenLanguage,boolean localOnly,long requestStarted)throws Exception {
+        if(!tool.has("model_prompt")&&!tool.optBoolean("continuation")){JSONObject known=known(text,requestGeneration,voiceAutomatic,spokenLanguage,localOnly,requestStarted);if(known!=null)return known;}
         try{return localAnswerRun(text,tool,requestGeneration,voiceAutomatic,spokenLanguage,localOnly,requestStarted);}
         finally{if(partialKept){partialKept=false;try{call("partial_save",new JSONObject().put("answer",""));}catch(Exception ignored){}}}
+    }
+    /** Update 78: exact knowledge before her own memory: the page of a book on the memory card that says it. Null: she answers as she always did. */
+    private JSONObject known(String text,int requestGeneration,boolean voiceAutomatic,String spokenLanguage,boolean localOnly,long requestStarted)throws Exception {
+        final java.io.File books=BookService.folder(this);
+        call("books_folder",new JSONObject().put("folder",books.isDirectory()?books.getPath():""));
+        return books.isDirectory()?PageAnswer.book(pages(text,requestGeneration,voiceAutomatic,spokenLanguage,requestStarted),text):null;
     }
     private JSONObject localAnswerRun(String text,JSONObject tool,int requestGeneration,boolean voiceAutomatic,String spokenLanguage,boolean localOnly,long requestStarted)throws Exception {
         if(!NativeChat.AVAILABLE)return new JSONObject().put("error","Native engine unavailable. Build the Android project first.");
@@ -2112,7 +2145,7 @@ public class MainActivity extends Activity {
         String result;
         final long preflightMs=android.os.SystemClock.elapsedRealtime()-requestStarted;
         final int[] cachedCount={0};final boolean[] thought={false};final String[] written={""};
-        try { result=NativeChat.ask(path,modelPrompt,history,context.optString("system"),threads,batchThreads,policy,kvMb,(bytes,stage,tokens,millis,cache,cached)->{
+        try { result=NativeChat.askForm(path,modelPrompt,history,context.optString("system"),threads,batchThreads,policy,kvMb,tool.optString("grammar"),(bytes,stage,tokens,millis,cache,cached)->{
             elapsed[0]=millis;count[0]=tokens;reused[0]=cache;cachedCount[0]=cached;
             // Update 42: memory is watched while she writes. Before Android would close the app, she stops and keeps what is written.
             if(stage==2&&!memoryStop){long nowMs=android.os.SystemClock.elapsedRealtime();if(nowMs-memoryChecked>3000){memoryChecked=nowMs;
@@ -2783,6 +2816,8 @@ public class MainActivity extends Activity {
         p.addView(row("🌱",Lang.t("Self-study","Selbststudium"),selfStudy?Lang.t("On · she works on her own","An · sie arbeitet allein"):Lang.t("Off","Aus"),this::selfStudyMenu));
         p.addView(row("🧭",Lang.t("Her own work","Ihre eigene Arbeit"),Lang.t("Projects, topics and ideas of her own · daily reports · work while Gen is closed","Eigene Projekte, Themen und Ideen · Tagesberichte · Arbeiten, während Gen geschlossen ist"),this::ownWork));
         p.addView(row("📚",Lang.t("Research library","Recherche-Bibliothek"),Lang.t("Web pages she has read and keeps for later questions","Webseiten, die sie gelesen hat und für spätere Fragen behält"),this::researchLibrary));
+        p.addView(row(R.drawable.ic_book_open,Lang.t("Offline knowledge","Offline-Wissen"),Lang.t("Wikipedia and other books on the memory card, for answers without internet","Wikipedia und andere Bücher auf der Speicherkarte, für Antworten ohne Internet"),()->BookScreen.open(this,look(),bg(),online,null)));
+        p.addView(row(R.drawable.ic_lightning,Lang.t("Live data","Live-Daten"),Lang.t("Exact weather, rates, holidays, football, news, food and earthquakes","Genaues Wetter, Kurse, Feiertage, Fußball, Nachrichten, Lebensmittel und Erdbeben"),()->LiveScreen.open(this,look(),bg(),this::call,online,q->{if(busy||!question.getText().toString().trim().isEmpty()){error(Lang.t("Finish or empty the message in the bar first.","Schick oder leere zuerst die Nachricht in der Leiste."));return;}showTab(0);question.setText(q);sendChat();})));
         p.addView(row("🎯",Lang.t("Learning goals","Lernziele"),Lang.t("Topics she wants to learn; you approve them","Themen, die sie lernen möchte; du gibst sie frei"),this::learningGoals));
         p.addView(row("🤖",Lang.t("Discord bot","Discord-Bot"),discordLine(),this::discordMenu));
         p.addView(row("🪞",Lang.t("Who I am","Wer ich bin"),Lang.t("Her own page: interests, opinions, how she works · topics of her own","Ihre eigene Seite: Interessen, Meinungen, Arbeitsweise · eigene Themen"),this::selfPageMenu));
@@ -3411,7 +3446,7 @@ public class MainActivity extends Activity {
                 try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
                 catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
                 if(!local.has("error")){
-                    JSONObject merged=call("research_synthesis",args("text",text).put("topic",result.optString("topic")).put("answer",local.optString("answer")));
+                    JSONObject merged=PageAnswer.checked(pages(text,requestGeneration,false,inputLanguage(),android.os.SystemClock.elapsedRealtime()),text,result.optString("topic"),result.getString("synthesis_prompt"),result.optString("grammar"),local);
                     if(!merged.has("error"))result.put("answer",merged.getString("answer")).put("origin",result.optString("origin")+" · local model summary");
                 }
             }
@@ -3457,7 +3492,7 @@ public class MainActivity extends Activity {
                 }
                 if(local.has("error")){DiagLog.add("search","no summary: "+local.optString("error"));result.put("problem",Lang.t("No summary this time: ","Diesmal keine Zusammenfassung: ")+local.optString("error"));}
                 if(!local.has("error")){
-                    JSONObject merged=call("research_synthesis",args("text",text).put("topic",topic).put("answer",local.optString("answer")));
+                    JSONObject merged=PageAnswer.checked(pages(text,requestGeneration,false,inputLanguage(),android.os.SystemClock.elapsedRealtime()),text,topic,result.getString("synthesis_prompt"),result.optString("grammar"),local);
                     if(!merged.has("error")){
                         result.put("answer",merged.getString("answer")).put("origin",result.optString("origin")+" · written by the local model, citations checked");
                         if(merged.has("problem"))result.put("problem",merged.getString("problem"));
@@ -4142,13 +4177,23 @@ public class MainActivity extends Activity {
             body.addView(open);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
         }catch(RuntimeException ignored){}
     }
+    /** Update 78: under an answer from a book: opens the page it came from, out of the book, without the internet. */
+    private void offerPage(String answer){
+        java.util.regex.Matcher link=java.util.regex.Pattern.compile("(?m)^\\s*(https://\\S+)\\s*$").matcher(answer);if(!link.find())return;final String url=link.group(1);
+        TextView read=signed(Lang.t("📖  Read the page in my book","📖  Die Seite in meinem Buch lesen"),15);read.setTextColor(accent());read.setPadding(0,dp(8),0,dp(8));read.setMinHeight(dp(44));read.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        read.setOnClickListener(v->{if(busy)return;WORK.execute(()->{JSONObject page;try{page=call("book_link",new JSONObject().put("url",url));}catch(Exception e){page=new JSONObject();}final JSONObject to=page;runOnUiThread(()->{
+            if(closed||!resumed)return;if(to.has("file"))BookScreen.read(this,look(),bg(),to.optString("file"),to.optString("path"),to.optString("chapter"));else error(Lang.t("This page is not in a book any more.","Diese Seite ist in keinem Buch mehr."));});});});
+        body.addView(read);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+    }
     /** Update 49: an answer that came from her own earlier report offers a fresh web search with one tap. */
     private void offerFresh(final String text,JSONObject r){
         try{
-            if(r==null||r.has("error")||!online||text==null||text.length()<8||text.length()>170||text.contains("\n")||text.contains("://"))return;
+            if(r==null||r.has("error")||text==null||text.length()<4||text.length()>170||text.contains("\n")||text.contains("://"))return;
             org.json.JSONArray history=r.optJSONArray("history");JSONObject latest=history==null||history.length()==0?null:history.optJSONObject(history.length()-1);
             if(latest==null||!text.equals(latest.optString("question")))return;String a=latest.optString("answer");
-            if(!a.contains("\nFrom my own report \"")&&!a.contains("\nAus meinem eigenen Bericht „"))return;
+            final boolean book=latest.optString("origin").contains("GENESIS offline knowledge · ");if(book)offerPage(a);
+            final boolean silent=latest.optString("origin").matches("(?s).*GENESIS live data · .*(?:no answer|nothing found)$");
+            if(!online||!book&&!silent&&!a.contains("\nFrom my own report \"")&&!a.contains("\nAus meinem eigenen Bericht „"))return;
             TextView web=signed(Lang.t("🔎  Search fresh on the web instead","🔎  Stattdessen frisch im Web suchen"),15);web.setTextColor(accent());web.setPadding(0,dp(8),0,dp(8));web.setMinHeight(dp(44));web.setGravity(android.view.Gravity.CENTER_VERTICAL);
             web.setOnClickListener(v->{if(busy||!question.getText().toString().trim().isEmpty())return;body.removeView(web);question.setText("Search the web for "+text.replaceAll("[?!.]+$",""));sendChat();});
             body.addView(web);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
@@ -4158,6 +4203,7 @@ public class MainActivity extends Activity {
     static final String FRESH="(?is).*\\b(?:weather|forecast|wetter|wettervorhersage|news|headlines|nachrichten|schlagzeilen|stock price|share price|aktienkurs|börsenkurs|exchange rate|wechselkurs|bitcoin price|bitcoin kurs|bitcoin-kurs|live score|spielstand|who won|wer hat gewonnen)\\b.*";
     private boolean freshChat(final String text){
         if(!online||text.length()<8||text.length()>170||text.contains("\n")||text.contains("://")||!text.matches(FRESH)||text.matches("(?is)^\\s*(local only|task|aufgabe|auftrag|search the web|suche im web|self-study|selbststudium)\\b.*"))return false;
+        if(LiveScreen.on(this)&&LiveData.wants(this::call,text))return false;// Update 78: the service that knows it gives the exact answer
         DiagLog.add("search","live information asked: web search proposed instead of an answer from memory");
         question.setText("Search the web for "+text.replaceAll("[?!.]+$",""));sendChat();
         return true;
