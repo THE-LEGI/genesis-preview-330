@@ -1,12 +1,12 @@
 {
  "id": "c",
  "name": "C",
- "engine": "Clang 22, C17 (package 0.1.1)",
+ "engine": "Clang 22, C17",
  "about": {
   "en": "Close to the machine. It runs devices and systems.",
   "de": "Nah an der Maschine. Damit laufen Geräte und Systeme."
  },
- "licence": "Apache-2.0 WITH LLVM-exception",
+ "licence": "Apache-2.0 + LLVM Exception",
  "home": "https://github.com/YoWASP/clang",
  "webview": 130,
  "csp": "default-src 'none'; script-src https://pack.invalid 'wasm-unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",

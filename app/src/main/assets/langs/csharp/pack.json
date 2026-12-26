@@ -1,7 +1,7 @@
 {
  "id": "csharp",
  "name": "C#",
- "engine": "C# 14, .NET 10.0.16 with Roslyn 5.12",
+ "engine": "C# 14, .NET 10.0.16, Roslyn 5.12",
  "about": {
   "en": "For Windows programs and games.",
   "de": "Für Windows-Programme und Spiele."

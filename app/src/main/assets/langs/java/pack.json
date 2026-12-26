@@ -1,12 +1,12 @@
 {
  "id": "java",
  "name": "Java",
- "engine": "javac + TeaVM (package 0.1.0), program becomes WebAssembly",
+ "engine": "javac, TeaVM, java-wasm 0.1.0",
  "about": {
   "en": "For Android apps and large programs.",
   "de": "Für Android-Apps und große Programme."
  },
- "licence": "Apache-2.0; javac inside: GPL-2.0 with Classpath Exception",
+ "licence": "Apache-2.0 · javac: GPL-2.0 + Classpath Exception",
  "home": "https://github.com/live-codes/java",
  "webview": 130,
  "csp": "default-src 'none'; script-src https://pack.invalid 'unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",

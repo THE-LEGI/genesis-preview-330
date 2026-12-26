@@ -1,13 +1,13 @@
 {
  "id": "rust",
  "name": "Rust",
- "engine": "Rust 1.78.0-dev, interpreted by Miri",
+ "engine": "Rust 1.78.0-dev, Miri",
  "about": {
   "en": "Fast and very strict: it finds many mistakes before the start.",
   "de": "Schnell und sehr streng: Sie findet viele Fehler schon vor dem Start."
  },
- "licence": "MIT (rustc, Miri and the standard library: MIT OR Apache-2.0)",
- "home": "https://github.com/live-codes/browser-rust",
+ "licence": "MIT · Rust: MIT / Apache-2.0",
+ "home": "https://github.com/live-codes/rust-wasm",
  "webview": 130,
  "csp": "default-src 'none'; script-src https://pack.invalid 'wasm-unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",
  "limit_ms": 60000,

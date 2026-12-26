@@ -1,12 +1,12 @@
 {
  "id": "cpp",
  "name": "C++",
- "engine": "Clang 22, C++20 with libc++ (packages 0.1.1)",
+ "engine": "Clang 22, C++20, libc++",
  "about": {
   "en": "For games and very fast programs.",
   "de": "Für Spiele und sehr schnelle Programme."
  },
- "licence": "Apache-2.0 WITH LLVM-exception",
+ "licence": "Apache-2.0 + LLVM Exception",
  "home": "https://github.com/YoWASP/clang",
  "webview": 137,
  "csp": "default-src 'none'; script-src https://pack.invalid 'wasm-unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",

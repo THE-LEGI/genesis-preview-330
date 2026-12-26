@@ -1,12 +1,12 @@
 {
  "id": "python",
  "name": "Python",
- "engine": "CPython 3.14.2 (Pyodide 314.0.8)",
+ "engine": "CPython 3.14.2, Pyodide 314.0.8",
  "about": {
   "en": "For almost everything: text, numbers, data, small helpers.",
   "de": "Für fast alles: Texte, Zahlen, Daten, kleine Helfer."
  },
- "licence": "MPL-2.0 (Python itself: PSF-2.0)",
+ "licence": "MPL-2.0 · Python: PSF-2.0",
  "home": "https://github.com/pyodide/pyodide",
  "webview": 130,
  "csp": "default-src 'none'; script-src https://pack.invalid 'wasm-unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",

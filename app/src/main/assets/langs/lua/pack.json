@@ -1,7 +1,7 @@
 {
  "id": "lua",
  "name": "Lua",
- "engine": "Lua 5.4 (wasmoon 1.16.0)",
+ "engine": "Lua 5.4, wasmoon 1.16.0",
  "about": {
   "en": "Small and quick. It is inside many games.",
   "de": "Klein und schnell. Steckt in vielen Spielen."

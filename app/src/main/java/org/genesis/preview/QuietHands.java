@@ -210,7 +210,7 @@ class QuietHands implements Hands {
     /** A small language she loads by herself, on Wi-Fi and with a line that says so. */
     private void bring(LangPacks packs, LangPacks.Pack p, List<String> modules) throws Failed, java.io.IOException {
         long need = packs.need(p.id, modules); if (need > LangPacks.ALONE || !place() || !SelfWork.web(c)) throw new Failed("pack", p.id);
-        String size = Math.max(1, Math.round(need / 1e6)) + " MB"; tell.accept(Lang.t("Loading " + p.name + " (" + size + ")…", "Lädt " + p.name + " (" + size + ")…"));
+        String size = LangPacks.mb(need); tell.accept(Lang.t("Loading " + p.name + " (" + size + ")…", "Lädt " + p.name + " (" + size + ")…"));
         long[] looked = {0};
         try {
             packs.load(p.id, modules, () -> {

@@ -1,12 +1,12 @@
 {
  "id": "typescript",
  "name": "TypeScript",
- "engine": "TypeScript 6.0.3, programs run in the JavaScript engine of the WebView",
+ "engine": "TypeScript 6.0.3",
  "about": {
   "en": "JavaScript with types. For web pages and larger programs.",
   "de": "JavaScript mit Typen. Für Webseiten und größere Programme."
  },
- "licence": "Apache-2.0; node-inspect-extracted: MIT",
+ "licence": "Apache-2.0 · node-inspect-extracted: MIT",
  "home": "https://github.com/microsoft/TypeScript",
  "webview": 130,
  "csp": "default-src 'none'; script-src https://pack.invalid 'unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",

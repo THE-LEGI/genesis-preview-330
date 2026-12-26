@@ -1,7 +1,7 @@
 {
  "id": "go",
  "name": "Go",
- "engine": "the real Go compiler and linker 1.26.5",
+ "engine": "Go 1.26.5",
  "about": {
   "en": "For servers and tools. Simple and fast.",
   "de": "Für Server und Werkzeuge. Einfach und schnell."

@@ -1,12 +1,12 @@
 {
  "id": "sql",
  "name": "SQL",
- "engine": "SQLite 3.55.0 (official WebAssembly build)",
+ "engine": "SQLite 3.55.0",
  "about": {
   "en": "Asks tables: sort, count, join.",
   "de": "Fragt Tabellen ab: sortieren, zählen, verbinden."
  },
- "licence": "Apache-2.0 (SQLite itself: public domain)",
+ "licence": "Apache-2.0 · SQLite: Public Domain",
  "home": "https://sqlite.org/wasm",
  "webview": 130,
  "csp": "default-src 'none'; script-src https://pack.invalid 'wasm-unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",

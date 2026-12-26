@@ -47,6 +47,8 @@ final class LangPacks {
     interface Home { File dir(); }
     /** The owner pressed Stop, or the phone needs the time for something else. What is loaded stays. */
     static final class Stopped extends IOException { Stopped() { super(Lang.t("Stopped. What is loaded stays.", "Gestoppt. Was geladen ist, bleibt.")); } }
+    /** A fault that is already told in the owner's words. */
+    private static final class Told extends IOException { Told(String english, String german) { super(Lang.t(english, german)); } }
 
     /** In the order in which they are shown: the most used first. */
     static final String[] IDS = {"python", "typescript", "sql", "java", "c", "cpp", "csharp", "go", "php", "rust", "dart", "lua"};
@@ -140,11 +142,23 @@ final class LangPacks {
     /** Bytes a language takes on the card, without modules. A file that two languages share counts for both. */
     long size(String id) { try { return kept(pack(id).archives); } catch (IOException e) { return 0; } }
     static long kept(List<? extends Archive> all) { long n = 0; Set<String> once = new HashSet<>(); for (Archive a : all) for (Item i : a.items) if (once.add(i.sha)) n += i.size; return n; }
-    /** Bytes that become free when a language is deleted: files another language needs stay. */
+    /** Bytes that become free when a language is deleted, also when it was only begun: files another language needs stay. */
     long frees(String id) {
         Set<String> others = used(id); long n = 0; Set<String> once = new HashSet<>();
-        try { for (Item i : pack(id).places.values()) if (once.add(i.sha) && !others.contains(i.sha)) n += file(i).length(); } catch (IOException ignored) {}
+        try { Pack p = pack(id); for (Item i : p.places.values()) if (once.add(i.sha) && !others.contains(i.sha)) n += file(i).length(); for (Archive a : p.archives) n += part(a).length(); } catch (IOException ignored) {}
         return n;
+    }
+    /** The modules of a language that are here, and the bytes they take. */
+    long modules(String id, List<String> here) {
+        long n = 0; try { for (Module m : pack(id).modules) if (module(id, m.id)) { here.add(m.id); n += kept(Arrays.asList(m)); } } catch (IOException ignored) {}
+        return n;
+    }
+    /** Bytes that all languages take, with what was only begun. */
+    long taken() { long n = 0; for (File d : new File[]{files(), parts()}) { File[] all = d.listFiles(); if (all != null) for (File f : all) n += f.length(); } return n; }
+    /** A size for the owner: 157 KB, 6.2 MB, 42 MB. */
+    static String mb(long bytes) {
+        double m = bytes / 1048576.0; if (m < 1) return Math.max(1, Math.round(bytes / 1024.0)) + " KB"; if (m >= 9.95) return Math.round(m) + " MB";
+        long tenth = Math.round(m * 10); return tenth / 10 + (tenth % 10 == 0 ? "" : Lang.t(".", ",") + tenth % 10) + " MB";
     }
     private boolean whole(List<? extends Archive> all) { for (Archive a : all) if (!whole(a)) return false; return true; }
     private boolean whole(Archive a) { for (Item i : a.items) if (!there(i)) return false; return true; }
@@ -212,13 +226,13 @@ final class LangPacks {
         try {
             names.addAll(names(id)); File root = root(); long bytes = 0, room = RESERVE; Set<String> once = new HashSet<>(); List<Archive> open = new ArrayList<>();
             for (Archive a : archives(p, names)) if (once.add(a.sha) && !whole(a)) { open.add(a); bytes += a.size; room += a.size - Math.min(a.size, part(a).length()) + kept(Arrays.asList(a)); }
-            if (!files().isDirectory() && !files().mkdirs() || !parts().isDirectory() && !parts().mkdirs()) throw new IOException(Lang.t("The folder for languages cannot be made.", "Der Ordner für Sprachen lässt sich nicht anlegen."));
+            if (!files().isDirectory() && !files().mkdirs() || !parts().isDirectory() && !parts().mkdirs()) throw new Told("The folder for languages cannot be made.", "Der Ordner für Sprachen lässt sich nicht anlegen.");
             if (root.getUsableSpace() < room) throw noRoom(room);
             Load l = now = new Load(id, bytes); BooleanSupplier end = () -> l.stop || stop.getAsBoolean();
             write(id, p, names, installed(id));                                          // from here on a tidy-up leaves the new files alone
-            for (Archive a : open) { if (!root.equals(root())) throw new IOException(Lang.t("The memory card is gone.", "Die Speicherkarte ist weg.")); bring(l, a, end); }
+            for (Archive a : open) { if (!root.equals(root())) throw new Told("The memory card is gone.", "Die Speicherkarte ist weg."); bring(l, a, end); }
             write(id, p, names, true);
-        } finally { now = null; sweep(); ONE.unlock(); }
+        } catch (Told | Stopped e) { throw e; } catch (IOException e) { throw stored(e); } finally { now = null; try { sweep(); } finally { ONE.unlock(); } }
     }
     /** Waits until no language is being loaded, and keeps it so until ONE is given back. */
     private static void alone(BooleanSupplier stop) throws Stopped {
@@ -246,15 +260,20 @@ final class LangPacks {
     /** The faults of ModelDownload in words that fit a language. */
     private static IOException said(IOException e) {
         String m = String.valueOf(e.getMessage()); int at = m.indexOf("HTTP ");
-        if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException || e instanceof java.net.NoRouteToHostException) return new IOException(Lang.t("No connection to the internet.", "Keine Verbindung zum Internet."));
-        if (wrong(e)) return new IOException(Lang.t("The server sent a different file than expected. It was thrown away.", "Der Server hat eine andere Datei geschickt als erwartet. Sie wurde weggeworfen."));
+        if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException || e instanceof java.net.NoRouteToHostException) return new Told("No connection to the internet.", "Keine Verbindung zum Internet.");
+        if (wrong(e)) return new Told("The server sent a different file than expected. It was thrown away.", "Der Server hat eine andere Datei geschickt als erwartet. Sie wurde weggeworfen.");
         if (m.contains("free storage") || m.contains("ENOSPC") || m.contains("No space")) return noRoom(0);
-        if (at >= 0) return new IOException(Lang.t("The server did not send the file (" + m.substring(at, Math.min(m.length(), at + 8)) + "). Try again later.", "Der Server hat die Datei nicht geschickt (" + m.substring(at, Math.min(m.length(), at + 8)) + "). Versuch es später noch einmal."));
-        return new IOException(Lang.t("The connection was lost. What is loaded stays; the next try goes on from there.", "Die Verbindung ist abgebrochen. Was geladen ist, bleibt; beim nächsten Mal geht es dort weiter."));
+        if (at >= 0) return new Told("The server did not send the file (" + m.substring(at, Math.min(m.length(), at + 8)) + "). Try again later.", "Der Server hat die Datei nicht geschickt (" + m.substring(at, Math.min(m.length(), at + 8)) + "). Versuch es später noch einmal.");
+        return new Told("The connection was lost. What is loaded stays; the next try goes on from there.", "Die Verbindung ist abgebrochen. Was geladen ist, bleibt; beim nächsten Mal geht es dort weiter.");
+    }
+    /** What came was right, but the card or the phone did not keep it. */
+    private static IOException stored(IOException e) {
+        String m = String.valueOf(e.getMessage()); if (m.contains("ENOSPC") || m.contains("No space")) return noRoom(0);
+        return new Told("A file could not be stored. Is the memory card in its place?", "Eine Datei ließ sich nicht speichern. Steckt die Speicherkarte richtig?");
     }
     private static IOException noRoom(long bytes) {
         long mb = (bytes + (1 << 20) - 1) >> 20;
-        return new IOException(Lang.t("There is not enough free space" + (mb > 0 ? ": " + mb + " MB are needed." : "."), "Es ist nicht genug Platz frei" + (mb > 0 ? ": " + mb + " MB sind nötig." : ".")));
+        return new Told("There is not enough free space" + (mb > 0 ? ": " + mb + " MB are needed." : "."), "Es ist nicht genug Platz frei" + (mb > 0 ? ": " + mb + " MB sind nötig." : "."));
     }
 
     /** Takes exactly the listed files out of a .tgz whose SHA-256 was right. */
@@ -273,8 +292,8 @@ final class LangPacks {
         }
         if (!open.isEmpty()) throw damaged();
     }
-    private static void move(File from, File to) throws IOException { if (!from.renameTo(to) && !(to.delete() && from.renameTo(to))) throw new IOException(Lang.t("A file cannot be stored.", "Eine Datei lässt sich nicht speichern.")); }
-    private static IOException damaged() { return new IOException(Lang.t("The file is damaged and was not used.", "Die Datei ist beschädigt und wurde nicht benutzt.")); }
+    private static void move(File from, File to) throws IOException { if (!from.renameTo(to) && !(to.delete() && from.renameTo(to))) throw new Told("A file cannot be stored.", "Eine Datei lässt sich nicht speichern."); }
+    private static IOException damaged() { return new Told("The file is damaged and was not used.", "Die Datei ist beschädigt und wurde nicht benutzt."); }
 
     /** Only the two fixed addresses, always encrypted, without a cookie or anything about the owner. A redirect is refused by fetch. */
     private static HttpURLConnection https(Load l, URI u, long from) throws IOException {

@@ -1,12 +1,12 @@
 {
  "id": "dart",
  "name": "Dart",
- "engine": "Dart 3.14.0-226.0.dev (the compiler of DartPad)",
+ "engine": "Dart 3.14.0-226.0.dev",
  "about": {
   "en": "The language of Flutter apps.",
   "de": "Die Sprache der Flutter-Apps."
  },
- "licence": "MIT (package), BSD-3-Clause (Dart)",
+ "licence": "MIT · Dart: BSD-3-Clause",
  "home": "https://github.com/live-codes/browser-dart",
  "webview": 130,
  "csp": "default-src 'none'; script-src https://pack.invalid 'unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",

@@ -82,7 +82,7 @@ public final class LangPacksTest {
                 if (!LangPacks.allowed(u)) throw new IOException("address");
                 HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + port + u.getRawPath()).openConnection(Proxy.NO_PROXY); h.setInstanceFollowRedirects(false); h.setReadTimeout(5000); if (from > 0) h.setRequestProperty("Range", "bytes=" + from + "-"); return h;
             };
-            loads(wire); sharing(wire); stops(wire); wrong(wire); modules(wire); places(wire);
+            loads(wire); sharing(wire); stops(wire); wrong(wire); modules(wire); places(wire); sizes(wire);
         } finally { server.stop(0); }
         System.out.println(passed + " language pack checks passed");
     }
@@ -228,5 +228,21 @@ public final class LangPacksTest {
         end.set(true); t.join(3000); ok(!t.isAlive() && e.get().startsWith("Stopped"), "and can be stopped while it waits");
         StorageMove.moveAll(phone.getParentFile(), card.getParentFile(), new String[]{"languages"}, GO, null); LangPacks.moved(); home.set(card); ok(p.installed("sql") && Arrays.equals(read(p.file("sql", "pack/a")), A) && stored(phone).isEmpty(), "a language moves to the card with the other large data");
         p.delete("sql"); slow.set(true); e.set(null); Thread u = new Thread(() -> e.set(fault(() -> p.load("sql", List.of(), GO)))); u.start(); while (LangPacks.loading() == null || LangPacks.loading().done() < 20_000) Thread.yield(); home.set(phone); u.join(); slow.set(false); ok(e.get() != null && !p.installed("sql") && stored(phone).isEmpty(), "when the card goes in the middle of a load, nothing ends up in the wrong place");
+    }
+
+    /** What the owner reads about sizes and faults. */
+    static void sizes(ModelDownload.Opener wire) throws Exception {
+        String now = Lang.german() ? "," : "."; Lang.set("en", "en"); String e = LangPacks.mb(0) + "|" + LangPacks.mb(160_431) + "|" + LangPacks.mb(1_594_114) + "|" + LangPacks.mb(2L << 20) + "|" + LangPacks.mb(6_487_361) + "|" + LangPacks.mb(10_440_000) + "|" + LangPacks.mb(59_046_954); Lang.set("de", "en");
+        ok(e.equals("1 KB|157 KB|1.5 MB|2 MB|6.2 MB|10 MB|56 MB") && LangPacks.mb(6_487_361).equals("6,2 MB"), "sizes are short and right, in both languages: " + e); if (now.equals(".")) Lang.set("en", "en");
+        byte[] both = gz(tar(new Entry("package/a", A), new Entry("package/b", B))), more = gz(tar(new Entry("package/c", C))), num = random(30, 20_000); SERVED.put("/both.tgz", both); SERVED.put("/more.tgz", more); SERVED.put("/pyodide/v2/num.whl", num);
+        JSONObject x = archive(NPM + "both.tgz", both, file(A, "pack/clang", "package/a"), file(B, "pack/lib", "package/b")); LISTS.put("c", list("c", x)); LISTS.put("cpp", list("cpp", x, archive(NPM + "more.tgz", more, file(C, "pack/cxx", "package/c"))));
+        JSONObject o = list("python", archive(NPM + "more.tgz", more, file(C, "pack/py", "package/c"))); o.put("modules", new JSONArray().put(module(archive("https://cdn.jsdelivr.net/pyodide/v2/num.whl", num, file(num, "pack/wheels/num.whl", null)), "numpy", List.of("numpy"), List.of()))); LISTS.put("python", o);
+        File root = folder(); LangPacks p = packs(root, wire); ok(p.taken() == 0, "nothing takes no room"); p.load("c", List.of(), GO); slow.set(true);
+        ok(fault(() -> p.load("cpp", List.of(), () -> { LangPacks.Load l = LangPacks.loading(); return l != null && l.done() > 60_000; })) != null, "C++ is stopped half way"); slow.set(false);
+        long half = more.length - p.need("cpp"); ok(half > 50_000 && p.taken() == A.length + B.length + half && p.frees("cpp") == half && p.frees("c") == 0, "what was only begun counts too, and deleting it would free just that");
+        p.delete("cpp"); ok(p.taken() == A.length + B.length && p.frees("c") == A.length + B.length, "and then it is gone");
+        p.load("python", List.of("numpy"), GO); List<String> here = new ArrayList<>(); ok(p.modules("python", here) == num.length && here.equals(List.of("numpy")) && p.frees("python") == C.length + num.length && p.taken() == A.length + B.length + C.length + num.length, "the modules that are here, with their size");
+        File file = new File(folder(), "x"); file.getParentFile().mkdirs(); Files.write(file.toPath(), A); String f = fault(() -> packs(file, wire).load("c", List.of(), GO)); ok(f != null && f.contains("Ordner für Sprachen"), "no folder: " + f);
+        File odd = folder(); LangPacks q = packs(odd, wire); new File(odd, "files/" + sha(A) + "/in").mkdirs(); f = fault(() -> q.load("c", List.of(), GO)); ok(f != null && f.contains("speichern") && LangPacks.loading() == null && LangPacks.moving(), "a place that does not take the file is said in plain words, and the next load is free: " + f); LangPacks.moved();
     }
 }
