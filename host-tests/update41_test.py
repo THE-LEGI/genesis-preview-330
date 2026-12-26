@@ -132,7 +132,7 @@ ok('android:label="${appLabel}"' in man44 and "manifestPlaceholders = [appLabel:
 # Update 45
 main45=(ROOT/'app/src/main/java/org/genesis/preview/MainActivity.java').read_text(encoding='utf-8')
 ok('if(!voiceAutomatic&&taskListChat(text))return;\n        if(!voiceAutomatic&&taskChat(text))return;' in main45 and 'private void nextListTask(){' in main45 and 'private void finishTaskList(){' in main45 and 'This is your one approval for the whole list.' in main45,'a task list is planned, approved once and worked off one after another')
-ok('(backgroundJob||WorkService.wanted())&&(taskList==null||taskPaused)' in main45 and 'taskStopped=true;stopSpeech();cancelWork();' in main45 and 'static void note(Context c,String line)' in (ROOT/'app/src/main/java/org/genesis/preview/WorkService.java').read_text(encoding='utf-8'),'the background service stays for the whole list, shows only "Task 2 of 5" and its Stop ends the list')
+ok('(backgroundJob||WorkService.wanted())&&(taskList==null||taskPaused||closed)' in main45 and 'taskStopped=true;stopSpeech();cancelWork();' in main45 and 'static void note(Context c,String line)' in (ROOT/'app/src/main/java/org/genesis/preview/WorkService.java').read_text(encoding='utf-8'),'the background service stays for the whole list, shows only "Task 2 of 5" and its Stop ends the list')
 ok('Lang.t("Continue","Weiter")' in main45 and 'ask one short question first instead of guessing' in nid.MODEL_IDENTITY,'a stopped answer can be continued; she asks back when a request is unclear')
 # Update 46
 main46=(ROOT/'app/src/main/java/org/genesis/preview/MainActivity.java').read_text(encoding='utf-8')

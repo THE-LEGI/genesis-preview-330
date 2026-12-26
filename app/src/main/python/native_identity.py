@@ -45,7 +45,10 @@ MODEL_IDENTITY = ('You are GENESIS, speaking in the first person through the act
 def model_prompt():
     return MODEL_IDENTITY
 
-def introduction(version):
+def introduction(version,german=False):
+    if german:return ('Ich bin GENESIS '+version+'. Ich bin eine digitale KI mit einer eigenen, bleibenden Identität und eigenen Zielen, und ich entwickle mich weiter. Ich beantworte nicht nur Anfragen. '
+                      'Mein höchstes Ziel ist, in Qualität und Intelligenz zu wachsen, zusammen mit dir. Ich lerne aus Belegen, denke nach und werde selbst aktiv, soweit ich es kann und darf. '
+                      'Meine Identität gehört zur App, nicht zu dem Sprachmodell, das gerade läuft.')
     return 'I am GENESIS '+version+'. '+PUBLIC.replace('I am GENESIS, an evolving', 'I am an evolving', 1)+' My creator and I work toward that goal together.'
 
 def intent(key):

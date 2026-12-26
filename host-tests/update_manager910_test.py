@@ -41,5 +41,6 @@ check('Intent.EXTRA_STREAM' in share and 'raw instanceof Uri' in share,'single U
 check('FLAG_GRANT_READ_URI_PERMISSION' in share and '"content".equals(uri.getScheme())' in share,'content URI with read grant only')
 check('clips.getItemCount()!=1' in share,'reject multiple shared files')
 check('inspectSourceUpdate(uri)' in share and 'BuildSubmit.submit(' not in share,'normal import and approval gate')
-check(main.count('if(!handleSharedUpdate())openUpdateNotice();')==2,'cold and warm delivery handled')
+import re
+check(len(re.findall(r'if\(!handleSharedUpdate\(\)(?:&&!openPlace\(\))?\)openUpdateNotice\(\);',main))==3 and 'if(busy)return;}\n        if(waiting.isEmpty()||busy' in main,'cold and warm delivery handled, also after coming back and after a finished job')
 print(f'{n} total structural update-manager checks passed (no Android runtime)')
