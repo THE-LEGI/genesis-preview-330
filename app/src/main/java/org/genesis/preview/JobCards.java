@@ -61,7 +61,7 @@ final class JobCards extends LinearLayout {
         long now = System.currentTimeMillis(); List<StudioJobs.Job> jobs = StudioService.JOBS.snapshot(); Set<Long> seen = new HashSet<>();
         for (int i = jobs.size() - 1; i >= 0; i--) {
             StudioJobs.Job j = jobs.get(i);
-            if (away.contains(j.id) || j.finished() && now - j.finishedAt > KEPT) continue;
+            if (away.contains(j.id) || j.finished() && now - j.finishedAt > KEPT || !creates(j)) continue;
             Card c = cards.get(j.id);
             if (c == null) { c = new Card(j); cards.put(j.id, c); LayoutParams p = new LayoutParams(-1, -2); p.setMargins(0, h.dp(4), 0, h.dp(4)); addView(c, seen.size(), p); }
             seen.add(j.id); c.update();
@@ -69,6 +69,9 @@ final class JobCards extends LinearLayout {
         for (Iterator<Map.Entry<Long, Card>> it = cards.entrySet().iterator(); it.hasNext(); ) { Map.Entry<Long, Card> e = it.next(); if (!seen.contains(e.getKey())) { removeView(e.getValue()); it.remove(); } }
         empty.setVisibility(seen.isEmpty() ? VISIBLE : GONE);
     }
+
+    /** Her language model, her eyes and ears have their own window in the settings. Here stands only what pictures need. */
+    private static boolean creates(StudioJobs.Job j) { if (!j.loads()) return true; Loads.Kind k = Loads.kind(Loads.id(j)); return k == Loads.Kind.PAINTER || k == Loads.Kind.SHARPENER; }
 
     /** Brings the card of a job that was just started into view, so the owner sees where it goes on. */
     void show(long id) {
@@ -84,13 +87,13 @@ final class JobCards extends LinearLayout {
 
     /** What the job is called while it runs, and what came out of it. */
     private static String name(StudioJobs.Job j) {
-        if (!j.finished()) return StudioService.kindLabel(j.kind);
+        if (!j.finished()) return StudioService.label(j);
         switch (j.kind) {
             case StudioJobs.PICTURE: return Lang.t("Picture", "Bild");
             case StudioJobs.UPSCALE: return Lang.t("Upscaled picture", "Vergrößertes Bild");
-            case StudioJobs.DOWNLOAD: return Lang.t("Picture model", "Bildmodell");
+            case StudioJobs.DOWNLOAD: return Loads.name(Loads.kind(Loads.id(j)));
             case StudioJobs.VIDEO: return "Video";
-            default: return StudioService.kindLabel(j.kind);
+            default: return StudioService.label(j);
         }
     }
 
@@ -123,7 +126,7 @@ final class JobCards extends LinearLayout {
         void update() {
             StudioJobs.State s = job.state; boolean ends = job.cancel.get() && !job.finished();
             say(what, name(job)); side(!job.finished() && !ends, s == StudioJobs.State.RUNNING);
-            if (s == StudioJobs.State.QUEUED) say(line, Lang.t("Waiting…", "Wartet…"));
+            if (s == StudioJobs.State.QUEUED) say(line, StudioService.JOBS.held(job) ? Lang.t("Waits for the job before it", "Wartet auf den Auftrag davor") : Lang.t("Starts…", "Startet…"));
             else if (s == StudioJobs.State.RUNNING) runs(ends);
             else if (s != shown) ended(s);
             shown = s;
@@ -211,7 +214,7 @@ final class JobCards extends LinearLayout {
             if (StudioJobs.UPSCALE.equals(job.kind)) { say(line, line.getText() + Lang.t(" · saved with your files", " · bei deinen Dateien gespeichert")); final PictureSaver.Saved kept = ((StudioService.UpscaleTask) job.payload).kept; if (kept != null && kept.uri != null) turn(true, Lang.t("Open", "Öffnen"), v -> next.saved(kept.uri, job.title)); else turn(true, Lang.t("My files", "Meine Dateien"), v -> next.files()); return; }
             ImageCatalog.Pack p = job.payload instanceof StudioService.DownloadTask ? ImageCatalog.find(((StudioService.DownloadTask) job.payload).packId) : null;
             if (p != null && !p.modes.isEmpty()) turn(true, Lang.t("Create a picture", "Bild erstellen"), v -> next.create(p.id));
-            else bar.setVisibility(GONE);                               // a sharpener or her eyes: installed, nothing to open
+            else bar.setVisibility(GONE);                               // a sharpener: there is nothing to open
         }
         /** The bar grows into the next step; a card that was not watched shows that step at once. */
         private void turn(boolean good, String label, OnClickListener does) {

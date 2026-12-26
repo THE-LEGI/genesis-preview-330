@@ -271,6 +271,25 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 7. Her own page "Gen": what she does and why, her needs, thoughts, switches, abilities, exams and growth.
 8. She works on her own at any time down to 20 % battery, writes first when she has something, and can be answered from the notice.
 9. The app starts in English. German appears only when the owner chooses it.
+10. When Gen is not sure about a fact she says so, looks it up by herself, tells plainly whether her first answer was right or wrong, and keeps the right fact with its source.
+11. Copies of my memory: one window makes, checks and brings back copies; a daily copy goes to the memory card, opens on another phone with the passphrase, and can also go to a folder of your own that stays after an uninstall.
+12. Memory card: a new window shows the free room and what lies where, and moves the big files with real progress.
+13. New start and lock screen: her living face, a button to show the passphrase, the language choice, and an earlier memory can be brought back from the card at once.
+14. Plugins: one window shows everything Gen can load (language model, memory model, eyes, ears, picture models, books, programming languages); a load goes on in the background, waits for Wi-Fi and goes on after a break, and she still answers meanwhile.
+15. New workshop page: Gen shows every step from the request to the tested program, and she presses the buttons of a new app before she saves it.
+16. Twelve more programming languages: Python, TypeScript, SQL, Java, C, C++, C#, Go, PHP, Rust, Dart and Lua really run on the phone.
+17. Ears: speech in sounds, videos and dictation becomes text with times, without the internet.
+18. Offline knowledge: Wikipedia and other books lie on the memory card, and Gen answers from them with page and book.
+19. Exact live data for weather, rates, holidays, football, news, food and earthquakes, asked directly at the source.
+20. Newer and safer model engine: she keeps more of a long chat, reads less twice, and the first answer comes much sooner after opening.
+21. A new large language model (Qwen3 4B 2507) that is better at programs.
+22. New search in her whole memory: she finds notes, reports and pages faster and by meaning, without a switch.
+23. New pages Memory and Settings, every window behind them speaks as "I", and the back arrow goes one step at a time.
+24. Language and look change at once, and a typed text is never lost.
+25. Many repairs from the full check: tables, photos that stood on their side, music that takes turns with other apps, notices that open the right place, a smaller database.
+26. Licence pages for the models, icons, books and languages.
+27. The + button opens a sheet with 15 tiles in three groups, all seen without scrolling; new is the camera: Gen looks at a photo you take now.
+28. Every field in a window has a clear frame, and nothing touches the edge.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.

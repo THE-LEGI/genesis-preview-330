@@ -159,7 +159,7 @@ def kept(core, item='', model='', now=None):
     w = work.Work(core, now, model=model); again = False
     w.s['wishes'] = [x for x in w.s['wishes'] if not (x['src'] == 'owner' and x['kind'] == v['kind'] and x['request'] == v['request'] and not v['wish'] and not x.get('title'))]     # what she still wanted to try by herself is done now
     if not o['shelf']:
-        _counted(w, v['kind'], True, o['title'], s['ms'], s['tokens'], ('"' + o['title'] + '" works', '„' + o['title'] + '“ läuft'))
+        _counted(w, v['kind'], True, o['title'], s['ms'], s['tokens'], o['rounds'], ('"' + o['title'] + '" works', '„' + o['title'] + '“ läuft'))
         again = _look_again(w, v, o, item)
     w.save()
     return {'title': o['title'], 'again': again}
@@ -173,11 +173,12 @@ def _shelved(core, v, o, ident, now):
         shelf.keep(core, task if lang == 'js' else langs.plain(task), o['spec'], 'owner' if v['fixed'] or v['wish'] else 'her', lang, now)
 
 
-def _counted(w, kind, ok, text, ms, tokens, words):
-    """A result in the window goes into her record and moves her like one of her own work."""
+def _counted(w, kind, ok, text, ms, tokens, rounds, words):
+    """A result in the window goes into her record and her diary, and moves her like one of her own work."""
     known = record.standing(w.core, kind, model=w.model); p = known['p'] if known['n'] >= 5 else 0.6
     record.note(w.core, kind, ok, 'test', WINDOW, w.model, ms=ms, tokens=tokens, done=True, text=text[:120], now=w.now)
     mind.finished(w.core, w.m, kind, ok, p, ms, words, w.now)
+    diary.add(w.core, kind, text, 'works' if ok else 'fails', now=w.now, rounds=rounds)
 
 
 def _look_again(w, v, o, item=''):
@@ -200,7 +201,7 @@ def _handed_over(w, s):
     """What the window did not finish becomes a wish: with everything that is already there, or from the beginning when it did not work."""
     v = s['v']; name = work._short(v['wish'] or v['request'], 80)
     if v['end'] == 'fails':
-        _counted(w, v['kind'], False, name, s['ms'], s['tokens'], ('"' + name + '" does not work yet', '„' + name + '“ läuft noch nicht'))
+        _counted(w, v['kind'], False, name, s['ms'], s['tokens'], maker.outcome(v)['rounds'], ('"' + name + '" does not work yet', '„' + name + '“ läuft noch nicht'))
         if v['wish']:                                          # a change that failed needs the owner: only they see what they meant
             w.save(); return ''
         return _wish(w, v['kind'], v['request'], v['fixed'], 'owner', None, 1, RESTS[0] // 6, lang=v.get('lang', 'js'))
@@ -305,7 +306,7 @@ def _speaks(w, x):
         return True
     if x['src'] == 'owner':
         name = langs.shown(lang)
-        work.tell(w, 'help', w.words('I need ' + name + ' for this', 'Dafür brauche ich ' + name), w.words('You want the program "%s" in %s. This language is not on your phone yet. Please load it under Settings → Programming languages. After that I go on by myself.', 'Du möchtest das Programm „%s“ in %s. Diese Sprache ist noch nicht auf deinem Handy. Lade sie bitte unter Einstellungen → Programmiersprachen. Danach mache ich von selbst weiter.')
+        work.tell(w, 'help', w.words('I need ' + name + ' for this', 'Dafür brauche ich ' + name), w.words('You want the program "%s" in %s. This language is not on your phone yet. Please load it under Settings → Plugins → Programming languages. After that I go on by myself.', 'Du möchtest das Programm „%s“ in %s. Diese Sprache ist noch nicht auf deinem Handy. Lade sie bitte unter Einstellungen → Plugins → Programmiersprachen. Danach mache ich von selbst weiter.')
                   % (work._short(x.get('title') or x['request'], 60), name), w.words('You asked me for it.', 'Du hast mich darum gebeten.'), key='pack:' + lang)
     return False
 

@@ -153,6 +153,7 @@ final class ErrorsGerman {
         m.put("Download paused. Start it again to continue.", "Download pausiert. Starte ihn noch einmal, um fortzusetzen.");
         m.put("Server sent more data than expected.", "Der Server hat mehr Daten geschickt als erwartet.");
         m.put("Download incomplete. Start it again to continue.", "Download unvollständig. Starte ihn noch einmal, um fortzusetzen.");
+        m.put("The connection broke off. Start it again to continue.", "Die Verbindung ist abgebrochen. Starte den Download noch einmal, um fortzusetzen.");
         m.put("No connection to Hugging Face. Check the internet connection.", "Keine Verbindung zu Hugging Face. Prüfe die Internetverbindung.");
         m.put("Checksum mismatch: the file was discarded.", "Die geladene Datei war beschädigt und wurde verworfen. Lade sie noch einmal.");
         m.put("Unexpected download location.", "Der Download führte an eine unerwartete Adresse und wurde beendet.");
@@ -371,7 +372,7 @@ final class ErrorsGerman {
         m.put("Write at least one learning goal.", "Schreib mindestens ein Lernziel.");
         m.put("Unknown report.", "Unbekannter Bericht.");
         m.put("Unknown fact.", "Unbekannter Merksatz.");
-        m.put("Choose 1 to 6 searches a day.", "Wähle 1 bis 6 Suchen am Tag.");
+        m.put("Choose 1 to 60 searches a day.", "Wähle 1 bis 60 Suchen am Tag.");
         m.put("Unknown command.", "Unbekannter Befehl.");
         m.put("Confirm deleting this.", "Bestätige bitte, dass das gelöscht werden soll.");
         m.put("Unknown task.", "Diese Aufgabe kenne ich nicht.");

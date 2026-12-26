@@ -74,7 +74,7 @@ public final class BookService extends Service {
     static boolean busy() { synchronized (QUEUE) { return !QUEUE.isEmpty(); } }
     /** Whether the way to the internet costs data volume. */
     static boolean mobile(Context c) { try { ConnectivityManager m = c.getSystemService(ConnectivityManager.class); return m != null && m.getActiveNetwork() != null && m.isActiveNetworkMetered(); } catch (RuntimeException e) { return false; } }
-    private static boolean online(Context c) { try { ConnectivityManager m = c.getSystemService(ConnectivityManager.class); return m == null || m.getActiveNetwork() != null; } catch (RuntimeException e) { return true; } }
+    static boolean online(Context c) { try { ConnectivityManager m = c.getSystemService(ConnectivityManager.class); return m == null || m.getActiveNetwork() != null; } catch (RuntimeException e) { return true; } }
 
     /** Puts a book in line. False when Android does not let the service start. */
     static boolean load(Context c, String pack, boolean mobile) {

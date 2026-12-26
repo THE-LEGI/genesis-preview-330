@@ -10,7 +10,11 @@ assert SCREEN.count('if (view != null) view.forceLayout();')==2,'the board is as
 assert 't.setSingleLine(true); t.setMinHeight(dp(46));' in SCREEN,'the step buttons have a comfortable height'
 GAL=open(os.path.join(ROOT,'app','src','main','java','org','genesis','preview','GalleryScreen.java'),encoding='utf-8').read()
 MAN=open(os.path.join(ROOT,'app','src','main','AndroidManifest.xml'),encoding='utf-8').read()
-for word in ('"🖼  Gallery"','"📂  Phone folders"','youTubeLabel(),','new android.text.style.ImageSpan(sign',':openGallery();break;','openPhoneFolders();break;','openYouTube();break;','extras.putBinder("android.support.customtabs.extra.SESSION",null)','getLaunchIntentForPackage("com.google.android.youtube")'):
+SHEET=open(os.path.join(ROOT,'app','src','main','java','org','genesis','preview','AddSheet.java'),encoding='utf-8').read()
+for word in ('Lang.t("Gallery", "Galerie")','Lang.t("Folders", "Ordner")','tile(YOUTUBE, R.drawable.ic_youtube, "YouTube", "");'):
+    assert word in SHEET,'the sheet of the + has the entry: '+word
+assert '#FFFF0000' in open(os.path.join(ROOT,'app','src','main','res','drawable','ic_youtube.xml')).read() and 'i.setImageResource(sign);' in SHEET,'YouTube keeps its red sign, in its own colour'
+for word in ('case AddSheet.GALLERY:openGallery();break;','case AddSheet.FOLDERS:openPhoneFolders();break;','case AddSheet.YOUTUBE:openYouTube();break;','extras.putBinder("android.support.customtabs.extra.SESSION",null)','getLaunchIntentForPackage("com.google.android.youtube")'):
     assert word in MAIN,'the plus menu has the new entry: '+word
 for word in ('READ_MEDIA_IMAGES','READ_MEDIA_VIDEO','READ_MEDIA_VISUAL_USER_SELECTED','android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"'):
     assert word in MAN,'the gallery asks Android for: '+word
@@ -22,4 +26,4 @@ assert GAL.count('createDeleteRequest(')==1 and 'a.startIntentSenderForResult(Me
 assert 'setUserAgentString' not in MAIN[MAIN.index('private void openYouTube'):MAIN.index('/** Opens the phone')],'no disguise as another browser to get past the sign-in rule'
 assert 'GalleryRulesTest' in CI,'the gallery rules are tested on GitHub'
 assert 'scripts/host-tests.sh' in CI,'this test runs on GitHub'
-print('PASS update67 23 checks')
+print('PASS update67 27 checks')

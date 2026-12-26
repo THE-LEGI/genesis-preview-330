@@ -8,6 +8,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * The creation queue (Update 31). The owner starts every job explicitly; jobs run one after another on the phone,
  * each with a visible notification and a cancel button. Nothing here runs on its own and nothing is retried
  * secretly: a failed job stays failed until the owner starts it again. Pure Java so host tests can check it.
+ * Update 78: there are two lanes. A download needs hardly any memory, so it runs beside a picture or a video that is
+ * being made. Only what a job needs comes before it.
  */
 final class StudioJobs {
     static final String PICTURE = "picture", UPSCALE = "upscale", DOWNLOAD = "download", VIDEO = "video";
@@ -25,9 +27,12 @@ final class StudioJobs {
         /** Where this stretch of the work began and when (Update 78): a download that goes on has a part already, and enlarging runs at another speed than painting. */
         volatile float from; volatile long fromAt;
         volatile byte[] previewRgb; volatile int previewWidth, previewHeight;
-        Job(long id, String kind, String title, Object payload, long created) {
-            this.id = id; this.kind = kind; this.title = title; this.payload = payload; this.created = created;
+        /** Update 78: a download that the creations behind it may need, for example a sharpener. They wait for it. */
+        final boolean needed;
+        Job(long id, String kind, String title, Object payload, long created, boolean needed) {
+            this.id = id; this.kind = kind; this.title = title; this.payload = payload; this.created = created; this.needed = needed;
         }
+        boolean loads() { return DOWNLOAD.equals(kind); }
         boolean finished() { return state == State.DONE || state == State.FAILED || state == State.CANCELLED; }
         /** Seconds left, estimated from the progress so far; -1 when unknown. */
         long etaSeconds(long now) {
@@ -47,13 +52,14 @@ final class StudioJobs {
     synchronized void unlisten(Listener l) { listeners.remove(l); }
 
     /** Adds a job; returns null when too many jobs are already waiting. */
-    Job add(String kind, String title, Object payload, long now) {
+    Job add(String kind, String title, Object payload, long now) { return add(kind, title, payload, now, false); }
+    Job add(String kind, String title, Object payload, long now, boolean needed) {
         Job j;
         synchronized (this) {
             int waiting = 0;
             for (Job x : jobs) if (x.state == State.QUEUED) waiting++;
             if (waiting >= MAX_WAITING) return null;
-            j = new Job(nextId++, kind, title == null ? "" : title, payload, now);
+            j = new Job(nextId++, kind, title == null ? "" : title, payload, now, needed);
             jobs.add(j);
             trim();
         }
@@ -61,12 +67,15 @@ final class StudioJobs {
         return j;
     }
 
-    /** The next queued job, marked running; null when nothing waits or a job already runs. */
-    Job start(long now) {
+    /** The next waiting job of one lane (downloads or creations), marked running; null when nothing may start there now. */
+    Job start(long now, boolean loads) {
         Job j = null;
         synchronized (this) {
-            for (Job x : jobs) if (x.state == State.RUNNING) return null;
-            for (Job x : jobs) if (x.state == State.QUEUED) { j = x; break; }
+            for (Job x : jobs) if (x.state == State.RUNNING && x.loads() == loads) return null;
+            for (Job x : jobs) {
+                if (!loads && x.needed && !x.finished()) return null;          // what was asked for after it needs it
+                if (x.state == State.QUEUED && x.loads() == loads) { j = x; break; }
+            }
             if (j == null) return null;
             j.state = State.RUNNING; j.startedAt = now; j.progress = -1;
         }
@@ -118,7 +127,14 @@ final class StudioJobs {
 
     synchronized List<Job> snapshot() { return new ArrayList<>(jobs); }
 
-    synchronized Job running() { for (Job j : jobs) if (j.state == State.RUNNING) return j; return null; }
+    /** What is being made right now. It needs much memory, so other heavy work waits for it; a download does not count. */
+    synchronized Job making() { for (Job j : jobs) if (j.state == State.RUNNING && !j.loads()) return j; return null; }
+    synchronized Job loading() { for (Job j : jobs) if (j.state == State.RUNNING && j.loads()) return j; return null; }
+    /** The job a notice speaks about: a creation before a download. */
+    synchronized Job running() { Job j = making(); return j != null ? j : loading(); }
+    /** True while this job waits because another one has to end first. */
+    synchronized boolean held(Job j) { return j.state == State.QUEUED && (j.loads() ? loading() != null : making() != null || needed(j)); }
+    private boolean needed(Job j) { for (Job x : jobs) { if (x == j) return false; if (x.needed && !x.finished()) return true; } return false; }
 
     synchronized boolean busy() { for (Job j : jobs) if (!j.finished()) return true; return false; }
 

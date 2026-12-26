@@ -11,7 +11,7 @@ def ok(c,name):
     global n
     assert c,name
     n+=1
-ok('Lang.t("🎵  Music","🎵  Musik")' in MAIN and 'MusicScreen.open(this);' in MAIN,'the plus menu opens the music player')
+ok('Lang.t("Music", "Musik")' in read('app','src','main','java','org','genesis','preview','AddSheet.java') and 'MusicScreen.open(this);' in MAIN,'the plus menu opens the music player')
 ok('if(code==MusicScreen.PERMISSION){MusicScreen.answered();return;}' in MAIN and 'a.requestPermissions(wanted(), PERMISSION)' in SCREEN,'Android asks the owner before she reads the music')
 for word in ('READ_MEDIA_AUDIO','FOREGROUND_SERVICE_MEDIA_PLAYBACK','<service android:name=".MusicService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="mediaPlayback"/>'):
     ok(word in MAN,'the manifest carries: '+word)

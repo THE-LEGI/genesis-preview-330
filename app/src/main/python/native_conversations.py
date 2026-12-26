@@ -68,6 +68,7 @@ def migrate(core, language='de'):
 OWN_TITLE = {'de': 'Von Gen', 'en': 'From Gen'}
 SETTING_OWN = 'from_gen_conversation78'
 WROTE_FIRST = '(You wrote first, without a question.)'      # what the model reads in place of the question of such a turn
+LOOKED = '(You were not sure and looked it up by yourself.)'      # the same for what she found out about her own answer before
 _OWN = re.compile(r'\s*(?:Self-study|Selbststudium)\b\s*[:：]')
 
 
@@ -104,6 +105,27 @@ def write_first(core, text, language='de', meta=None, question=''):
             c.execute('UPDATE conversations SET updated=? WHERE id=?', (opened[1], opened[0]))
         c.execute('UPDATE conversations SET updated=CURRENT_TIMESTAMP WHERE id=?', (conv,))
     return {'turn': turn, 'conversation': conv}
+
+
+def follow(core, turn, text, meta=None):
+    """She adds something to an answer of hers, as a turn without a question in the same conversation. Returns its number, 0 when that conversation is gone."""
+    text = text.strip() if isinstance(text, str) else ''
+    if not 1 <= len(text) <= 16000:
+        raise ValueError('Invalid conversation record.')
+    with core.db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        row = c.execute('SELECT conv FROM chat_turns WHERE turn_id=?', (int(turn),)).fetchone()
+        if not row or not _exists(c, row[0]):
+            return 0
+        opened = c.execute('SELECT id,updated FROM conversations WHERE id=?', (active(core),)).fetchone()
+        new = c.execute("INSERT INTO history(mode,prompt,answer) VALUES('chat',?,?)", (core.compact_text(''), core.compact_text(text))).lastrowid
+        core.save_meta210(c, new, {**core.response_meta210('system'), 'native_finish': 'eos', 'look78': int(turn), **(meta or {})})
+        # A trigger has put the new turn into the open conversation.
+        c.execute('INSERT OR REPLACE INTO chat_turns(turn_id,conv) VALUES(?,?)', (new, row[0]))
+        if opened and opened[0] != row[0]:
+            c.execute('UPDATE conversations SET updated=? WHERE id=?', (opened[1], opened[0]))
+        c.execute('UPDATE conversations SET updated=CURRENT_TIMESTAMP WHERE id=?', (row[0],))
+    return new
 
 
 def new(core):

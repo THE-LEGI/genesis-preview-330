@@ -48,15 +48,16 @@ public final class ChatFormatTest {
    {"$\\text{Länge}\\times\\text{Breite}$","Länge×Breite"},{"$v = \\frac{\\text{m}}{\\text{s}}$","v = m/s"},{"$20\\,\\text{cm}^3$","20 cm³"}};
   for(String[] c:math)ok(ChatFormat.plainMath(c[0]).equals(c[1]),c[0]+" -> "+ChatFormat.plainMath(c[0]));
   // Interface language
-  Lang.set(Lang.GERMAN);ok(Lang.ui("How can I help?").equals("Wie kann ich helfen?")&&Lang.ui("Lock").equals("Sperren"),"German labels when German is chosen");
+  Lang.set(Lang.GERMAN);ok(Lang.ui("How can I help?").equals("Wie kann ich helfen?")&&Lang.ui("Unlock").equals("Entsperren"),"German labels when German is chosen");
   ok(Lang.ui("Some chat text").equals("Some chat text"),"unknown text unchanged");
-  CharSequence[] items=Lang.ui(new CharSequence[]{"Memory & history","Lock"});ok(items[0].equals("Erinnerungen & Verlauf")&&items[1].equals("Sperren"),"menu items translated");
-  Lang.set("system");ok(Lang.ui("How can I help?").equals("How can I help?")&&Lang.ui("Lock & turn protection on").equals("Lock & turn protection on"),"English without a choice, also after the old setting like the phone (emulator checks)");
+  CharSequence[] items=Lang.ui(new CharSequence[]{"Web allowed","Unlock"});ok(items[0].equals("Web erlaubt")&&items[1].equals("Entsperren"),"menu items translated");
+  Lang.set("system");ok(Lang.ui("How can I help?").equals("How can I help?")&&Lang.ui("Password protection").equals("Password protection"),"English without a choice, also after the old setting like the phone (emulator checks)");
   Lang.set(Lang.GERMAN);ok(Lang.ui("Password protection").equals("Passwortschutz"),"German chosen in settings");
   Lang.set(Lang.ENGLISH);ok(Lang.ui("Password protection").equals("Password protection"),"English chosen in settings");
   for(Map.Entry<String,String> e:UiGerman.TEXT.entrySet())if(e.getValue().isEmpty()||e.getKey().isEmpty())throw new AssertionError("empty translation "+e.getKey());
-  ok(UiGerman.TEXT.size()>=140,"German dictionary size ("+UiGerman.TEXT.size()+")");
   try{
+   StringBuilder all=new StringBuilder();try(java.util.stream.Stream<java.nio.file.Path> files=java.nio.file.Files.list(java.nio.file.Paths.get("app/src/main/java/org/genesis/preview"))){for(java.nio.file.Path f:(Iterable<java.nio.file.Path>)files::iterator)if(f.toString().endsWith(".java")&&!f.endsWith("UiGerman.java"))all.append(new String(java.nio.file.Files.readAllBytes(f),java.nio.charset.StandardCharsets.UTF_8));}
+   for(String key:UiGerman.TEXT.keySet())ok(all.indexOf("\""+key.replace("\\","\\\\").replace("\"","\\\"").replace("\n","\\n")+"\"")>=0,"no German words for a text that is gone: "+key);
    String src=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/src/main/java/org/genesis/preview/MainActivity.java")),java.nio.charset.StandardCharsets.UTF_8);
    for(String menu:new String[]{"private void memoryMenu()"}){
     int at=src.indexOf(menu);ok(at>=0,"found "+menu);String list=src.substring(src.indexOf("new String[]{",at),src.indexOf("}",src.indexOf("new String[]{",at)));

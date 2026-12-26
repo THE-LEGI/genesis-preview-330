@@ -278,7 +278,7 @@ def job_checks():
     ok(len(s) == 1 and s[0]['extra']['lang'] == 'python' and json.loads(s[0]['text'])['lang'] == 'python' and any('Finished: Long words' in x['title'] for x in said(ev)) and any('Both give the same results' in e['text'] for e in ev), 'by herself she makes it, saves it with its language and writes it a second time in the same one')
     # the language is not on the phone: she asks once and goes on by herself later
     making.wish(core, 'program', 'Write a Rust program that adds two numbers', now=now); ev = by_herself(core, Model(), now + 3600); ask = said(ev)
-    ok(len(ask) == 1 and ask[0]['title'] == 'I need Rust for this' and 'Settings → Programming languages' in ask[0]['text'] and by_herself(core, Model(), now + 7200) == [], 'a language that is missing: she says once what she needs, and nothing fails')
+    ok(len(ask) == 1 and ask[0]['title'] == 'I need Rust for this' and 'Settings → Plugins → Programming languages' in ask[0]['text'] and by_herself(core, Model(), now + 7200) == [], 'a language that is missing: she says once what she needs, and nothing fails')
     # the app thought it was there, but a file is gone: the job waits, it does not count against her
     core = fresh('de'); making.wish(core, 'program', 'Schreib ein Python-Programm, das Kommas zählt', now=now); commas = 'import sys\nprint(sys.stdin.read().count(","))'; T = ['a,b => 1', 'x => 0', 'a,b,c => 2']
     m = Model(answer('python', commas, T, 'Kommas')); ev = by_herself(core, m, now + 10, broken='python'); parked = work.load(core); ok(not saved(ev) and len(parked['wishes']) == 1 and not parked['wishes'][0]['tries'] and len(m.asked) == 1, 'a language that is gone in the middle: the job waits with its program')
