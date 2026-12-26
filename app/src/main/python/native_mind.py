@@ -481,7 +481,27 @@ def facts(core, m, now=None, german=False, limit=6):
     return out[:limit]
 
 
-def show(core, m, working=False, german=False, now=None):
+def lines(core, limit=12, german=False, now=None):
+    """Her thoughts for the page, newest first. When she goes back and forth between two pieces of work, each of them is named once and not at every turn."""
+    now = int(now if now is not None else time.time()); k = 'de' if german else 'en'; out = []; turned = []
+    for x in log(core, 'thought', min(LOG_MAX['thought'], max(1, limit) * 6)):
+        text = x.get(k, '')
+        if not text:
+            continue
+        if x.get('k') == 'focus':
+            main = text.split(' Grund: ' if german else ' Reason: ')[0]
+            if main in turned[-3:]:
+                continue
+            turned.append(main)
+        else:
+            turned = []                                # something came of it, so turning to it again is news
+        out.append({'id': x['id'], 'text': text, 'kind': x.get('k', ''), 't': x['t'], 'when': ago(now - x['t'], german)})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def show(core, m, working=False, german=False, now=None, thoughts=12):
     """Everything for her page."""
     now = int(now if now is not None else time.time()); k = 'de' if german else 'en'
     n = needs(m, None, now); f = m.get('focus'); w = m.get('want'); word = mood(m, working, now)
@@ -491,7 +511,7 @@ def show(core, m, working=False, german=False, now=None):
         'needs': [{'key': x, 'name': NEEDS[x][1 if german else 0], 'need': n[x]['need'], 'text': n[x][k]} for x in NEEDS if x in n],
         'focus': {'text': f[k], 'why': why_words(f, german), 'when': ago(now - f.get('since', now), german)} if f and f.get(k) else None,
         'want': {'text': w[k], 'why': why_words(w, german)} if w and w.get(k) else None,
-        'thoughts': [{'text': x.get(k, ''), 'when': ago(now - x['t'], german)} for x in log(core, 'thought', 12) if x.get(k)],
+        'thoughts': lines(core, thoughts, german, now),
         'likes': likes(m, german),
         'foresight': (('Was ich als Nächstes tue, habe ich %d von %d Mal richtig vorhergesagt.' if german else 'I foresaw my own next step %d of %d times.') % (hits, tries)) if tries >= 10 else '',
         'changes': [{'text': x.get(k, ''), 'when': ago(now - x['t'], german)} for x in log(core, 'change', 6) if x.get(k)],

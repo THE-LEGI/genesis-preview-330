@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -46,19 +47,34 @@ final class Cards {
     /** TalkBack can jump from heading to heading, since Android 9. */
     private static TextView heading(TextView v) { if (Build.VERSION.SDK_INT >= 28) v.setAccessibilityHeading(true); return v; }
 
+    /** For the end of a row that only tells something: no arrow, and no room taken (an empty View would take all there is). */
+    static View none(Context c) { return new android.widget.Space(c); }
+
     /** One line of a list: sign, title, short explanation, and at the end an arrow, a value or a switch. */
     static final class Row extends LinearLayout {
-        private final Motion.Look k; final TextView title, detail;
+        private final Motion.Look k; final TextView title, detail; /** The sign at the start, or null. */ final ImageView sign; private final LinearLayout words;
         Row(Context c, Motion.Look k, int icon, CharSequence name, CharSequence more, View end) {
             super(c); this.k = k; setGravity(Gravity.CENTER_VERTICAL); setPadding(px(c, SIDE), px(c, SMALL), px(c, SIDE), px(c, SMALL)); setMinimumHeight(px(c, 64)); setBaselineAligned(false);
-            View sign = icon == 0 ? new View(c) : Icons.view(c, icon, k.soft, Icons.BIG); LayoutParams s = new LayoutParams(px(c, Icons.BIG), px(c, Icons.BIG)); s.setMarginEnd(px(c, SIDE)); addView(sign, s);
-            LinearLayout words = new LinearLayout(c); words.setOrientation(VERTICAL); addView(words, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-            title = text(c, name, READ, k.text); words.addView(title);
-            detail = text(c, more, DETAIL, k.soft); detail.setPadding(0, px(c, 2), 0, 0); if (more == null || more.length() == 0) detail.setVisibility(GONE); words.addView(detail);
+            View place = icon == 0 ? new View(c) : Icons.view(c, icon, k.soft, Icons.BIG); LayoutParams s = new LayoutParams(px(c, Icons.BIG), px(c, Icons.BIG)); s.setMarginEnd(px(c, SIDE)); addView(place, s);
+            words = new LinearLayout(c); words.setOrientation(VERTICAL); addView(words, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+            sign = icon == 0 ? null : (ImageView) place; title = text(c, name, READ, k.text); words.addView(title);
+            detail = text(c, "", DETAIL, k.soft); detail.setPadding(0, px(c, 2), 0, 0); words.addView(detail); say(more);
             LayoutParams e = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT); e.setMarginStart(px(c, SMALL));
             addView(end == null ? Icons.view(c, R.drawable.ic_caret_right, k.soft, Icons.SMALL) : end, e);
             ends(true, true);
         }
+        /** Changes the second line in place; an empty one takes no room. TalkBack reads both lines as one. */
+        void say(CharSequence more) {
+            boolean none = more == null || more.length() == 0; int want = none ? GONE : VISIBLE;
+            if (!TextUtils.equals(detail.getText(), none ? "" : more)) detail.setText(none ? "" : more);
+            if (detail.getVisibility() != want) detail.setVisibility(want);
+            describe();
+        }
+        /** Changes the first line in place. */
+        void name(CharSequence name) { if (!TextUtils.equals(title.getText(), name)) title.setText(name); describe(); }
+        private void describe() { setContentDescription(detail.getVisibility() == GONE ? title.getText() : TextUtils.concat(title.getText(), ". ", detail.getText())); }
+        /** Something that belongs to this row and stands below its words, for example a short choice. */
+        void under(View v) { LayoutParams p = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT); p.topMargin = px(getContext(), GAP); words.addView(v, p); }
         /** Round corners only where the list begins and ends; a thin line, as far in as the words, above every other row. */
         void ends(boolean first, boolean last) {
             Context c = getContext(); float a = first ? px(c, CARD) : 0f, b = last ? px(c, CARD) : 0f; float[] round = {a, a, a, a, b, b, b, b};
