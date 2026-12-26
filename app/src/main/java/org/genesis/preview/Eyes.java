@@ -65,7 +65,7 @@ final class Eyes {
         ImageModels models = new ImageModels(StudioService.modelDir(c));
         android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
         ((android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(info);
-        NativeChat.release();
+        SelfWork.handOver(20_000); NativeChat.release();                  // her own step ends first; both models together are too much for the phone
         try {
             return VisionPolicy.clean(NativeVision.describe(models.file(pack.file(ImageCatalog.VISION)).getAbsolutePath(),
                 models.file(pack.file(ImageCatalog.PROJECTOR)).getAbsolutePath(), rgb, size[0], size[1], question, ImageEngine.threads(),

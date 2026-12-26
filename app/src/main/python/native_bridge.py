@@ -36,6 +36,7 @@ import native_lessons as lessons
 import native_screen as screen
 import native_record as record
 import native_langs as langs
+import native_find as memsearch
 _cloud_mode=None
 _cloud_history=[]
 _cloud_last={}
@@ -1361,6 +1362,12 @@ def _command(command,payload):
                     _auth();lessons.set_enabled(_core,data.get('enabled'));return json.dumps({'on':lessons.enabled(_core)})
                 if command=='remember_undo':return json.dumps(remember.undo(_core,data.get('id')))
                 # Update 78: the owner's own notes can be read, corrected and deleted in the app.
+                # Update 78: the search field of the Memory page. It looks while the owner types.
+                if command=='memory_find':return json.dumps(memsearch.find(_core,data.get('text'),semantic.hits(data.get('semantic_hits'))))
+                if command=='memory_note':return json.dumps(memsearch.note(_core,data.get('id')))
+                if command=='memory_forget':
+                    if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')
+                    _action_owner_auth(data);return json.dumps(memsearch.forget(_core,data.get('id')))
                 if command=='owner_notes':return json.dumps(remember.listing(_core,data.get('before',0),data.get('limit',50)))
                 if command=='owner_note_change':
                     if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')

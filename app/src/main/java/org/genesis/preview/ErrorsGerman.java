@@ -444,6 +444,7 @@ final class ErrorsGerman {
         m.put("Invalid context budget.", "Ungültige Größe für den Gesprächsverlauf.");
         m.put("Invalid conversation record.", "Ungültiger Gesprächseintrag.");
         m.put("Invalid note.", "Ungültige Notiz.");
+        m.put("Open the Gen page to change this.", "Öffne die Seite „Gen“, um das zu ändern.");
         m.put("Invalid plan.", "Ungültiger Plan.");
         m.put("Invalid summary.", "Ungültige Zusammenfassung.");
         m.put("Unknown kind of work.", "Diese Art von Arbeit kenne ich nicht.");

@@ -283,6 +283,13 @@ def library_find(core,question,skip=(),limit=3):
             if hits>=need:found.append((hits,int(read_at or 0),url,title,body))
     found.sort(key=lambda f:(-f[0],-f[1]))
     return [dict(title='Saved page (read '+time.strftime('%Y-%m-%d',time.gmtime(t))+'): '+clean(title,100),url=url,text=body,kind='Saved page',family='Library') for _,t,url,title,body in found[:limit]]
+def library_pages(core):
+    """Update 78: every page of the library, newest first, one at a time."""
+    with core.db() as c:
+        _library(c,core)
+        for page,read_at in c.execute('SELECT page,read_at FROM research_library78 ORDER BY read_at DESC LIMIT ?',(LIBRARY_MAX,)):
+            if isinstance(page,str):
+                url,title,body,_=json.loads(page);yield {'url':url,'title':title,'text':body,'day':time.strftime('%Y-%m-%d',time.gmtime(int(read_at or 0)))}
 def library_info(core,limit=30):
     with core.db() as c:
         _library(c,core)

@@ -380,7 +380,7 @@ public class MainActivity extends Activity {
         }
         return super.dispatchTouchEvent(e);
     }
-    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==GalleryScreen.PERMISSION){GalleryScreen.answered();return;}if(code==MusicScreen.PERMISSION){MusicScreen.answered();return;}if(code==96&&unlocked){if(AutomaticUpdateJob.notificationsAllowed(this)){status.setTextColor(secondary());status.setText("Phone notifications enabled.");}else error("Phone notifications not allowed. Enable them in Android settings; in-app notices still work.");}if(code==450||code==451||code==600)root.post(()->microphoneAnswered(code));}
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==GalleryScreen.PERMISSION){GalleryScreen.answered();return;}if(code==MusicScreen.PERMISSION){MusicScreen.answered();return;}if(code==96&&unlocked){if(AutomaticUpdateJob.notificationsAllowed(this)){status.setTextColor(secondary());status.setText("Phone notifications enabled.");}else error("Phone notifications not allowed. Enable them in Android settings; in-app notices still work.");}if(code==450||code==451||code==600)root.post(()->microphoneAnswered(code));if(code==7601)root.post(()->{Rows.all();askUnrestricted();});}
     /** Update 78: runs one step after Android's answer, when the screen is active again. */
     private void microphoneAnswered(int code){
         if(!voiceReady())return;final boolean allowed=microphoneGranted();
