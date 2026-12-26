@@ -687,6 +687,11 @@ GERMAN={
     'Saved NEXUS configuration could not be decrypted. Reconnect.':'Die gespeicherten NEXUS-Einstellungen lassen sich nicht öffnen. Verbinde neu.',
     'There is no job open.':'Es ist kein Auftrag offen.',
     'There is nothing to change.':'Es gibt nichts zu ändern.',
+    'There is no text yet.':'Es gibt noch keinen Text.',
+    'This recording is too long.':'Diese Aufnahme ist zu lang.',
+    'I could not sum this up. Try again.':'Das konnte ich nicht zusammenfassen. Versuch es noch einmal.',
+    'I found nothing in this recording that is worth remembering.':'Ich habe in dieser Aufnahme nichts gefunden, das man sich merken sollte.',
+    'Ask in 2–300 characters.':'Frag mit 2–300 Zeichen.',
 }
 
 def german(message):
