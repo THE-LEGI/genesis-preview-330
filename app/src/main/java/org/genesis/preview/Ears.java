@@ -54,8 +54,10 @@ final class Ears {
             if (!text.equals(loaded)) {
                 StudioJobs.Job busy = StudioService.JOBS.running();
                 if (busy != null && !StudioJobs.DOWNLOAD.equals(busy.kind)) throw new IOException(Lang.t("I am creating something right now. Both together need too much memory. Try again when it is finished.", "Ich erstelle gerade etwas. Beides zusammen braucht zu viel Speicher. Versuch es noch einmal, wenn es fertig ist."));
+                GenSide.stop();      // what the owner wants goes before her own work beside the window
                 // The chat model stays loaded after an answer. It makes room only when there is not enough for both; it loads again with the next message.
-                if (free(c) < NEED + SPARE) NativeChat.release();
+                // release() waits for a running answer, so her own work has to end first.
+                if (free(c) < NEED + SPARE) { GenSide.stopAndWait(20_000); NativeChat.release(); }
                 if (free(c) < NEED) throw new IOException(Lang.t("There is not enough free memory right now. Close other apps and try again.", "Gerade ist zu wenig Speicher frei. Schließe andere Apps und versuch es noch einmal."));
                 try { NativeEars.load(text, path(m, ImageCatalog.LISTENER), ImageEngine.threads()); } catch (IllegalStateException e) { throw new IOException(ErrorsGerman.of(e.getMessage())); }
                 loaded = text;
