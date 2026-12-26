@@ -49,7 +49,7 @@ ok('ImageStyles.recipe(p, style[0], prompt.getText().toString(), avoid.getText()
 # her web window, the lists and the downloads
 VIEW=src('Viewer.java');FETCH=src('FetchWindow.java');LIST=src('FileList.java');COVER=src('LoadCover.java');UP=src('WebUpload.java');SAVER=src('PictureSaver.java');MAIN=src('MainActivity.java')
 ok('static boolean working() { return !WORK.isEmpty(); }' in VIEW and 'default void idle() {}' in VIEW and re.search(r'void finish\(\) \{ finished = true; WORK\.remove\(this\);',VIEW),'she only counts as working while a visit, a download or a saved sound runs, and that ends before anything else is told')
-ok('era++' in body(VIEW,'static void closeAll()') and 'removeIf(w -> w instanceof Visitor)' in body(VIEW,'static void closeAll()') and 'h.idle(); if (mine != era) return;' in body(VIEW,'private static void collectFull('),'after everything was closed at once (the app was locked) no list comes up any more')
+ok('era++' in body(VIEW,'static void closeAll()') and 'OPEN.clear(); WORK.clear();' in body(VIEW,'static void closeAll()') and 'Viewer.track(dialog, true)' in FETCH and 'h.idle(); if (mine != era) return;' in body(VIEW,'private static void collectFull('),'after everything was closed at once (the app was locked) no list comes up any more')
 ok('v.onStopped = h::idle;' in body(VIEW,'private static void fullPicture('),'a stopped visit for one picture is told, too')
 load=body(VIEW,'private static final class Load')
 ok('ViewerRules.goesOn(' in load and 'setRequestProperty("Range"' in load and 'Lang.t("Go on", "Weiter laden")' in load,'a stopped or broken download can go on with the part that is missing')

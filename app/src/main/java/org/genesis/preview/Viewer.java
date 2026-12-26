@@ -84,7 +84,7 @@ final class Viewer {
     private static boolean closing;
     /** Update 78: goes up when everything is closed at once. Android tells a window later that it was closed; what it then wanted to open must not come up over the lock. */
     private static int era;
-    static void closeAll() { era++; whenEmpty = null; whenHome = null; closing = true; try { for (Dialog d : new ArrayList<>(OPEN)) try { d.dismiss(); } catch (RuntimeException ignored) {} OPEN.clear(); WORK.removeIf(w -> w instanceof Visitor); } finally { closing = false; } }
+    static void closeAll() { era++; whenEmpty = null; whenHome = null; closing = true; try { for (Dialog d : new ArrayList<>(OPEN)) try { d.dismiss(); } catch (RuntimeException ignored) {} OPEN.clear(); WORK.clear(); } finally { closing = false; } }
     private static boolean gone(Activity a) { return closing || a == null || a.isFinishing() || a.isDestroyed(); }
     /** Update 42: when Android takes the browser engine's process (usually for memory), only the browser windows close. Without this the whole app would be closed. */
     private static class Guard extends WebViewClient {
