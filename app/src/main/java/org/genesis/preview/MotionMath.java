@@ -23,6 +23,31 @@ final class MotionMath {
     }
     static int alpha(int color, float a) { return (color & 0x00FFFFFF) | (Math.round(((color >>> 24) & 255) * clamp(a, 0f, 1f)) << 24); }
 
+    /** How wide some words are when they are written in a size. */
+    interface Wide { float of(float size); }
+    /**
+     * The size in which words fit into {@code room}: {@code normal} when they do, otherwise smaller with about 3 % to spare. It measures again after
+     * every step: letters are rounded to whole pixels and do not shrink evenly, so words shrunk to the exact width still lost their end on some phones.
+     * It never goes below {@code least}; what does not fit then has to be shortened.
+     */
+    static float fit(Wide words, float normal, float room, float least) {
+        float size = normal, wide = words.of(size);
+        for (int i = 0; i < 9 && wide > room && size > least; i++) { size = Math.max(least, size * Math.min(0.99f, 0.97f * Math.max(0f, room) / wide)); wide = words.of(size); }
+        return size;
+    }
+    /**
+     * Shares a width among places that stand side by side: as equal as possible, but none gets less than it needs.
+     * When they need more than there is, all of them give up the same part.
+     */
+    static float[] share(float[] need, float room) {
+        float[] out = new float[need.length]; float sum = 0f; for (float one : need) sum += one;
+        if (sum >= room) { for (int i = 0; i < out.length; i++) out[i] = need[i] * room / sum; return out; }
+        float left = room; int open = need.length; boolean[] full = new boolean[need.length];
+        for (boolean again = true; again && open > 0; ) { again = false; for (int i = 0; i < need.length; i++) if (!full[i] && need[i] > left / open) { full[i] = again = true; left -= need[i]; open--; break; } }
+        for (int i = 0; i < out.length; i++) out[i] = full[i] ? need[i] : left / open;
+        return out;
+    }
+
     /**
      * A damped spring, solved exactly, so it is stable at 60, 120 or a stuttering 20 frames a second.
      * {@code pace} is the natural frequency in rad/s, {@code damp} the damping ratio (1 = no overshoot).
