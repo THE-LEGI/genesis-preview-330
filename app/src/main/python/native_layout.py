@@ -280,6 +280,19 @@ def _prose(segs):
     return fill > 0.72 and words >= 3.6 and letters >= 20
 
 
+def _alone(chain, segs):
+    """Is it a column of text, or the first column of a table? In a table the file writes the other cells of a row before it goes on to the next line."""
+    on = sum(1 for a, b in zip(chain, chain[1:]) if 0 < b.n - a.last <= 2)
+    if on >= 0.5 * (len(chain) - 1):
+        return True
+    ids = {id(s) for s in chain}
+    x0, x1 = min(s.x0 for s in chain), max(s.x1 for s in chain)
+    beside = 0
+    for s in chain:
+        beside += any(id(t) not in ids and abs(t.y - s.y) < 0.4 * s.size and (0 < t.n - s.last <= 2 or 0 < s.n - t.last <= 2) and (t.x0 >= x1 - 1 or t.x1 <= x0 + 1) for t in segs)
+    return beside < 0.4 * len(chain)
+
+
 def chains(segs):
     """Puts lines below each other into blocks, as long as there is exactly one line below and one above."""
     segs = sorted(segs, key=lambda s: (-s.y, s.x0))
@@ -363,7 +376,7 @@ def grids(rules, boxes, width, height):
         elif y1 - y0 > 4:
             up.append(((x0 + x1) / 2, y0, y1))
     for x0, y0, x1, y1 in boxes:                    # coloured cells have edges as well
-        if (x1 - x0) * (y1 - y0) < 0.7 * width * height and y1 - y0 < 0.4 * height:
+        if 6 < y1 - y0 < 0.11 * max(width, height):
             level += [(y0, x0, x1), (y1, x0, x1)]
             up += [(x0, y0, y1), (x1, y0, y1)]
     if len(level) > 4000 or len(up) > 4000:
@@ -526,6 +539,17 @@ def _wall_at(cells, cols, rows, x, y):
     return not any(r <= i < r + h and c < j < c + w for (r, c), (h, w) in cells.items())
 
 
+def _parted(lines, x):
+    """In how many lines does this wall stand between two texts, without cutting one?"""
+    n = 0
+    for r in lines:
+        if any(s.x0 < x - 0.4 * s.size and s.x1 > x + 0.4 * s.size for s in r):
+            n -= 1
+        elif any(s.x1 <= x + 0.4 * s.size for s in r) and any(s.x0 >= x - 0.4 * s.size for s in r):
+            n += 1
+    return n
+
+
 def _columns(lines, walls, size):
     """The columns of a net of lines: walls without text between them count once, and a tall column may hold smaller ones."""
     walls = sorted(walls)
@@ -547,7 +571,16 @@ def _columns(lines, walls, size):
                     both[j] += 1
         for j in range(len(walls)):
             a, b = where[j], where[j + 1]
-            if not a[2] or not b[2] or not both[j] and min(a[1], b[1]) - max(a[0], b[0]) > 0.3 * min(a[1] - a[0], b[1] - b[0]):
+            if not a[2] or not b[2]:
+                # an empty column between two walls: the wall that cuts fewer texts stays
+                k = j if not a[2] else j + 1
+                near = [i for i in (k - 1, k) if 0 <= i < len(walls)]
+                if len(near) == 2 and _parted(lines, walls[near[0]]) < _parted(lines, walls[near[1]]):
+                    del walls[near[0]]
+                else:
+                    del walls[near[-1]]
+                break
+            if not both[j] and min(a[1], b[1]) - max(a[0], b[0]) > 0.3 * min(a[1] - a[0], b[1] - b[0]):
                 del walls[j]
                 break
         else:
@@ -558,8 +591,10 @@ def _columns(lines, walls, size):
         inner = [[s for s in r if s.x0 >= lo - 2 and s.x1 <= hi + 2] for r in lines]
         inner = [r for r in inner if r]
         if sum(1 for r in inner if len(r) >= 2) >= max(3, 0.5 * len(inner)):
-            more += _edges(inner, size)
-    return sorted(walls + more)
+            more += _strips_free(inner, size)
+    if more:
+        lines[:] = _cut_rows(lines, more, size)
+    return sorted(walls + [m[0] for m in more])
 
 
 def _cell_text(segs):
@@ -593,16 +628,17 @@ def _rows(segs):
     return out
 
 
-def _edges(rows, size):
-    """Where one column ends and the next begins: places that (nearly) no line crosses. [x, …]"""
-    ends = []
-    for k, r in enumerate(rows):
-        for s in r:
-            ends.append((s.x0, 1))
-            ends.append((s.x1, -1))
-    ends.sort()
-    many = sum(1 for r in rows if len(r) >= 2)
-    allow = 0 if many < 4 else max(1, int(0.14 * len(rows)))
+def _strips_free(rows, size):
+    """The free strips between the columns: places from top to bottom that (nearly) no line crosses. The fullest rows decide, for headings may run over
+    several columns: [(middle, from, to)]"""
+    counts = sorted(len(r) for r in rows)
+    top = counts[int(0.85 * (len(counts) - 1) + 0.5)]
+    full = [r for r in rows if len(r) >= max(2, 0.75 * top)]
+    if len(full) < max(2, 0.25 * len(rows)):
+        full = rows
+    ends = sorted((x, d) for r in full for s in r for x, d in ((s.x0, 1), (s.x1, -1)))
+    many = sum(1 for r in full if len(r) >= 2)
+    allow = 0 if many < 4 else max(1, int(0.2 * len(full)))
     # how many lines cross every place
     n, steps = 0, []
     for i, (x, d) in enumerate(ends):
@@ -631,10 +667,33 @@ def _edges(rows, size):
             k += 1
         if best and best[1] - best[0] >= 0.4 * size and i > 0 and j < len(steps) - 1:
             mid = (best[0] + best[1]) / 2
-            both = sum(1 for r in rows if any(s.x1 <= mid for s in r) and any(s.x0 >= mid for s in r))
+            both = sum(1 for r in full if any(s.x1 <= mid for s in r) and any(s.x0 >= mid for s in r))
             if both >= 2 and both >= 0.2 * many:
-                out.append(mid)
+                out.append((mid, best[0], best[1]))
         i = j + 1
+    return out
+
+
+def _cut_rows(rows, strips, size):
+    """Headings that stand close together are cut where the columns below them are."""
+    out = []
+    for r in rows:
+        new = []
+        for s in r:
+            at, end = [], s.bits[0].x1
+            inner = sorted(b.x0 - a.x1 for a, b in zip(s.bits, s.bits[1:]) if b.x0 - a.x1 > 0.1 * s.size)
+            usual = inner[len(inner) // 2] if len(inner) > 2 else 0.28 * s.size
+            for i, b in enumerate(s.bits[1:], 1):
+                gap = b.x0 - end
+                if gap > max(0.4 * s.size, 1.35 * min(usual, 0.4 * s.size)) and any(min(b.x0, y) - max(end, x) > 0.2 * s.size for _, x, y in strips):
+                    at.append(i)
+                end = max(end, b.x1)
+            if at:
+                at = [0] + at + [len(s.bits)]
+                new += [Seg(s.bits[a:b]) for a, b in zip(at, at[1:])]
+            else:
+                new.append(s)
+        out.append(new)
     return out
 
 
@@ -648,9 +707,11 @@ def _word(seg):
     return end - seg.bits[0].x0
 
 
-def _full(up, down, right):
-    """Did the upper line end because the next word had no room any more?"""
-    return up.x1 + 0.25 * up.size + _word(down) > right - 0.15 * up.size
+def _full(up, down, right, room):
+    """Did the upper line end because the next word had no room any more? 1 yes, -1 no, 0 nobody knows. The column is at least as wide as its longest
+    line ("right") and at most as wide as the place it has ("room")."""
+    end = up.x1 + 0.25 * up.size + _word(down) + 0.1 * up.size
+    return -1 if end < right else 1 if end > room else 0
 
 
 def _steps(rows):
@@ -683,6 +744,14 @@ class Table:
                     self.right[i] = max(self.right[i], s.x1)
             self.cells.append(cells)
             self.spans.append(spans)
+        # how much room each column has at most
+        self.room = []
+        for i in range(self.nc):
+            if i + 1 < self.nc:
+                starts = [c[i + 1][0].x0 for c in self.cells if c[i + 1]]
+                self.room.append(max(self.right[i], min([edges[i] + (0 if net else size)] + starts) - 0.5 * size))
+            else:
+                self.room.append(max([self.right[i]] + [b for y, a, b in level if rows[-1][0].y - 2 * size < y < rows[0][0].y + 2 * size and a < self.right[i] < b + 1 and b - a < 2000]))
 
     def place(self, s):
         i = bisect.bisect_right(self.edges, s.x0 + 0.35 * s.size)
@@ -714,7 +783,7 @@ class Table:
                 if u.text[-1:] == '…':
                     votes.append(-1)
                     continue
-                votes.append(1 if _full(u, s, self.right[i] or s.x1) else -1)
+                votes.append(_full(u, s, self.right[i] or s.x1, self.room[i]))
                 if u.text[-1:] in '-\u00ad/,&' or s.text[:1].islower() or u.text.rsplit(' ', 1)[-1].lower() in _OPEN:
                     score += 1.2
             else:
@@ -732,6 +801,8 @@ class Table:
             score += 1.4 if step < limit else -2.5
         if self.spans[k] or self.spans[k - 1]:
             score -= 1.5
+        if len(filled) >= 3 and now[0] and all(bool(a) == bool(b) for a, b in zip(now, old)):
+            score -= 1.6            # every column begins anew
         if len(filled) == 1 and filled[0] > 0:
             score += 0.6
         return score > 0
@@ -814,26 +885,29 @@ def _bands(prose):
 
 
 def _strips(prose, segs, level):
-    """The strips, made longer upwards and downwards as far as no line of text and no drawn line crosses them."""
+    """The strips, made longer upwards and downwards as far as no line of text, no drawn line and no wide gap comes in between."""
     out = []
+    heights = sorted(segs, key=lambda s: s.y)
+    ys = [s.y for s in heights]
     for x0, x1, low, top in _bands(prose):
         if any(abs(o[0] - x0) < 2 and abs(o[1] - x1) < 2 and o[2] <= low and o[3] >= top for o in out):
             continue
         mid, half = (x0 + x1) / 2, max(1.0, (x1 - x0) * 0.2)
-        up, down = 1e9, -1e9
-        for s in segs:
-            if s.x0 < mid - half and s.x1 > mid + half:
-                if s.y > top:
-                    up = min(up, s.low)
-                elif s.y < low:
-                    down = max(down, s.top)
-        for y, a, b in level:
-            if a < x0 - 20 and b > x1 + 20:
-                if y > top:
-                    up = min(up, y)
-                elif y < low:
-                    down = max(down, y)
-        out.append((x0, x1, down, up))
+        ends = []
+        for way in (1, -1):
+            last = top if way > 0 else low
+            i = bisect.bisect_left(ys, last) if way > 0 else bisect.bisect_right(ys, last) - 1
+            while 0 <= i < len(heights):
+                s = heights[i]
+                if s.x0 < mid - half and s.x1 > mid + half:
+                    break
+                away = s.low - last if way > 0 else last - s.top
+                if away > 1.7 * s.size or any(min(last, s.y) < y < max(last, s.y) and a < x0 - 20 and b > x1 + 20 for y, a, b in level):
+                    break
+                last = max(last, s.top) if way > 0 else min(last, s.low)
+                i += way
+            ends.append(last)
+        out.append((x0, x1, ends[1], ends[0]))
     return out
 
 
@@ -848,7 +922,9 @@ def loose_tables(segs, prose, level, all_segs):
         if len(rows) < 2:
             continue
         size = sorted(s.size for s in inside)[len(inside) // 2]
-        edges = _edges(rows, size)
+        free = _strips_free(rows, size)
+        rows = _cut_rows(rows, free, size)
+        edges = [f[0] for f in free]
         if edges and _good(rows, edges, level):
             out.append((inside, Table(rows, edges, size, level).made()))
             done |= {id(s) for s in inside}
@@ -872,10 +948,11 @@ def loose_tables(segs, prose, level, all_segs):
         size = row[0].size
         if len(rows) < 2:
             continue
-        edges = _edges(rows, size)
-        if edges and _good(rows, edges, level):
+        free = _strips_free(rows, size)
+        edges, cut = [f[0] for f in free], _cut_rows(rows, free, size)
+        if edges and _good(cut, edges, level):
             used.update(take)
-            out.append(([s for r in rows for s in r], Table(rows, edges, size, level).made()))
+            out.append(([s for r in rows for s in r], Table(cut, edges, size, level).made()))
     return out
 
 
@@ -902,7 +979,7 @@ def _ruled_bands(segs, level, strips):
                 inside = [[s for s in rows[k] if s.x0 > a - 3 * s.size and s.x1 < b + 3 * s.size] for k in range(bisect.bisect_left(ys, -y1), bisect.bisect_right(ys, -y0))]
                 inside = [r for r in inside if r]
                 many = sum(1 for r in inside if len(r) >= 2)
-                good = bool(inside) and (many >= 0.45 * len(inside) or len(inside) == 1 and len(run) > 1)
+                good = bool(inside) and (many >= (0.45 if len(run) < 3 else 0.25) * len(inside) or len(inside) == 1 and len(run) > 1)
             if good:
                 run.append(j)
                 continue
@@ -1055,19 +1132,29 @@ def _marks(segs):
 
 def read(page):
     """The blocks of a page in their order."""
-    if not page.bits:
-        return []
     count = {}
     for b in page.bits:
         count[b.turn] = count.get(b.turn, 0) + len(b.text)
-    main = max(count, key=lambda t: (count[t], t == 0))
-    if count.get(0, 0) * 3 > count[main]:
-        main = 0
-    bits = _single([b for b in page.bits if b.turn == main])
+    if not count:
+        return []
+    most = max(count, key=lambda t: (count[t], t == 0))
+    out = []
+    for turn in sorted(count, key=lambda t: (t != 0, -count[t])):
+        bits = _single([b for b in page.bits if b.turn == turn])
+        if turn == most or count[turn] >= max(150, 0.2 * count[most]):
+            out += _lay(page, bits, turn)
+        else:                       # stamps, names of authors along the edge, water marks
+            side = [Block(c, 'side') for c in chains(segments(bits))]
+            out += sorted(side, key=lambda b: (-b.top, b.x0))
+    return out
+
+
+def _lay(page, bits, turn):
+    """Tables, columns and paragraphs of the text of one direction."""
     segs = _gutters(segments(bits))
     width, height, rules, boxes = page.width, page.height, page.rules, page.boxes
-    if main:
-        rules, boxes = [_spin(r, main) for r in rules], [_spin(r, main) for r in boxes]
+    if turn:
+        rules, boxes = [_spin(r, turn) for r in rules], [_spin(r, turn) for r in boxes]
     blocks = []
     level = _merge([((r[1] + r[3]) / 2, r[0], r[2]) for r in rules if r[2] - r[0] > r[3] - r[1]], 3)
     for grid in sorted(grids(rules, boxes, width, height), key=lambda g: -(g[3][2] - g[3][0]) * (g[3][3] - g[3][1])):
@@ -1075,25 +1162,14 @@ def read(page):
         if got:
             inside = {id(s) for s in got[0]}
             segs = [s for s in segs if id(s) not in inside]
-            b = Block(got[0], 'table', got[1])
-            blocks.append(b)
-    made = chains(segs)
-    prose = [Block(c) for c in made if _prose(c)]
+            blocks.append(Block(got[0], 'table', got[1]))
+    prose = [Block(c) for c in chains(segs) if _prose(c) and _alone(c, segs)]
     taken = {id(s) for b in prose for s in b.segs}
     for part, table in loose_tables([s for s in segs if id(s) not in taken], prose, level, segs):
-        taken |= {id(s) for s in part}
         blocks.append(Block(part, 'table', table))
     inside = {id(s) for b in blocks for s in b.segs}
     blocks += [Block(c) for c in chains(_marks([s for s in segs if id(s) not in inside]))]
-    out = ordered(blocks)
-    for t in sorted(count):
-        if t != main:
-            side = _single([b for b in page.bits if b.turn == t])
-            rest = [Block(c) for c in chains(segments(side))]
-            for b in rest:
-                b.kind = 'side'
-            out += sorted(rest, key=lambda b: (-b.top, b.x0))
-    return out
+    return ordered(blocks)
 
 
 def _spin(r, turn):
