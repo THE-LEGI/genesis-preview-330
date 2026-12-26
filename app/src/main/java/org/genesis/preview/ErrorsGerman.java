@@ -599,5 +599,7 @@ final class ErrorsGerman {
         m.put("Invalid settings", "Ungültige Einstellungen.");
         m.put("Invalid model", "Ungültiges Modell.");
         m.put("Saved NEXUS configuration could not be decrypted. Reconnect.", "Die gespeicherten NEXUS-Einstellungen lassen sich nicht öffnen. Verbinde neu.");
+        m.put("There is no job open.", "Es ist kein Auftrag offen.");
+        m.put("There is nothing to change.", "Es gibt nichts zu ändern.");
     }
 }

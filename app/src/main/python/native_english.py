@@ -682,6 +682,8 @@ GERMAN={
     'Invalid settings':'Ungültige Einstellungen.',
     'Invalid model':'Ungültiges Modell.',
     'Saved NEXUS configuration could not be decrypted. Reconnect.':'Die gespeicherten NEXUS-Einstellungen lassen sich nicht öffnen. Verbinde neu.',
+    'There is no job open.':'Es ist kein Auftrag offen.',
+    'There is nothing to change.':'Es gibt nichts zu ändern.',
 }
 
 def german(message):
