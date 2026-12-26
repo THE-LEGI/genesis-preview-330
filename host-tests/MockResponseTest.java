@@ -117,7 +117,7 @@ public class MockResponseTest {
             NativeChat.ask(normal,"Q3",2);check(NativeChat.grammarRuns()==forms+1,"a grammar holds for one answer only");
             // Update 78: how sure she was, repeatable answers, background work.
             run(normal,"Q",new String[0]);float[] sure=NativeChat.sureness();double p=Math.exp(10)/(Math.exp(10)+Math.exp(8)+5998);
-            check(sure!=null&&sure.length==5&&sure[4]==3&&Math.abs(sure[0]-Math.log(p))<1e-3&&Math.abs(sure[2]-Math.log(p))<1e-3&&sure[3]==2f&&sure[1]>0,"sureness: average log probability, lowest word, lead and number of words");
+            check(sure!=null&&sure.length==8&&sure[4]==3&&sure[5]==sure[0]&&sure[6]==sure[2]&&sure[7]==3&&Math.abs(sure[0]-Math.log(p))<1e-3&&Math.abs(sure[2]-Math.log(p))<1e-3&&sure[3]==2f&&sure[1]>0,"sureness: average log probability, lowest word, lead and number of words");
             run(think,"Solve 2+2",new String[0],"S",GenerationPolicy.forText("Solve 2+2",false),KV);check(NativeChat.sureness()[4]==2,"sureness counts the answer only, not the private reasoning");
             NativeChat.resetCancel();try{NativeChat.ask(model.get("empty-"),"Hello",2);}catch(IllegalStateException expected){}check(NativeChat.sureness()==null,"no answer, no sureness");
             NativeChat.next(7,false);check(run(normal,"Q",new String[0]).text.equals("ABH"),"a fixed seed reaches the sampler");
