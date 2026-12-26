@@ -608,7 +608,7 @@ public class MainActivity extends Activity {
             return dialog;
         }
     }
-    private void closeDialogs(){Viewer.closeAll();dialogParent.clear();for(AlertDialog d:new java.util.ArrayList<>(dialogs))d.dismiss();dialogs.clear();dialogTitle.clear();dialogActed.clear();waitingParent=null;jobResult=false;}
+    private void closeDialogs(){Viewer.closeAll();dialogParent.clear();for(AlertDialog d:new java.util.ArrayList<>(dialogs))d.dismiss();dialogs.clear();dialogTitle.clear();dialogActed.clear();waitingParent=null;jobResult=false;DialogStyle.closeOpen();}
     private boolean busy, closed;
     private boolean active;
     private final SessionGrace sessionGrace=new SessionGrace();
@@ -636,6 +636,7 @@ public class MainActivity extends Activity {
     private static boolean emulator(){String h=String.valueOf(android.os.Build.HARDWARE);return h.contains("ranchu")||h.contains("goldfish");}
     @Override public void onCreate(Bundle state) {
         DiagLog.start(getFilesDir(),installedVersion());recordLastExits();
+        if(state!=null)Places.drop(this);// Update 78: rebuilt by Android with the old intent; what was tapped long ago must not act again
         if(!crashHook){crashHook=true;final Thread.UncaughtExceptionHandler before=Thread.getDefaultUncaughtExceptionHandler();
             Thread.setDefaultUncaughtExceptionHandler((thread,problem)->{try{DiagLog.crash(thread.getName(),problem);}catch(Throwable ignored){}if(before!=null)before.uncaughtException(thread,problem);});}
         Lang.set(getPreferences(MODE_PRIVATE).getString("ui_language",Lang.SYSTEM),java.util.Locale.getDefault().getLanguage());
@@ -2411,7 +2412,7 @@ public class MainActivity extends Activity {
     private void bringDraft(){if(!unlocked||question.getText().length()>0)return;
         if(draft!=null){if(!draft.isEmpty()){question.setText(draft);question.setSelection(question.getText().length());draft="";}return;}
         WORK.execute(()->{try{final String saved=call("draft",new JSONObject()).optString("draft");runOnUiThread(()->{if(draft==null){draft="";if(unlocked&&!busy&&!saved.isEmpty()&&question.getText().length()==0){question.setText(saved);question.setSelection(question.getText().length());}}});}catch(Exception ignored){}});}
-    private void hidePrivateUi(){hideRemembered();semIndex=null;semanticFailed=false;sessionHandler.removeCallbacks(semanticStep);cloudOff();discardCloudRecording();recallNotes=false;voiceAuto=false;micApproved=false;lastVoiceLanguage=Lang.code();voicePanel.setVisibility(View.GONE);stopSpeech();status.setText("");clearLive();body.removeAllViews();unlocked=false;question.setText("");composer.setVisibility(View.GONE);fresh.setEnabled(false);bell.setEnabled(false);bell.setText("🔔");internet.setText("Web off");}
+    private void hidePrivateUi(){hideRemembered();semIndex=null;semanticFailed=false;sessionHandler.removeCallbacks(semanticStep);cloudOff();discardCloudRecording();recallNotes=false;voiceAuto=false;micApproved=false;lastVoiceLanguage=Lang.code();voicePanel.setVisibility(View.GONE);stopSpeech();status.setText("");clearLive();body.removeAllViews();unlocked=false;if(vault!=null)vault.forget();question.setText("");composer.setVisibility(View.GONE);fresh.setEnabled(false);bell.setEnabled(false);bell.setText("🔔");internet.setText("Web off");}
     // All lock and status operations share WORK: a queued lock always precedes a resumed status refresh.
     private void queueLock(){if(lockQueued)return;lockQueued=true;lifecycle("lock-queued");sessionHandler.removeCallbacks(idleRelease);WORK.execute(()->{if(NativeChat.AVAILABLE)NativeChat.release();if(hostReady&&bridge!=null)try{call("suspend",new JSONObject());}catch(Exception ignored){}});}
     private boolean deviceLocked(){android.app.KeyguardManager k=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);android.os.PowerManager p=(android.os.PowerManager)getSystemService(POWER_SERVICE);return (k!=null&&k.isDeviceLocked())||(p!=null&&!p.isInteractive());}
@@ -2419,7 +2420,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);lifecycle("new-intent");if(resumed&&unlocked&&!busy){creatorSessionReady();if(!handleSharedUpdate())openUpdateNotice();}}
     /** True while GENESIS is on screen; the studio then shows results in the app instead of a notification. */
     static volatile boolean visible;
-    @Override protected void onResume(){super.onResume();resumed=true;visible=true;WorkService.clearDone(getApplicationContext());OneNotice.later(getApplicationContext());creatorSessionRequested=false;lifecycle("resume");sessionHandler.removeCallbacks(graceExpiry);boolean expired=sessionGrace.resume(android.os.SystemClock.elapsedRealtime());final boolean stay=stayOpen();boolean locked=deviceLocked();endBackgroundIfIdle();if((expired||locked)&&!stay){if(creatorLocalRunning)cancelWork();lifecycle(expired?"grace-expired":"device-locked");queueLock();}active=true;lockQueued=false;scheduleRelease();try{AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}if(stay&&!busy){status.post(this::refreshStatusCard);root.post(this::nextWaiting);}else if(!busy){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}else if(backgroundJob&&!stay){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Still working on your request… it appears here when it is finished.","Ich arbeite noch an deiner Anfrage … sie erscheint hier, sobald sie fertig ist."));stop.setVisibility(View.VISIBLE);}}
+    @Override protected void onResume(){super.onResume();resumed=true;visible=true;WorkService.clearDone(getApplicationContext());OneNotice.later(getApplicationContext());creatorSessionRequested=false;lifecycle("resume");sessionHandler.removeCallbacks(graceExpiry);boolean expired=sessionGrace.resume(android.os.SystemClock.elapsedRealtime());final boolean stay=stayOpen();boolean locked=deviceLocked();endBackgroundIfIdle();if((expired||locked)&&!stay){closeDialogs();if(creatorLocalRunning)cancelWork();lifecycle(expired?"grace-expired":"device-locked");queueLock();}active=true;lockQueued=false;scheduleRelease();try{AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}if(stay&&!busy){status.post(this::refreshStatusCard);root.post(this::nextWaiting);}else if(!busy){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}else if(backgroundJob&&!stay){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Still working on your request… it appears here when it is finished.","Ich arbeite noch an deiner Anfrage … sie erscheint hier, sobald sie fertig ist."));stop.setVisibility(View.VISIBLE);}}
     @Override protected void onPause(){keepDraft();sessionHandler.removeCallbacks(studyTick);if(stayOpen()&&(busy||Viewer.showing()))workInBackground();
         // Update 73: Gen goes to the background with self-study on: the notice goes up now (Android only allows that while she is still on screen) and she keeps looking for things to learn.
         if(standbyAllowed()&&!isFinishing()){boolean idle=!backgroundJob;workInBackground();if(backgroundJob){studyStandby=true;if(idle)WorkService.note(getApplicationContext(),standbyLine());sessionHandler.postDelayed(studyTick,90000);}}
@@ -2645,22 +2646,24 @@ public class MainActivity extends Activity {
         final int total=ScreenInbox.waitingPictures(this);if(total==0)return;
         IMPORT_CANCELLED.set(false);NativeVision.resetCancel();askedText=null;beginBackgroundJob();
         submit(()->{
-            int seen=0,failed=0;org.json.JSONArray entries=new org.json.JSONArray();java.util.List<File> done=new java.util.ArrayList<>();
-            while(!IMPORT_CANCELLED.get()&&seen+failed<ScreenInbox.MAX_PICTURES){
-                ScreenInbox.Picture pic=ScreenInbox.nextPicture(getApplicationContext());if(pic==null)break;
+            // Update 78: each description is kept and its picture deleted before the next one, so none is seen twice and Stop loses nothing.
+            int seen=0,failed=0,kept=0,inARow=0;String trouble="";final java.util.Set<String> skip=new java.util.HashSet<>();
+            while(!IMPORT_CANCELLED.get()&&inARow<2&&seen+failed<ScreenInbox.MAX_PICTURES){
+                ScreenInbox.Picture pic=ScreenInbox.nextPicture(getApplicationContext(),skip);if(pic==null)break;
                 final int n=seen+failed+1;runOnUiThread(()->{if(busy)status.setText(Lang.t("Looking at screen picture ","Sehe mir Bildschirm-Bild ")+n+Lang.t(" of "," von ")+total+"…");});
                 android.graphics.Bitmap b=null;
                 try{
-                    b=Eyes.decode(pic.jpeg);if(b==null)throw new IOException("unreadable");
+                    b=Eyes.decode(pic.jpeg);if(b==null){pic.file.delete();failed++;continue;}   // not a picture: it can never be looked at
                     String text=Eyes.look(getApplicationContext(),b,VisionPolicy.noteQuestion(),true,null);
-                    entries.put(new JSONObject().put("app",pic.app).put("time",pic.time).put("text",Lang.t("Picture of the screen: ","Bild des Bildschirms: ")+text));done.add(pic.file);seen++;
+                    JSONObject r=call("screen_import",new JSONObject().put("entries",new org.json.JSONArray().put(new JSONObject().put("app",pic.app).put("time",pic.time).put("text",Lang.t("Picture of the screen: ","Bild des Bildschirms: ")+text))));
+                    if(r.has("error"))return r;
+                    kept+=r.optInt("entries");pic.file.delete();seen++;inARow=0;
                 }catch(IOException|RuntimeException|OutOfMemoryError e){
                     if(IMPORT_CANCELLED.get())break;   // stopped: this picture stays and is looked at next time
-                    pic.file.delete();failed++;
+                    skip.add(pic.file.getName());failed++;inARow++;trouble=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();   // the picture stays; two failures in a row mean the model, not the picture
                 }finally{if(b!=null)b.recycle();}
             }
-            int kept=0;
-            if(entries.length()>0){JSONObject r=call("screen_import",new JSONObject().put("entries",entries));if(r.has("error"))return r;kept=r.optInt("entries");for(File f:done)f.delete();}
+            if(seen==0&&!trouble.isEmpty()&&!IMPORT_CANCELLED.get())return new JSONObject().put("error",Lang.t("I could not look at the pictures. They are still there. Reason: ","Ich konnte die Bilder nicht ansehen. Sie sind noch da. Grund: ")+trouble);
             return new JSONObject().put("seen",seen).put("kept",kept).put("left",ScreenInbox.waitingPictures(getApplicationContext()));
         },r->{
             if(r.has("error")){error(r.optString("error"));return;}
@@ -3035,8 +3038,17 @@ public class MainActivity extends Activity {
             default:return null;
         }
     }
+    private String answerHere,routeWanted;
     private boolean phoneChat(final String text){
+        if(text.equals(answerHere)){answerHere=null;return false;}
         final PhoneActions.Action a=PhoneActions.detect(text);if(a==null)return false;
+        // Update 78: "How do I get to …" can mean the map or an answer from her. She asks once instead of guessing.
+        if(PhoneActions.askFirst(text)&&!text.equals(routeWanted)){
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Open a route?","Route öffnen?")).setMessage(Lang.t("Shall I open the route to \"","Soll ich die Route nach „")+a.value+Lang.t("\" in the map app, or answer here in the chat?","“ in der Karten-App öffnen oder hier im Chat antworten?"))
+                .setNegativeButton(Lang.t("Answer here","Hier antworten"),(d,w)->{answerHere=text;question.setText(text);sendChat();})
+                .setPositiveButton(Lang.t("Open the route","Route öffnen"),(d,w)->{if(!unlocked||busy)return;routeWanted=text;phoneChat(text);routeWanted=null;}).show();
+            return true;
+        }
         final Intent go;String app=null;
         try{
             switch(a.kind){
@@ -3054,6 +3066,7 @@ public class MainActivity extends Activity {
                     // Not installed under that name: the phone's own app for it ("clock" is "Uhr" on a German phone).
                     Intent standard=standardApp(PhoneActions.standard(a.value));
                     if(standard==null||standard.resolveActivity(getPackageManager())==null){
+                        if(!PhoneActions.likelyApp(a.value))return false;   // Update 78: "Start a quiz about history" is a request to her, not the name of an app
                         // Say so plainly instead of letting the language model pretend it opened something.
                         error(Lang.t("I found no app called \"","Ich habe keine App namens „")+a.value+Lang.t("\" on this phone. Tell me the name as it is written under its icon.","“ auf diesem Handy gefunden. Nenn mir den Namen so, wie er unter dem Symbol steht."));return true;
                     }
