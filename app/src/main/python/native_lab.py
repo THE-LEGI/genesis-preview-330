@@ -1,7 +1,9 @@
 """Deterministic research and document workspace. No execution of document/source text.
 Only explicit, bridge-authenticated requests may save notes or retrieve public data.
 """
-import collections, csv, datetime, io, json, math, re, statistics, time
+import collections, csv, datetime, json, math, re, statistics, time
+from decimal import localcontext
+import native_english, native_numbers as numbers, native_sheets as sheets
 from native_evolution import terms
 
 # Bounded session cache. Never persisted; bridge clears it when locking/suspending.
@@ -73,41 +75,47 @@ def validate_text(text):
 
 def document(text,mode='document summary'):
     text=validate_text(text);lines=text.splitlines();words=re.findall(r'[^\W_]+',text.casefold());vocab=terms(text);counts=collections.Counter(w for w in words if w in vocab);freq=counts.most_common(12)
-    stats=f'Characters: {len(text)} · Words: {len(words)} · Lines: {len(lines)} · UTF-8 bytes: {len(text.encode("utf-8"))}'
-    keywords=', '.join(f'{w} ({n})' for w,n in freq) or 'None'
+    german=native_english.language()=='de';counted=(len(text),len(words),len(lines),len(text.encode('utf-8')))
+    stats=('Zeichen: %d · Wörter: %d · Zeilen: %d · Bytes in UTF-8: %d' if german else 'Characters: %d · Words: %d · Lines: %d · UTF-8 bytes: %d')%counted
+    keywords=('Häufige Wörter: ' if german else 'Frequent content terms: ')+(', '.join(f'{w} ({n})' for w,n in freq) or ('keine' if german else 'None'))
     if mode=='text statistics':out=stats
-    elif mode=='keyword analysis':out='Frequent content terms: '+keywords
+    elif mode=='keyword analysis':out=keywords
     elif mode=='csv analysis':out=csv_report(text)
     elif mode=='json analysis':out=json_report(text)
     elif mode=='document summary':
         sentences=[s.strip() for s in re.split(r'(?<=[.!?])\s+|\n+',text) if len(s.strip())>=20][:2000]
         ranked=sorted(enumerate(sentences),key=lambda p:(-sum(counts[w] for w in terms(p[1][:600])),p[0]))[:5]
-        out=stats+'\nFrequent content terms: '+keywords+'\nSelected original excerpts (not generated conclusions):\n'+'\n'.join('- '+s[:400] for _,s in sorted(ranked))
+        out=stats+'\n'+keywords+('\nStellen aus dem Text, Wort für Wort:\n' if german else '\nSelected original excerpts (not generated conclusions):\n')+'\n'.join('- '+s[:400] for _,s in sorted(ranked))
     else:raise ValueError('Unsupported document operation.')
     return {'answer':out[:8000],'origin':'GENESIS local document analysis · no network'}
 
+def _shown(v,unit,german):
+    """A result of a table: exact when it ends, else six digits and never fewer than two places: 33.3333, 0.666667, 1234567.89."""
+    text,exact=numbers.measured(v,unit,german)
+    return text if exact else numbers.measured(round(v,max(2,5-v.adjusted())),unit,german)[0]
+
 def csv_report(text):
-    try:
-        reader=csv.reader(io.StringIO(text),strict=True);header=next(reader,[])
-        if not 1<=len(header)<=32:raise ValueError('CSV requires 1–32 columns.')
-        columns=[[] for _ in header];missing=[0]*len(header);invalid=[0]*len(header);n=0
-        for row in reader:
-            n+=1
-            if n>10000 or len(row)!=len(header):raise ValueError('CSV must have consistent columns and at most 10,000 rows.')
-            for i,x in enumerate(row):
-                x=x.strip()
-                if not x:missing[i]+=1;continue
-                try:v=float(x)
-                except ValueError:invalid[i]+=1;continue
-                if not math.isfinite(v) or abs(v)>1e100:invalid[i]+=1;continue
-                columns[i].append(v)
-        out=[f'CSV: {n} data rows, {len(header)} columns (first row is header).']
-        for i,col in enumerate(columns):
-            item=f'{header[i][:60] or "Column "+str(i+1)}: {missing[i]} missing; {invalid[i]} nonnumeric/unsupported.'
-            if col and not invalid[i]:item+=f' Numeric count {len(col)}, min {min(col):.8g}, max {max(col):.8g}, mean {statistics.mean(col):.8g}, median {statistics.median(col):.8g}, sum {math.fsum(col):.8g}.'
-            out.append(item)
-        return '\n'.join(out)
+    """A table in a text, with ";" or "," between its columns: what every column holds. Numbers are read and written in the way of their language (native_sheets)."""
+    german=native_english.language()=='de'
+    try:between,rows=sheets.split(text)
     except (csv.Error,OverflowError):raise ValueError('Invalid or oversized CSV.') from None
+    header=rows.pop(0)
+    if len(header)>32:raise ValueError('CSV requires 1–32 columns.')
+    if len(rows)>10000:raise ValueError('CSV must have consistent columns and at most 10,000 rows.')
+    mark={';':',',',':'.'}.get(between,',' if german else '.')
+    many=lambda n,one,more:f'{n} {one if n==1 else more}'
+    out=['Tabelle: '+many(len(rows),'Zeile','Zeilen')+' mit Daten, '+many(len(header),'Spalte','Spalten')+' (die erste Zeile sind die Überschriften).' if german else 'CSV: '+many(len(rows),'data row','data rows')+', '+many(len(header),'column','columns')+' (first row is header).']
+    for i,head in enumerate(header):
+        cells=[r[i] for r in rows if r[i].strip()];found,unit=sheets.values(head,cells,mark);col=[v for v in found if v is not None];other=len(cells)-len(col);missing=len(rows)-len(cells)
+        name=head.strip()[:60] or ('Spalte ' if german else 'Column ')+str(i+1)
+        item=f'{name}: {missing} leer, {other} ohne Zahl.' if german else f'{name}: {missing} missing; {other} nonnumeric/unsupported.'
+        if col and not other:
+            with localcontext() as c:
+                c.prec=60;total=sum(col);results=(min(col),max(col),total/len(col),statistics.median(col),total)
+                shown=[_shown(v,unit,german) for v in results]
+            item+=(' '+many(len(col),'Zahl','Zahlen')+': kleinste %s, größte %s, Mittelwert %s, Median %s, Summe %s.' if german else ' Numeric count '+str(len(col))+', min %s, max %s, mean %s, median %s, sum %s.')%tuple(shown)
+        out.append(item)
+    return '\n'.join(out)
 
 def json_report(text):
     def reject_constant(_):raise ValueError('JSON contains nonstandard numeric values.')
