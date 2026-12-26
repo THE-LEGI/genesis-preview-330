@@ -4,6 +4,7 @@ No network, persistence, or credentials in planning, indexing or verification.
 The bridge explicitly approves the only network and note-write paths.
 """
 import collections, re, json, math
+import native_phrases as phrases
 
 
 def local_plan(text):
@@ -55,8 +56,9 @@ def review(core,topic,kind='review knowledge'):
 
 
 def explicit_note(text):
-    m=re.fullmatch(r'(?is)(?:remember that|remember:|save note:|merke dir:?)\s+(.{1,1800})',text.strip())
-    return m[1].strip() if m else None
+    """What the owner asks her to remember, or None. Recognised in native_phrases, in both languages."""
+    found=phrases.wish(text)
+    return found.get('note') if found else None
 
 
 def _pair(t):

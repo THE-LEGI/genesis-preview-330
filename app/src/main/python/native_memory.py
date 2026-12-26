@@ -7,6 +7,7 @@ import re
 import native_cognition as cognition
 import native_evolution as evolution
 import native_maintenance as maintenance
+import native_phrases as phrases
 
 ORIGIN='GENESIS unified local memory'
 GENERIC={'topic','title','source','date','url','correction','status','summary','note','author','question'}
@@ -90,26 +91,32 @@ def conflicts(core,details):
     return out
 
 
-def owner_context(core,query,semantic=()):
-    """Existing opt-in local inference only: owner notes, no archive or research.
-    Sample more candidates before selecting at most three distinct passages.
-    Edited owner records may warn of conflicts but cannot be injected.
-    Notes found by meaning (semantic) need no shared keywords; keyword hits need two.
-    """
-    words=evolution.terms(query)
-    if not safe(core,query) or (len(words)<2 and not semantic):return ''
-    refs=references(objectives(core));sample=[];seen_ids=set();by_meaning={i for i,_ in semantic}
-    for detail,excerpt in semantic_candidates(core,query,semantic)+candidates(core,query,24):
-        origin=detail.get('origin') or {}
-        if origin.get('kind')!='owner' or detail['id'] in seen_ids:continue
-        if detail['id'] not in by_meaning and len(words & evolution.terms(excerpt))<2:continue
+def owner_context(core,query,semantic=(),local=False,skip=()):
+    """Up to three passages from the owner's own notes that fit the message, as JSON. Never research, screen or archive text.
+    Edited owner records may warn of conflicts but cannot be injected. Notes found by meaning (semantic) need no shared words.
+
+    local=True is the ordinary chat with the model on this phone (Update 78): words are compared by their stem ("heiße" and "heißt"),
+    one uncommon word is enough ("Wo ist der Ersatzschlüssel?"), and each passage carries the day it was written.
+    Without it the older, stricter rule counts: two shared words. `skip`: notes the model gets anyway."""
+    words=phrases.stems(query) if local else evolution.terms(query)
+    if not safe(core,query) or (len(words)<(1 if local else 2) and not semantic):return ''
+    shared_words=(lambda text:words & phrases.stems(text)) if local else (lambda text:words & evolution.terms(text))
+    refs=references(objectives(core));sample=[];seen_ids=set(skip);by_meaning={i for i,_ in semantic}
+    found=semantic_candidates(core,query,semantic)+candidates(core,query,24)
+    owned=[(detail,excerpt) for detail,excerpt in found if (detail.get('origin') or {}).get('kind')=='owner']
+    # An uncommon word: long enough, and in at most three of the notes that were found.
+    common=collections.Counter(w for _,excerpt in owned for w in shared_words(excerpt)) if local else {}
+    for detail,excerpt in owned:
+        if detail['id'] in seen_ids:continue
+        shared=shared_words(excerpt)
+        if detail['id'] not in by_meaning and len(shared)<2 and not (local and any(len(w)>=5 and common[w]<=3 for w in shared)):continue
         seen_ids.add(detail['id']);sample.append((detail,excerpt))
     blocked=set().union(*(ids for _,ids in conflicts(core,[d for d,_ in sample])))
     eligible=[]
     for detail,excerpt in sample:
         ident=detail['id']
         if detail['origin'].get('edited') or ident in blocked or any(state(detail,ref) in ('stale','uncertain','disputed') for _,ref in refs.get(ident,[])):continue
-        eligible.append((detail,excerpt,words & evolution.terms(excerpt)))
+        eligible.append((detail,excerpt,shared_words(excerpt)))
     rows=[];covered=set();seen=set()
     while eligible and len(rows)<3:
         # Preserve the strongest initial lexical hit; then favor uncovered query topics.
@@ -118,7 +125,9 @@ def owner_context(core,query,semantic=()):
         fingerprint=core.memory_text_key(excerpt).casefold()
         if fingerprint in seen:continue
         seen.add(fingerprint);covered.update(shared)
-        rows.append({'note_id':detail['id'],'excerpt':excerpt})
+        row={'note_id':detail['id'],'excerpt':excerpt.removeprefix('Owner said: ')}
+        if local and detail.get('created'):row['written']=str(detail['created'])[:10]
+        rows.append(row)
     return json.dumps(rows,ensure_ascii=False) if rows else ''
 
 

@@ -88,8 +88,83 @@ def web_after_restore(folder):
  b._unlocked=False;assert call('resume')['unlocked']
  b._core.web_guard120();ok(True,'an installation restored earlier is freed at the next start')
 
+WISHES={  # what the owner says -> what she keeps
+ 'Merke dir: Mein Hund heißt Rex.':'Mein Hund heißt Rex.','Merk dir bitte, dass mein Hund Rex heißt.':'Mein Hund heißt Rex.','Vergiss nicht, dass am Freitag der Monteur kommt.':'Am Freitag kommt der Monteur.',
+ 'Kannst du dir bitte merken, dass ich keinen Kaffee trinke?':'Ich trinke keinen Kaffee.','Der Schlüssel liegt bei Tim. Merk dir das bitte.':'Der Schlüssel liegt bei Tim','Notiz: Reifenwechsel im Oktober':'Reifenwechsel im Oktober',
+ 'Merk dir, dass Berlin 3,7 Millionen Einwohner hat.':'Berlin hat 3,7 Millionen Einwohner.','Merk dir https://example.com/Rezept':'https://example.com/Rezept',
+ 'Remember that my dog is called Rex.':'My dog is called Rex.',"Please remember I am a vegetarian.":'I am a vegetarian.',"Don't forget that the plumber comes on Friday":'The plumber comes on Friday','Remember: the spare key is with Tim':'The spare key is with Tim'}
+NO_WISHES=('Remember the Titans','Do you remember my dog?','Vergiss es','Forget it','Was muss ich mir für die Prüfung merken?','Wie merke ich mir Vokabeln?','Remember to breathe','Erinnerst du dich an Paris?','Merk dir, wie das geht','Denk daran, dass du kurz antwortest')
+FACTS={'Meine Frau heißt Anna.':'partner:name','Ich wohne in Köln.':'home','Unsere Tochter ist 7 Jahre alt':'daughter:age','Ich bin Krankenschwester':'work','My son plays football':'son:about','I am a vegetarian':'diet','Wir haben zwei Katzen':'cat:count','Mein Geburtstag ist am 3. Mai':'birthday','Nein, ich heiße Alex':'name','Ich fahre einen alten Golf':'car'}
+NO_FACTS=('Meine Frau ist heute müde','Ich heiße wen willkommen?','Übersetze: Ich heiße Anna','Schreib eine Geschichte. Ich heiße Tom darin.','I like the way you explain this','Call me an ambulance','Meine Mutter ist krank','Ich mag deine Antwort','Vielleicht wohne ich bald in Bonn','Ich bin gleich wieder da','My password is hunter2')
+
+def her_memory(folder):
+ section('F1: what the owner tells her reaches the local model')
+ phrases=b.phrases
+ ok(all((phrases.wish(t) or {}).get('note')==want for t,want in WISHES.items()),'%d ways to say "remember this", in German and English'%len(WISHES))
+ ok(not any((phrases.wish(t) or {}).get('note') for t in NO_WISHES),'%d sentences that only sound like it'%len(NO_WISHES))
+ ok(all((phrases.facts(t) or [[()]])[0][0][:1]==[slot] for t,slot in FACTS.items()),'%d everyday facts are recognised'%len(FACTS))
+ ok(not any(phrases.facts(t) for t in NO_FACTS),'%d sentences that are no lasting fact'%len(NO_FACTS))
+ core=fresh(folder)
+ def told(text):
+  r=call('ask',text=text);k=call('record_chat',text=text,answer=r['answer'] if not r.get('needs_model') else 'Gern.',kind='model' if r.get('needs_model') else 'tool',tool_origin=r.get('origin',''),model='Qwen3');assert 'error' not in k,k
+  return r,k
+ context=lambda text:call('native_context',text=text,budget=6400,owner_profile=True)     # no recall switch, no passphrase
+ r,k=told('Merk dir bitte, dass der Schlüsseldienst Meier am Markt günstig ist.')
+ ok('Notiz #1' in r['answer'] and 'dass der Schlüsseldienst Meier am Markt günstig ist' in r['answer'] and k['remembered'][0]['id']==1,'a wish is kept at once, named with its number and offered with an undo')
+ r,k=told('Merk dir, dass ich keinen Fisch esse. Was koche ich heute?')
+ ok(r.get('needs_model') and k['remembered'][0]['text']=='Ich esse keinen Fisch.','a wish followed by a question: kept, and the question goes to the model')
+ ok('GENESIS keeps it as a note' in context('Merk dir, dass ich keinen Fisch esse. Was koche ich heute?')['hint'],'the model knows that the note was kept')
+ r,k=told('Der Ersatzschlüssel liegt bei Tim.');r,k=told('Merk dir das.')
+ ok('Der Ersatzschlüssel liegt bei Tim.' in r['answer'],'"remember that" means the message before')
+ ok('Was genau' in told('Merk dir das Rezept')[0]['answer'],'an unclear wish is asked back')
+ ok('error' in call('ask',text='Merk dir, mein Passwort ist hunter2') and not any('hunter2' in core.note_detail(x['id'])['text'] for x in call('owner_notes')['notes']),'secrets are still refused')
+ told('Meine Frau heißt Anna.');told('Ich heiße Klara Beispiel.')
+ for i in range(70):told('Ich mag Kuchen Nummer %d.'%i)
+ profile=context('Hallo')['owner_profile']
+ ok('Anna' in profile and 'Klara' in profile and 'keinen Fisch' in profile and len(profile)<=1320,'70 later facts do not push out name, family and food')
+ told('Ich heiße Klara Neumann.');ok('Klara Neumann' in context('Hallo')['owner_profile'] and 'Beispiel' not in context('Hallo')['owner_profile'],'the newest name counts')
+ notes=json.loads(context('Welcher Schlüsseldienst war gut?')['owner_note_context'])
+ ok('Meier' in notes[0]['excerpt'] and notes[0]['written'][:2]=='20','a written note reaches the model without any switch, with its date')
+ ok('Tim' in context('Wo ist der Ersatzschlüssel?').get('owner_note_context',''),'one uncommon word is enough')
+ ok('owner_note_context' not in context('Erzähl mir einen Witz'),'unrelated messages carry no notes')
+ ok('owner_note_context' not in call('native_context',text='Welcher Schlüsseldienst war gut?') and 'owner_note_context' not in call('native_context',text='Welcher Schlüsseldienst war gut?',recall_owner_notes=True),'without the owner profile the session switch still decides')
+ core.save_memory_text('Der Schlüsseldienst Huber wird auf einer Webseite empfohlen','research')
+ ok('Huber' not in context('Welcher Schlüsseldienst war gut?')['owner_note_context'],'pages from the web are never passed off as the owner\'s words')
+ known=call('ask',text='Was weißt du über mich?')['answer'];ok('Klara Neumann' in known and '#1 ' not in known.split('\n')[1] and 'Vergiss Notiz' in known,'"What do you know about me?" is answered from the stored notes')
+ r=call('ask',text='Vergiss Notiz 1');ok('Vergessen: dass der Schlüsseldienst' in r['answer'] and 'Meier' not in context('Welcher Schlüsseldienst war gut?').get('owner_note_context',''),'a note is forgotten by its number')
+ r=call('ask',text='Vergiss, dass meine Frau Anna heißt');ok('Vergessen' in r['answer'] and 'Anna' not in context('Hallo')['owner_profile'],'or by what it says')
+ page=call('owner_notes',limit=5);ok(page['count']==len(b.remember.owner_notes(core)) and len(page['notes'])==5 and page['more'] and 'Owner said' not in json.dumps(page),'the Memory page can list the owner\'s notes')
+ ident=next(x['id'] for x in b.remember.owner_notes(core) if 'Ersatzschlüssel' in x['text'])
+ ok('error' in call('owner_note_delete',id=ident) and 'error' not in call('owner_note_change',id=ident,text='Der Ersatzschlüssel liegt bei Jana.',confirmed=True) and 'Jana' in context('Wo ist der Ersatzschlüssel?')['owner_note_context'],'correct and delete ask for a confirmation')
+ research=next(i for i in core.note_ids_of('research'));ok('error' in call('owner_note_delete',id=research,confirmed=True),'only the owner\'s own notes can be deleted this way')
+ before=len(b.remember.owner_notes(core));r=call('ask',text='Ja, vergiss alles über mich');ok('schreib' in r['answer'] and len(b.remember.owner_notes(core))==before,'forgetting everything needs the question first')
+ r=call('ask',text='Ja, vergiss alles über mich');ok('Gelöscht' in r['answer'] and b.remember.owner_notes(core)==[] and 'owner_profile' not in context('Hallo') and core.note_ids_of('research')==[research],'and then deletes the owner\'s notes, nothing else')
+ r=say('Remember that my cat is called Mia.');ok(r['remembered'][0]['text']=='My cat is called Mia.','a wish answered without "ask" (spoken, online) is kept with the finished message')
+ b.set_language('en');ok('Note #' in call('ask',text='Remember that the spare key is with Tim')['answer'] and call('ask',text='What do you know about me?')['answer'].startswith('This is what I remember'),'the same in English');b.set_language('de')
+
+def rules_and_corrections(folder):
+ section('F15 and F19: standing rules reach her, remarks are not taken for lessons')
+ L=b.lessons
+ rules=('Always answer in short sentences','Never use the word basically','Ab jetzt keine Emojis mehr','Bitte immer kurz antworten','Du sollst mich duzen','Antworte immer auf Deutsch','You should always answer in German','In Zukunft bitte kürzer antworten','From now on speak German with me')
+ none=('Always wanted to see Paris in spring','In the future there will be robots everywhere','Actually this is a really nice idea of yours','No, I have not eaten yet today','Eigentlich ist das Wetter heute ganz schön','In Zukunft wird alles teurer werden','Never been to Italy in my life','Write a story about a girl who never sleeps','Nein, das ist nicht nötig','From now on I will go running every day','Immer regnet es am Wochenende')
+ ok(all((L.detect(t) or ('',))[0]=='rule' for t in rules),'%d ways to give a standing rule'%len(rules))
+ ok(all(L.detect(t) is None for t in none),'%d remarks that are none'%len(none))
+ ok(L.detect('Nein, die Hauptstadt von Australien ist Canberra')[0]==L.detect("No, that's wrong, the film came out in 1999")[0]=='correction','corrections are still recognised')
+ core=fresh(folder)
+ say('Was machst du?','Möchtest du über deine Arbeit sprechen?');r=say('Nein, das Auto ist kaputt');ok(r['learned']==[],'an answer to her question is no correction')
+ say('Was ist die Hauptstadt von Australien?','Die Hauptstadt ist Sydney.');r=say('Nein, die Hauptstadt ist Canberra');ok(r['learned'][0]['kind']=='correction','a correction of her answer is one')
+ for i in range(12):say('Ab jetzt nenne Sorte %d immer beim Namen'%i)
+ lessons=call('native_context',text='Welche Sorte passt?',owner_profile=True)['lessons']
+ ok(all('Sorte %d '%i in lessons for i in range(12)),'twelve rules reach the model, not only six')
+ for i in range(60):say('Ab jetzt nenne jede Farbe Nummer %d bitte immer mit ihrem vollen Namen'%i)
+ lessons=call('native_context',text='Welche Sorte passt?',owner_profile=True)['lessons']
+ ok(sum('Sorte %d '%i in lessons for i in range(12))==12 and len(lessons)<2200 and 'Nicht alle Regeln passen' in call('lessons')['text'],'when there are too many, the ones that fit come first and the list says so')
+ for i in range(12):say('Nein, die Stadt Nummer %d ist sehr groß geworden'%i,previous='')
+ ok(sum(x['kind']=='rule' for x in call('lessons')['items'])>=70,'a full list gives up corrections before rules')
+ r=call('ask',text='Merk dir, dass du mich duzen sollst');ok('Regel' in r['answer'] and 'Du sollst mich duzen.' in call('native_context',text='Hallo',owner_profile=True)['lessons'],'a wish that is an order to her becomes a rule')
+
 # ---- run -----------------------------------------------------------------------------------------------------------
-PARTS=[clean_requests,big_jobs,web_after_restore]
+PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections]
 with tempfile.TemporaryDirectory() as folder:
  wanted=sys.argv[1:]
  for part in PARTS:

@@ -20,6 +20,7 @@ import native_reasoning as reasoning
 import native_learning as learning_engine
 import native_autonomy as autonomy
 import native_offline as offline
+import native_phrases as phrases
 import native_remember as remember
 import native_semantic as semantic
 import native_snapshot as snapshot
@@ -199,7 +200,7 @@ def _prompt_hint(query=""):
         import native_research as _r
         if _r.needs_fresh(query):fresh=_r.FRESH_HINT
     except Exception:pass
-    return (evolution.charter_extra(query)+reasoning.prompt_hint(query)+fresh).strip()
+    return (evolution.charter_extra(query)+reasoning.prompt_hint(query)+fresh+_wish_hint(query)).strip()
 
 _last_research={}     # evidence of the last chat research, for a cited local summary
 _last_read={}
@@ -247,6 +248,58 @@ def _clean_request(data,query):
     if said is not None:return said is not False and said!=''
     kind=_request_kinds.get(_request_key(query)) if query.strip() else None
     return kind=='tool' or kind is None and _tool_open
+
+# Update 78: what the owner asks her to remember is kept before anything else happens with the message.
+_waiting_notes={}     # text -> notes a message has just added; record_chat shows them with the undo
+_waiting_rules={}     # the same for standing rules
+
+def _de():return native_english.language()=='de'
+
+def _note_kept(text,kept,found):
+    """The answer after a note was kept. Its number stands in it, so the owner can delete it again."""
+    if kept['new']:
+        _waiting_notes[_request_key(text)]=[{'id':kept['id'],'text':remember.shown(found)}]
+        while len(_waiting_notes)>20:del _waiting_notes[next(iter(_waiting_notes))]
+    number=str(kept['id']);said=' '.join(found['note'].split());said=said if len(said)<=300 else said[:297].rstrip()+'…'
+    if _de():
+        what='Ich merke mir, dass '+said+'.' if found.get('clause') else '„'+said+'“'
+        head='Gemerkt und verschlüsselt gespeichert · Notiz #'+number if kept['new'] else 'Das weiß ich schon · Notiz #'+number
+        return head+'\n'+what+'\nZum Löschen schreib: Vergiss Notiz '+number
+    return 'Saved in encrypted memory · Note #'+number+('' if kept['new'] else ' · I already knew this')+'\n“'+('dass ' if found.get('clause') else '')+said+'”\nTo delete it, write: Forget note '+number
+
+def _remember_reply(text,found):
+    """The answer to a wish to remember something, or None when the message also asks for something else."""
+    reply=lambda answer:{'answer':answer,'origin':'GENESIS explicit memory save'}
+    if found.get('previous'):
+        # "Merk dir das." means the owner's own message before, never her answer to it.
+        turns=_native_history(1,full=True);said=turns[-1]['question'].strip() if turns else ''
+        if 6<=len(said)<=phrases.MAX_WISH and len(said.split())>=2 and not phrases.wish(said) and not phrases.is_request(said):found={'note':said,'rest':False}
+        else:found={'unclear':True}
+    if found.get('unclear'):
+        return reply('Was genau soll ich mir merken? Schreib es bitte in einem Satz, zum Beispiel: „Merk dir, dass mein Hund Rex heißt.“' if _de()
+                     else 'What exactly should I remember? Please write it in one sentence, for example: “Remember that my dog is called Rex.”')
+    # "Merk dir, dass du mich duzen sollst" is an order to her: it becomes a standing rule and counts in every answer.
+    rule=lessons.teach(_core,found['note']) if not remember.private(_core,found['note']) else []
+    if rule:
+        if rule[0]['id']:_waiting_rules[_request_key(text)]=rule
+        return None if found['rest'] else reply(('Das ist ab jetzt eine feste Regel für mich: „' if _de() else 'This is now a standing rule for me: “')+rule[0]['text']+('“\nDu findest und löschst sie unter „Was ich von dir gelernt habe“.' if _de() else '”\nYou find and delete it under “What I learned from you”.'))
+    kept=remember.keep(_core,found['note'],found.get('clause'));answer=_note_kept(text,kept,found)
+    return None if found['rest'] else reply(answer)
+
+def _wish_hint(query):
+    """The model answers a message with such a wish: it must neither forget to confirm it nor promise what was not kept."""
+    try:found=phrases.wish(query)
+    except Exception:return ''
+    if not found or not found.get('note'):return ''
+    if remember.private(_core,found['note']):return ' The owner asks you to remember something secret. GENESIS never stores secrets from chat. Say that in one sentence.'
+    return ' The owner asks you to remember something, and GENESIS keeps it as a note: "'+' '.join(found['note'].split())[:300]+'". Confirm that in a few words'+(' and answer the rest of the message.' if found['rest'] else '.')
+
+def _memory_reply(text):
+    """"What do you know about me?" and "Forget note 12", answered from what is really stored."""
+    if phrases.asks_memory(intents.key(text)):return {'answer':remember.overview(_core,native_english.language()),'origin':'Local memory search'}
+    gone=phrases.forget(text)
+    answer=remember.forget(_core,gone,native_english.language()) if gone else None
+    return {'answer':answer,'origin':'GENESIS explicit memory save'} if answer else None
 
 def _identity_reply(text):
     if not isinstance(text,str) or not text.strip() or len(text)>2000 or text.lstrip().startswith(('"',"'",'“','`')) or "\n" in text or "\r" in text:return None
@@ -1034,10 +1087,10 @@ def _command(command,payload):
                     if query:_CONTEXT_START=window['start']
                     result={'messages':window['messages'],'system':_system_context(),'hint':_prompt_hint(query)}
                     if window['earlier']:result['earlier']=window['earlier']
-                    if data.get('owner_profile') is True and remember.enabled(_core):
-                        facts=remember.profile(_core)
-                        if facts:result['owner_profile']=facts
+                    told=[]
                     if data.get('owner_profile') is True:
+                        facts=remember.profile(_core)
+                        if facts:result['owner_profile']=facts;told=[i for i,_ in remember.profile_rows(_core)]
                         # Update 31: learned answer style and related earlier conversations (local model only).
                         try:
                             # Update 57: what the owner taught her in words (corrections, standing rules). Ratings shape nothing.
@@ -1058,9 +1111,13 @@ def _command(command,payload):
                                 own=research.report_context(_core,query)
                                 if own:result['own_report_context']='Task of the report: '+own['task']+'\n'+own['text'];result['own_report_id']=own['id']
                         except Exception:pass
-                    if _recall_authorized and data.get('recall_owner_notes') is True and query.strip():
+                    # Update 78: what the owner wrote down for her always reaches the model on this phone (owner_profile is only sent for it).
+                    # The session switch "personal memory recall" counts only for a caller that does not ask for the owner's profile.
+                    local=data.get('owner_profile') is True
+                    if query.strip() and (local or _recall_authorized and data.get('recall_owner_notes') is True):
                         latest=turns[-1:] if turns and recent_history and turns[-1]['id']==recent_history[-1]['id'] else []
-                        result['owner_note_context']=memory.owner_context(_core,memory.followup_query(_core,query,latest),semantic.hits(data.get('semantic_hits')))
+                        notes=memory.owner_context(_core,memory.followup_query(_core,query,latest),semantic.hits(data.get('semantic_hits')),local=local,skip=told)
+                        if notes or not local:result['owner_note_context']=notes
                     return json.dumps(result)
                 if command=='record_chat':
                     q,a,kind=data.get('text'),data.get('answer'),data.get('kind')
@@ -1116,13 +1173,17 @@ def _command(command,payload):
                     result=_status()
                     if kind in ('model','cloud','nexus'):
                         # Optional: a failure here must never lose the recorded chat.
-                        try:result['remembered']=remember.capture(_core,q)
-                        except Exception:result['remembered']=[]
+                        # Update 78: a wish that "ask" has not kept yet (spoken, or answered online) is kept here; both ways end in the same line with the undo.
+                        kept=_waiting_notes.pop(_request_key(q),None)
+                        try:result['remembered']=remember.after_chat(_core,q) if kept is None else kept+remember.capture(_core,q)
+                        except Exception:result['remembered']=kept or []
                         # Update 57: a correction or standing rule in the owner's message is kept as a lesson and shown with an undo.
                         try:
                             earlier=[t for t in _native_history(3) if t.get('question')!=q]
-                            result['learned']=lessons.capture(_core,q,earlier[-1]['question'] if earlier else '')
+                            result['learned']=lessons.capture(_core,q,earlier[-1]['question'] if earlier else '',earlier[-1]['answer'] if earlier else '')
                         except Exception:result['learned']=[]
+                    elif _request_key(q) in _waiting_notes:result['remembered']=_waiting_notes.pop(_request_key(q))
+                    if _request_key(q) in _waiting_rules:result['learned']=_waiting_rules.pop(_request_key(q))
                     return json.dumps(result)
                 if command=='semantic_todo':return json.dumps(semantic.todo(_core,data.get('model'),data.get('limit',16)))
                 if command=='semantic_put':return json.dumps(semantic.put(_core,data.get('model'),data.get('items')))
@@ -1150,6 +1211,15 @@ def _command(command,payload):
                 if command=='lessons_setting':
                     _auth();lessons.set_enabled(_core,data.get('enabled'));return json.dumps({'on':lessons.enabled(_core)})
                 if command=='remember_undo':return json.dumps(remember.undo(_core,data.get('id')))
+                # Update 78: the owner's own notes can be read, corrected and deleted in the app.
+                if command=='owner_notes':return json.dumps(remember.listing(_core,data.get('before',0),data.get('limit',50)))
+                if command=='owner_note_change':
+                    if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')
+                    return json.dumps({'id':remember.change(_core,data.get('id'),data.get('text')),**remember.listing(_core)})
+                if command=='owner_note_delete':
+                    if data.get('confirmed') is not True:raise ValueError('Confirm this action first.')
+                    if type(data.get('id')) is not int or not remember.owner_notes(_core,[data['id']]):raise ValueError('Invalid note.')
+                    remember.remove(_core,data['id']);return json.dumps(remember.listing(_core))
                 if command=='answer_rate':return json.dumps(feedback.rate(_core,data.get('id'),data.get('rating'),data.get('reason') or ''))
                 if command=='feedback_summary':
                     out=feedback.summary(_core,'en' if data.get('language')=='en' else 'de');out['recall']=feedback.recall_enabled(_core);return json.dumps(out)
@@ -1443,7 +1513,7 @@ def _command(command,payload):
                 text=data.get('text','')
                 if not isinstance(text,str) or not 1<=len(text.strip())<=2000:raise ValueError('Enter 1–2000 characters.')
                 if command=='remember':
-                    _core.save_memory_text(text.strip(),origin='owner');return json.dumps({'answer':'Saved locally.'})
+                    ident=_core.save_memory_text(text.strip(),origin='owner');remember.place(_core,ident,text.strip());return json.dumps({'answer':'Saved locally.'})
                 if command=='search':
                     r=_core.memory_search240('Search memory: '+text[:300]);extra=memory.meaning_section(_core,text[:300],semantic.hits(data.get('semantic_hits')))
                     return json.dumps({'answer':r['answer']+('\n\n'+extra if extra else '')})
@@ -1706,6 +1776,13 @@ def _command(command,payload):
                     return json.dumps({'needs_model':True,'answer':'Import a compatible local language model first. No model is bundled.','model_prompt':text})
                 if command=='ask':
                     if intents.self_research_intent(text):return json.dumps(_research_route(text))
+                    # Update 78: a wish to remember something comes first, so a number or a link in it is not taken for a question.
+                    found=phrases.wish(text)
+                    if found:
+                        reply=_remember_reply(text,found)
+                        return json.dumps(reply if reply else {'needs_model':True,'answer':'Import a compatible local language model first. No model is bundled.'})
+                    kept=_memory_reply(text)
+                    if kept:return json.dumps(kept)
                     offline_result=offline.reply(text,_core,_root)
                     if offline_result is not None:return json.dumps(offline_result)
                     if readiness.matches(text):
@@ -1811,10 +1888,6 @@ def _command(command,payload):
                         return json.dumps(evolution.execute_plan(plan,local_step))
                     review=evolution.topic_command(text)
                     if review:return json.dumps(evolution.review(_core,review[1],review[0]))
-                    note=evolution.explicit_note(text)
-                    if note is not None:
-                        if _core.MEMORY_PRIVATE.search(note):raise ValueError('Do not store secrets in conversational memory.')
-                        ident=_core.save_memory_text(note,origin='owner');return json.dumps({'answer':'Saved in encrypted memory · Note #'+str(ident),'origin':'GENESIS explicit memory save'})
                     if intents.key(text) in {'show diagnostics','system diagnostics','performance report','show performance diagnostics','diagnose genesis','systemdiagnose'}:
                         return json.dumps(evolution.diagnostics(_core))
                     if intents.is_source_follow(text):

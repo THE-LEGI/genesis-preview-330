@@ -767,15 +767,31 @@ def edit_note(ident,text,revision=None,delete=False):
             c.execute('UPDATE notes SET body=? WHERE id=?',(compact_text(text),ident))
     return {'ok':True}
 
-def save_memory_text(text,origin='owner'):
+def note_key(text):
+    return ' '.join(text.casefold().split())
+
+def find_note(c,*texts):
+    """The id of a note with one of these texts, or None. Upper and lower case and spaces do not matter."""
+    keys={note_key(t) for t in texts}
+    for ident,body in c.execute('SELECT id,body FROM notes'):
+        if note_key(body) in keys:return ident
+    return None
+
+def note_ids_of(kind):
+    """The ids of all notes of one origin, for example 'owner'."""
+    with db() as c:
+        c.row_factory=None
+        return [ident for ident,detail in c.execute('SELECT note_id,detail FROM note_provenance') if json.loads(unpack_text(detail)).get('kind')==kind]
+
+def save_memory_text(text,origin='owner',**extra):
     text=text.strip()
     if not text or len(text)>500000: raise ValueError('Erinnerung: 1–500.000 Zeichen.')
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
-        for ident,body in c.execute('SELECT id,body FROM notes'):
-            if ' '.join(body.casefold().split())==' '.join(text.casefold().split()): return ident
+        known=find_note(c,text)
+        if known is not None:return known
         cur=c.execute('INSERT INTO notes(body) VALUES(?)',(compact_text(text),))
-        set_note_origin(c,cur.lastrowid,origin)
+        set_note_origin(c,cur.lastrowid,origin,**extra)
         return cur.lastrowid
 
 def capture_memory(prompt):
