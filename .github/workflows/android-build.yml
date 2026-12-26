@@ -90,7 +90,7 @@ jobs:
           java -cp /tmp/genesis-u62-tests org.genesis.preview.ChessGuideTest
           javac -encoding UTF-8 -d /tmp/genesis-u67-tests app/src/main/java/org/genesis/preview/GalleryRules.java host-tests/GalleryRulesTest.java
           java -cp /tmp/genesis-u67-tests org.genesis.preview.GalleryRulesTest
-          javac -encoding UTF-8 -d /tmp/genesis-u68-tests app/src/main/java/org/genesis/preview/MusicRules.java host-tests/MusicRulesTest.java
+          javac -encoding UTF-8 -d /tmp/genesis-u68-tests app/src/main/java/org/genesis/preview/{MusicRules,Lang,UiGerman}.java host-tests/MusicRulesTest.java
           java -cp /tmp/genesis-u68-tests org.genesis.preview.MusicRulesTest
           javac -encoding UTF-8 -d /tmp/genesis-u70-tests app/src/main/java/org/genesis/preview/TicTacRules.java host-tests/TicTacRulesTest.java
           java -cp /tmp/genesis-u70-tests org.genesis.preview.TicTacRulesTest
@@ -112,6 +112,12 @@ jobs:
           java -cp /tmp/genesis-u78-tests org.genesis.preview.MotionMathTest
           javac -encoding UTF-8 -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/{MotionMath,Ink}.java host-tests/InkTest.java
           java -cp /tmp/genesis-u78-tests org.genesis.preview.InkTest
+          javac -encoding UTF-8 -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/{ScreenPages,ScreenPolicy}.java host-tests/ScreenPagesTest.java
+          java -cp /tmp/genesis-u78-tests org.genesis.preview.ScreenPagesTest
+          javac -encoding UTF-8 -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/{AutomaticUpdatePolicy,Lang,UiGerman}.java host-tests/AutomaticUpdatePolicyTest.java
+          java -cp /tmp/genesis-u78-tests org.genesis.preview.AutomaticUpdatePolicyTest
+          javac -encoding UTF-8 -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/{MusicMemory,MusicRules,Lang,UiGerman}.java host-tests/MusicMemoryTest.java
+          java -cp /tmp/genesis-u78-tests org.genesis.preview.MusicMemoryTest
           javac -encoding UTF-8 -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/{WorkRules,SayRules}.java host-tests/WorkRulesTest.java
           java -cp /tmp/genesis-u78-tests org.genesis.preview.WorkRulesTest
       - name: Test Update 31 studio (picture catalog, content policy, encrypted media vault)
@@ -127,6 +133,7 @@ jobs:
           python3.11 -m pip install cryptography==42.0.8 sympy==1.14.0 mpmath==1.3.0 networkx==3.6.1 packaging==25.0 python-docx==1.2.0 openpyxl==3.1.5 python-pptx==1.0.2 pypdf==7.4.0
           bash scripts/host-tests.sh
           node host-tests/download_icon_test.js
+          node host-tests/viewer_files_test.js
       - name: Test JNI finish and recovery handling (mock engine)
         run: bash scripts/test-native-mock.sh
       - name: Compile and verify APK

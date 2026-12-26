@@ -41,6 +41,12 @@ public final class ChatFormatTest {
   ok(ChatFormat.plainMath("\\( x^2 + 1 \\) and \\[ \\left( a \\le b \\right) \\]").equals("x² + 1 and ( a ≤ b )"),"inline/display brackets, left/right");
   ok(ChatFormat.plainMath("$\\frac{\\sqrt{2}}{2} \\approx 0.71$").equals("(√(2))/(2) ≈ 0.71"),"nested commands");
   ok(ChatFormat.plainMath("Kein Mathe hier.").equals("Kein Mathe hier.")&&ChatFormat.plainMath(null)==null,"plain text unchanged");
+  // Update 78: a command is its whole name; before, "\\rightarrow" was read as "\\right" + "arrow"
+  String[][] math={{"$A \\rightarrow B$","A → B"},{"$A \\Rightarrow B \\Leftrightarrow C$","A ⇒ B ⇔ C"},{"$x \\leftarrow y$","x ← y"},{"$\\leftrightarrow$","↔"},{"$\\left\\{ 1, 2 \\right\\}$","{ 1, 2 }"},
+   {"$90^\\circ + 45^{\\circ} = 135\\,^\\circ\\text{C}$","90° + 45° = 135 °C"},{"$2\\sin\\theta \\cdot \\cos(x)$","2 sin θ · cos(x)"},{"$6.022 \\times 10^{23}$","6.022 × 10²³"},{"$10^23 \\text{ and } 10^{-3}$","10²³ and 10⁻³"},
+   {"$H_2O = \\text{Wasser}$","H₂O = Wasser"},{"$2^{n+1} = 2 \\cdot 2^n$","2^(n+1) = 2 · 2^n"},{"$x_{max} \\geq x_{i+1}$","x_max ≥ x_(i+1)"},{"$x^2.5 = y$","x^2.5 = y"},{"$e^{\\frac{x}{2}}$","e^(x/2)"},{"$\\foobar{x} = 1$","\\foobarx = 1"},{"$\\le \\leq \\ldots \\top$","≤ ≤ … \\top"},{"$50\\% = 0.5$","50% = 0.5"},
+   {"$\\text{Länge}\\times\\text{Breite}$","Länge×Breite"},{"$v = \\frac{\\text{m}}{\\text{s}}$","v = m/s"},{"$20\\,\\text{cm}^3$","20 cm³"}};
+  for(String[] c:math)ok(ChatFormat.plainMath(c[0]).equals(c[1]),c[0]+" -> "+ChatFormat.plainMath(c[0]));
   // Interface language
   Lang.set(Lang.SYSTEM,"de");ok(Lang.ui("How can I help?").equals("Wie kann ich helfen?")&&Lang.ui("Lock").equals("Sperren"),"German labels on German phones");
   ok(Lang.ui("Some chat text").equals("Some chat text"),"unknown text unchanged");

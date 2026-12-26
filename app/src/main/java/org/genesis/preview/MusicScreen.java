@@ -74,7 +74,7 @@ final class MusicScreen {
     /** Update 78: where the music stopped last time: the song, the time in it in milliseconds, and what starts it there again. */
     static final class Stopped { final MusicService.Track song; final int at; final Runnable go; Stopped(MusicService.Track song, int at, Runnable go) { this.song = song; this.at = at; this.go = go; } }
     /** The player's memory is asked here and nowhere else. As long as it gives null, the place at the bottom stays free. */
-    static java.util.function.Function<Context, Stopped> stopped = c -> null;
+    static java.util.function.Function<Context, Stopped> stopped = c -> { MusicService.Track t = MusicService.remembered(c); return t == null ? null : new Stopped(t, MusicService.rememberedAt(c), () -> MusicService.resume(c)); };
 
     /** A playlist the owner made: a name and the songs in their order. */
     static final class Playlist { String name = ""; final List<Long> ids = new ArrayList<>(); }
@@ -99,6 +99,8 @@ final class MusicScreen {
         boolean same(Library o) { if (songs.size() != o.songs.size()) return false; for (int i = 0; i < songs.size(); i++) { MusicService.Track x = songs.get(i), y = o.songs.get(i); if (x.id != y.id || !words.get(x.id).equals(o.words.get(y.id))) return false; } return true; }
     }
 
+    /** All songs on the phone. Worker thread. */
+    static List<MusicService.Track> songs(Context c) { return Page.read(c); }
     static String[] wanted() { return new String[]{Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_AUDIO" : "android.permission.READ_EXTERNAL_STORAGE"}; }
     static boolean allowed(Context c) { return c.checkSelfPermission(wanted()[0]) == PackageManager.PERMISSION_GRANTED; }
     static void answered() { Page p = live; if (p != null && !p.closed) p.start(); }
@@ -160,6 +162,7 @@ final class MusicScreen {
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); tl.setMargins(0, dp(9), 0, dp(10)); root.addView(tabs, tl);
             FrameLayout stage = new FrameLayout(a); stage.setClipChildren(false); root.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             body = new FrameLayout(a); stage.addView(body, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)); body.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) ui.post(this::columns); });      // the phone was turned
+            frame.getViewTreeObserver().addOnWindowFocusChangeListener(has -> { if (has && !ready && allowed(a)) start(); });      // allowed in the phone's settings
             // The small player at the bottom: what is playing, a thin line for the time, play or pause, next. A tap opens the large player.
             bar = new FrameLayout(a); GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF3D3187, 0xFF2A2163}); back.setCornerRadius(dp(18)); back.setStroke(Math.max(1, dp(1)), 0x33FFFFFF); bar.setBackground(touch(back)); bar.setClipToOutline(true); bar.setElevation(dp(6));
             LinearLayout row = new LinearLayout(a); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(8), dp(8), dp(4), dp(8)); miniArt = new Cover(this, GenIcon.NOTE, 10); row.addView(miniArt, new LinearLayout.LayoutParams(dp(46), dp(46)));
@@ -344,7 +347,7 @@ final class MusicScreen {
         void mini() {
             final MusicService.Track t = MusicService.current(); final boolean on = t != null && MusicService.live != null; if (on) rest = null; else if (rest == null) rest = stopped.apply(a);
             bar(on || rest != null); if (!on && rest == null) return; final MusicService.Track song = on ? t : rest.song; final boolean plays = on && MusicService.playing;
-            say(miniTitle, song.title); say(miniArtist, on ? t.artist : Lang.t("Continue where you stopped", "Weiter, wo du aufgehört hast") + " · " + MusicRules.clock(rest.at)); miniArt.show(song); line();
+            say(miniTitle, (on ? "" : Lang.t("Continue: ", "Weiter: ")) + song.title); say(miniArtist, on ? t.artist : song.artist + " · " + Lang.t("from ", "ab ") + MusicRules.clock(rest.at)); miniArt.show(song); line();
             miniPlay.set(plays ? GenIcon.PAUSE : GenIcon.PLAY); miniPlay.setContentDescription(plays ? Lang.t("Pause", "Pause") : Lang.t("Play", "Abspielen")); miniNext.setVisibility(on ? View.VISIBLE : View.GONE);
         }
         void line() { if (!barred) return; long total = rest != null ? rest.song.duration : MusicService.duration(), at = rest != null ? rest.at : MusicService.position(); miniLine.setScaleX(total <= 0 ? 0f : Math.max(0f, Math.min(1f, at / (float) total))); }

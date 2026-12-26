@@ -29,7 +29,7 @@ ok('android.permission.PACKAGE_USAGE_STATS' in MAN and '.BodyJob' in MAN,'the ma
 for word in ('INTERNET','HttpURLConnection','URL(','Socket'):
     ok(word not in BODY and word not in JOB and word not in src('BodyRules.java'),'the body check sends nothing: '+word)
 ok('Android does not show me the battery use or working memory of single other apps' in BODY,'she says what Android does not let her see')
-ok('if (!Body.watching(c) && !SelfWork.on(c)) { js.cancel(ID); return; }' in JOB and 'if (Body.watching(c)) {' in JOB and 'setPeriodic(60 * 60000L)' in JOB and '12 * BodyRules.HOUR' in JOB,'the hourly watch can be switched off and does not nag')
+ok('if (!Body.watching(c) && !SelfWork.on(c)) { js.cancel(ID); return; }' in JOB and 'if (Body.watching(c)) {' in JOB and 'setPeriodic(60 * 60000L)' in JOB and 'BodyRules.worth(serious, ' in JOB and '>= 12 * HOUR) return serious;' in src('BodyRules.java'),'the hourly watch can be switched off and does not nag')
 ok('Body.watch(app,!watch);BodyJob.ensure(app);' in JAVA,'the switch is in the body check window')
 # memory card by default
 ok('private void autoCard(){' in JAVA and 'if(!StorageHome.wanted(this)&&!first)return;' in JAVA and 'moveStorage(true);' in JAVA,'with a card in the phone the big files go there by themselves; a later choice for the phone stands')

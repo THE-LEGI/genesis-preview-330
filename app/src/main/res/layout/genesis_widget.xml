@@ -1,12 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="#252034" android:padding="8dp">
+<!-- Update 78: a tap on her name opens Gen; below it are the three things one wants quickly. All texts are set again in the language of the app (GenesisWidget). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/widget_ground" android:padding="10dp" android:baselineAligned="false">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-        <ImageView android:layout_width="28dp" android:layout_height="28dp" android:layout_marginEnd="8dp" android:src="@drawable/genesis_face" android:contentDescription="GENESIS"/>
-        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="GENESIS" android:textStyle="bold" android:textColor="#FFFFFF" android:textSize="16sp"/>
+        <LinearLayout android:id="@+id/widget_open" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="40dp" android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_plain" android:contentDescription="@string/widget_open">
+            <ImageView android:layout_width="36dp" android:layout_height="36dp" android:layout_marginStart="2dp" android:layout_marginEnd="10dp" android:src="@mipmap/ic_launcher" android:importantForAccessibility="no"/>
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Gen" android:textStyle="bold" android:textColor="@color/widget_text" android:textSize="16sp" android:singleLine="true" android:ellipsize="end"/>
+                <TextView android:id="@+id/widget_state" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:textColor="@color/widget_soft" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
+            </LinearLayout>
+        </LinearLayout>
+        <ImageView android:id="@+id/widget_close" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginStart="4dp" android:padding="10dp" android:visibility="gone" android:src="@drawable/ic_x" android:tint="@color/widget_soft" android:background="@drawable/widget_plain" android:contentDescription="@string/widget_close"/>
     </LinearLayout>
-    <TextView android:id="@+id/widget_state" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Session closed" android:textColor="#DED1FF" android:textSize="12sp"/>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-        <Button android:id="@+id/widget_open" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Open"/>
-        <Button android:id="@+id/widget_close" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Close"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp" android:orientation="horizontal" android:baselineAligned="false">
+        <LinearLayout android:id="@+id/widget_ask" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_key">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_chat_circle_on" android:tint="@color/widget_accent" android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/widget_ask_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widget_ask" android:textColor="@color/widget_text" android:textSize="12sp" android:singleLine="true" android:ellipsize="end"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_speak" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="8dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_key">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_microphone_on" android:tint="@color/widget_accent" android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/widget_speak_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widget_speak" android:textColor="@color/widget_text" android:textSize="12sp" android:singleLine="true" android:ellipsize="end"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_create" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="8dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/widget_key">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_magic_wand_on" android:tint="@color/widget_accent" android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/widget_create_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widget_create" android:textColor="@color/widget_text" android:textSize="12sp" android:singleLine="true" android:ellipsize="end"/>
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

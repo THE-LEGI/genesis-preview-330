@@ -21,6 +21,20 @@ final class BodyRules {
         Finding(int level, String key, String text) { this.level = level; this.key = key; this.text = text; }
     }
 
+    /**
+     * Update 78: what a notice has to say. All serious findings together, as soon as one of them was not told in the last twelve hours: a new notice
+     * takes the place of the old one, so a single finding would hide the others. Empty when everything was told already.
+     */
+    static List<Finding> worth(List<Finding> serious, java.util.function.ToLongFunction<String> told, long now) {
+        for (Finding f : serious) if (now - told.applyAsLong(f.key) >= 12 * HOUR) return serious;
+        return new ArrayList<>();
+    }
+    /** Several findings below each other, one alone as it is. */
+    static String lines(List<Finding> all) {
+        if (all.size() == 1) return all.get(0).text;
+        StringBuilder out = new StringBuilder(); for (Finding f : all) out.append(out.length() == 0 ? "• " : "\n• ").append(f.text); return out.toString();
+    }
+
     /** Battery use in percent per hour between samples that were both taken unplugged, inside [from, to). -1 when under one hour of data. */
     static double drain(JSONArray samples, long from, long to) {
         double drop = 0, hours = 0;

@@ -34,6 +34,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * Update 68: plays the owner's own music files, also while Gen is in the background or the screen is off.
  * It runs only after the owner started a song, always shows a notice with Previous, Play/Pause, Next and Close, and ends when the owner closes it.
  * It reads the files only to play them. Nothing is changed, copied or sent.
+ * Update 78: the list, the song and the time in it are kept ({@link MusicMemory}), so the music goes on where it stopped, also after the app was closed.
  */
 public final class MusicService extends Service {
     static final String PLAY = "org.genesis.preview.music.PLAY", TOGGLE = "org.genesis.preview.music.TOGGLE", NEXT = "org.genesis.preview.music.NEXT", PREV = "org.genesis.preview.music.PREV", STOP = "org.genesis.preview.music.STOP";
@@ -48,7 +49,8 @@ public final class MusicService extends Service {
     static final List<Track> queue = new ArrayList<>(); static int[] order = new int[0]; static int pos = -1;
     static boolean shuffle, playing, prepared; static int repeat, nextCount; static long sleepAt; static MusicService live;
     static final List<Runnable> watchers = new CopyOnWriteArrayList<>();
-    private static final android.util.LruCache<Long, Bitmap> ART = new android.util.LruCache<>(60);
+    /** The covers of the last songs for the notice and the lock screen, about 1 MB each. By song, not by album: Android puts files without a named album that lie in one folder into the same "album". */
+    private static final android.util.LruCache<Long, Bitmap> ART = new android.util.LruCache<>(4);
 
     static Track current() { return pos >= 0 && pos < order.length && order[pos] < queue.size() ? queue.get(order[pos]) : null; }
     static int position() { MusicService s = live; try { return s != null && prepared && s.player != null ? s.player.getCurrentPosition() : 0; } catch (RuntimeException e) { return 0; } }
@@ -60,18 +62,18 @@ public final class MusicService extends Service {
         if (list == null || list.isEmpty()) return;
         List<Track> copy = new ArrayList<>(list); queue.clear(); queue.addAll(copy);
         int first = Math.max(0, Math.min(queue.size() - 1, index));
-        order = MusicRules.order(queue.size(), shuffle, first, System.nanoTime()); pos = shuffle ? 0 : first; nextCount = 0;
+        order = MusicRules.order(queue.size(), shuffle, first, System.nanoTime()); pos = shuffle ? 0 : first; nextCount = restAt = 0; over = false;
         send(c, PLAY);
     }
     /** Plays the song at this place of the running order. */
     static void jump(Context c, int place) { if (place < 0 || place >= order.length) return; move(place); send(c, PLAY); }
     /** The player goes to this place; the count of songs that were put next follows. */
-    private static void move(int place) { nextCount = MusicRules.waiting(pos, nextCount, place); pos = place; }
+    private static void move(int place) { nextCount = MusicRules.waiting(pos, nextCount, place); pos = place; restAt = 0; }
     static boolean running() { return live != null && current() != null; }
     /** Update 69: these songs play right after the running one. Each further one is put behind those already waiting, so a list grows in the order it was built. */
     static void playNext(Context c, List<Track> tracks) {
         if (tracks == null || tracks.isEmpty()) return;
-        if (!running()) { List<Track> copy = new ArrayList<>(tracks); queue.clear(); queue.addAll(copy); order = MusicRules.order(queue.size(), false, 0, 0L); pos = 0; nextCount = 0; send(c, PLAY); return; }
+        if (!running()) { List<Track> copy = new ArrayList<>(tracks); queue.clear(); queue.addAll(copy); order = MusicRules.order(queue.size(), false, 0, 0L); pos = nextCount = restAt = 0; over = false; send(c, PLAY); return; }
         for (Track t : new ArrayList<>(tracks)) { queue.add(t); order = MusicRules.insert(order, pos + 1 + nextCount, queue.size() - 1); nextCount++; }
         tell();
     }
@@ -94,7 +96,52 @@ public final class MusicService extends Service {
     static void setRepeat(Context c, int mode) { repeat = mode; prefs(c).edit().putInt("repeat", mode).apply(); tell(); }
     static android.content.SharedPreferences prefs(Context c) { return c.getApplicationContext().getSharedPreferences("genesis_music", Context.MODE_PRIVATE); }
     static void restore(Context c) { shuffle = prefs(c).getBoolean("shuffle", false); repeat = prefs(c).getInt("repeat", MusicRules.REPEAT_OFF); }
-    static void tell() { for (Runnable r : watchers) try { r.run(); } catch (RuntimeException ignored) {} }
+    static void tell() { if (live != null) keep(live); for (Runnable r : watchers) try { r.run(); } catch (RuntimeException ignored) {} }
+
+    // ---- Update 78: going on where the music stopped ----
+    /** The time in the current song. */
+    private static int restAt; private static Track startWith;
+    /** True after the list has ended by itself: then there is nothing left to go on with. */
+    private static boolean over;
+    /** What the files say, so only changes are written. */
+    private static int[] keptOrder; private static int keptPos, keptNext, keptAt; private static MusicMemory memory; private static boolean nothing; private static long asked;
+    /** Reads and writes the files, one after the other and never on the screen thread. The thread ends when there is nothing to do. */
+    private static final java.util.concurrent.ThreadPoolExecutor DISK = new java.util.concurrent.ThreadPoolExecutor(1, 1, 5, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> new Thread(r, "gen-music-memory"));
+    static { DISK.allowCoreThreadTimeOut(true); }
+    private interface Work { void on(MusicMemory m) throws java.io.IOException; }
+    private static void disk(Context c, Work w) {
+        final Context app = c.getApplicationContext();
+        DISK.execute(() -> { try { if (memory == null) memory = new MusicMemory(new java.io.File(app.getNoBackupFilesDir(), "music")); w.on(memory); } catch (java.io.IOException | RuntimeException e) { DiagLog.add("music", "place not kept: " + e.getClass().getSimpleName()); } });
+    }
+
+    /** The song the music stopped at, as long as the player is closed. It answers from the memory; the first question only lets a worker read what was kept, and the watchers hear when it is there. */
+    static Track remembered(Context c) {
+        if (live != null) return null; Track t = current(); if (t != null) return over ? null : t;
+        long now = android.os.SystemClock.elapsedRealtime(); if (nothing || asked > 0 && now - asked < 5000 || !MusicScreen.allowed(c)) return null; asked = now; final Context app = c.getApplicationContext();
+        disk(app, m -> {
+            final MusicMemory.State all = m.read(); final java.util.Map<Long, Track> songs = new java.util.HashMap<>(); if (all != null) for (Track one : MusicScreen.songs(app)) songs.put(one.id, one);
+            final MusicMemory.State s = all == null ? null : MusicMemory.without(all, songs.keySet()); new Handler(Looper.getMainLooper()).post(() -> { nothing = all == null; if (s != null && live == null && current() == null) again(s, songs, s.songs.length == all.songs.length); });
+        });
+        return null;
+    }
+    /** The kept list is the list of the player again. @param whole false: songs are missing, so the file has to be written anew when the music goes on */
+    private static void again(MusicMemory.State s, java.util.Map<Long, Track> songs, boolean whole) {
+        queue.clear(); for (long id : s.songs) queue.add(songs.get(id)); order = s.order; pos = keptPos = s.pos; nextCount = keptNext = s.next; restAt = keptAt = s.at; keptOrder = whole ? order : null; over = false; tell();
+    }
+    /** How far that song had played, in milliseconds. */
+    static int rememberedAt(Context c) { return remembered(c) == null ? 0 : restAt; }
+    /** Goes on with that list, at the same place of the same song. */
+    static void resume(Context c) { if (remembered(c) == null) return; startWith = current(); send(c, PLAY); }
+
+    /** Keeps the list when it has changed, and the place in it. */
+    private static void keep(Context c) {
+        if (over || current() == null) return; if (live != null && prepared) restAt = position(); final boolean whole = order != keptOrder;
+        if (!whole && pos == keptPos && nextCount == keptNext && Math.abs(restAt - keptAt) < 1000) return;
+        keptOrder = order; keptPos = pos; keptNext = nextCount; keptAt = restAt; nothing = false; final long[] songs = new long[whole ? queue.size() : 0]; for (int i = 0; i < songs.length; i++) songs[i] = queue.get(i).id;
+        final MusicMemory.State s = new MusicMemory.State(songs, order, pos, nextCount, restAt); disk(c, m -> { if (whole) m.keep(s); else m.place(s.pos, s.next, s.at); });
+    }
+    /** The list is over. */
+    private static void finished(Context c) { over = true; keptOrder = null; restAt = 0; disk(c, MusicMemory::forget); }
 
     static void send(Context c, String action) {
         if (live == null && !PLAY.equals(action)) return;      // nothing is running, so there is nothing to pause, skip or stop
@@ -122,11 +169,15 @@ public final class MusicService extends Service {
 
     private MediaPlayer player; private MediaSession session; private AudioManager audio; private final Handler ui = new Handler(Looper.getMainLooper());
     private boolean resumeOnGain, focused, noisyOn, wanted; private int errors; private long artFor = -1;
+    /** Update 78: songs that could not be played since the last one that could, and what the notice says when the music had to stop because of them. */
+    private final List<String> lost = new ArrayList<>(); private String trouble = "";
     private final Runnable sleeper = () -> { sleepAt = 0; pause(); };
+    /** While music plays the place is kept every twenty seconds; it would otherwise be lost when Android ends the app without a word or the battery is empty. */
+    private final Runnable keeper = new Runnable() { @Override public void run() { if (playing) { keep(MusicService.this); ui.postDelayed(this, 20_000); } } };
     private final BroadcastReceiver noisy = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { pause(); } };      // headphones pulled out: the music does not blare from the speaker
     private final AudioManager.OnAudioFocusChangeListener focus = change -> {
-        if (change == AudioManager.AUDIOFOCUS_LOSS) { resumeOnGain = false; pause(); }
-        else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) { boolean was = playing; pause(); resumeOnGain = was; }
+        if (change == AudioManager.AUDIOFOCUS_LOSS) { quiet(); pause(); }      // another app plays now. Going on later asks for the sound again, so the two never play at once.
+        else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) { boolean was = wanted; pause(); resumeOnGain = was; }      // also when the song was only just being opened
         else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) volume(0.25f);
         else if (change == AudioManager.AUDIOFOCUS_GAIN) { volume(1f); if (resumeOnGain) { resumeOnGain = false; begin(); } }
     };
@@ -166,29 +217,37 @@ public final class MusicService extends Service {
 
     /** Opens the current song and plays it when it is ready. */
     private void load() {
-        final Track t = current(); if (t == null) { quit(); return; }
-        release(); prepared = false; wanted = true; playing = false;
+        final Track t = current(); if (t == null) { quit(); return; } final int from = t == startWith ? restAt : 0;
+        release(); prepared = false; wanted = true; playing = false; over = false; restAt = from; startWith = null;
         try {
             final MediaPlayer p = new MediaPlayer(); player = p;
             p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
             p.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
-            p.setOnPreparedListener(mp -> { if (mp != player) return; prepared = true; errors = 0; if (wanted) begin(); else publish(); });
-            p.setOnCompletionListener(mp -> { if (mp != player) return; int next = MusicRules.after(pos, order.length, repeat); if (next < 0) { playing = false; wanted = false; try { mp.seekTo(0); } catch (RuntimeException ignored) {} publish(); } else { move(next); load(); } });
+            p.setOnPreparedListener(mp -> { if (mp != player) return; if (from > 0 && from < mp.getDuration()) mp.seekTo(from); prepared = true; errors = 0; trouble = ""; skipped(); if (wanted) begin(); else publish(); });
+            p.setOnCompletionListener(mp -> { if (mp != player) return; int next = MusicRules.after(pos, order.length, repeat); if (next < 0) { playing = false; wanted = false; quiet(); try { mp.seekTo(0); } catch (RuntimeException ignored) {} finished(this); publish(); } else { move(next); load(); } });
             p.setOnErrorListener((mp, what, extra) -> { if (mp != player) return true; DiagLog.add("music", "a song could not be played (" + what + ")"); failed(); return true; });
             p.setDataSource(getApplicationContext(), t.uri()); p.prepareAsync();
         } catch (java.io.IOException | RuntimeException e) { DiagLog.add("music", "a song could not be opened: " + e.getClass().getSimpleName()); failed(); return; }
         publish();
     }
-    /** A song that cannot be played is skipped; after a few in a row the player stops instead of running through the whole list. */
+    /** A song that cannot be played is skipped; after a few in a row the player stops instead of running through the whole list. The owner hears of both. */
     private void failed() {
-        release(); prepared = false; playing = false; errors++;
-        if (errors < 5 && errors < order.length) { move(MusicRules.step(pos, 1, order.length)); ui.post(this::load); } else { wanted = false; errors = 0; publish(); }
+        release(); prepared = false; playing = false; errors++; Track t = current(); if (t != null) lost.add(t.title);
+        int next = MusicRules.pass(pos, order.length, repeat);
+        if (errors < 5 && errors < order.length && next >= 0) { move(next); ui.post(this::load); return; }
+        wanted = false; errors = 0; quiet(); trouble = MusicRules.silent(lost); lost.clear(); say(trouble); publish();
     }
+    /** After skipped songs the next one plays: one message for all of them. */
+    private void skipped() { if (!lost.isEmpty()) say(MusicRules.skipped(lost)); lost.clear(); }
+    private void say(String text) { try { android.widget.Toast.makeText(getApplicationContext(), text, android.widget.Toast.LENGTH_LONG).show(); } catch (RuntimeException ignored) {} }
+    /** Gives the sound back to the phone; the next start asks for it again. */
+    private void quiet() { resumeOnGain = false; try { if (focused) audio.abandonAudioFocus(focus); } catch (RuntimeException ignored) {} focused = false; }
     private void begin() {
         if (player == null || !prepared) { load(); return; }
         try {
             if (!focused) focused = audio.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-            volume(1f); player.start(); playing = true; wanted = true;
+            if (!focused) { wanted = false; playing = false; say(Lang.t("Another app needs the sound right now, for example for a call.", "Den Ton braucht gerade eine andere App, zum Beispiel für einen Anruf.")); publish(); return; }
+            volume(1f); player.start(); playing = true; wanted = true; over = false; ui.removeCallbacks(keeper); ui.postDelayed(keeper, 20_000);
         } catch (RuntimeException e) { playing = false; }
         publish();
     }
@@ -207,11 +266,11 @@ public final class MusicService extends Service {
         try {
             if (t != null) {
                 MediaMetadata.Builder m = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, t.title).putString(MediaMetadata.METADATA_KEY_ARTIST, t.artist).putString(MediaMetadata.METADATA_KEY_ALBUM, t.album).putLong(MediaMetadata.METADATA_KEY_DURATION, duration());
-                Bitmap cover = ART.get(t.albumId); if (cover != null) m.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover);
+                Bitmap cover = ART.get(t.id); if (cover != null) m.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover);
                 session.setMetadata(m.build());
                 if (cover == null && artFor != t.id) {      // the cover is read once in the background and then shown
                     artFor = t.id; final Context app = getApplicationContext();
-                    new Thread(() -> { final Bitmap b = art(app, t, 512); if (b != null) ui.post(() -> { ART.put(t.albumId, b); if (live == MusicService.this && current() == t) publish(); }); }, "gen-music-art").start();
+                    new Thread(() -> { final Bitmap b = art(app, t, 512); if (b != null) ui.post(() -> { ART.put(t.id, b); if (live == MusicService.this && current() == t) publish(); }); }, "gen-music-art").start();
                 }
             }
             session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP)
@@ -227,8 +286,8 @@ public final class MusicService extends Service {
     private Notification notice() {
         Track t = current(); Notification.Builder b = new Notification.Builder(this);OneNotice.join(this,b); if (Build.VERSION.SDK_INT >= 26) b.setChannelId(CHANNEL);      // the music notice belongs to Gen's one bundle
         b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(t == null ? Lang.t("Music", "Musik") : t.title).setContentText(t == null ? "" : t.artist).setOnlyAlertOnce(true).setShowWhen(false).setOngoing(playing).setVisibility(Notification.VISIBILITY_PUBLIC);
-        Bitmap cover = t == null ? null : ART.get(t.albumId); if (cover != null) b.setLargeIcon(cover);
-        try { Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName()); if (open != null) b.setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)); } catch (RuntimeException ignored) {}
+        Bitmap cover = t == null ? null : ART.get(t.id); if (cover != null) b.setLargeIcon(cover); if (!trouble.isEmpty()) b.setContentText(trouble);
+        b.setContentIntent(Places.open(this, Places.MUSIC));
         b.addAction(button(R.drawable.ic_skip_back_on, Lang.t("Previous", "Zurück"), PREV, 1))
          .addAction(button(playing ? R.drawable.ic_pause_on : R.drawable.ic_play_on, playing ? Lang.t("Pause", "Pause") : Lang.t("Play", "Abspielen"), TOGGLE, 2))
          .addAction(button(R.drawable.ic_skip_forward_on, Lang.t("Next", "Weiter"), NEXT, 3))
@@ -239,16 +298,14 @@ public final class MusicService extends Service {
 
     /** Ends the music and removes the notice. */
     private void quit() {
-        wanted = false; playing = false; prepared = false; sleepAt = 0; ui.removeCallbacksAndMessages(null); release();
-        try { if (focused) audio.abandonAudioFocus(focus); } catch (RuntimeException ignored) {} focused = false;
+        keep(this); wanted = false; playing = false; prepared = false; sleepAt = 0; ui.removeCallbacksAndMessages(null); release(); quiet();
         try { stopForeground(true); } catch (RuntimeException ignored) {}
         if (live == this) live = null;
         stopSelf(); tell();
     }
 
     @Override public void onDestroy() {
-        ui.removeCallbacksAndMessages(null); release(); playing = false; prepared = false; sleepAt = 0;
-        try { if (focused) audio.abandonAudioFocus(focus); } catch (RuntimeException ignored) {}
+        if (live == this) keep(this); ui.removeCallbacksAndMessages(null); release(); playing = false; prepared = false; sleepAt = 0; quiet();
         try { if (noisyOn) unregisterReceiver(noisy); } catch (RuntimeException ignored) {}
         try { session.setActive(false); session.release(); } catch (RuntimeException ignored) {}
         if (live == this) live = null; tell(); super.onDestroy();

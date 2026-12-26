@@ -33,7 +33,7 @@ final class SelfWorkNotice {
     static Notification build(Context c, String text, long since) {
         String title = Lang.t("Gen works on her own", "Gen arbeitet selbstständig");
         if (Build.VERSION.SDK_INT >= 26) { NotificationManager nm = c.getSystemService(NotificationManager.class); if (nm != null) nm.createNotificationChannel(new NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_LOW)); }
-        PendingIntent show = PendingIntent.getActivity(c, ID, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent show = Places.open(c, Places.STUDY);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);OneNotice.join(c,b);
         b.setLargeIcon(Icon.createWithResource(c, R.drawable.genesis_face)).setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(title).setContentText(text).setContentIntent(show)
             .setOngoing(true).setOnlyAlertOnce(true).setWhen(since).setShowWhen(true).setUsesChronometer(true).setCategory(Notification.CATEGORY_SERVICE)
