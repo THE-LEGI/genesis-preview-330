@@ -3,7 +3,7 @@ public final class AutomaticUpdatePolicyTest {
   static int n=0;
   static void check(boolean ok,String name){if(!ok)throw new AssertionError(name);n++;}
   public static void main(String[] args){
-    Lang.set("en","en");
+    Lang.set("en");
     String hash="a".repeat(64),other="b".repeat(64),commit="c".repeat(40);
     check(AutomaticUpdatePolicy.compatible(90000,90000,90001,hash,other),"matching base accepted");
     check(!AutomaticUpdatePolicy.compatible(90000,80000,90001,hash,other),"old base rejected");
@@ -48,7 +48,7 @@ public final class AutomaticUpdatePolicyTest {
     check(AutomaticUpdatePolicy.submissionReason("GitHub build request HTTP 403. Check source-token permissions").contains("HTTP 403"),"denied source access diagnosis");
     check(AutomaticUpdatePolicy.submissionReason("credential fixture").equals("Submission not confirmed"),"private exception details omitted");
     // Update 78: this reason stands in a notice, so it follows the language of the app.
-    Lang.set("de","en");for(String m:new String[]{"Repository source differs from this","Another source build is pending","GitHub build request HTTP 403","GitHub build request HTTP 429","credential fixture"}){String de=AutomaticUpdatePolicy.submissionReason(m);Lang.set("en","de");check(!de.equals(AutomaticUpdatePolicy.submissionReason(m))&&!de.contains("fixture"),"reason in German: "+de);Lang.set("de","en");}
+    Lang.set("de");for(String m:new String[]{"Repository source differs from this","Another source build is pending","GitHub build request HTTP 403","GitHub build request HTTP 429","credential fixture"}){String de=AutomaticUpdatePolicy.submissionReason(m);Lang.set("en");check(!de.equals(AutomaticUpdatePolicy.submissionReason(m))&&!de.contains("fixture"),"reason in German: "+de);Lang.set("de");}
     System.out.println(n+" automatic update policy checks passed");
   }
 }

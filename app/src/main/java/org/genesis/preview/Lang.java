@@ -8,7 +8,6 @@ final class Lang {
 
     /** The choice in the settings. The language of the phone does not count. Older versions could store "system" for "like the phone"; that is English now, too. */
     static void set(String setting) { german = GERMAN.equals(setting); }
-    static void set(String setting, String device) { set(setting); }                     // until the parts of update 78 are together
     static boolean german() { return german; }
     static String t(String english, String deutsch) { return german ? deutsch : english; }
     /** Fixed interface label in the current language (exact English text as key; unknown stays English). */
