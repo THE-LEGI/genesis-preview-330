@@ -2,4 +2,10 @@
 <resources>
     <string name="work_tile">Gen arbeitet</string>
     <string name="work_ask">Gen fragen</string>
+    <string name="widget_ask">Fragen</string>
+    <string name="widget_speak">Sprechen</string>
+    <string name="widget_create">Erstellen</string>
+    <string name="widget_open">Gen öffnen</string>
+    <string name="widget_close">Offene Sitzung schließen</string>
+    <string name="widget_about">Frag Gen, sprich mit ihr oder erstelle etwas – mit einem Tipp.</string>
 </resources>

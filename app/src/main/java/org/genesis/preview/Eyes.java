@@ -37,7 +37,7 @@ final class Eyes {
         }
     }
 
-    /** Decodes a picture file at a reduced size; null when it is not a picture Android can read. */
+    /** Decodes a picture file at a reduced size and turns a photo upright (she cannot read lying letters); null when it is not a picture Android can read. */
     static Bitmap decode(byte[] file) {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
@@ -46,7 +46,7 @@ final class Eyes {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inSampleSize = VisionPolicy.sample(bounds.outWidth, bounds.outHeight, VisionPolicy.MAX_SIDE);
         o.inPreferredConfig = Bitmap.Config.ARGB_8888;
-        return BitmapFactory.decodeByteArray(file, 0, file.length, o);
+        return Upright.turn(BitmapFactory.decodeByteArray(file, 0, file.length, o), Upright.way(file));
     }
 
     /** Looks at the picture and answers. Runs on the calling (worker) thread and can take minutes. */

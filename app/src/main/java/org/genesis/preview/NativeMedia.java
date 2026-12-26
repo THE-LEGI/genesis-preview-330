@@ -39,8 +39,8 @@ final class NativeMedia {
     }
     private static String image(int op,File input,File output,BooleanSupplier cancelled)throws IOException{
         BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;BitmapFactory.decodeFile(input.getAbsolutePath(),opts);
-        int w=opts.outWidth,h=opts.outHeight;opts.inSampleSize=MediaFiles.sample(w,h);if(op==8)return "Image · "+w+" × "+h+" · "+(opts.outMimeType==null?"unknown format":opts.outMimeType)+" · "+input.length()+" bytes";opts.inJustDecodeBounds=false;opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
-        Bitmap b=BitmapFactory.decodeFile(input.getAbsolutePath(),opts),scaled=null,result=null;
+        final int way=Upright.way(input),w=Upright.lies(way)?opts.outHeight:opts.outWidth,h=Upright.lies(way)?opts.outWidth:opts.outHeight;opts.inSampleSize=MediaFiles.sample(w,h);if(op==8)return "Image · "+w+" × "+h+" · "+(opts.outMimeType==null?"unknown format":opts.outMimeType)+" · "+input.length()+" bytes";opts.inJustDecodeBounds=false;opts.inPreferredConfig=Bitmap.Config.ARGB_8888;
+        Bitmap b=Upright.turn(BitmapFactory.decodeFile(input.getAbsolutePath(),opts),way),scaled=null,result=null;
         if(b==null)throw new IOException("Unsupported image.");
         try{if(op==18){int[] d=MediaFiles.fit(b.getWidth(),b.getHeight(),256);scaled=Bitmap.createScaledBitmap(b,d[0],d[1],true);int[] pixels=new int[d[0]*d[1]];scaled.getPixels(pixels,0,d[0],0,0,d[0],d[1]);return "Original: "+w+" × "+h+"\n"+MediaFiles.imageStats(pixels,d[0],d[1],cancelled);}
             int[] d=MediaFiles.fit(b.getWidth(),b.getHeight(),op==12?512:MediaFiles.MAX_SIDE);scaled=Bitmap.createScaledBitmap(b,d[0],d[1],true);result=scaled;

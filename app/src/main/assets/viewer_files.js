@@ -7,13 +7,16 @@ var BIG=['data-original','data-orig-file','data-full','data-full-src','data-full
 function abs(u){try{u=new URL(u,location.href).href}catch(e){return ''}return u.indexOf('https://')===0?u:''}
 function path(u){return u.split(/[?#]/)[0].toLowerCase()}
 function clean(t){return (t||'').replace(/\s+/g,' ').trim().slice(0,80)}
+/* As browsers read it: an address runs to the next space, so commas inside belong to it; then comes its size up to the next comma. */
 function fromSet(set,base,list){
-  if(!set)return;
-  set.split(',').forEach(function(part){
-    var b=part.trim().split(/\s+/);if(!b[0])return;
-    var m=/^(\d+(?:\.\d+)?)(w|x)$/.exec(b[1]||'1x');
-    list.push([b[0],m?(m[2]==='w'?+m[1]:+m[1]*base):base]);
-  });
+  var one=/[\s,]*(\S+)([^,]*)/y,m,u,s,e;
+  while(set&&(m=one.exec(set))){
+    u=m[1];s=m[2];
+    for(e=u.length;e&&u[e-1]===',';)e--;
+    if(e<u.length){u=u.slice(0,e);one.lastIndex-=s.length;s='';}
+    s=/(?:^|\s)(\d+(?:\.\d+)?)([wx])(?=\s|$)/.exec(s);
+    if(u)list.push([u,s?(s[2]==='w'?+s[1]:+s[1]*base):base]);
+  }
 }
 function best(img){
   var c=[],base=img.naturalWidth||1,a=img.closest('a[href]'),link=a?abs(a.href):'';

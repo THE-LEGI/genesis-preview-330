@@ -24,7 +24,6 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
-    private static final long LIMIT = 32L * 1024 * 1024 + 256;
     private PyObject bridge;
     private volatile boolean hostReady;
     private volatile String startupError;
@@ -1065,7 +1064,7 @@ public class MainActivity extends Activity {
         EditText pw=input("Owner passphrase",true);AlertDialog backupDialog=new PrivateDialogBuilder(this).setTitle("Verify and encrypt backup").setMessage("Your owner passphrase also encrypts this backup.").setView(pw).setNegativeButton("Cancel",null).setPositiveButton("Export",(d,w)->{String pass=pw.getText().toString();pw.setText("");IMPORT_CANCELLED.set(false);submit(()->{
             File f=new File(new File(getFilesDir(),"genesis-preview"),"native-backup.gvault");
             try{JSONObject current=call("status",new JSONObject());if(!current.optBoolean("unlocked")){JSONObject auth=call("unlock",args("password",pass));if(auth.has("error"))return auth;}
-                JSONObject r=call("export_backup",args("password",pass).put("confirmed",true));if(r.has("error"))return r;if(IMPORT_CANCELLED.get())throw new IOException("Cancelled.");StoragePolicy.Result written;try(InputStream in=new FileInputStream(f);OutputStream out=getContentResolver().openOutputStream(uri,"w")){if(out==null)throw new IOException("Destination unavailable");written=StoragePolicy.transfer(in,out,LIMIT,IMPORT_CANCELLED::get,()->true);}try(InputStream read=getContentResolver().openInputStream(uri)){if(!written.matches(StoragePolicy.transfer(read,null,written.size,IMPORT_CANCELLED::get,()->true)))throw new IOException("Read-back verification failed");}return call("status",new JSONObject());}
+                JSONObject r=call("export_backup",args("password",pass).put("confirmed",true));if(r.has("error"))return r;if(IMPORT_CANCELLED.get())throw new IOException("Cancelled.");StoragePolicy.Result written;try(InputStream in=new FileInputStream(f);OutputStream out=getContentResolver().openOutputStream(uri,"w")){if(out==null)throw new IOException("Destination unavailable");written=StoragePolicy.transfer(in,out,StoragePolicy.VAULT_LIMIT,IMPORT_CANCELLED::get,()->true);}try(InputStream read=getContentResolver().openInputStream(uri)){if(!written.matches(StoragePolicy.transfer(read,null,written.size,IMPORT_CANCELLED::get,()->true)))throw new IOException("Read-back verification failed");}return call("status",new JSONObject());}
             catch(IOException|RuntimeException e){return new JSONObject().put("error","Backup export or read-back verification incomplete. Inspect the destination, remove any partial file and retry. The live vault is unchanged.");}finally{f.delete();}
         },r->{render(r);status.setTextColor(secondary());status.setText("Verified encrypted backup saved.");});stop.setVisibility(View.VISIBLE);}).create();
         if(backupDialog.getWindow()!=null)backupDialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);backupDialog.show();
@@ -1301,7 +1300,7 @@ public class MainActivity extends Activity {
     }
     private void languageMenu(){final String[] ids={Lang.ENGLISH,Lang.GERMAN};int checked=Lang.german()?1:0;
         new PrivateDialogBuilder(this).setTitle(Lang.t("Language","Sprache")).setSingleChoiceItems(new String[]{"English","Deutsch"},checked,(d,i)->{
-            getPreferences(MODE_PRIVATE).edit().putString("ui_language",ids[i]).apply();Lang.set(ids[i]);d.dismiss();
+            getPreferences(MODE_PRIVATE).edit().putString("ui_language",ids[i]).apply();Lang.set(ids[i]);GenesisWidget.updateAll(this);d.dismiss();
             if(voiceLanguage().equals("auto"))lastVoiceLanguage=Lang.code();
             submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),r->{render(r);status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Language saved. Menus change now; the main screen changes the next time GENESIS opens.","Sprache gespeichert. Menüs wechseln sofort, der Hauptbildschirm beim nächsten Öffnen von GENESIS."));});
         }).setNegativeButton("Cancel",null).show();}
@@ -1416,7 +1415,7 @@ public class MainActivity extends Activity {
                         try(InputStream in=getContentResolver().openInputStream(uri)){result="Public resource archived and verified.\n"+StorageArchive.archive(this,in,StorageArchive.size(this,uri),StorageArchive.displayName(this,uri),false,IMPORT_CANCELLED::get);}
                     }else{
                         File file=new File(host,"native-verify.gvault");
-                        try{try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(file)){MediaFiles.copy(in,out,StoragePolicy.VAULT_LIMIT,IMPORT_CANCELLED::get);out.getFD().sync();}
+                        try{try(InputStream in=getContentResolver().openInputStream(uri)){StoragePolicy.bring(in,file,IMPORT_CANCELLED::get);}
                             JSONObject verified=call("verify_backup",args("password",pass).put("confirmed",true));if(verified.has("error"))return verified;result=verified.optString("answer");
                         }finally{file.delete();}
                     }
@@ -2452,9 +2451,7 @@ public class MainActivity extends Activity {
         new PrivateDialogBuilder(this).setTitle("Restore into empty preview").setView(password).setNegativeButton("Cancel",null).setPositiveButton("Import",(d,w)->{String pass=password.getText().toString();password.setText("");submit(()->{
             File tmp=File.createTempFile("migration-",".gvault",getCacheDir());
             try {
-                try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(tmp)){
-                    if(in==null)throw new IOException();byte[] buffer=new byte[32768];long total=0;int n;while((n=in.read(buffer))!=-1){total+=n;if(total>LIMIT)throw new IOException("Too large");out.write(buffer,0,n);}
-                }
+                try(InputStream in=getContentResolver().openInputStream(uri)){StoragePolicy.bring(in,tmp,()->false);}
                 return call("restore",args("path",tmp.getAbsolutePath()).put("password",pass));
             } finally {tmp.delete();}
         },this::render);}).show();
@@ -2693,8 +2690,8 @@ public class MainActivity extends Activity {
             String message=Lang.t("State: ","Stand: ")+screenState()+"\n"+Lang.t("Notes in her memory: ","Notizen im Gedächtnis: ")+r.optInt("notes")+" · "+Lang.t("waiting: ","wartend: ")+ScreenInbox.waiting(this)
                 +"\n\n"+Lang.t("What she does: while you use other apps (browser, games, videos), she reads the text that is visible on the screen and keeps it as encrypted notes on this phone, so she can find and use it later.",
                     "Was sie tut: Während du andere Apps benutzt (Browser, Spiele, Videos), liest sie den Text, der auf dem Bildschirm sichtbar ist, und behält ihn als verschlüsselte Notizen auf diesem Handy, damit sie ihn später finden und nutzen kann.")
-                +"\n\n"+Lang.t("What she never reads: password fields and anything you type; screens that ask for a password, PIN or code; banking, payment, password, authenticator and ID apps; anything while the phone is locked. Lines that look like codes, card or account numbers are removed. Messengers, mail, SMS and photos are skipped unless you allow them below.",
-                    "Was sie nie liest: Passwortfelder und alles, was du eintippst; Bildschirme, die nach Passwort, PIN oder Code fragen; Bank-, Bezahl-, Passwort-, Authenticator- und Ausweis-Apps; nichts bei gesperrtem Handy. Zeilen, die wie Codes, Karten- oder Kontonummern aussehen, werden entfernt. Messenger, Mail, SMS und Fotos werden übersprungen, außer du erlaubst sie unten.")
+                +"\n\n"+Lang.t("What she never reads: password fields and anything you type; screens that ask for a password, PIN or code; banking, payment, password, authenticator and ID apps; anything while the phone is locked; in a browser also sign-in, bank, payment and health pages and private tabs. Lines that look like codes, card or account numbers are removed. Messengers, mail, SMS and photos are skipped unless you allow them below, also when mail or messages are open in a browser.",
+                    "Was sie nie liest: Passwortfelder und alles, was du eintippst; Bildschirme, die nach Passwort, PIN oder Code fragen; Bank-, Bezahl-, Passwort-, Authenticator- und Ausweis-Apps; nichts bei gesperrtem Handy; im Browser auch keine Seiten zum Anmelden, Bezahlen, von Banken oder zur Gesundheit und keine privaten Tabs. Zeilen, die wie Codes, Karten- oder Kontonummern aussehen, werden entfernt. Messenger, Mail, SMS und Fotos werden übersprungen, außer du erlaubst sie unten. Das gilt auch, wenn Mail oder Nachrichten im Browser offen sind.")
                 +"\n\n"+Lang.t("Screen pictures (optional, below): at most one small picture of the screen every three minutes, in the same allowed apps and never on a screen with a password field. Unlike the text mode, a picture also shows what you typed. The pictures wait encrypted on this phone; when you tap \"Look at waiting pictures\", the vision model describes them, the descriptions become notes and the pictures are deleted. Waiting now: ",
                     "Bildschirm-Bilder (freiwillig, unten): höchstens ein kleines Bild des Bildschirms alle drei Minuten, in denselben erlaubten Apps und nie auf einem Bildschirm mit Passwortfeld. Anders als der Textmodus zeigt ein Bild auch, was du getippt hast. Die Bilder warten verschlüsselt auf diesem Handy; wenn du auf \"Wartende Bilder ansehen\" tippst, beschreibt das Sehmodell sie, die Beschreibungen werden Notizen und die Bilder werden gelöscht. Wartend: ")+ScreenInbox.waitingPictures(this)
                 +"\n\n"+Lang.t("Limits: she never taps or changes anything and sends nothing. A notification shows when she is reading, with Pause.",
@@ -3013,7 +3010,7 @@ public class MainActivity extends Activity {
                     if(o.outWidth<64||o.outHeight<64)continue;
                     Shot s=new Shot();s.index=i;s.width=o.outWidth;s.height=o.outHeight;s.alt=alts==null?"":alts.optString(i);
                     o=new android.graphics.BitmapFactory.Options();o.inSampleSize=PagePictures.sample(s.width,s.height,PagePictures.THUMB_SIDE);
-                    android.graphics.Bitmap small=android.graphics.BitmapFactory.decodeFile(full.getPath(),o);if(small==null)continue;
+                    android.graphics.Bitmap small=android.graphics.BitmapFactory.decodeFile(full.getPath(),o);if(small==null)continue;small=Upright.turn(small,Upright.way(full));
                     s.small=new File(dir,"thumb-"+i+".jpg");
                     try(java.io.FileOutputStream out=new java.io.FileOutputStream(s.small)){small.compress(android.graphics.Bitmap.CompressFormat.JPEG,82,out);}finally{small.recycle();}
                     found.add(s);final int number=found.size();
@@ -3090,7 +3087,7 @@ public class MainActivity extends Activity {
             try{
                 android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(shown[0].getPath(),o);
                 o.inSampleSize=PagePictures.sample(o.outWidth,o.outHeight,PagePictures.PREVIEW_SIDE);o.inJustDecodeBounds=false;
-                android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(shown[0].getPath(),o);
+                android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(shown[0].getPath(),o);if(b!=null)b=Upright.turn(b,Upright.way(shown[0]));
                 if(b!=null){
                     android.widget.ImageView view=new android.widget.ImageView(this);view.setImageBitmap(b);view.setAdjustViewBounds(true);view.setPadding(0,dp(6),0,dp(6));view.setContentDescription(Lang.t("Picture ","Bild ")+n);
                     final android.net.Uri uri=opened[0];

@@ -41,8 +41,7 @@ public final class BodyJob extends JobService {
                 SelfWork.look(c, false);                             // Update 78: can she go on with her own work?
                 if (Body.watching(c)) {
                     SelfWork.language(c);
-                    List<BodyRules.Finding> serious = Body.serious(c);
-                    if (!serious.isEmpty()) tell(c, serious.get(0));
+                    tell(c, Body.serious(c));
                     String week = Body.weekDue(c);
                     if (week != null) weekly(c, week);
                 }
@@ -59,24 +58,24 @@ public final class BodyJob extends JobService {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); if (nm == null) return;
         try {
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CHANNEL, Lang.t("GENESIS body check", "GENESIS Körper-Check"), NotificationManager.IMPORTANCE_DEFAULT));
-            PendingIntent show = PendingIntent.getActivity(c, NOTICE + 1, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent show = Places.open(c, Places.BODY);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);OneNotice.join(c,b);
             b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("Gen: my week with this phone", "Gen: Meine Woche mit diesem Handy")).setContentText(Lang.t("Tap to open. The full report is in Settings → Body check.", "Tippen zum Öffnen. Der ganze Bericht steht in Einstellungen → Körper-Check.")).setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(show).setAutoCancel(true);
             nm.notify(NOTICE + 1, b.build());
         } catch (RuntimeException ignored) {}
     }
 
-    private static void tell(Context c, BodyRules.Finding f) {
-        SharedPreferences p = c.getSharedPreferences(Body.PREF, 0); long now = System.currentTimeMillis();
-        if (now - p.getLong("told:" + f.key, 0) < 12 * BodyRules.HOUR) return;
+    private static void tell(Context c, List<BodyRules.Finding> serious) {
+        final SharedPreferences p = c.getSharedPreferences(Body.PREF, 0); long now = System.currentTimeMillis();
+        List<BodyRules.Finding> all = BodyRules.worth(serious, key -> p.getLong("told:" + key, 0), now); if (all.isEmpty()) return;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); if (nm == null) return;
         try {
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CHANNEL, Lang.t("GENESIS body check", "GENESIS Körper-Check"), NotificationManager.IMPORTANCE_DEFAULT));
-            PendingIntent show = PendingIntent.getActivity(c, NOTICE, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent show = Places.open(c, Places.BODY); String first = all.get(0).text, text = BodyRules.lines(all);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);OneNotice.join(c,b);
-            b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("Gen: the phone needs attention", "Gen: Das Handy braucht Aufmerksamkeit")).setContentText(f.text).setStyle(new Notification.BigTextStyle().bigText(f.text)).setContentIntent(show).setAutoCancel(true);
+            b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("Gen: the phone needs attention", "Gen: Das Handy braucht Aufmerksamkeit")).setContentText(all.size() == 1 ? first : all.size() + Lang.t(" things. ", " Punkte. ") + first).setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(show).setAutoCancel(true);
             nm.notify(NOTICE, b.build());
-            p.edit().putLong("told:" + f.key, now).apply();
+            SharedPreferences.Editor e = p.edit(); for (BodyRules.Finding f : all) e.putLong("told:" + f.key, now); e.apply();
         } catch (RuntimeException ignored) {}
     }
 }

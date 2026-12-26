@@ -54,17 +54,17 @@ public final class CreatorService extends Service {
     static void stopAll(){appRequested=false;jobRequested=false;widgetRequests.clear();if(live!=null)live.end();}
     static void cancelJob(){jobRequested=false;if(live!=null&&live.cancellation!=null)live.cancellation.set(true);}
     @Override public void onCreate(){super.onCreate();live=this;File[] stale=directory().listFiles();if(stale!=null)for(File f:stale)if(f.isFile())f.delete();
-        if(Build.VERSION.SDK_INT>=26){NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel(CHANNEL,"GENESIS background session",NotificationManager.IMPORTANCE_LOW));}}
+        if(Build.VERSION.SDK_INT>=26){NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel(CHANNEL,Lang.t("GENESIS background session","GENESIS-Hintergrundsitzung"),NotificationManager.IMPORTANCE_LOW));}}
     private File directory(){File dir=new File(getCacheDir(),"creator-session");dir.mkdirs();return dir;}
     private Notification notification(){
         Intent open=new Intent(this,MainActivity.class).setAction("org.genesis.preview.creator.OPEN_RESULT").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(OPEN_RESULT,true);
         PendingIntent show=PendingIntent.getActivity(this,27001,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,27002,new Intent(this,CreatorService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);OneNotice.join(this,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
-        return b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("GENESIS · Background session")
-            .setContentText(running?"Processing approved local media":localCancellation!=null?"Working on local question":result!=null?"Creator result available":"Session open · idle")
+        return b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("GENESIS · Background session","GENESIS · Hintergrundsitzung"))
+            .setContentText(running?Lang.t("Processing approved local media","Ich bearbeite deine Datei auf dem Handy"):localCancellation!=null?Lang.t("Working on local question","Ich arbeite an deiner Frage"):result!=null?Lang.t("Creator result available","Dein Ergebnis ist da"):Lang.t("Session open · idle","Offen, gerade nichts zu tun"))
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_SECRET)
-            .addAction(R.drawable.ic_x,"Stop session",stop).build();
+            .addAction(R.drawable.ic_x,Lang.t("Stop session","Sitzung beenden"),stop).build();
     }
     private void notice(){if(!closing)try{OneNotice.post(this,OneNotice.SESSION,notification());}catch(RuntimeException ignored){}}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
