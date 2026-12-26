@@ -2,9 +2,10 @@
 Only fixed, reversible session-cache recovery is automated. All source changes use
 existing worker, source review, signed build and Android installation gates.
 """
-import collections, hmac, json, shutil, sqlite3, time
+import collections, hmac, json, re, shutil, sqlite3, time
 from contextlib import closing
 import native_cognition as cognition
+import native_english
 import native_evolution as evolution
 import native_lab as lab
 
@@ -47,6 +48,49 @@ def append(core,action,state,priority='none',sample=0,count=0):
     if len(blob)>LEDGER_BYTES:raise ValueError('Maintenance record too large.')
     core.atomic_bytes(ledger_path(core),blob)
 
+# ---- Update 78: the size of the database file. SQLite keeps the room of deleted data in the file, for later; after a large deletion that can be most of it.
+WORTH=4*1024*1024          # less than this, or less than a quarter of the file, is not worth the work
+RESERVE=64*1024*1024       # what stays free on the phone besides the two copies SQLite may need meanwhile
+_rest_until=0.0            # after a failure: the next try, by time.monotonic
+_SHRINK=re.compile(r'(?:bitte |please )?(?:räume? (?:deine |die )?(?:datenbank|gedächtnisdatei) auf|(?:verkleiner[en]?|komprimier[en]?) (?:deine |die )?(?:datenbank|gedächtnisdatei)|(?:deine |die )?(?:datenbank|gedächtnisdatei) (?:aufräumen|verkleinern|komprimieren)|(?:compact|shrink|tidy(?: up)?|clean up) (?:your |the )?(?:database|memory file))')     # the same words stand in LocalMemoryRoute.java, so that an online chat never gets this wish
+
+def loose(core):
+    """(size of the database file, how much of it belongs to deleted data)"""
+    with closing(sqlite3.connect(core.DB.as_uri()+'?mode=ro',uri=True,timeout=0.25)) as c:
+        page,pages,free=(c.execute('PRAGMA '+name).fetchone()[0] for name in ('page_size','page_count','freelist_count'))
+    return page*pages,page*free
+
+def tidy(core,wanted=lambda:False,asked=False):
+    """Gives the room of deleted data back to the phone and returns how many bytes that were. SQLite writes the database anew and puts it in the place of the old one in one step:
+    after a power cut the file is the old one or the new one, never half of one. wanted: somebody needs her; the work ends at once and nothing has changed."""
+    global _rest_until
+    if not asked and time.monotonic()<_rest_until:return 0
+    try:
+        size,free=loose(core)
+        if free<(1 if asked else max(WORTH,size//4)):return 0
+        if shutil.disk_usage(core.DB.parent).free<2*size+RESERVE:
+            if asked:raise ValueError('Not enough free storage to make the database smaller.')
+            _rest_until=time.monotonic()+3600;return 0
+        if wanted():return 0
+        with closing(sqlite3.connect(core.DB,timeout=0.25,isolation_level=None)) as c:
+            c.execute('PRAGMA secure_delete=ON');c.set_progress_handler(lambda:int(wanted()),50);c.execute('VACUUM')
+        return max(0,size-core.DB.stat().st_size)
+    except (sqlite3.Error,OSError):
+        if asked:raise ValueError('The database is in use right now. Try again in a moment.') from None
+        if not wanted():_rest_until=time.monotonic()+3600          # not again every minute
+        return 0
+
+def shrink(core):
+    """The owner asked for it."""
+    german=native_english.language()=='de';before,_=loose(core);gone=tidy(core,asked=True)
+    mb=lambda n:f'{n/1048576:.1f} MB'.replace('.',',') if german else f'{n/1048576:.1f} MB'
+    if gone<104858:return answer(f'Meine Datenbank ist {mb(before)} groß. Darin ist nichts, was ich freigeben kann.' if german else f'My database is {mb(before)} in size. There is nothing in it that I can give back.')
+    return answer(f'Erledigt. Meine Datenbank ist jetzt {mb(before-gone)} groß, vorher waren es {mb(before)}. Es ist nichts verloren gegangen.' if german else f'Done. My database is now {mb(before-gone)} in size; it was {mb(before)}. Nothing was lost.')
+
+def patience(core):
+    """Seconds a check of the whole file may take: a large memory on a slow phone needs longer than a small one."""
+    return min(120.0,2.0+core.DB.stat().st_size/(20*1024*1024))
+
 def db_probe(core):
     """Read-only bounded SQLite integrity and encrypted-field authentication sample."""
     if core.DB.is_symlink() or not core.DB.is_file():return 'blocked','Vault database missing or not a regular file.'
@@ -55,7 +99,7 @@ def db_probe(core):
         if p.is_symlink() or not p.is_file() or p.stat().st_size!=32 or p.stat().st_mode & 0o077:return 'blocked','Vault key missing or invalid; never generate a replacement.'
         key=core.read_private_file(p,32)
         if not hmac.compare_digest(key,core.vault_key()):return 'blocked','Stored vault key differs from active key; do not overwrite data.'
-        deadline=time.monotonic()+2.0
+        deadline=time.monotonic()+patience(core)
         with closing(sqlite3.connect(core.DB.as_uri()+'?mode=ro',uri=True,timeout=0.25)) as c:
             c.execute('PRAGMA query_only=ON')
             c.set_progress_handler(lambda: int(time.monotonic()>deadline),1000)
@@ -98,7 +142,9 @@ def inspect(core):
         except Exception:vault='attention';vault_msg+=' Recorded response metadata unavailable.'
     priority='vault' if vault!='ok' else 'storage' if storage!='ok' else 'reasoning' if failed else sorted(counts,key=lambda k:(-counts[k],k))[0] if counts else 'none'
     state='blocked' if vault=='blocked' else 'attention' if priority!='none' else 'ok'
-    return {'vault':vault,'storage':storage,'state':state,'priority':priority,'sample':sample,'count':counts.get(priority,0),'lines':[vault_msg,storage_msg,f'Deterministic regression checks: {total-len(failed)}/{total} passed.'+(' Failed: '+', '.join(failed) if failed else ''),f'Recorded model-response sample: {sample}; '+(', '.join(f'{k}: {v}' for k,v in sorted(counts.items())) if counts else 'no classified failure signals.'),'Session research cache: '+str(len(lab._CACHE))+' item(s).']}
+    try:size,free=loose(core);room=f'Database file: {size/1048576:.1f} MiB, {free/1048576:.1f} MiB of it left by deleted data. It is given back while the phone is charging, or say: Compact your database.'
+    except (sqlite3.Error,OSError):room='Database file: size not measured.'
+    return {'vault':vault,'storage':storage,'state':state,'priority':priority,'sample':sample,'count':counts.get(priority,0),'lines':[vault_msg,storage_msg,room,f'Deterministic regression checks: {total-len(failed)}/{total} passed.'+(' Failed: '+', '.join(failed) if failed else ''),f'Recorded model-response sample: {sample}; '+(', '.join(f'{k}: {v}' for k,v in sorted(counts.items())) if counts else 'no classified failure signals.'),'Session research cache: '+str(len(lab._CACHE))+' item(s).']}
 
 def proposal(s):
     priority=s['priority']
@@ -170,6 +216,7 @@ def create_checkpoint(core):
 def command(core,text):
     if not isinstance(text,str):return None
     t=text.strip().casefold()
+    if _SHRINK.fullmatch(t.rstrip(' .!').replace('ae','ä')):return shrink(core)
     if t not in COMMANDS:return None
     if t=='run maintenance cycle':return audit(core,True)
     if t=='maintenance report':return audit(core,False)

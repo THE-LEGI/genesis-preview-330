@@ -369,6 +369,8 @@ GERMAN={
     'Backup not found.':'Sicherung nicht gefunden.',
     'Not enough free storage to restore safely.':'Zu wenig freier Speicher, um sicher wiederherzustellen.',
     'Not enough free storage for the copy.':'Zu wenig freier Speicher für die Kopie.',
+    'Not enough free storage to make the database smaller.':'Zu wenig freier Speicher, um die Datenbank zu verkleinern.',
+    'The database is in use right now. Try again in a moment.':'Die Datenbank wird gerade benutzt. Versuch es gleich noch einmal.',
     'There is no earlier data to go back to.':'Es gibt keine früheren Daten, zu denen ich zurück kann.',
     'This file is no copy of my memory.':'Diese Datei ist keine Kopie meines Gedächtnisses.',
     'The passphrase does not open this copy, or the file is damaged.':'Diese Passphrase öffnet die Kopie nicht, oder die Datei ist beschädigt.',

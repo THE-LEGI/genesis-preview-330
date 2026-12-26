@@ -705,12 +705,21 @@ def set_language(code):
     """The app tells the bridge which language it runs in, so that core messages match."""
     return native_english.set_language(code)
 
+_callers=set()         # Update 78: threads that wait for the bridge or are in it
+
+def _wanted():
+    """True when somebody waits while this thread does something that can wait."""
+    return any(ident!=threading.get_ident() for ident in list(_callers))
+
 def dispatch(command,payload='{}'):
     """Runs one command of the app and returns its answer as JSON."""
-    with _lock:
-        answer=_command(command,payload)
-        if any(key in answer for key in _TOOL_KEYS):_tool_request(payload,answer)
-        rest=_rest.pop(threading.get_ident(),None)
+    _callers.add(threading.get_ident())
+    try:
+        with _lock:
+            answer=_command(command,payload)
+            if any(key in answer for key in _TOOL_KEYS):_tool_request(payload,answer)
+            rest=_rest.pop(threading.get_ident(),None)
+    finally:_callers.discard(threading.get_ident())
     if rest is None:return answer
     # Update 78: sealing a copy and writing it to a card takes seconds and needs nothing of hers any more, so she can answer meanwhile.
     try:return json.dumps(rest())
@@ -1536,7 +1545,13 @@ def _command(command,payload):
                     return json.dumps(facts)
                 if command in _LIFE:
                     # Update 78: her own work, what she makes, her inner state and how she gets better. She asks for a step, the app does it, she takes the result.
-                    _auth();return json.dumps(_life().run(_core,command,data,_model_name(data)))
+                    _auth()
+                    # A quiet moment: the phone is charging, the window is not open and the owner has asked for nothing. After a large deletion the file gets smaller now.
+                    if command=='work_next' and data.get('plugged') is True and data.get('open') is not True and not data.get('message'):maintenance.tidy(_core,_wanted)
+                    return json.dumps(_life().run(_core,command,data,_model_name(data)))
+                if command=='tidy':
+                    # The same for an owner who has not switched on her own work: the hourly look of the app (BodyJob) asks for it, only while the phone is charging and Gen is not on the screen.
+                    _auth();return json.dumps({'freed':maintenance.tidy(_core,_wanted)})
                 if command=='self_page':
                     _auth();out=selfpage.page(_core);out['due']=selfpage.due(_core,research.study_state(_core)['log']);return json.dumps(out)
                 if command=='self_page_set':
