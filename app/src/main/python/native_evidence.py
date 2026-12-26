@@ -7,7 +7,9 @@ Small models make two mistakes with web pages again and again. Plain code finds 
 import re
 
 _WORD = re.compile(r"[^\W_][\w'’]*", re.U)
-_SENTENCE = re.compile(r'(?<=[.!?])["”“)]?\s+(?=[^\W\d_a-zäöüß]|["„“(\d])|\n+')
+# A full stop that ends no sentence: "z. B.", "J. F. Kennedy", "12. April", "Dr.", "ca.". Without this a date or a name was cut in half.
+NO_END = r'(?<![\s(.][A-Za-zÄÖÜäöü]\.)(?<![\s(]\d\.)(?<![\s(]\d\d\.)' + ''.join('(?<!' + re.escape(a) + ')' for a in 'bzw. ca. Dr. Mr. Mrs. Ms. St. Nr. No. vgl. Chr. geb. gest. sog. Prof. Mio. Mrd. approx. e.g. i.e. inkl. max. min. vs.'.split())
+_SENTENCE = re.compile(r'(?<=[.!?])' + NO_END + r'["”“)]?\s+(?=[^\W\d_a-zäöüß]|["„“(\d])|\n+')
 _CITE = re.compile(r'\[[\d,;\s–-]+\]')
 _GERMAN = set('wie was der die das den dem ist sind war waren welche welcher welches welchen wann wo wer wen hat haben im am von vom zum zur mit und oder viele viel lange hoch gross groß kostet gibt es ein eine einen einer eines für auf bei nach aus'.split())
 _COMMON = set('the and for how who what when where which why does did are was were has have had can could will would many much long high tall deep old large big far fast heavy with from into than that this these those there about year years last first of in on at to is it its a an do be by or '
@@ -24,9 +26,15 @@ _NOUN = re.compile(r'(?:ung|heit|keit|schaft|tion|tät|nis|zahl|größe|länge|h
                    r'gewicht|alter|fläche|akku|display|bildschirm|kamera|speicher|farbe|namen?|art|arten|teil|teile|grund|gründe|unterschied|ende|anfang|datum|uhrzeit|temperatur|grad|prozent|euro|dollar|geld|strom|energie|leistung|volumen|liter|geburtstag|hauptstadt|land|länder|welt|erde|deutschland|europa|bäume|räume|zimmer|stockwerke|etagen|sorten|werte?|maße|daten)$')
 
 
+# Words of both languages, and words that only English has: "Who was …?" and "When did he die?" are not German.
+_BOTH = {'was', 'war', 'die', 'am', 'hat', 'gross'}
+_ENGLISH = set('who what when where which whose why how the is are were does did do of at with from for and he she it they that this there you my your his'.split())
+
+
 def is_german(text):
     words = [w.lower() for w in _WORD.findall(str(text or ''))]
-    return sum(w in _GERMAN for w in words) * 4 >= max(4, len(words))
+    english = any(w in _ENGLISH for w in words)
+    return sum(w in _GERMAN and not (english and w in _BOTH) for w in words) * 4 >= max(4, len(words))
 
 
 def sentences(text):

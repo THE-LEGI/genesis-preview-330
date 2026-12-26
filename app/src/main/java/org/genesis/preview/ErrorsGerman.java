@@ -458,6 +458,7 @@ final class ErrorsGerman {
         m.put("Invalid job state.", "Ungültiger Stand des Auftrags.");
         m.put("Start a job with \"Job:\" and describe the goal.", "Beginne einen Auftrag mit „Auftrag:“ und beschreibe das Ziel.");
         m.put("Invalid pages.", "Ungültige Seiten.");
+        m.put("Invalid live data.", "Ungültige Live-Daten.");
         m.put("Invalid automatic voice question.", "Ungültige gesprochene Frage.");
         m.put("Automatic online chat is not authorized. Enable it in NEXUS.", "Der automatische Online-Chat ist nicht erlaubt. Schalte ihn in NEXUS ein.");
         m.put("Save an OpenAI connection first.", "Speichere zuerst eine Verbindung zu OpenAI.");
@@ -644,5 +645,18 @@ final class ErrorsGerman {
         m.put("There is nothing to change.", "Es gibt nichts zu ändern.");
         m.put("I found no code block. The code must stand between ``` and ```.", "Ich habe keinen Code gefunden. Der Code muss zwischen ``` und ``` stehen.");
         m.put("The answer repeats the example instead of solving the task.", "Die Antwort wiederholt das Beispiel, statt die Aufgabe zu lösen.");
+        // Update 78: books on the memory card
+        m.put("This page is not in the book.", "Diese Seite steht nicht in dem Buch.");
+        m.put("Invalid folder.", "Dieser Ordner ist ungültig.");
+        m.put("This book is not there any more.", "Dieses Buch ist nicht mehr da.");
+        m.put("This book cannot be read.", "Dieses Buch lässt sich nicht lesen.");
+        m.put("This book is damaged.", "Dieses Buch ist beschädigt. Lösche es und lade es neu.");
+        m.put("This book is packed in a way I do not know.", "Dieses Buch ist auf eine Art gepackt, die ich nicht kenne.");
+        m.put("A page in this book is too large.", "Eine Seite in diesem Buch ist zu groß.");
+        m.put("This book was closed.", "Dieses Buch wurde gerade geschlossen. Versuch es noch einmal.");
+        m.put("This file is not a book in the ZIM format.", "Diese Datei ist kein Buch im ZIM-Format.");
+        m.put("This book is not complete. Load it again.", "Dieses Buch ist nicht vollständig. Lade es noch einmal.");
+        m.put("I do not know the search index of this book.", "Das Suchverzeichnis dieses Buches kenne ich nicht.");
+        m.put("This search takes too long.", "Diese Suche dauert zu lange.");
     }
 }

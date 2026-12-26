@@ -6,6 +6,7 @@ from html import unescape
 import native_bags as bags
 import native_lab as lab
 import native_search as finder
+from native_evidence import NO_END
 
 CANCEL=threading.Event()
 _ARXIV_LAST=None
@@ -160,7 +161,7 @@ def figures(text):
     """All numbers of a text, comparable: 1,440 = 1.440 = 1440 and 3,5 = 3.5."""
     plain=re.sub(r"(?<=\d)[.,\s\u00a0\u202f'](?=\d{3}(?!\d))",'',str(text or ''))
     return {re.sub(r'\D','.',f) for f in _FIGURE.findall(plain)}
-_PIECE=re.compile(r'(?:(?<=[.!?])|(?<=[.!?]["“”)]))(?:\s*\[[\d,;\s–-]+\])*\s+(?=[^\W\d_a-zäöüß]|["„“(])')
+_PIECE=re.compile(r'(?:(?<=[.!?])|(?<=[.!?]["“”)]))'+NO_END+r'(?:\s*\[[\d,;\s–-]+\])*\s+(?=[^\W\d_a-zäöüß]|["„“(])')
 def pieces(line):
     """(bullet or number at the start, the sentences of one line). Lines that only say what is open or answered have none."""
     if _OPEN.match(line) or _ANSWERED.match(line):return line,[]
@@ -373,13 +374,14 @@ def web_text(summary,used,sources,excerpts,german=False,task=False,limit=15500):
     """The chat answer after a web search: her answer and the pages it rests on. Without a model: the best passage of each page."""
     if summary:
         cited=[s for s in sources if s[0] in used] or sources
-        other=[s for s in sources if s not in cited]
+        named={s[2].split('#')[0] for s in cited};other=[s for s in sources if s not in cited and s[2].split('#')[0] not in named]      # Update 78: chapters of one page of a book
         text=summary.strip()+'\n\n'+('Quellen:' if german else 'Sources:')+'\n'+'\n'.join(f'[{n}] {t}\n{u}' for n,t,u in cited)
         if other:text+='\n\n'+('Auch gelesen:' if german else 'Also read:')+'\n'+'\n'.join(f'{t}\n{u}' for _,t,u in other)
         return text[:limit]
-    head=(('Ich habe '+str(len(sources))+(' Seite' if len(sources)==1 else ' Seiten')+' gelesen. Eine Zusammenfassung konnte ich diesmal nicht schreiben, deshalb zeige ich dir die passendsten Stellen:')
+    read=len({s[2].split('#')[0] for s in sources})
+    head=(('Ich habe '+str(read)+(' Seite' if read==1 else ' Seiten')+' gelesen. Eine Zusammenfassung konnte ich diesmal nicht schreiben, deshalb zeige ich dir die passendsten Stellen:')
           if german else
-          ('I read '+str(len(sources))+(' page' if len(sources)==1 else ' pages')+'. I could not write a summary this time, so here are the best matching passages:'))
+          ('I read '+str(read)+(' page' if read==1 else ' pages')+'. I could not write a summary this time, so here are the best matching passages:'))
     return (head+'\n\n'+'\n\n'.join(f'[{n}] {t}\n{u}\n{excerpts.get(str(n),"")}…' for n,t,u in sources))[:limit]
 
 _TASK_PREFIX=re.compile(r'^\s*(?:task|aufgabe|auftrag|self-study|selbststudium)\s*[:：]\s*',re.I)
@@ -567,13 +569,14 @@ def retry_queries(core,goal,tried):
         if len(out)==2:break
     return out
 
+_SENTENCES=re.compile(r'(?<=[.!?])'+NO_END+r'\s+(?=[^\W\d_]|\d)|\n+')
 KEY_FACT_HEAD='Key fact from a task report (written by the local model from web pages; not independently verified)'
 _LOOSE=re.compile(r"(?i)(?:er|sie|he|she|they|its|their|dabei|dort|damit|dadurch|seine?|ihre?)\s+(?-i:[a-zäöü])|(?:it|this|these|those|dies|diese[rs]?)\s+(?:is|are|was|were|has|have|had|can|will|ist|sind|war|waren|hat|haben|kann|wird)\b(?!.{0,40}\b(?:that|to|dass|zu)\b)")
 def key_facts(summary,task,sources,limit=5):
     """The statements of a report that name a page, as single notes: at most five, the ones with figures first."""
     by={n:(t,u) for n,t,u in sources};found=[]
     text=re.sub(r'(?m)^\s*(?:[-*•]|\d{1,2}[.)])\s+','',str(summary or ''))
-    for i,sent in enumerate(re.split(r'(?<=[.!?])\s+(?=[^\W\d_]|\d)|\n+',text)):
+    for i,sent in enumerate(_SENTENCES.split(text)):
         m=_CITATION.search(sent)
         if not m or _OPEN.match(sent):continue
         plain=re.sub(r'\s+([.,;:!?])',r'\1',' '.join(_CITATION.sub('',sent).replace('**','').split())).strip(' -–:')

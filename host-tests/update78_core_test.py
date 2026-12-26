@@ -469,7 +469,7 @@ def german_wordings(folder):
  raised={}
  for p in sorted((ROOT/'app/src/main/python').glob('native_*.py')):
   for node in ast.walk(ast.parse(p.read_text(encoding='utf-8'))):
-   if isinstance(node,ast.Raise) and isinstance(node.exc,ast.Call) and getattr(node.exc.func,'id','')=='ValueError' and node.exc.args and isinstance(node.exc.args[0],ast.Constant) and isinstance(node.exc.args[0].value,str):raised[node.exc.args[0].value]=p.name
+   if isinstance(node,ast.Raise) and isinstance(node.exc,ast.Call) and (getattr(node.exc.func,'id','') or getattr(node.exc.func,'attr','')) in ('ValueError','Broken') and node.exc.args and isinstance(node.exc.args[0],ast.Constant) and isinstance(node.exc.args[0].value,str):raised[node.exc.args[0].value]=p.name
  english={t:f for t,f in raised.items() if t not in E.TEXT and not re.search('[äöüß]|Erinnerung',t)}
  missing=[(t,f) for t,f in english.items() if t not in E.GERMAN or t not in J];ok(len(english)>300 and not missing,'all %d of them; missing (add to native_english.GERMAN and ErrorsGerman.java): %s'%(len(english),missing))
 
