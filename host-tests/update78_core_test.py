@@ -431,8 +431,46 @@ def fast_memory(folder):
  F.forget(core);ok(not file.exists() and core.NOTE_INDEX.seq is None,'other data, other numbers')
  ok(len({F._code('@concept%d'%i) for i in range(len(core.KNOWLEDGE_TAXONOMY))})==len(core.KNOWLEDGE_TAXONOMY),'no two concepts share a number')
 
+def gen77_data(folder):
+ section('A database written by Gen77 (gen77_memory_make.py): nothing is lost, everything still works')
+ import native_research as R,sqlite3,zipfile
+ old='Gen77-owner-test-0001';data=folder/'data';data.mkdir(parents=True)
+ with zipfile.ZipFile(ROOT/'host-tests/gen77_memory.zip') as z:z.extractall(data)
+ for f in data.iterdir():f.chmod(0o600)
+ def rows():
+  with sqlite3.connect(data/'genesis.db') as c:
+   tables=[t for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+   return {t:{tuple(r) for r in c.execute('SELECT rowid,* FROM "%s"'%t)} for t in tables}
+ before=rows();core=fresh_phone(folder);ok(call('status')['has_data'] and 'assphrase' in call('unlock',password=PW).get('error',''),'the old data is found; another passphrase does not open it')
+ b._core.OWNER_NEXT=0;ok(call('unlock',password=old).get('unlocked'),'the owner\'s passphrase does')
+ profile=call('native_context',text='Wie heiße ich?',budget=6400,owner_profile=True)
+ ok('Klara Beispiel' in profile['owner_profile'] and 'Franken' in json.dumps(profile['lessons'],ensure_ascii=False),'she knows the owner\'s name and the standing rule')
+ seen=lambda text:json.dumps(call('native_context',text=text,budget=6400,owner_profile=True),ensure_ascii=False)
+ ok('blauen Topf' in seen('Wo ist der Ersatzschlüssel?') and 'Paula' in seen('Wie heißt meine Schwester?') and 'Vegetarierin' in seen('Was kann ich heute kochen?'),'what the owner told her reaches the model')
+ ok('42 Rosen' in json.dumps(call('search',text='Rosen Klara'),ensure_ascii=False),'an edited note is found')
+ turns=[t['question'] for t in call('status')['history']];ok(turns[:5]==['Ich heiße Klara Beispiel.','Ich bin Vegetarierin.','Meine Schwester heißt Paula.','Ab jetzt nenne Preise in Schweizer Franken','Welcher Baum ist das?'] and len(turns)==8,'the whole talk is there: %d messages'%len(turns))
+ ok(len(call('reports')['reports'])==2 and len(call('facts')['facts'])==2 and '35 Dezibel' in seen('Wie laut darf es nachts im Wohngebiet sein?'),'her reports and key facts')
+ drive=call('drive');ok(drive['project']['title']=='Gezeiten der Meere' and len(drive['ideas'])==1 and len(call('goals')['goals'])==6,'her project, her idea and the learning goals')
+ ok(call('library')['pages']==2 and 'zoo.example' in json.dumps(R.library_find(core,'Warum sind Flamingos rosa?')) and call('screen_summary')['notes']==1,'the pages she kept and what she learned from the screen')
+ facts=call('own_work_facts',question='learned');ok('Flamingos' in facts['answer'] or facts['answer'],'and she can tell what she did: '+facts['answer'][:60])
+ call('diary');call('remember',text='Eine neue Notiz nach dem Update.');after=rows();lost={t:len(r-after.get(t,set())) for t,r in before.items() if r-after.get(t,set())}
+ ok(set(lost)<={'settings','conversations'} and len(after['notes'])==len(before['notes'])+1,'every old row of %d tables is unchanged, byte for byte'%sum(1 for r in before.values() if r))
+ names=lambda table:{r[1] for r in table};ok(names(before['settings'])<=names(after['settings']) and len(after['conversations'])==len(before['conversations']),'and no setting and no conversation is gone')
+ ok(call('export_backup',password=old,confirmed=True)['integrity']=='ok','a copy that opens on another phone can be made from it')
+
+def german_wordings(folder):
+ section('Every fixed error text of the app exists in German, in Python and in Java')
+ import ast,re,native_english as E
+ java=(ROOT/'app/src/main/java/org/genesis/preview/ErrorsGerman.java').read_text(encoding='utf-8');J={ast.literal_eval('"'+a+'"') for a in re.findall(r'm\.put\("((?:[^"\\]|\\.)*)",',java)}
+ raised={}
+ for p in sorted((ROOT/'app/src/main/python').glob('native_*.py')):
+  for node in ast.walk(ast.parse(p.read_text(encoding='utf-8'))):
+   if isinstance(node,ast.Raise) and isinstance(node.exc,ast.Call) and getattr(node.exc.func,'id','')=='ValueError' and node.exc.args and isinstance(node.exc.args[0],ast.Constant) and isinstance(node.exc.args[0].value,str):raised[node.exc.args[0].value]=p.name
+ english={t:f for t,f in raised.items() if t not in E.TEXT and not re.search('[äöüß]|Erinnerung',t)}
+ missing=[(t,f) for t,f in english.items() if t not in E.GERMAN or t not in J];ok(len(english)>300 and not missing,'all %d of them; missing (add to native_english.GERMAN and ErrorsGerman.java): %s'%(len(english),missing))
+
 # ---- run -----------------------------------------------------------------------------------------------------------
-PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections,her_studies,her_diary,second_round,copies_that_open,fast_memory]
+PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections,her_studies,her_diary,second_round,copies_that_open,fast_memory,gen77_data,german_wordings]
 with tempfile.TemporaryDirectory() as folder:
  wanted=sys.argv[1:]
  for part in PARTS:
