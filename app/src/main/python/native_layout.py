@@ -1263,7 +1263,7 @@ def _grow(units, k, used):
     size = row[0].size
     take, last = [k], row
     left, right = row[0].x0, row[-1].x1
-    free = [(a.x1, b.x0) for a, b in zip(row, row[1:])]
+    free, steps = [(a.x1, b.x0) for a, b in zip(row, row[1:])], []
     alone = 0
     for j in range(k + 1, len(units)):
         r = units[j]
@@ -1276,7 +1276,7 @@ def _grow(units, k, used):
             break
         now = _keep(free, r, size)
         if len(r) >= 2:
-            if not now:
+            if not now or _anew(r, last, d, steps):
                 break
             free = now
             left, right = min(left, r[0].x0), max(right, r[-1].x1)
@@ -1286,11 +1286,17 @@ def _grow(units, k, used):
             if len(now) < len(free) and r[0].x1 - r[0].x0 > 0.6 * (right - left) or alone > 12:
                 break
         take.append(j)
+        steps.append(d)
         last = r
     while take and len(units[take[-1]]) < 2 and not _belongs(units, take):
         take.pop()
     # lines of a cell that begins above the first full row
     return take
+
+
+def _anew(row, above, step, steps):
+    """Does another table begin here? The names of its columns stand in bold letters below a larger gap: "Service | Price" right under a table of days."""
+    return bool(steps) and step > 1.25 * sorted(steps)[len(steps) // 2] and all(s.bold for s in row) and not any(s.bold for s in above) and not any(c.isdigit() for s in row for c in s.text)
 
 
 def _belongs(units, take):
@@ -1861,7 +1867,7 @@ def settle(pages):
     found = []
     for page in pages:
         for i, p in enumerate(page):
-            if p['k'] in 'pl' and _heading(p, page, i, body, heavy) or p['k'] == 'i' and _numbered_heading(p, page, i, body, heavy):
+            if 's' in p and (p['k'] in 'pl' and _heading(p, page, i, body, heavy) or p['k'] == 'i' and _numbered_heading(p, page, i, body, heavy)):      # what her eyes read, and other kinds of files, name their headings themselves
                 found.append(p)
     # the sizes of the headings, from the largest down, as levels
     steps = []
@@ -1882,29 +1888,31 @@ def settle(pages):
         p['t'] = p['t'].replace('\n', ' ')
     for a, b in zip(pages, pages[1:]):
         up, down = next((p for p in reversed(a) if p['k'] != 'e'), None), next((p for p in b if p['k'] != 'e'), None)
-        if up and down and (up['k'] == down['k'] == 't' and len(up['r'][0]) == len(down['r'][0]) and abs(up['x'][0] - down['x'][0]) + abs(up['x'][2] - down['x'][2]) < 120
+        if up and down and (up['k'] == down['k'] == 't' and 'x' in up and 'x' in down and len(up['r'][0]) == len(down['r'][0]) and abs(up['x'][0] - down['x'][0]) + abs(up['x'][2] - down['x'][2]) < 120
                             or up['k'] in 'pi' and down['k'] == 'p' and up['t'][-1:] not in '.!?:;"“”»)' and (down['t'][:1].islower() or up['t'][-1:] in '-\u00ad,')):
             down['c'] = 1           # goes on from the page before
     return pages
 
 
 def _late_edges(pages):
-    """A page with only few lines cannot tell what its running head is: the other pages can."""
+    """A page with only few lines cannot tell what its running head is: the other pages can. Pages her eyes have read know no places, there the first and the last lines are looked at."""
     known = {}
     for page in pages:
         for p in page:
             if p['k'] == 'e' and p['w'] != 'side':
                 for line in p['t'].split('\n'):
                     for t in line.split('  ') + [line]:
-                        known.setdefault((p['w'], _shape(t)), []).append(p['x'])
+                        known.setdefault((p['w'], _shape(t)), []).append(p.get('x'))
     if not known:
         return
     for page in pages:
-        for p in page:
-            if p['k'] in 'pl' and '\n' not in p['t'] and p.get('n', 1) == 1 and (p['x'][3] < 170 or p['x'][1] > 840):
-                w = 'top' if p['x'][3] < 170 else 'low'
-                if any(x[1] - 12 <= p['x'][1] and p['x'][3] <= x[3] + 12 for x in known.get((w, _shape(p['t'])), ())):
-                    p['k'], p['w'], p['q'] = 'e', w, 9
+        for i, p in enumerate(page):
+            if p['k'] not in 'pl' or '\n' in p['t'] or p.get('n', 1) != 1:
+                continue
+            x = p.get('x')
+            w = ('top' if x[3] < 170 else 'low' if x[1] > 840 else '') if x else 'top' if i < 2 < len(page) else 'low' if len(page) > 2 and i >= len(page) - 2 else ''
+            if w and any(not x or not o or o[1] - 12 <= x[1] and x[3] <= o[3] + 12 for o in known.get((w, _shape(p['t'])), ())):
+                p['k'], p['w'], p['q'] = 'e', w, 9
 
 
 def _numbered_heading(p, page, i, body, heavy):

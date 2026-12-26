@@ -659,6 +659,9 @@ final class ErrorsGerman {
         m.put("I cannot read this kind of file.", "Diese Art von Datei kann ich nicht lesen.");
         m.put("There is no text in this file.", "In dieser Datei steht kein Text.");
         m.put("This is a file of an old Office program. Save it as a new file (.docx, .xlsx, .pptx) or as PDF, then I can read it.", "Das ist eine Datei aus einem alten Office-Programm. Speichere sie als neue Datei (.docx, .xlsx, .pptx) oder als PDF, dann kann ich sie lesen.");
+        m.put("I found nothing in this document that is worth remembering.", "Ich habe in diesem Dokument nichts gefunden, das man sich merken sollte.");
+        m.put("The maker of this file does not allow copying it.", "Wer diese Datei gemacht hat, erlaubt das Kopieren nicht.");
+        m.put("There is no table in this document.", "In diesem Dokument ist keine Tabelle.");
         // Update 78: books on the memory card
         m.put("This page is not in the book.", "Diese Seite steht nicht in dem Buch.");
         m.put("Invalid folder.", "Dieser Ordner ist ungültig.");
