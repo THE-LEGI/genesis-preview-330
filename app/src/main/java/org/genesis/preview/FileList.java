@@ -50,8 +50,8 @@ final class FileList extends LinearLayout {
         Extra(String text, boolean head, Runnable act) { this.text = text; this.head = head; this.act = act; }
     }
 
-    private final Activity a; private final Viewer.Host h; private final Motion.Look look; private final String[] names, none; private final Rows rows; private final Words words;
-    private List<List<Object>> all = new ArrayList<>(); private final List<Object> seen = new ArrayList<>(); private final List<Integer> places = new ArrayList<>(); private final int[] first, top;
+    private final Activity a; private final Viewer.Host h; private final Motion.Look look; private String[] names, none; private final Rows rows; private final Words words;
+    private List<List<Object>> all = new ArrayList<>(); private final List<Object> seen = new ArrayList<>(); private final List<Integer> places = new ArrayList<>(); private int[] first, top;
     private final FrameLayout choices; private PillTabs tabs; private String counted; private final SkeletonFrame frame; private final ListView list; private final SearchExpand search;
     private final Set<AtomicBoolean> live = new HashSet<>(); private int kind; private boolean chosen, loaded; private String query = "";
 
@@ -72,6 +72,8 @@ final class FileList extends LinearLayout {
         count(false);
     }
 
+    /** One more kind that is only offered when there is something of it. To be called before {@link #show}. */
+    void more(String name, String nothing) { int n = names.length + 1; names = java.util.Arrays.copyOf(names, n); none = java.util.Arrays.copyOf(none, n); first = java.util.Arrays.copyOf(first, n); top = java.util.Arrays.copyOf(top, n); names[n - 1] = name; none[n - 1] = nothing; }
     /** The files are known now, or they have changed. */
     void show(List<List<Object>> lists) {
         all = lists; int many = 0; for (int k = 0; k < names.length; k++) many += files(k); if (many < MANY && search.isOpen()) search.open(false); search.setVisibility(many >= MANY ? VISIBLE : GONE);
@@ -142,8 +144,8 @@ final class FileList extends LinearLayout {
             under = new TextView(a); under.setText(below); under.setTextSize(12.5f); under.setTextColor(h.secondary()); under.setSingleLine(true); under.setEllipsize(TextUtils.TruncateAt.END); under.setPadding(0, h.dp(2), 0, 0); texts.addView(under);
             addView(texts, new LayoutParams(0, -2, 1f));
         }
-        /** The square shows a picture of the file; the soft light stands there until it has come. */
-        ImageView picture(boolean waits) { ImageView v = new ImageView(getContext()); v.setScaleType(ImageView.ScaleType.CENTER_CROP); v.setBackgroundColor(look.raised); if (waits) Shimmer.wait(v, look, 0); square.addView(v, new FrameLayout.LayoutParams(-1, -1)); return v; }
+        /** The square shows a picture of the file; the soft light stands there until it has come. "dark": a white sign lies on it, which must be seen without a picture, too. */
+        ImageView picture(boolean waits, boolean dark) { ImageView v = new ImageView(getContext()); Motion.Look l = dark ? Motion.Look.DARK : look; v.setScaleType(ImageView.ScaleType.CENTER_CROP); v.setBackgroundColor(MotionMath.mixColor(l.surface, l.light ? 0xFF000000 : 0xFFFFFFFF, l.light ? 0.09f : 0.1f)); if (waits) Shimmer.wait(v, l, 0); square.addView(v, new FrameLayout.LayoutParams(-1, -1)); return v; }
         /** A small sign in the square: alone on its own ground, or on top of the picture. */
         TextView sign(String text, float size, int color, int ground) { TextView v = new GenKey((Activity) getContext()); v.setText(text); v.setTextSize(size); v.setTextColor(color); v.setGravity(Gravity.CENTER); if (ground != 0) v.setBackgroundColor(ground); else v.setShadowLayer(4f, 0f, 0f, Color.BLACK); square.addView(v, new FrameLayout.LayoutParams(-1, -1)); return v; }
     }

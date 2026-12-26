@@ -21,7 +21,7 @@ ok(not left,'every notification with a fixed icon carries her mark: '+str(left))
 VIEW=src('Viewer.java');JAVA=src('MainActivity.java')
 ok('static void progress(Context c,String line,int value){' in WORK and '.setProgress(permille>=0?1000:0,Math.max(0,permille),false)' in WORK and 'now-progressShown<700' in WORK,'the notification can show a loading bar and is not flooded with updates')
 ok('WorkService.progress(getApplicationContext(),Lang.t("Downloading ","Lade ")+e.label' in JAVA and 'WorkService.progress(getApplicationContext(),Lang.t("Moving data to the memory card"' in JAVA and 'WorkService.progress(a.getApplicationContext(), Lang.t("Downloading a file", "Lade eine Datei")' in VIEW,'model downloads, file downloads and moving data feed the bar')
-ok('bar.setIndeterminate(false); WorkService.progress(a.getApplicationContext(), "", -1);' in VIEW and 'note="";permille=-1;' in WORK,'the bar goes away when the download is over')
+ok('WORK.remove(this); WorkService.progress(a.getApplicationContext(), "", -1);' in VIEW and 'note="";permille=-1;' in WORK,'the bar goes away when the download is over')
 ok('"Downloading a file"' in VIEW and 'fileName' not in WORK,'the notification names no file of a website')
 import struct,hashlib
 def png(path):

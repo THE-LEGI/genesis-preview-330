@@ -84,7 +84,7 @@ final class Viewer {
     private static boolean closing;
     /** Update 78: goes up when everything is closed at once. Android tells a window later that it was closed; what it then wanted to open must not come up over the lock. */
     private static int era;
-    static void closeAll() { era++; whenEmpty = null; whenHome = null; closing = true; try { for (Dialog d : new ArrayList<>(OPEN)) try { d.dismiss(); } catch (RuntimeException ignored) {} OPEN.clear(); } finally { closing = false; } }
+    static void closeAll() { era++; whenEmpty = null; whenHome = null; closing = true; try { for (Dialog d : new ArrayList<>(OPEN)) try { d.dismiss(); } catch (RuntimeException ignored) {} OPEN.clear(); WORK.removeIf(w -> w instanceof Visitor); } finally { closing = false; } }
     private static boolean gone(Activity a) { return closing || a == null || a.isFinishing() || a.isDestroyed(); }
     /** Update 42: when Android takes the browser engine's process (usually for memory), only the browser windows close. Without this the whole app would be closed. */
     private static class Guard extends WebViewClient {
@@ -130,7 +130,7 @@ final class Viewer {
         // Update 71: the keys show drawn signs instead of symbol characters and emoji; a key with a word stands on a soft rounded field.
         GenKey v = new GenKey(a); v.setText(text); v.setTextSize(15); v.setTextColor(color); v.setGravity(Gravity.CENTER);
         v.setMinWidth(h.dp(48)); v.setMinHeight(h.dp(48)); v.setPadding(h.dp(12), 0, h.dp(12), 0); v.setFocusable(true);
-        if (v.getText().length() > 0) { v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); android.graphics.drawable.GradientDrawable field = new android.graphics.drawable.GradientDrawable(); field.setCornerRadius(h.dp(22)); field.setColor((color & 0x00FFFFFF) | 0x1F000000); field.setStroke(Math.max(1, h.dp(1)), (color & 0x00FFFFFF) | 0x33000000); v.setBackground(new android.graphics.drawable.InsetDrawable(field, h.dp(4), h.dp(7), h.dp(4), h.dp(7))); }
+        if (v.getText().length() > 0) { v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); android.graphics.drawable.GradientDrawable field = new android.graphics.drawable.GradientDrawable(); field.setCornerRadius(h.dp(22)); field.setColor((color & 0x00FFFFFF) | 0x1F000000); field.setStroke(Math.max(1, h.dp(1)), (color & 0x00FFFFFF) | 0x33000000); v.setBackground(new android.graphics.drawable.InsetDrawable(field, h.dp(4), h.dp(7), h.dp(4), h.dp(7))); v.setPadding(h.dp(15), 0, h.dp(15), 0); }      // after the field, because the field brings its own edge and takes the place of what was set before
         return v;
     }
 
@@ -371,7 +371,7 @@ final class Viewer {
             look = look(h); LinearLayout head = new LinearLayout(a); head.setOrientation(LinearLayout.VERTICAL); head.setPadding(h.dp(16), h.dp(8), h.dp(8), h.dp(8));
             TextView title = new TextView(a); title.setText(heading); title.setTextSize(16); title.setTextColor(h.text()); title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)); title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.END); head.addView(title);
             now = new TextView(a); now.setTextSize(12); now.setTextColor(h.secondary()); now.setSingleLine(true); now.setEllipsize(TextUtils.TruncateAt.MIDDLE); now.setPadding(0, h.dp(2), 0, 0); head.addView(now);
-            TextView stop = chip(a, h, Lang.t("Stop", "Stoppen"), Face.COLOR[Face.SAD]);
+            TextView stop = chip(a, h, Lang.t("Stop", "Stoppen"), look.light ? 0xFF9A4B00 : Face.COLOR[Face.SAD]);
             bar.addView(head, new LinearLayout.LayoutParams(0, -2, 1f)); bar.addView(stop); root.addView(bar);
             far = new LoadLine(a, h.accent(), look.raised); far.setVisibility(View.GONE); root.addView(far, new LinearLayout.LayoutParams(-1, h.dp(3)));
             // Update 78: what she has read stands there as cards; the page she is reading shows its shape until its card uncovers.
@@ -439,10 +439,12 @@ final class Viewer {
         }
         /** How many of a known number are done. */
         void part(int done, int total) { far.setVisibility(View.VISIBLE); if (far.shown() == 0f && done == 0) far.begin(); else far.to(done / (float) Math.max(1, total)); }
-        void finish() { finished = true; if (!closed) dialog.dismiss(); }
+        /** Android reports a closed window a moment later; what comes next must already see that she is not working any more. */
+        void finish() { finished = true; WORK.remove(this); if (!closed) dialog.dismiss(); }
         /** Loads one page, lets it settle, runs the script; `then` gets the script's value, or null when the page did not load in time. */
         void visit(final String url, final String js, final int settle, final android.webkit.ValueCallback<String> then) {
             if (closed) return; ensureWeb(); if (web == null) { then.onReceiveValue(null); return; }
+            waits();
             final int mine = ++token; final boolean[] done = {false}; final Runnable[] eval = new Runnable[1];
             now.setText(url.replaceFirst("^https://", ""));
             final Runnable fail = () -> { if (closed || mine != token || done[0]) return; done[0] = true; pageFinished = null; pageFailed = null; try { web.stopLoading(); } catch (RuntimeException ignored) {} then.onReceiveValue(null); };
@@ -518,7 +520,7 @@ final class Viewer {
         final FileList.Rows rows = (kind, item, place, away) -> {
             final Kept f = (Kept) item; FileList.Line row = new FileList.Line(a, h, f.name, size(f.size) + (f.ms > 0 ? " · " + clock((int) f.ms) : "") + " · " + f.place);
             if (kind <= 1) {
-                final String key = String.valueOf(f.uri); android.graphics.Bitmap have = thumbs.get(key); final android.widget.ImageView small = row.picture(have == null); if (kind == 0) row.sign("▶", 16, Color.WHITE, 0);
+                final String key = String.valueOf(f.uri); android.graphics.Bitmap have = thumbs.get(key); final android.widget.ImageView small = row.picture(have == null, kind == 0); if (kind == 0) row.sign("▶", 16, Color.WHITE, 0);
                 if (have != null) small.setImageBitmap(have);
                 else try { pool.execute(() -> {
                     if (away.get()) return; android.graphics.Bitmap b = null; try { b = small(a, f, h.dp(FileList.SIZE)); } catch (Exception | OutOfMemoryError ignored) {}
@@ -544,18 +546,14 @@ final class Viewer {
         };
         final FileList.Words words = item -> ((Kept) item).name + " " + ((Kept) item).place;
         final LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(h.background());
-        // Update 78: documents only get their own place when there are some.
-        final java.util.function.IntConsumer build = kinds -> {
-            String[] names = {Lang.t("Videos", "Videos"), Lang.t("Pictures", "Bilder"), Lang.t("Audio", "Audio"), Lang.t("Documents", "Dokumente")}, none = {nothing, nothing, nothing, nothing};
-            if (close.getParent() != null) ((ViewGroup) close.getParent()).removeView(close); root.removeAllViews();
-            files[0] = new FileList(a, h, Lang.t("My files", "Meine Dateien"), close, java.util.Arrays.copyOf(names, kinds), java.util.Arrays.copyOf(none, kinds), rows, words); root.addView(files[0], new LinearLayout.LayoutParams(-1, 0, 1f));
-        };
-        build.accept(3); final Dialog dialog = fullScreen(a, root, h.background()); close.setOnClickListener(v -> dialog.dismiss());
+        files[0] = new FileList(a, h, Lang.t("My files", "Meine Dateien"), close, new String[]{Lang.t("Videos", "Videos"), Lang.t("Pictures", "Bilder"), Lang.t("Audio", "Audio")}, new String[]{nothing, nothing, nothing}, rows, words); root.addView(files[0], new LinearLayout.LayoutParams(-1, 0, 1f));
+        final Dialog dialog = fullScreen(a, root, h.background()); close.setOnClickListener(v -> dialog.dismiss());
         dialog.setOnDismissListener(d -> { OPEN.remove(dialog); files[0].close(); pool.shutdownNow(); });
         dialog.show();
         new Thread(() -> {
             final List<List<Object>> fresh = new ArrayList<>(); for (int k = 0; k < 4; k++) fresh.add(saved(a, k));
-            ui.post(() -> { if (!dialog.isShowing()) return; if (fresh.get(3).isEmpty()) fresh.remove(3); else build.accept(4); lists.addAll(fresh); files[0].show(lists); });
+            ui.post(() -> { if (!dialog.isShowing()) return; if (fresh.get(3).isEmpty()) fresh.remove(3); else files[0].more(Lang.t("Documents", "Dokumente"), nothing);      // Update 78: documents only get their own place when there are some
+                lists.addAll(fresh); files[0].show(lists); });
         }, "genesis-my-files").start();
     }
 
@@ -649,7 +647,7 @@ final class Viewer {
     }
 
     interface Collected { void done(JSONArray pages, boolean stopped); }
-    static final String[] SEARCH_SITES = {"https://html.duckduckgo.com/html/?q=", "https://www.mojeek.com/search?q="};
+    static final String[] SEARCH_SITES = {"https://html.duckduckgo.com/html/?q=", "https://www.mojeek.com/search?q=", "https://www.bing.com/search?q="};
     /** Update 74: she reads up to 14 pages in one run (before: 6) and twice as much of each; the best six go into the answer. */
     static final int MAX_PAGES = 14, PAGE_TEXT = 12000;
 
@@ -741,7 +739,7 @@ final class Viewer {
         v.onStopped = show;
         next[0] = () -> {
             index[0]++; v.part(Math.min(index[0], total), total);
-            if (index[0] >= total) { v.finish(); show.run(); if (got[0] > 0) say(a, got[0] + Lang.t(" full pictures found", " volle Bilder gefunden")); return; }
+            if (index[0] >= total) { v.finish(); show.run(); if (got[0] > 0) say(a, got[0] == 1 ? Lang.t("1 full picture found", "1 volles Bild gefunden") : got[0] + Lang.t(" full pictures found", " volle Bilder gefunden")); return; }
             final JSONObject p = previews.get(index[0]); final String target = p.optString("p");
             if (!visited.add(target)) { done[0] = index[0] + 1; next[0].run(); return; }
             v.visit(target, js, 1100, value -> {
@@ -792,7 +790,7 @@ final class Viewer {
     private static void fullPicture(final Activity a, final Host h, final JSONObject item, final String target, final String preview, final android.webkit.ValueCallback<String> then) {
         String known = item.optString("f"); if (allowed(known)) { then.onReceiveValue(known); return; }
         final String js; try { js = script(a, "main", ""); } catch (Exception e) { then.onReceiveValue(preview); return; }
-        final Visitor v = new Visitor(a, h, Lang.t("Getting the full picture", "Hole das volle Bild"));
+        final Visitor v = new Visitor(a, h, Lang.t("Getting the full picture", "Hole das volle Bild")); v.onStopped = h::idle;
         v.visit(target, js, 1100, value -> {
             String u = ""; try { if (value != null) u = object(value).optString("u"); } catch (Exception ignored) {}
             v.finish(); h.idle(); if (gone(a)) return; android.graphics.Bitmap small = SMALL.get(preview); if (small != null && !u.isEmpty()) SMALL.put(u, small);
@@ -1000,7 +998,7 @@ final class Viewer {
         final Dialog[] dialog = new Dialog[1]; final List<List<Object>> shownIn = new ArrayList<>(); for (List<JSONObject> l : lists) shownIn.add(new ArrayList<Object>(l));
         final List<JSONObject> previews = new ArrayList<>(), rest = new ArrayList<>();
         for (int k = 0; k < 3; k++) for (JSONObject o : lists.get(k)) { if (k == 1 && allowed(o.optString("p"))) previews.add(o); else rest.add(o); }
-        if (!previews.isEmpty()) shownIn.get(1).add(0, new FileList.Extra(Lang.t("⤓  Collect the full pictures of ", "⤓  Volle Bilder sammeln für ") + Math.min(previews.size(), 40) + Lang.t(" previews", " Vorschauen"), false, () -> { dialog[0].dismiss(); collectFull(a, h, previews, rest, agent, page); }));
+        if (!previews.isEmpty()) shownIn.get(1).add(0, new FileList.Extra(previews.size() == 1 ? Lang.t("⤓  Get the full picture of 1 preview", "⤓  Volles Bild für 1 Vorschau holen") : Lang.t("⤓  Collect the full pictures of ", "⤓  Volle Bilder sammeln für ") + Math.min(previews.size(), 40) + Lang.t(" previews", " Vorschauen"), false, () -> { dialog[0].dismiss(); collectFull(a, h, previews, rest, agent, page); }));
         final String[] none = {Lang.t("This page offers no video as a file. A video that only plays inside the page can be watched in the browser view, but not saved.", "Diese Seite bietet kein Video als Datei an. Ein Video, das nur in der Seite läuft, kannst du in der Browseransicht ansehen, aber nicht speichern."),
             Lang.t("No pictures found on this page.", "Keine Bilder auf dieser Seite gefunden."), Lang.t("No sound files found on this page.", "Keine Tondateien auf dieser Seite gefunden.")};
         if (!lists.get(0).isEmpty()) {
@@ -1025,10 +1023,10 @@ final class Viewer {
             final FileList.Line row = new FileList.Line(a, h, shown, (i + 1) + " · " + (thumbnail ? Lang.t("tap for the full picture", "tippen für das volle Bild") : size + (label.isEmpty() ? PictureSaver.site(u) : file))); final TextView sub = row.under;
             // Update 51: a square in front of each row; for a picture it shows the picture itself, small, for a video one of its frames with a small play mark on it.
             if ("image".equals(kind)) {
-                final android.widget.ImageView small = row.picture(thumbs.get(u) == null);
+                final android.widget.ImageView small = row.picture(thumbs.get(u) == null, false);
                 thumb(a, small, u, agent, page, pool, closed, thumbs, h.dp(FileList.SIZE));
             } else if ("video".equals(kind)) {
-                final android.widget.ImageView frame = row.picture(thumbs.get("video:" + u) == null); row.sign("▶", 16, Color.WHITE, 0);
+                final android.widget.ImageView frame = row.picture(thumbs.get("video:" + u) == null, true); row.sign("▶", 16, Color.WHITE, 0);
                 videoInfo(a, frame, sub, String.valueOf(sub.getText()), u, agent, page, videoPool, closed, thumbs, lengths, h.dp(FileList.SIZE));
             } else row.sign("♪", 20, h.background(), h.accent());
             // Update 51: tapping a download button is the request; there is no second question.
@@ -1166,7 +1164,7 @@ final class Viewer {
         Loading(LoadCover cover, Runnable again, String refused) { this.cover = cover; this.again = again; this.refused = refused; }
         @Override public void onPageFinished(WebView view, String target) { if (target != null && !target.startsWith("about:")) cover.ready(); }
         @Override public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) { if (request.isForMainFrame()) cover.failed(trouble(error.getErrorCode()), again); }
-        @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, android.webkit.WebResourceResponse answer) { if (request.isForMainFrame()) cover.failed(refused + " (HTTP " + answer.getStatusCode() + ")", again); }
+        @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, android.webkit.WebResourceResponse answer) { if (request.isForMainFrame()) cover.failed(refused + " (HTTP\u00a0" + answer.getStatusCode() + ")", again); }
     }
 
     /** One picture, full screen, zoomable; the three-dot menu downloads it. */
@@ -1460,7 +1458,7 @@ final class Viewer {
         LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(h.dp(12), h.dp(6), h.dp(12), h.dp(10));
         LinearLayout row = new LinearLayout(a); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
         final TextView toggle = chip(a, h, "⏸", h.text()); toggle.setTextSize(22); toggle.setContentDescription(Lang.t("Play or pause", "Abspielen oder anhalten"));
-        final SeekBar seek = new SeekBar(a); seek.setMax(1000);
+        final SeekBar seek = new SeekBar(a); seek.setMax(1000); seek.setProgressTintList(android.content.res.ColorStateList.valueOf(h.accent())); seek.setThumbTintList(android.content.res.ColorStateList.valueOf(h.accent())); seek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(h.secondary()));
         final TextView time = new TextView(a); time.setTextSize(12); time.setTextColor(h.secondary()); time.setText("0:00 / 0:00"); time.setPadding(h.dp(6), 0, 0, 0);
         row.addView(toggle); row.addView(seek, new LinearLayout.LayoutParams(0, -2, 1f)); row.addView(time);
         box.addView(row);
