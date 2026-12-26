@@ -15,6 +15,8 @@ final class ImageCatalog {
     static final String CHECKPOINT = "checkpoint", VAE = "vae", LORA = "lora", PREVIEW = "preview", UPSCALER = "upscaler";
     /** Update 35: a vision-language model and its projector, used to understand pictures (not to create them). */
     static final String VISION = "vision", PROJECTOR = "projector";
+    /** Update 78: a speech model in two halves (one listens, one writes) and the small finder of pauses, used to understand sound (not to create it). */
+    static final String LISTENER = "listener", WRITER = "writer", PAUSES = "pauses";
 
     static final class FileSpec {
         final String role, repo, revision, file, sha256, localName; final long size;
@@ -46,9 +48,11 @@ final class ImageCatalog {
         boolean anime() { return family.endsWith("-anime"); }
         boolean sdxl() { return family.startsWith("sdxl"); }
         boolean vision() { return family.equals("vision"); }
+        /** Her ears: speech in recordings and from the microphone becomes text. */
+        boolean hearing() { return family.equals("hearing"); }
         /** Whether the pack answers well in German (the small one does not). */
         boolean german() { return !id.equals("eyes-quick"); }
-        String sizeText() { return String.format(java.util.Locale.ROOT, "%.1f GB", totalBytes() / 1073741824.0); }
+        String sizeText() { return hearing() ? Math.round(totalBytes() / 1048576.0) + " MB" : String.format(java.util.Locale.ROOT, "%.1f GB", totalBytes() / 1073741824.0); }
     }
 
     private static final String RV = "SG161222/Realistic_Vision_V6.0_B1_noVAE", RV_REV = "9a857a696b9aabbf509073e0aa55ec8200b6ef7d";
@@ -126,6 +130,19 @@ final class ImageCatalog {
                     436808704L, "6f67b8036b2469fcd71728702720c6b51aebd759b78137a8120733b4d66438bc", "eyes-smolvlm2-500m.gguf"),
                 new FileSpec(PROJECTOR, "ggml-org/SmolVLM2-500M-Video-Instruct-GGUF", "ccd7aae53bcb1997355c2f094959e72b3642ce17", "mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf",
                     108785184L, "921dc7e259f308e5b027111fa185efcbf33db13f6e35749ddf7f5cdb60ef520b", "eyes-smolvlm2-500m-projector.gguf")),
+            List.of()),
+        // Speech (Update 78). Sizes and checksums were checked on the downloaded files. Measured on the build computer with 120 German and 120 English
+        // recordings of FLEURS: 4.1 and 5.1 of 100 words differ from the written text. Speed on a phone was not measured.
+        new Pack("ears", "Ears: Cohere Transcribe 2 Nano", "hearing", 4000, "Apache-2.0 · MIT",
+            "Lets GENESIS understand speech: in sounds and videos and from the microphone, in German, English and twelve more languages. Works without internet.",
+            "Damit versteht GENESIS Sprache: in Tönen und Videos und vom Mikrofon, auf Deutsch, Englisch und in zwölf weiteren Sprachen. Funktioniert ohne Internet.",
+            List.of(
+                new FileSpec(LISTENER, "ggml-org/cohere-transcribe-2.0-nano-GGUF", "b136349f147af4160b079e667e00601eda37a4a8", "mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf",
+                    383457888L, "8d63b09ac86cea21f190e35a3e7dabd0a1357499590fa9c7984c6e72c51ef90c", "ears-transcribe2-nano-listener.gguf"),
+                new FileSpec(WRITER, "ggml-org/cohere-transcribe-2.0-nano-GGUF", "b136349f147af4160b079e667e00601eda37a4a8", "cohere-transcribe-2.0-nano-Q8_0.gguf",
+                    89564544L, "f74c2d3aad7fd4d21a35d4f073c52f773174f23f08e45714310defbc5ca711b7", "ears-transcribe2-nano-writer.gguf"),
+                new FileSpec(PAUSES, "handy-computer/silero-vad-v6.2-gguf", "a9b2d61c20ae4ddf3644edb34969e8185a485448", "silero-vad-v6.2-F32.gguf",
+                    1241056L, "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6", "ears-silero-vad-6.gguf")),
             List.of()));
 
     /** Picture-understanding packs, best first. */
@@ -134,6 +151,9 @@ final class ImageCatalog {
         for (Pack p : PACKS) if (p.vision()) out.add(p);
         return out;
     }
+
+    /** Her ears: speech in recordings and from the microphone. */
+    static Pack ears() { return find("ears"); }
 
     static Pack find(String id) { for (Pack p : PACKS) if (p.id.equals(id)) return p; return null; }
 
@@ -162,7 +182,8 @@ final class ImageCatalog {
             boolean generator = !p.modes.isEmpty();
             if (generator && p.file(CHECKPOINT) == null) throw new IllegalStateException("No checkpoint " + p.id);
             if (p.vision() && (p.file(VISION) == null || p.file(PROJECTOR) == null || p.files.size() != 2)) throw new IllegalStateException("Incomplete vision pack " + p.id);
-            if (!generator && !p.vision() && p.file(UPSCALER) == null) throw new IllegalStateException("No upscaler " + p.id);
+            if (p.hearing() && (p.file(LISTENER) == null || p.file(WRITER) == null || p.file(PAUSES) == null || p.files.size() != 3)) throw new IllegalStateException("Incomplete hearing pack " + p.id);
+            if (!generator && !p.vision() && !p.hearing() && p.file(UPSCALER) == null) throw new IllegalStateException("No upscaler " + p.id);
             for (FileSpec f : p.files) {
                 if (!f.repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+") || !f.revision.matches("[0-9a-f]{40}") || !f.file.matches("[A-Za-z0-9_.-]+\\.(safetensors|pth|gguf)"))
                     throw new IllegalStateException("Bad location " + p.id);
