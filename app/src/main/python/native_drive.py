@@ -11,6 +11,7 @@ people who build her; nothing is changed by it. Everything she writes here is ch
 import re
 import time
 
+import native_diary as diary
 import native_research as research
 import native_self as selfpage
 
@@ -99,13 +100,13 @@ def project_steps(core, project):
     out = []
     for s in project['steps']:
         report = reports.get(s['question'].casefold())
+        e = log.get(s['goal_id'])
         if report:
             state = 'report'
-        elif goals.get(s['goal_id']) == 'open':
-            state = 'open'
+        elif e and e['r'] == 'started' and time.time() - e['t'] < 1800:
+            state = 'running'
         else:
-            e = log.get(s['goal_id'])
-            state = 'running' if e and e['r'] == 'started' and time.time() - e['t'] < 1800 else 'nothing'
+            state = 'open' if goals.get(s['goal_id']) == 'open' else 'nothing'      # Update 78: an interrupted step stays open and is tried again
         out.append({'goal_id': s['goal_id'], 'question': s['question'], 'state': state, 'report': report or 0})
     return out
 
@@ -258,10 +259,9 @@ def project_stop(core, ident):
 
 def observations(core):
     since = time.time() - 7 * 86400
-    recent = [e for e in research.study_state(core)['log'] if e['t'] >= since]
-    count = lambda r: sum(1 for e in recent if e['r'] == r)
-    return {'studies': len(recent), 'reports': count('report'), 'nothing': count('nothing'), 'confirmed': count('confirmed'),
-            'disagree': count('disagree'), 'notfound': count('notfound'), 'unfinished': count('started')}
+    recent = [e['result'] for e in diary.entries(core, since, diary.STUDIES, 5000)]        # Update 78: from her diary, so seven busy days are really seven days
+    return {'studies': len(recent), 'reports': recent.count('report'), 'nothing': recent.count('nothing'), 'confirmed': recent.count('confirmed'),
+            'disagree': recent.count('disagree'), 'notfound': recent.count('notfound'), 'unfinished': recent.count('started') + recent.count('stopped')}
 
 
 def idea_list(core, limit=IDEAS_MAX):
@@ -366,7 +366,7 @@ def daily_write(core, german=False):
     core.put_setting('drive_daily_last', str(now))
     d = research.diary(core, german)
     stamp = time.strftime('%Y-%m-%d %H:%M', time.localtime(since))
-    did = [l for l in d['lines'] if l[:16] >= stamp][:40]
+    did = diary.lines(core, german, since)                    # Update 78: everything she did, not only the last forty searches
     project = project_open(core)
     finished = [p for p in project_list(core, 5) if p['state'] == 'done']
     ideas = idea_list(core, 1)
@@ -394,7 +394,7 @@ def daily_write(core, german=False):
             core.edit_note(old['id'], '', delete=True)
         except ValueError:
             pass
-    return {'id': ident, 'text': text, 'count': len(did)}
+    return {'id': ident, 'text': text, 'count': sum(1 for e in research.study_state(core)['log'] if e['t'] >= since), 'lines': len(did)}
 
 
 # ---- what comes next ---------------------------------------------------------------------------------------------

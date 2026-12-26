@@ -158,12 +158,22 @@ def topic_due(core, self_study_on, left):
 TOPICS_PER_DAY = 5      # Update 76: up to five topics of her own a day (before: one)
 
 
-def topics_today(core):
-    """How many topics she set herself today. The old form of the setting (only the date) counts as one."""
-    day, _, n = core.setting(SETTING_TOPIC_DAY, '').partition(':')
+TOPIC_TRIES = 3         # Update 78: a text that is no usable topic costs a third of a topic, so a bad day of the model ends too
+
+
+def _topic_day(core):
+    """(topics, unusable tries) of today. The old form of the setting (only the date) counts as one topic."""
+    day, _, rest = core.setting(SETTING_TOPIC_DAY, '').partition(':')
     if day != time.strftime('%Y-%m-%d'):
-        return 0
-    return int(n) if n.isdigit() else 1
+        return 0, 0
+    n, _, bad = rest.partition(':')
+    return int(n) if n.isdigit() else 1, int(bad) if bad.isdigit() else 0
+
+
+def topics_today(core):
+    """How many topics she set herself today."""
+    n, bad = _topic_day(core)
+    return n + bad // TOPIC_TRIES
 
 
 def topic_prompt(core, subjects, goals, language='en'):
@@ -189,8 +199,9 @@ def topic_text(raw):
     return ''
 
 
-def topic_mark(core):
-    core.put_setting(SETTING_TOPIC_DAY, time.strftime('%Y-%m-%d') + ':' + str(topics_today(core) + 1))
+def topic_mark(core, usable=True):
+    n, bad = _topic_day(core)
+    core.put_setting(SETTING_TOPIC_DAY, time.strftime('%Y-%m-%d') + ':%d:%d' % (n + (1 if usable else 0), bad + (0 if usable else 1)))
 
 
 def morning(core, study_log, german=False):
