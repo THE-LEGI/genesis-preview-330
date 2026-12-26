@@ -42,6 +42,11 @@ final class GenerationPolicy {
     private GenerationPolicy with(int tokens,int seconds,int thinkBudget){return new GenerationPolicy(tokens,seconds,task,temperature,thinkBudget);}
     /** Update 78: for a model that never thinks before it answers. It writes its way into the answer instead, so the answer gets that room as well. */
     GenerationPolicy direct(){return thinkBudget<0?this:with(Math.min(2048,tokens+thinkBudget),seconds,-1);}
+    /** Update 78: the temperature and the private reasoning that measured best for this kind of prompt. The room for the answer stays; reasoning gets the time it needs. */
+    GenerationPolicy way(double temperature,int think){
+        final int budget=Math.max(0,Math.min(4096,think));
+        return new GenerationPolicy(tokens,budget>0?Math.max(seconds,840):seconds,task,Double.isNaN(temperature)?this.temperature:(float)Math.max(0,Math.min(1.5,temperature)),budget);
+    }
     static Task classify(String text,boolean continuation){
         if(continuation)return Task.CONTINUATION;
         String key=text.toLowerCase(Locale.ROOT).trim();

@@ -22,7 +22,7 @@ final class ModelCatalog {
             this.noteEn = noteEn; this.noteDe = noteDe;
         }
         URI url() { return URI.create("https://huggingface.co/" + repo + "/resolve/" + revision + "/" + file); }
-        String sizeText() { return size >= 1024L * 1024 * 1024 ? String.format(java.util.Locale.ROOT, "%.1f GB", size / 1073741824.0) : (size / 1048576) + " MB"; }
+        String sizeText() { return Lang.size(size); }
     }
 
     /**

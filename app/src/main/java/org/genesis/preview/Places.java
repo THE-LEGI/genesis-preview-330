@@ -17,7 +17,7 @@ import java.security.SecureRandom;
  */
 final class Places {
     private Places() {}
-    static final String ASK = "ask", SPEAK = "speak", CREATE = "create", CHAT = "chat", BODY = "body", DISCORD = "discord", LEARN = "learn", MUSIC = "music", STUDY = "study";
+    static final String ASK = "ask", SPEAK = "speak", CREATE = "create", CHAT = "chat", BODY = "body", DISCORD = "discord", LEARN = "learn", MUSIC = "music", STUDY = "study", PLUGINS = "plugins";
     private static final String GO = "org.genesis.preview.GO.", KEY = "genesis_place_key", UPDATE = "update";
     private static final int CODE = 27200;
 

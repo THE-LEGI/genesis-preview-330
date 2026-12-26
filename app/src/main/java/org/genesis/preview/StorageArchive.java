@@ -15,7 +15,7 @@ import java.io.*;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
-/** Dedicated user-selected local removable folder; no broad permission, credentials or automatic uploads. */
+/** Dedicated user-selected local removable folder; no broad permission, credentials or automatic uploads. Update 78: her newest copies go there too, because such a folder stays when the app is uninstalled. */
 final class StorageArchive {
     private static final String PROVIDER="com.android.externalstorage.documents";
     private static final String PREF="genesis-storage-v1", KEY="tree";
@@ -41,6 +41,15 @@ final class StorageArchive {
             if(cur==null||!cur.moveToFirst()||!DocumentsContract.Document.MIME_TYPE_DIR.equals(cur.getString(0))||(cur.getInt(1)&DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE)==0)throw new IOException("Folder is not writable. Choose a different SD-card folder.");
         }
     }
+    /** The owner has chosen a folder. Whether it can be reached right now, {@link #trouble} says. */
+    static boolean chosen(Context c){return !c.getSharedPreferences(PREF,0).getString(KEY,"").isEmpty();}
+    /** The folder the way the owner knows it, for example "Backups/Gen"; empty when none was chosen. */
+    static String name(Context c){
+        String saved=c.getSharedPreferences(PREF,0).getString(KEY,"");if(saved.isEmpty())return "";
+        try{String id=DocumentsContract.getTreeDocumentId(Uri.parse(saved));return id.substring(id.indexOf(':')+1);}catch(RuntimeException e){return "";}
+    }
+    /** Why the chosen folder cannot be used right now; empty when all is well or none was chosen. */
+    static String trouble(Context c){if(!chosen(c))return "";try{selected(c);return "";}catch(IOException|RuntimeException e){return e instanceof IOException&&e.getMessage()!=null?e.getMessage():"Folder permission lost. Choose the SD-card folder again.";}}
     static Uri selected(Context c)throws IOException{
         String saved=c.getSharedPreferences(PREF,0).getString(KEY,"");if(saved.isEmpty())throw new IOException("No SD-card folder selected. Choose a dedicated folder first.");
         Uri tree=Uri.parse(saved);validate(c,tree,true);return tree;
@@ -62,7 +71,7 @@ final class StorageArchive {
         StorageManager sm=(StorageManager)c.getSystemService(Context.STORAGE_SERVICE);int n=0;
         for(File f:c.getExternalFilesDirs(null))try{if(f==null)continue;StorageVolume v=sm==null?null:sm.getStorageVolume(f);if(v==null||!v.isRemovable())continue;n++;StatFs stat=new StatFs(f.getAbsolutePath());text.append("\nRemovable volume ").append(n).append(": ").append(gb(stat.getAvailableBytes())).append(" free / ").append(gb(stat.getTotalBytes())).append(" total · ").append(v.getState());}catch(RuntimeException ignored){}
         if(n==0)text.append("\nNo accessible removable volume detected.");
-        try{Uri tree=selected(c);text.append("\nSelected archive folder: ").append(DocumentsContract.getTreeDocumentId(tree)).append("\nReserve: 512 MiB. No automatic uploads or deletion.");}catch(IOException|RuntimeException e){text.append("\nArchive folder not ready. Choose or reconnect it.");}
+        try{Uri tree=selected(c);text.append("\nSelected archive folder: ").append(DocumentsContract.getTreeDocumentId(tree)).append("\nReserve: 512 MiB. No uploads. I delete only my own older copies there.");}catch(IOException|RuntimeException e){text.append("\nArchive folder not ready. Choose or reconnect it.");}
         return text.toString();
     }
     static String inventory(Context c,BooleanSupplier cancelled)throws IOException{
@@ -85,10 +94,29 @@ final class StorageArchive {
     static String displayName(Context c,Uri source){try(Cursor cur=c.getContentResolver().query(source,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(cur!=null&&cur.moveToFirst()&&!cur.isNull(0))return StoragePolicy.safeName(cur.getString(0));}catch(RuntimeException ignored){}return "resource";}
     static long size(Context c,Uri source){try(Cursor cur=c.getContentResolver().query(source,new String[]{OpenableColumns.SIZE},null,null,null)){if(cur!=null&&cur.moveToFirst()&&!cur.isNull(0))return cur.getLong(0);}catch(RuntimeException ignored){}return -1;}
     static String archive(Context c,InputStream source,long size,String name,boolean vault,BooleanSupplier cancelled)throws IOException{
-        Uri tree=selected(c);File volume=volumePath(c,volumeId(tree));ContentResolver cr=c.getContentResolver();long limit=vault?StoragePolicy.VAULT_LIMIT:StoragePolicy.RESOURCE_LIMIT;
+        String token=UUID.randomUUID().toString().substring(0,8);
+        return put(c,source,size,vault?StoragePolicy.VAULT_LIMIT:StoragePolicy.RESOURCE_LIMIT,cancelled,w->"GENESIS-"+token+"-"+w.digest.substring(0,16)+(vault?".gvault":"-"+StoragePolicy.safeName(name)));
+    }
+    /** Update 78: the newest copy of her memory also goes into the owner's folder. The {@code keep} newest copies of hers stay there; other files are never touched. */
+    static void keep(Context c,File copy,int keep,BooleanSupplier cancelled)throws IOException{
+        if(!StoragePolicy.ownCopy(copy.getName()))throw new IOException("File unavailable.");
+        if(!names(c).containsKey(copy.getName()))try(InputStream in=new FileInputStream(copy)){put(c,in,copy.length(),StoragePolicy.VAULT_LIMIT,cancelled,w->copy.getName());}
+        java.util.Map<String,Uri> there=names(c);for(String old:StoragePolicy.older(there.keySet(),keep))try{DocumentsContract.deleteDocument(c.getContentResolver(),there.get(old));}catch(IOException|RuntimeException ignored){/* the next copy tries again */}
+    }
+    /** The files that lie directly in the chosen folder. */
+    private static java.util.Map<String,Uri> names(Context c)throws IOException{
+        Uri tree=selected(c);java.util.Map<String,Uri> all=new java.util.LinkedHashMap<>();
+        try(Cursor cur=c.getContentResolver().query(DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree)),new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_DOCUMENT_ID},null,null,null)){
+            while(cur!=null&&cur.moveToNext())if(!cur.isNull(0)&&!cur.isNull(1))all.put(cur.getString(0),DocumentsContract.buildDocumentUriUsingTree(tree,cur.getString(1)));
+        }
+        return all;
+    }
+    /** Writes one file into the chosen folder, reads it back twice and gives it its last name only then. Returns that name, the size and the checksum. */
+    private static String put(Context c,InputStream source,long size,long limit,BooleanSupplier cancelled,java.util.function.Function<StoragePolicy.Result,String> name)throws IOException{
+        Uri tree=selected(c);File volume=volumePath(c,volumeId(tree));ContentResolver cr=c.getContentResolver();
         long free=new StatFs(volume.getAbsolutePath()).getAvailableBytes();if(free<=StoragePolicy.RESERVE||(size>=0&&!StoragePolicy.fits(size,free,limit)))throw new IOException("Insufficient space, empty file or file too large.");
         if(cancelled.getAsBoolean())throw new IOException("Cancelled.");
-        String token=UUID.randomUUID().toString();Uri part=DocumentsContract.createDocument(cr,root(tree),"application/octet-stream","GENESIS-"+token+".part");if(part==null)throw new IOException("Cannot create archive file.");
+        Uri part=DocumentsContract.createDocument(cr,root(tree),"application/octet-stream","GENESIS-"+UUID.randomUUID()+".part");if(part==null)throw new IOException("Cannot create archive file.");
         Uri current=part;boolean published=false;
         try{
             StoragePolicy.Result written;
@@ -97,11 +125,10 @@ final class StorageArchive {
             try(InputStream check=cr.openInputStream(part)){StoragePolicy.Result read=StoragePolicy.transfer(check,null,written.size,cancelled,()->true);if(!written.matches(read))throw new IOException("Archive verification failed.");}
             if(cancelled.getAsBoolean())throw new IOException("Cancelled.");
             if(new StatFs(volume.getAbsolutePath()).getAvailableBytes()<StoragePolicy.RESERVE)throw new IOException("Storage reserve reached.");
-            String finalName="GENESIS-"+token.substring(0,8)+"-"+written.digest.substring(0,16)+(vault?".gvault":"-"+StoragePolicy.safeName(name));
             // Avoid extension collisions and distinguish partial transfers. Original never moved.
-            Uri renamed=DocumentsContract.renameDocument(cr,part,finalName);if(renamed==null)throw new IOException("Archive finalization unavailable.");current=renamed;
+            String last=name.apply(written);Uri renamed=DocumentsContract.renameDocument(cr,part,last);if(renamed==null)throw new IOException("Archive finalization unavailable.");current=renamed;
             try(InputStream check=cr.openInputStream(renamed)){if(!written.matches(StoragePolicy.transfer(check,null,written.size,cancelled,()->true)))throw new IOException("Final archive verification failed.");}
-            published=true;return finalName+"\nBytes: "+written.size+"\nSHA-256: "+written.digest;
+            published=true;return last+"\nBytes: "+written.size+"\nSHA-256: "+written.digest;
         }finally{if(!published)try{DocumentsContract.deleteDocument(cr,current);}catch(Exception ignored){}}
     }
 }

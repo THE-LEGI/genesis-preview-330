@@ -22,6 +22,16 @@ final class Lang {
         for (int i = 0; i < items.length; i++) out[i] = items[i] instanceof String ? ui((String) items[i]) : items[i];
         return out;
     }
+    /** So many bytes, the way Android's own storage page says it: 2.5 GB, 474 MB. */
+    static String size(long bytes) {
+        double v = bytes / 1000.0; String unit = " KB"; if (v >= 999.5) { v /= 1000; unit = " MB"; } if (v >= 999.5) { v /= 1000; unit = " GB"; }
+        if (v >= 9.95 || unit.equals(" KB")) return Math.max(bytes > 0 ? 1 : 0, Math.round(v)) + unit;
+        long tenth = Math.round(v * 10); return tenth / 10 + (tenth % 10 == 0 ? "" : t(".", ",") + tenth % 10) + unit;
+    }
+    /** How much of something is here: 1.1 of 2.5 GB. */
+    static String part(long done, long all) {
+        long tenth = Math.round(done / 1e8); return (all >= 999_500_000L ? tenth / 10 + t(".", ",") + tenth % 10 : String.valueOf(Math.round(done / 1e6))) + t(" of ", " von ") + size(all);
+    }
     /** Speech and reply language code that matches the UI when nothing else decides. */
     static String code() { return german ? GERMAN : ENGLISH; }
 }

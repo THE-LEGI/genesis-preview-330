@@ -368,6 +368,39 @@ def copies(folder, core=None):
     return sorted(found, key=lambda c: (-c['created'], c['name']))
 
 
+def test(core, root, path, password=None):
+    """First half of a check. A copy that was made with the passphrase of today opens without typing it. Returns the second half, which opens all of the
+    file and needs nothing of hers any more: {'fine','sealed','created'}, or {'needs_passphrase'}."""
+    path = pathlib.Path(path)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError('Backup not found.')
+    if path.suffix == '.gsnap':                     # the older kind: it opens only with the key of this installation
+        key, meta = snapshot._subkey(core), snapshot._meta(path) or {}
+        return lambda: {'fine': bool(snapshot._decrypt(path, None, key)), 'sealed': 0, 'created': int(meta.get('created', 0))}
+    with open(path, 'rb') as f:
+        new = f.read(len(MAGIC)) == MAGIC
+        f.seek(0)
+        head = _head(f)[0] if new else None
+    known = None
+    if not password:
+        known = _known(core)
+        if not head or not known or any(head[k] != known[k] for k in ('kdf', 'cost', 'salt')):
+            return lambda: {'needs_passphrase': True}
+
+    def rest():
+        room = _room(root)
+        try:
+            plain = room / 'copy.db'
+            os.close(os.open(plain, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+            if shutil.disk_usage(room).free < path.stat().st_size + RESERVE:
+                raise ValueError('Not enough free storage for the copy.')
+            vault = _read(path, known=known, into=plain)[0] if known else unpack(core, path, password, plain)
+            return {'fine': True, 'sealed': check(core, plain, vault)['encrypted_fields_verified'], 'created': head['created'] if head else int(path.stat().st_mtime)}
+        finally:
+            shutil.rmtree(room, ignore_errors=True)
+    return rest
+
+
 def verify(core, root, path, password):
     """Opens a copy for a test: the file, the database in it and every sealed field. Nothing of it stays."""
     room = _room(root)

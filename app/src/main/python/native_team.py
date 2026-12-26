@@ -31,6 +31,7 @@ SETTING = 'team78'
 MEMBERS_MAX = 12
 OWN_TRIES, OWN_ENOUGH, GUEST_TRIES, GUEST_ENOUGH = 5, 3, 3, 2      # she stops when three of her answers are equal, a guest when two are
 WAITS = 12 * 3600                 # so long an opinion waits for her own work; after that the talk is about something else
+NOTE = 'second78'                 # in the notes of a turn: what came out when she asked her team about an answer she was not sure of
 _ID = re.compile(r'[a-z0-9][a-z0-9._-]{1,60}')
 
 
@@ -140,27 +141,63 @@ def asked(text):
 
 
 def _turns(core):
-    """The newest questions and answers of the open conversation, the newest first: (from a tool, question, answer)."""
+    """The newest questions and answers of the open conversation, the newest first: (from a tool, question, answer, number)."""
     with core.db() as c:
-        rows = c.execute("SELECT h.mode,h.prompt,h.answer FROM history h JOIN chat_turns t ON t.turn_id=h.id WHERE t.conv=? AND h.mode IN ('chat','chat_system') ORDER BY h.id DESC LIMIT 12", (conversations.active(core),)).fetchall()
-    return [(mode == 'chat_system', q.strip(), a.strip()) for mode, q, a in rows if isinstance(q, str) and isinstance(a, str)]
+        rows = c.execute("SELECT h.mode,h.prompt,h.answer,h.id FROM history h JOIN chat_turns t ON t.turn_id=h.id WHERE t.conv=? AND h.mode IN ('chat','chat_system') ORDER BY h.id DESC LIMIT 12", (conversations.active(core),)).fetchall()
+    return [(mode == 'chat_system', q.strip(), a.strip(), n) for mode, q, a, n in rows if isinstance(q, str) and isinstance(a, str)]
+
+
+def notes(core, turn):
+    """What is noted beside a turn of the talk. None: the owner has deleted it."""
+    with core.db() as c:
+        row = c.execute('SELECT h.id,p.body FROM history h LEFT JOIN turn_provenance210 p ON p.turn_id=h.id WHERE h.id=?', (turn,)).fetchone()
+    if not row:
+        return None
+    try:
+        d = json.loads(row[1]) if row[1] else {}
+    except ValueError:
+        d = {}
+    return d if isinstance(d, dict) else {}
+
+
+def _gone(core, turns):
+    """Which of these turns the owner has deleted. What was said about them goes too."""
+    turns = {t for t in turns if t}
+    if not turns:
+        return set()
+    with core.db() as c:
+        return turns - {r[0] for r in c.execute('SELECT id FROM history WHERE id IN (%s)' % ','.join('?' * len(turns)), sorted(turns))}
 
 
 def last_turn(core):
-    """The newest question and answer of the open conversation that came from her own head, not from a tool and not from her team."""
+    """The newest question and answer of the open conversation. tool: the answer came from a tool of the app; read: from pages she has looked up. Both count more than a vote."""
     rows = _turns(core)
-    return next(({'question': q, 'answer': a, 'tool': tool, 'before': _before(rows[n + 1:])} for n, (tool, q, a) in enumerate(rows) if not asked(q)[0]), None)
+    if rows and not rows[0][1]:                               # she has added something without being asked: what the pages say about the answer before, or a word of her own
+        first = (notes(core, rows[0][3]) or {}).get('look78'); before = next((r for r in rows if r[3] == first), None)
+        if before:
+            return {'question': before[1], 'answer': rows[0][2], 'tool': True, 'read': True, 'before': [], 'turn': rows[0][3]}
+    rows = [r for r in rows if r[1]]
+    return next(({'question': q, 'answer': a, 'tool': tool, 'before': _before(rows[n + 1:]), 'turn': i} for n, (tool, q, a, i) in enumerate(rows) if not asked(q)[0]), None)
+
+
+def _turn(core, ident):
+    """One question and answer the owner has picked, by its number in the talk."""
+    with core.db() as c:
+        row = c.execute("SELECT mode,prompt,answer FROM history WHERE id=? AND mode IN ('chat','chat_system')", (ident,)).fetchone()
+    if not row or not isinstance(row[1], str) or not isinstance(row[2], str) or not row[1].strip():
+        return None
+    return {'question': row[1].strip(), 'answer': row[2].strip(), 'tool': row[0] == 'chat_system', 'before': _talk_before(core, row[1]), 'turn': ident}
 
 
 def _before(rows):
     """The two turns before a question, the older one first. A question that hangs on them has to be written out before anybody else can read it."""
-    return [[q, a] for _, q, a in rows if not asked(q)[0]][:2][::-1]
+    return [[q, a] for _, q, a, _ in rows if not asked(q)[0]][:2][::-1]
 
 
 def _talk_before(core, question):
     """The same for a question the owner picked in the talk; one that is not kept yet stands after all the others."""
     rows = _turns(core); n = next((i for i, r in enumerate(rows) if r[1] == question.strip()), -1)
-    return _before(rows[n + 1:])
+    return _before([r for r in rows[n + 1:] if r[1]])
 
 
 # ---- what a guest may be asked --------------------------------------------------------------------------------------
@@ -281,10 +318,10 @@ def choose(core, able, leader, kind=''):
     return min(others, key=rank) if others else None
 
 
-def plan(core, question, answer='', before=(), able=(), leader=None, by='owner', wants='team', now=None):
+def plan(core, question, answer='', before=(), able=(), leader=None, by='owner', wants='team', now=None, turn=0):
     """Lays out an opinion. Returns the state, which every step changes, or {'op': 'done', …} when it is decided at once."""
     now = int(now if now is not None else time.time()); de = native_english.language() == 'de'; q = str(question or '').strip()
-    o = {'q': q[:4000], 'a': str(answer or '').strip()[:6000], 'de': de, 'say': numbers.is_german(q, de), 'by': by, 'kind': kind_of(q), 't': now, 'seed': now % 90000 + 1, 'mine': [], 'theirs': [], 'stage': 'mine', 'guest': None, 'why': '', 'sent': '', 'talk': [], 'ms': 0, 'tokens': 0}
+    o = {'q': q[:4000], 'a': str(answer or '').strip()[:6000], 'de': de, 'say': numbers.is_german(q, de), 'by': by, 'kind': kind_of(q), 't': now, 'seed': now % 90000 + 1, 'mine': [], 'theirs': [], 'stage': 'mine', 'guest': None, 'why': '', 'sent': '', 'talk': [], 'ms': 0, 'tokens': 0, 'turn': turn if type(turn) is int and turn > 0 else 0}
     exact = _exact(q, o['say'])
     if exact:
         o['stage'] = 'done'; o['exact'] = exact
@@ -433,7 +470,7 @@ def outcome(core, o, leader=None, look=False, shown=True):
         return text % (name or o.get('other') or w('the other model', 'das andere Modell')) if '%s' in text else text
     if o.get('exact'):
         holds = closed.holds(o['a'], o['exact'], o['q']) if o['a'] else None
-        return {**out, 'end': 'exact', 'holds': holds, 'hers': o['exact'], 'text': start + (w('Yes. ', 'Ja. ') if holds and not doubt else '') + w('This was calculated by a program and not guessed: ', 'Das hat ein Rechenprogramm ausgerechnet und niemand geraten: ') + o['exact']}
+        return {**out, 'start': start, 'end': 'exact', 'holds': holds, 'hers': o['exact'], 'text': start + (w('Yes. ', 'Ja. ') if holds and not doubt else '') + w('This was calculated by a program and not guessed: ', 'Das hat ein Rechenprogramm ausgerechnet und niemand geraten: ') + o['exact']}
     if o['kind'] == 'open':
         said = next((x for x in o['theirs'] if x), '')
         if said:
@@ -473,7 +510,7 @@ def outcome(core, o, leader=None, look=False, shown=True):
             out['look'] = research.query_text(core, o['q']); text += w(' I look it up.', ' Ich schaue nach.')
         except ValueError:
             pass
-    return {**out, 'end': end, 'text': text}
+    return {**out, 'start': start, 'end': end, 'text': text}
 
 
 LOG_MAX = 60
@@ -484,7 +521,7 @@ def keep(core, o, end, now=None):
     if not o['guest'] or end['end'] not in ('agree', 'differ', 'both', 'open'):
         return 0
     s = load(core); s['n'] += 1
-    s['log'] = (s['log'] + [{'n': s['n'], 't': int(now if now is not None else time.time()), 'q': o['q'][:300], 'kind': o['kind'], 'end': end['end'], 'hers': end['hers'][:200], 'guest': end['guest'][:600], 'name': o['guest']['label'], 'id': o['guest']['id'], 'sent': o['sent'][:1200], 'right': ''}])[-LOG_MAX:]
+    s['log'] = (s['log'] + [{'n': s['n'], 't': int(now if now is not None else time.time()), 'q': o['q'][:300], 'kind': o['kind'], 'end': end['end'], 'hers': end['hers'][:200], 'guest': end['guest'][:600], 'name': o['guest']['label'], 'id': o['guest']['id'], 'sent': o['sent'][:1200], 'right': '', 'turn': o.get('turn', 0)}])[-LOG_MAX:]
     store(core, s)
     return s['n']
 
@@ -504,7 +541,17 @@ def settle(core, ident, right, model='', now=None):
 
 
 def shown_log(core, limit=20):
-    return [dict(r) for r in load(core)['log'][-limit:][::-1]]
+    """The newest opinions. When the owner has deleted the talk an opinion belongs to, the opinion goes with it, for good."""
+    s = load(core); gone = _gone(core, [r.get('turn') for r in s['log']])
+    if gone:
+        s['log'] = [r for r in s['log'] if r.get('turn') not in gone]; store(core, s)
+    return [dict(r) for r in s['log'][-limit:][::-1]]
+
+
+def drop(core, ident):
+    """The owner deletes one opinion."""
+    s = load(core); s['log'] = [r for r in s['log'] if r['n'] != ident]; store(core, s)
+    return {'log': shown_log(core)}
 
 
 # ---- the exam -------------------------------------------------------------------------------------------------------
@@ -814,7 +861,7 @@ def _out(core, s, o):
     return {**x, 'id': o['id'], 'line': x['line'][k]}
 
 
-def lay(core, text='', question='', answer='', able=(), leader=None, by='owner', web=False):
+def lay(core, text='', question='', answer='', able=(), leader=None, by='owner', web=False, turn=0):
     """Begins an opinion. {'no': True}: this message asks for none, or there is nothing to check; {'said': …}: the answer at once; {'o': …}: the state of the new one."""
     wants, before = 'team', []
     if text.strip():
@@ -822,16 +869,19 @@ def lay(core, text='', question='', answer='', able=(), leader=None, by='owner',
         if not wants:
             return {'no': True}
     if not question.strip():
-        last = last_turn(core)
+        last = last_turn(core) if not turn else _turn(core, turn)
         if last is None or last['tool'] and not _exact(last['question'], True):
-            return {'no': True} if wants == 'sure' or last is None else {'said': _say('That answer did not come from my head but from a tool of the app, so there is nothing to vote on.', 'Diese Antwort kam nicht aus meinem Kopf, sondern von einem Werkzeug der App. Da gibt es nichts abzustimmen.')}
-        question, answer, before = last['question'], last['answer'], last['before']
+            return {'no': True} if wants == 'sure' or last is None else {'said': _say('I read that on web pages. They count more than a vote.', 'Das habe ich auf Webseiten gelesen. Die zählen mehr als eine Abstimmung.') if last.get('read') else _say('That answer did not come from my head but from a tool of the app, so there is nothing to vote on.', 'Diese Antwort kam nicht aus meinem Kopf, sondern von einem Werkzeug der App. Da gibt es nichts abzustimmen.')}
+        question, answer, before, turn = last['question'], last['answer'], last['before'], last['turn']; seen = (notes(core, turn) or {}).get('checked78')
+        if wants == 'sure' and isinstance(seen, dict) and seen.get('r') == 'fits':      # she has looked it up already, and pages count more than a vote
+            names = ', '.join(str(x[0])[:80] for x in seen.get('s') or [] if isinstance(x, list) and x)
+            return {'said': _say('Yes. I have looked it up, and the pages say the same', 'Ja. Ich habe nachgesehen, und die Seiten sagen dasselbe') + (': ' + names if names else '') + '.'}
     elif hangs(question):
         before = _talk_before(core, question)
     why = kept_back(core, question)
     if why:
         return {'no': True} if by != 'owner' or wants == 'sure' else {'said': _say(*BACK[why])}
-    o = plan(core, question, answer, before, able, leader, by, wants)
+    o = plan(core, question, answer, before, able, leader, by, wants, turn=turn)
     if not o.get('exact') and (o['kind'] == 'open' and (by == 'doubt' or wants == 'sure' and not o['guest']) or by == 'doubt' and not o['guest']):
         return {'no': True}                                      # a doubt of her own: asking only herself again would not settle it
     o['leader'] = leader; o['look'] = bool(web)
@@ -843,7 +893,7 @@ def opinion(core, data, model=''):
     op = data.get('op'); text_ = lambda key, most: data[key][:most] if isinstance(data.get(key), str) else ''
     if op == 'begin':
         can = data.get('can') if isinstance(data.get('can'), dict) else {}
-        r = lay(core, text_('text', 4000), text_('question', 8000), text_('answer', 20000), guests(can.get('guests')), known(can.get('leader')), 'doubt' if data.get('by') == 'doubt' else 'owner', can.get('web') is True and core.online_enabled())
+        r = lay(core, text_('text', 4000), text_('question', 8000), text_('answer', 20000), guests(can.get('guests')), known(can.get('leader')), 'doubt' if data.get('by') == 'doubt' else 'owner', can.get('web') is True and core.online_enabled(), data['turn'] if type(data.get('turn')) is int and data['turn'] > 0 else 0)
         if 'o' in r:
             return _out(core, load(core), r['o'])
         return {'op': 'no'} if 'no' in r else {'op': 'done', 'end': 'none', 'text': r['said'], 'answer': r['said'], 'origin': 'Team', 'sent': '', 'look': ''}
@@ -872,17 +922,45 @@ def opinion(core, data, model=''):
 # ---- in her own work: an opinion the owner does not wait for --------------------------------------------------------
 
 def unsure(core, question, answer, doubt, now=None):
-    """She doubts the answer the owner has just read in the window, and there is no web to look it up. As soon as the owner leaves Gen alone, her own work asks a guest, if that
-    helps with such questions. doubt: what native_talk.doubt says about it; its line then tells that she will do so."""
+    """She doubts the answer the owner has just read in the window. As soon as the owner leaves Gen alone, her own work asks a guest, if that helps with such questions and
+    the pages of the web have not settled it by then. doubt: what native_talk.doubt says about it; when there is no web, its line then tells what she will do."""
     import native_work as work
     s = work.load(core)
-    if doubt.get('query') or core.setting('self_study', '0') != '1' or not s['guests']:
+    if core.setting('self_study', '0') != '1' or not s['guests']:
         return
-    r = lay(core, question=question, answer=answer, able=s['guests'], leader=s['leader'] or None, by='doubt'); o = r.get('o')
+    r = lay(core, question=question, answer=answer, able=s['guests'], leader=s['leader'] or None, by='doubt', turn=doubt.get('turn') or 0); o = r.get('o')
     if not o or o.get('exact'):
         return
-    x = load(core); o['t'] = int(now if now is not None else time.time()); x['waits'] = o; store(core, x); de = numbers.is_german(question, native_english.language() == 'de')
-    doubt['line'] = doubt['line'].split(' Mit eingeschaltetem Web')[0].split(' With web access on')[0] + (' Ich frage gleich noch %s, sobald du mich kurz in Ruhe lässt.' if de else ' I will ask %s as well as soon as you leave me alone for a moment.') % o['guest']['label']
+    x = load(core); o['t'] = int(now if now is not None else time.time()); o['web'] = bool(doubt.get('query')); x['waits'] = o; store(core, x); de = numbers.is_german(question, native_english.language() == 'de')
+    if not doubt.get('query'):
+        doubt['line'] = doubt['line'].split(' Mit eingeschaltetem Web')[0].split(' With web access on')[0] + _will(o, de)
+
+
+def _will(o, german):
+    return (' Ich frage gleich noch %s, sobald du mich kurz in Ruhe lässt.' if german else ' I will ask %s as well as soon as you leave me alone for a moment.') % o['guest']['label']
+
+
+def _settled(core, o):
+    """The pages of the web have shown meanwhile whether she was right, or the owner has deleted that talk."""
+    if not o.get('turn'):
+        return False
+    n = notes(core, o['turn'])
+    return n is None or o['by'] == 'doubt' and isinstance(n.get('checked78'), dict) and n['checked78'].get('r') in ('fits', 'wrong')
+
+
+def under(core, items):
+    """The turns as the window gets them: below an answer she was not sure of stands what her team says about it, or that she will ask. {'r': 'waits', 'same', 'other' or 'open', 'line': one sentence}"""
+    s = None
+    for t in items:
+        x = t.pop('second', None); seen = (t.get('checked') or {}).get('r', '') if isinstance(t.get('checked'), dict) else ''
+        if 'unsure' not in t or seen in ('fits', 'wrong'):
+            continue
+        if isinstance(x, dict) and isinstance(x.get('line'), str):
+            t['second'] = {'r': x.get('r', 'open'), 'line': x['line'][:600]}
+            continue
+        s = s or load(core); o = s['waits']
+        if o and o.get('turn') == t['id'] and o.get('guest') and (seen or not o.get('web')):
+            t['second'] = {'r': 'waits', 'line': _will(o, native_english.language() == 'de').strip()}
 
 
 def _waiting(w):
@@ -890,7 +968,7 @@ def _waiting(w):
     s = load(w.core); o = s['waits']
     if not o:
         return []
-    if not w.now - WAITS < o.get('t', 0) <= w.now + 600:
+    if not w.now - WAITS < o.get('t', 0) <= w.now + 600 or _settled(w.core, o):
         s['waits'] = {}; store(w.core, s)
         return []
     if o['guest'] and not o['theirs'] and not w.able('guest:' + o['guest']['id']):
@@ -912,7 +990,15 @@ def ask_go(w, j):
     x = _quiet(w, j)
     if x:
         return x
-    o = d['o']; end = outcome(w.core, o, o.get('leader')); keep(w.core, o, end, w.now); q = work._short(o['q'], 120); wrong = end['end'] in ('differ', 'open') or end['holds'] is False
+    o = d['o']
+    if _settled(w.core, o):
+        w.finish(j, count=False)
+        return None
+    end = outcome(w.core, o, o.get('leader')); keep(w.core, o, end, w.now); q = work._short(o['q'], 120); wrong = end['end'] in ('differ', 'open') or end['holds'] is False
+    if o['by'] == 'doubt' and o.get('turn') and end['end'] != 'none':
+        n = notes(w.core, o['turn']); n[NOTE] = {'r': 'open' if end['end'] == 'open' else 'other' if wrong else 'same', 'line': end['text'][len(end.get('start', '')):]}
+        with w.core.db() as c:
+            w.core.save_meta210(c, o['turn'], n)
     if o['by'] != 'doubt' or wrong and end['end'] != 'none':
         work.tell(w, 'opinion', w.words('Second opinion', 'Zweite Meinung'), w.words('You asked: ', 'Du hast gefragt: ') + q + '\n\n' + end['text'], w.words('You wanted to know what the others say.', 'Du wolltest wissen, was die anderen sagen.') if o['by'] != 'doubt' else w.words('I was not sure about my answer.', 'Ich war mir bei meiner Antwort nicht sicher.'), key='opinion:%d:%s' % (o['t'], work._hash(o['q'])))
     first = end['text'].split('\n')[0]
@@ -1093,6 +1179,8 @@ def run(core, data, model=''):
         import native_scout as scout
         scout.leave(core, str(data.get('id') or ''))
         return show(core, data)
+    if op == 'drop':
+        return drop(core, data.get('n'))
     if op == 'right':
         return settle(core, data.get('n'), data.get('who'), str((known(data.get('leader')) or {}).get('id') or model))
     raise ValueError('Unknown command.')

@@ -44,7 +44,7 @@ final class Ears {
         if (!ready(c)) throw new IOException(missing());
         try { NativeEars.pauses(path(new ImageModels(StudioService.modelDir(c)), ImageCatalog.PAUSES)); } catch (IllegalStateException e) { throw new IOException(ErrorsGerman.of(e.getMessage())); }
     }
-    static String missing() { return Lang.t("Gen needs her ears first. Load them under Create → Picture models → Ears.", "Gen braucht erst ihre Ohren. Lade sie unter Erstellen → Bildmodelle → Ears."); }
+    static String missing() { return Lang.t("I need my ears first. Load them under Settings → Plugins → Ears.", "Ich brauche zuerst meine Ohren. Lade sie unter Einstellungen → Plugins → Ohren."); }
 
     /** Loads the hearing model unless it is there already. Every take() needs one give(). Worker thread; it takes some seconds. */
     static void take(Context c) throws IOException {
@@ -52,8 +52,7 @@ final class Ears {
             MAIN.removeCallbacks(LATER); if (!ready(c)) throw new IOException(missing());
             ImageModels m = new ImageModels(StudioService.modelDir(c)); String text = path(m, ImageCatalog.WRITER);
             if (!text.equals(loaded)) {
-                StudioJobs.Job busy = StudioService.JOBS.running();
-                if (busy != null && !StudioJobs.DOWNLOAD.equals(busy.kind)) throw new IOException(Lang.t("I am creating something right now. Both together need too much memory. Try again when it is finished.", "Ich erstelle gerade etwas. Beides zusammen braucht zu viel Speicher. Versuch es noch einmal, wenn es fertig ist."));
+                if (StudioService.JOBS.making() != null) throw new IOException(Lang.t("I am creating something right now. Both together need too much memory. Try again when it is finished.", "Ich erstelle gerade etwas. Beides zusammen braucht zu viel Speicher. Versuch es noch einmal, wenn es fertig ist."));
                 GenSide.stop();      // what the owner wants goes before her own work beside the window
                 // The chat model stays loaded after an answer. It makes room only when there is not enough for both; it loads again with the next message.
                 // release() waits for a running answer, so her own work has to end first.

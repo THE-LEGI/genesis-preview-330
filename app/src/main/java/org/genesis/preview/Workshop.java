@@ -336,7 +336,7 @@ final class Workshop {
                 case "memory": return Lang.t("There is not enough free memory right now. Close other apps and try again.", "Es ist gerade nicht genug Arbeitsspeicher frei. Schließ andere Apps und versuch es noch einmal.");
                 case "warm": return Lang.t("The phone is too hot. Let it cool down, then try again.", "Das Handy ist zu heiß. Lass es abkühlen und versuch es dann noch einmal.");
                 case "time": return Lang.t("It took too long, so I stopped.", "Es hat zu lange gedauert, deshalb habe ich aufgehört.");
-                case "no_model": return Lang.t("I need a language model first. You find it under Settings → Local language model.", "Ich brauche zuerst ein Sprachmodell. Du findest es unter Einstellungen → Lokales Sprachmodell.");
+                case "no_model": return Lang.t("I need a language model first. Load one under Settings → Plugins → Language model.", "Ich brauche zuerst ein Sprachmodell. Lade eines unter Einstellungen → Plugins → Sprachmodell.");
                 case "save": return Lang.t("It works, but it could not be saved. Perhaps the storage is full.", "Es läuft, konnte aber nicht gespeichert werden. Vielleicht ist der Speicher voll.");
                 default: return text.isEmpty() ? Lang.t("Something went wrong.", "Etwas ist schiefgegangen.") : ErrorsGerman.of(text);
             }
@@ -383,7 +383,7 @@ final class Workshop {
         private void gone(JSONObject r, boolean away) {
             String why = r.optString("why"); if (made != null) { h.made(false); h.tell(Lang.t("Finished: ", "Fertig: ") + made.title); return; }
             if (r.optBoolean("later")) { if (away) goesOn(); return; } if (why.equals("stopped")) return;
-            if (why.equals("pack")) { quietly("failed"); h.tell(Lang.t("I need ", "Ich brauche ") + LangPacks.name(r.optString("text")) + Lang.t(" for this. Load it under Settings → Programming languages.", " dafür. Lade es unter Einstellungen → Programmiersprachen.")); return; }
+            if (why.equals("pack")) { quietly("failed"); h.tell(Lang.t("I need ", "Ich brauche ") + LangPacks.name(r.optString("text")) + Lang.t(" for this. Load it under Settings → Plugins → Programming languages.", " dafür. Lade es unter Einstellungen → Plugins → Programmiersprachen.")); return; }
             h.tell(program ? Lang.t("The program does not work yet.", "Das Programm klappt noch nicht.") : Lang.t("The app does not work yet.", "Die App klappt noch nicht."));
         }
     }

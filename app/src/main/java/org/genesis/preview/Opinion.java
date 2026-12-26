@@ -33,9 +33,9 @@ final class Opinion {
         if (text == null || text.length() > 2000 || core.ask("opinion", new JSONObject().put("op", "asked").put("text", text)).optString("wants").isEmpty()) return null;
         return run(new JSONObject().put("text", text));
     }
-    /** The button under an answer of hers. */
-    JSONObject about(String question, String answer) throws Exception {
-        JSONObject r = run(new JSONObject().put("question", question).put("answer", answer));
+    /** The button under an answer of hers. turn: the number of that answer in the talk. */
+    JSONObject about(int turn) throws Exception {
+        JSONObject r = run(new JSONObject().put("turn", turn));
         return r != null ? r : said(Lang.t("There is nothing in this that I could check.", "Darin ist nichts, was ich prüfen könnte."));
     }
 

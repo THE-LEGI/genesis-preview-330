@@ -20,7 +20,7 @@ final class ProgressButton extends Button {
     private final MotionMath.Morph move = new MotionMath.Morph();
     private final Motion.Loop loop = new Motion.Loop(this, this::advance);
     private final Paint paint = Motion.paint(); private final RectF box = new RectF(); private final Path clip = new Path();
-    private final Motion.Look look; private final float d; private final boolean full; private String shown = "", note = "", percent = ""; private int percentOf = -1; private float size; private OnClickListener go; private boolean over;
+    private final Motion.Look look; private final float d; private final boolean full; private String shown = "", note = "", percent = ""; private int percentOf = -1; private float size; private OnClickListener go; private boolean over, calm;
 
     /** @param full true when the button takes the whole width, false for a button as wide as its words */
     ProgressButton(Context c, Motion.Look look, String label, boolean full) {
@@ -32,6 +32,8 @@ final class ProgressButton extends Button {
     }
     @Override public void setOnClickListener(OnClickListener l) { go = l; }
     boolean running() { return move.state == MotionMath.Morph.RUNNING; }
+    /** A button beside a more important one: the same words and the same bar on a quiet ground. */
+    ProgressButton calm(boolean on) { if (calm != on) { calm = on; invalidate(); } return this; }
 
     private boolean advance(float s) { boolean more = move.step(s); return more && (isShown() || move.state != MotionMath.Morph.RUNNING); }
     /** With the phone's animations turned off every change jumps to its end; only the light of an unknown size keeps running, because it says that work goes on. */
@@ -75,7 +77,7 @@ final class ProgressButton extends Button {
         float bw = MotionMath.mix(button, bar, open) * (full && open < 0f ? 1f + open * 0.5f : 1f), bh = Math.max(6 * d, MotionMath.mix(high, 6 * d, open)), cx = w / 2f, cy = h / 2f - 8 * d * wide; bw = Math.min(bw, w);
         box.set(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2);
         // the finished bar is full of the accent colour and only becomes a button from there, so no colour jumps
-        boolean done = move.state == MotionMath.Morph.DONE; int ground = done ? look.accent : MotionMath.mixColor(look.accent, look.off, MotionMath.part(open, 0.15f, 0.95f));
+        boolean done = move.state == MotionMath.Morph.DONE; int ground = done ? look.accent : MotionMath.mixColor(calm ? look.raised : look.accent, look.off, MotionMath.part(open, 0.15f, 0.95f));
         if (isPressed() && !running()) ground = MotionMath.mixColor(ground, look.light ? 0xFF000000 : 0xFFFFFFFF, 0.16f);
         paint.setColor(MotionMath.alpha(ground, seen)); c.drawRoundRect(box, bh / 2, bh / 2, paint);
         if (isFocused() && !isInTouchMode()) { paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2 * d); paint.setColor(look.text); c.drawRoundRect(box, bh / 2, bh / 2, paint); paint.setStyle(Paint.Style.FILL); }
@@ -88,7 +90,7 @@ final class ProgressButton extends Button {
             String under = !note.isEmpty() ? note : move.endless ? "" : percent;
             if (!under.isEmpty()) { p.setTextSize(12.5f * getResources().getDisplayMetrics().scaledDensity); p.setColor(MotionMath.alpha(look.soft, move.percent)); c.drawText(under, cx - p.measureText(under) / 2f, cy + 9 * d - p.ascent(), p); }
         }
-        if (move.label > 0f) { p.setTextSize(size == 0 ? normal : size); p.setColor(MotionMath.alpha(look.onAccent, move.label * seen)); Icons.draw(getContext(), c, shown, cx - words / 2f, cy - (p.ascent() + p.descent()) / 2f, p); }
+        if (move.label > 0f) { p.setTextSize(size == 0 ? normal : size); p.setColor(MotionMath.alpha(calm && !done ? look.text : look.onAccent, move.label * seen)); Icons.draw(getContext(), c, shown, cx - words / 2f, cy - (p.ascent() + p.descent()) / 2f, p); }
         p.setTextSize(normal); p.setColor(before);
     }
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {

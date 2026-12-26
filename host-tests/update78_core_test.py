@@ -326,6 +326,26 @@ def copies_that_open(folder):
  # Without the key (never typed the passphrase since the update): as before, and it says so
  core.put_setting(B.SETTING,'');r=call('card_snapshot',folder=str(folder/'card2'));ok(r['needs_passphrase'] is True and r['snapshot']['portable'] is False and not call('copies',folder=str(folder/'card2'))['copies'][0]['portable'],'without the passphrase: the old kind of copy, and she says what is missing')
  ok(call('copies')['ready'] is False and not list((folder/'card2').glob('*.db*')) and 'error' not in call('check_passphrase',password=PW) and call('copies')['ready'] is True,'typed once, the next copy opens everywhere')
+ # A copy can be opened for a test. Only one from another passphrase needs typing
+ new=folder/'card3';fresh_copy=call('card_snapshot',folder=str(new))['snapshot']['name']+'.gvault'
+ look=lambda **k:call('copy_check',**{'folder':str(new),'name':fresh_copy,**k})
+ ok(look(folder=str(card),name=listed[0]['name'])=={'needs_passphrase':True} and look(folder=str(card),name=listed[0]['name'],password=PW).get('fine') is True,'a copy with a key that is no longer known asks for its passphrase')
+ held=[];real=B._read
+ def slow(*a,**k):
+  t=threading.Thread(target=lambda:held.append(call('status')['unlocked']));t.start();t.join(5);return real(*a,**k)
+ B._read=slow;r=look();B._read=real
+ ok(r.get('fine') is True and r['sealed']>5 and abs(r['created']-time.time())<120 and held==[True] and not list((folder/'phone').glob('backup-*')),'a copy opens for a test without a question, she answers meanwhile, and nothing of it stays')
+ hurt=bytearray((new/fresh_copy).read_bytes());hurt[len(hurt)//2]^=1;(new/'hurt.gvault').write_bytes(hurt);ok('beschädigt' in look(name='hurt.gvault').get('error',''),'a damaged copy is found')
+ strange={**B._new_key('Another-passphrase-7'),'owner':'x'};plain=folder/'plain.db';s=sqlite3.connect(core.DB);t=sqlite3.connect(plain);s.backup(t);s.close();t.close();B._write(core.vault_key(),plain,strange,new/'strange.gvault',core.VERSION)
+ ok(look(name='strange.gvault')=={'needs_passphrase':True} and 'error' in look(name='strange.gvault',password=PW) and look(name='strange.gvault',password='Another-passphrase-7').get('fine') is True,'a copy from another passphrase asks for that one')
+ ok('error' in look(name='../native-backup.gvault') and 'error' in look(name='snap-x.gsnap') and 'error' in look(folder='relative'),'only a listed copy can be opened')
+ call('lock');ok('error' in look(),'and only while she is unlocked');call('unlock',password=PW)
+ # The older kind of copy on the card can be checked and brought back too, on the phone where it was made
+ older=call('copies',folder=str(folder/'card2'))['copies'][0];ok(older['here'] is True and look(folder=str(folder/'card2'),name=older['name']).get('fine') is True,'the older kind is checked with the key of this phone')
+ call('remember',text='Die Lampe im Flur ist grün.');back=dict(folder=str(folder/'card2'),name=older['name'],confirmed=True,password=PW)
+ ok('error' in call('copy_restore',**back) and 'error' in call('copy_restore',**{**back,'confirmed':False,'replace':True}),'it replaces nothing without a clear yes')
+ r=call('copy_restore',**back,replace=True);ok(r.get('restored')==older['name'][:-6] and not r['unlocked'] and call('unlock',password=PW)['unlocked'] and 'Lampe' not in json.dumps(call('search',text='Lampe Flur'),ensure_ascii=False),'with a yes the older copy becomes her memory')
+ saved=call('pre_update_list')['snapshots'];ok(saved[0]['reason']=='before-restore' and call('copies')['updates']==len(saved) and not (folder/'phone'/'pre-update'/older['name']).exists(),'what was there before is saved on the phone, and the brought copy does not stay there')
  with core.db() as c:c.execute('DELETE FROM chat_artifacts WHERE turn_id>=900000')
  c=sqlite3.connect(core.DB);c.execute('VACUUM');c.close()
  old_blob,_=core.migration_backup260(PW)

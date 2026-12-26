@@ -64,7 +64,22 @@ public class ModelDownloadTest {
       e=failure(()->ModelDownload.fetch(plain,url,part,model.length,sha,()->polls.incrementAndGet()>3,null));
       check(e!=null&&e.contains("paused"),"stop pauses the download");
       check(failure(()->ModelDownload.fetch(plain,url,part,model.length,"ABC",()->false,null))!=null&&failure(()->ModelDownload.fetch(plain,url,part,10,sha,()->false,null))!=null,"invalid catalog entries refused");
-      File slotDir=dir.toFile();File good=ModelStore.downloadPart(slotDir,ModelStore.EMBED);
+      // Update 78: a load that nobody watches waits and goes on by itself
+      final java.util.List<Integer> rests=new java.util.ArrayList<>();final AtomicInteger shutFor=new AtomicInteger();final AtomicBoolean stop=new AtomicBoolean();
+      ModelDownload.Way way=new ModelDownload.Way(){public boolean stopped(){return stop.get();}public boolean closed(){return shutFor.get()>0&&shutFor.decrementAndGet()>=0;}public void rest(int seconds){rests.add(seconds);}};
+      part.delete();requests.set(0);cutAfter.set(1000000);
+      check(ModelDownload.patiently(way,plain,url,part,model.length,sha,ModelStore.MAX_BYTES,null).equals(sha)&&requests.get()==4&&rests.equals(java.util.List.of(0,6)),"a line that breaks off three times: it goes on where it was, and after progress it does not wait longer and longer "+rests);
+      cutAfter.set(-1);part.delete();rests.clear();shutFor.set(2);
+      check(ModelDownload.patiently(way,plain,url,part,model.length,sha,ModelStore.MAX_BYTES,null).equals(sha)&&rests.size()>=2&&rests.stream().allMatch(x->x==0),"while the way is closed it only waits; that is no failed try "+rests);
+      part.delete();rests.clear();final ModelDownload.Opener dead=(u,from)->{throw new ModelDownload.Broken("nobody there");};
+      e=failure(()->ModelDownload.patiently(way,dead,url,part,model.length,sha,ModelStore.MAX_BYTES,null));
+      check(e!=null&&rests.equals(java.util.List.of(0,6,12,24,48,60,60)),"tries that bring nothing come slower and end after six "+rests);
+      part.delete();rests.clear();e=failure(()->ModelDownload.patiently(way,plain,url,part,model.length,"0".repeat(64),ModelStore.MAX_BYTES,null));
+      check(e!=null&&e.contains("Checksum")&&rests.size()==1&&!part.exists(),"a wrong file is not loaded again and again");
+      part.delete();stop.set(true);rests.clear();e=failure(()->ModelDownload.patiently(way,plain,url,part,model.length,sha,ModelStore.MAX_BYTES,null));
+      check(e!=null&&e.contains("paused")&&rests.size()==1,"the owner's stop ends it at once");
+      File slotDir=dir.toFile();check(!ModelStore.downloadPart(slotDir,"one").equals(ModelStore.downloadPart(slotDir,"two")),"every model has its own part file, so the bytes of two models never mix");
+      File good=ModelStore.downloadPart(slotDir,"memory-model");
       byte[] gguf=new byte[4096];java.nio.ByteBuffer.wrap(gguf).order(java.nio.ByteOrder.LITTLE_ENDIAN).put(new byte[]{'G','G','U','F'}).putInt(3).putLong(1).putLong(1);Files.write(good.toPath(),gguf);
       ModelStore.publish(slotDir,ModelStore.EMBED,good,()->false,f->{},false);
       check(ModelStore.slot(slotDir,ModelStore.EMBED).isFile()&&!good.exists()&&!ModelStore.slot(slotDir).exists(),"verified download published to the embedding slot only");
@@ -90,7 +105,7 @@ public class ModelDownloadTest {
     check(ModelCatalog.recommended(list,"chat",3800).id.equals("small")&&ModelCatalog.recommended(list,"chat",5800).id.equals("mid")&&ModelCatalog.recommended(list,"chat",11500).id.equals("big"),"recommendation follows phone RAM");
     check(ModelCatalog.recommended(list,"chat",2000)==null&&ModelCatalog.recommended(list,"embed",8000).id.equals("emb"),"no recommendation when nothing fits; slots separate");
     check(ModelCatalog.forSlot(list,"chat").size()==3&&ModelCatalog.find(list,"mid").file.equals("mid.gguf")&&ModelCatalog.find(list,"x")==null,"catalog lookup");
-    check(list.get(2).url().toString().equals("https://huggingface.co/Org/Big-GGUF/resolve/"+r+"/big.gguf")&&list.get(1).sizeText().equals("1.8 GB")&&list.get(3).sizeText().equals("600 MB"),"pinned URL and size text");
+    check(list.get(2).url().toString().equals("https://huggingface.co/Org/Big-GGUF/resolve/"+r+"/big.gguf")&&list.get(1).sizeText().equals("1.9 GB")&&list.get(3).sizeText().equals("629 MB"),"pinned URL and size text");
     check(failure(()->ModelCatalog.validate(java.util.List.of(new ModelCatalog.Entry("x","chat","X","Org/X",r,"x.gguf",1L<<20,"short",3000,false,"","",""))))!=null,"catalog without a real checksum refused");
     check(failure(()->ModelCatalog.validate(java.util.List.of(new ModelCatalog.Entry("x","chat","X","Org/X","main","x.gguf",1L<<20,h,3000,false,"","",""))))!=null,"catalog must pin a commit");
     check(failure(()->ModelCatalog.validate(java.util.List.of(list.get(0),list.get(0))))!=null,"duplicate ids refused");

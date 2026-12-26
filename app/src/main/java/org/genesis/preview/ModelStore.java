@@ -21,7 +21,8 @@ final class ModelStore {
     private static void dropStarts(File dir){for(String n:STARTS)new File(dir,n).delete();}
     /** Removes the chat model and what the engine kept for it. False when the model file could not be deleted. */
     static synchronized boolean remove(File dir){dropStarts(dir);return slot(dir).delete();}
-    static File downloadPart(File dir,String slot){slot(dir,slot);return new File(dir,"download-"+slot+".part");}
+    /** Update 78: what is there of a model that is being loaded. Every model has a file of its own, so half of one is never taken for the beginning of another. */
+    static File downloadPart(File dir,String id){if(!id.matches("[a-z0-9][a-z0-9._-]{0,60}"))throw new IllegalArgumentException("Unknown model.");return new File(dir,"download-"+id+".part");}
     static boolean fitsRam(long model,long available){return model>0 && available>RAM_RESERVE && model<=available-RAM_RESERVE;}
     static void validateHeader(byte[] h)throws IOException{
         if(h.length!=24 || h[0]!='G'||h[1]!='G'||h[2]!='U'||h[3]!='F')throw new IOException("Not a GGUF file.");

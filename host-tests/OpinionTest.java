@@ -56,7 +56,7 @@ public class OpinionTest {
     check(!Opinion.giveWay(),"when nothing runs there is nothing to give way");Opinion.stop();
     // Nothing to check, and a fault of her head.
     c=new Core(TEAM,"{\"op\":\"no\"}");check(new Opinion(c,new Fake(),no,x->{}).words("Are you sure?")==null,"nothing to check: the chat answers");
-    c=new Core("{\"op\":\"no\"}");r=new Opinion(c,new Fake(),no,x->{}).about("Hello","Hello!");check(!r.optString("answer").isEmpty()&&c.asked.get(0).optString("question").equals("Hello")&&c.asked.get(0).optString("answer").equals("Hello!"),"the button always gets an answer");
+    c=new Core("{\"op\":\"no\"}");r=new Opinion(c,new Fake(),no,x->{}).about(17);check(!r.optString("answer").isEmpty()&&c.asked.get(0).optInt("turn")==17&&!c.asked.get(0).has("text"),"the button always gets an answer");
     c=new Core(TEAM,"{\"error\":\"This opinion is not there any more.\"}");check(new Opinion(c,new Fake(),no,x->{}).words("Are you sure?").has("error")&&!Opinion.running(),"a fault of her head is passed on");
     System.out.println(count+" opinion checks passed");
   }

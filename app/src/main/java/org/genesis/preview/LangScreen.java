@@ -14,7 +14,6 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -240,7 +239,6 @@ final class LangScreen {
             if (delete != null && !delete.confirmed()) LangScreen.show(delete, deletable);
         }
     }
-    private static boolean mobile(Context c) { try { ConnectivityManager m = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE); return m != null && m.getActiveNetwork() != null && m.isActiveNetworkMetered(); } catch (RuntimeException e) { return false; } }
 
     /** A full page of its own, like the gallery: a title, a key that closes it, and what stands below. */
     static class Page {
@@ -371,7 +369,7 @@ final class LangScreen {
             private String facts(boolean runs) {
                 String size = LangPacks.mb(s.size) + place() + ".";
                 if (s.here) return (s.hindrance.isEmpty() ? "" : s.hindrance + " ") + Lang.t("It takes ", "Sie belegt ") + size + (s.frees * 10 < s.size * 9 ? Lang.t(" Deleting it frees ", " Löschen macht ") + LangPacks.mb(s.frees) + Lang.t(", because another language needs the rest.", " frei, weil eine andere Sprache den Rest braucht.") : "");
-                if (!s.hindrance.isEmpty()) return s.hindrance; String data = mobile(a) ? Lang.t(" You are not on Wi-Fi now, so it uses your mobile data.", " Du bist gerade nicht im WLAN, das geht also von deinen mobilen Daten ab.") : "";
+                if (!s.hindrance.isEmpty()) return s.hindrance; String data = BookService.mobile(a) ? Lang.t(" You are not on Wi-Fi now, so it uses your mobile data.", " Du bist gerade nicht im WLAN, das geht also von deinen mobilen Daten ab.") : "";
                 return runs ? Lang.t("It then takes ", "Sie belegt dann ") + size + data : LangPacks.mb(s.need) + (s.begun ? Lang.t(" are still to load.", " sind noch zu laden.") : Lang.t(" to load.", " zu laden.")) + Lang.t(" Then it takes ", " Dann belegt sie ") + size + data;
             }
             private boolean loads(LangPacks.Load l) { return JOBS.containsKey(id) || l != null && l.id.equals(id); }
