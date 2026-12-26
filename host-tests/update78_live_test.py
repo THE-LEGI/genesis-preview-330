@@ -85,6 +85,15 @@ def at_home(place=KOELN):
 
 
 NO = '''-|de|Hallo, wie geht es dir?
+-|en|My son plays football
+-|de|Mein Sohn spielt Fußball
+-|de|Ich spiele gern Fußball
+-|en|I play football on Sundays
+-|de|Immer regnet es am Wochenende
+-|de|Im Gebirge wechselt das Wetter schnell.
+-|en|look up the weather in my notes
+-|de|Such das Wetter in meinen Notizen
+-|en|Never state current weather
 -|de|Wie ist die Luft auf dem Mars?
 -|de|Wie ist die Luft in der Atmosphäre des Mars zusammengesetzt?
 -|en|How is the air in the tyres measured?
@@ -260,6 +269,9 @@ NO = '''-|de|Hallo, wie geht es dir?
 -|de|Was gibt's Neues?
 '''
 YES = '''weather|de|Wie ist das Wetter?
+football|en|Who plays football today?
+football|de|Welche Fußballspiele gibt es heute in der Bundesliga?
+weather|de|Regnet es am Wochenende immer noch?
 weather|de|Wie ist die Luft in Berlin?
 weather|de|Wie ist die Luft heute?
 weather|en|How is the air in Beijing?

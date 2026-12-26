@@ -55,10 +55,16 @@ def _state_of(place):
     return next((c for c, names in facts._STATE_NAMES.items() if region and any(facts._plain(n) in region for n in names) and not (c == 'DE-SN' and 'anhalt' in region)), '') if (place or {}).get('code') == 'DE' else ''
 
 
+# What lies in her own memory, or a wish for every day: no service knows that.
+_MINE = re.compile(r'(?i)(?<!\w)(?:in|aus|from) (?:my|meine[nmr]?|deine[nmr]?|your) (?:notes?|notizen?|berichte?n?|reports?|memory|gedächtnis|diary|tagebuch)(?!\w)|^\W*(?:never|always|niemals|von jetzt an|ab jetzt|from now on)(?!\w)')
+
+
 def wanted(text, now, german, place=None):
     """What the owner asks a live service for: {'kind': …} or None."""
     text = ' '.join(str(text or '').split())
     if not 3 <= len(text) <= 200 or '://' in text or re.match(r'(?i)^\W*(?:local only|nur lokal|search the web|suche? (?:im|das) (?:web|internet|netz)|task|aufgabe|auftrag)\b', text):
+        return None
+    if _MINE.search(text):
         return None
     if _AGAIN.match(text) and _last['job'] and clock.monotonic() - _last['at'] < 600 and len(text) < 60:
         rest = _AGAIN.sub(' ', text)

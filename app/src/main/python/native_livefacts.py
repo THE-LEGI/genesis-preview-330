@@ -351,7 +351,7 @@ _CLUBS = [(re.compile(r'(?i)(?<!\w)(?:' + words + r')(?!\w)'), name) for words, 
     (r'hansa(?: rostock)?|rostock', 'rostock'), (r'saarbrücken', 'saarbrucken'), (r'msv(?: duisburg)?|duisburg', 'duisburg'), (r'rot-?weiss essen|rot-weiß essen|rwe|essen', 'essen'), (r'alemannia(?: aachen)?|aachen', 'aachen'), (r'(?:vfl )?osnabrück', 'osnabruck'), (r'(?:energie )?cottbus', 'cottbus'), (r'ingolstadt', 'ingolstadt'),
     (r'(?:jahn )?regensburg', 'regensburg'), (r'(?:ssv )?ulm', 'ulm'), (r'waldhof(?: mannheim)?|mannheim', 'mannheim'), (r'wehen(?: wiesbaden)?|wiesbaden', 'wiesbaden'), (r'(?:sc )?verl', 'verl'), (r'viktoria köln', 'viktoria koln'), (r'(?:erzgebirge )?aue', 'erzgebirge aue'), (r'unterhaching', 'unterhaching'), (r'schweinfurt', 'schweinfurt'), (r'havelse', 'havelse'))]
 _BALL = r"(?:fuß|fuss)ball\w*|football|soccer|bundesliga\w*|\w*liga|dfb\W?pokal\w*|pokal|dfb|cup"
-_PLAY = r"\w*ligaspiele?|\w*pokalspiele?|wie steht(?:'s| es)?|spielt|spielen|spiel|spiele|gespielt|gewonnen|verloren|unentschieden|ergebnis\w*|spielstand|zwischenstand|anstoß|anpfiff|spieltag\w*|tabelle\w*|tabellenplatz|tabellenführer|tabellenstand|punkte|gegner|play|plays|playing|played|match|matches|game|games|win|won|lose|lost|score|scores|scored|result|results|kick-?off|fixtures?|table|standings|opponent"
+_PLAY = r"\w*ligaspiele?|fußballspiele?|\w*pokalspiele?|wie steht(?:'s| es)?|spielt|spielen|spiel|spiele|gespielt|gewonnen|verloren|unentschieden|ergebnis\w*|spielstand|zwischenstand|anstoß|anpfiff|spieltag\w*|tabelle\w*|tabellenplatz|tabellenführer|tabellenstand|punkte|gegner|play|plays|playing|played|match|matches|game|games|win|won|lose|lost|score|scores|scored|result|results|kick-?off|fixtures?|table|standings|opponent"
 
 
 class Football:
@@ -386,9 +386,11 @@ class Football:
             return {**job, 'what': 'last' if last and not re.search(r'(?i)(?<!\w)(?:nächste[rs]?|next|wann spielt|when)(?!\w)', text) else 'next'}
         if not ball or not re.search(r'(?i)bundesliga|liga|pokal|dfb|fußball|football|soccer|cup', text):
             return None
+        if re.search(r"(?i)(?<!\w)(?:(?:mein\w{0,2}|my|unser\w{0,2}|our) (?!(?:lieblings)?(?:verein|club|team))\w+ (?:\w+ )?(?:plays?|played|spielt\w{0,2}|spielen)|(?:i|we) (?:play|like|love)|ich (?:spiele|mag|liebe)|wir spielen|spiele ich)(?!\w)", text):
+            return None                                                     # somebody they know plays, not the league
         if table and league != 'dfb' and not re.search(r'(?i)(?<!\w)(?:führt zu|einführ\w*|top of my)(?!\w)', text):
             return {**job, 'what': 'table'}
-        if play and re.search(r"(?i)(?<!\w)(?:spieltag\w*|ergebnis\w*|\w*ligaspiele?|\w*pokalspiele?|spiele|spielt|spielen|gespielt|results?|scores?|matches|games|fixtures?|playing|plays?|spielstand|zwischenstand)(?!\w)", text) and not re.search(r'(?i)(?<!\w)(?:wie (?:viele|lange)|how (?:many|long)|warum|why|regel\w*|rules?)(?!\w)', text):
+        if play and re.search(r"(?i)(?<!\w)(?:spieltag\w*|ergebnis\w*|\w*ligaspiele?|\w*pokalspiele?|fußballspiele?|spiele|spielt|spielen|gespielt|results?|scores?|matches|games|fixtures?|playing|plays?|spielstand|zwischenstand)(?!\w)", text) and not re.search(r'(?i)(?<!\w)(?:wie (?:viele|lange)|how (?:many|long)|warum|why|regel\w*|rules?)(?!\w)', text):
             return {**job, 'what': 'round', 'results': bool(re.search(r'(?i)(?<!\w)(?:ergebnis\w*|results?|scores?|gespielt|played)(?!\w)', text)) and not when.days}
         return None
 
