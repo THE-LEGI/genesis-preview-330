@@ -546,6 +546,8 @@ class Font:
         base = {}
         if base_name in sets:
             base = dict(enumerate(sets[base_name]))
+            if base_name == '/WinAnsiEncoding':
+                base.update((code, '•') for code in (127, 129, 141, 143, 144, 157))     # the rule for codes without a letter
         elif wings:
             base = dict(_WINGS)
         elif symbol:
