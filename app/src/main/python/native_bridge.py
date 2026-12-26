@@ -210,6 +210,44 @@ _media={}
 _conversations_ready=False   # Update 31: conversations migrated in this process
 _CONTEXT_START=None   # first turn id of the cached conversation window (see evolution.stable_context)
 
+# Update 78: a prompt that plans a search, judges a page or writes a report is clean. Nothing about the owner travels with it: no
+# profile, no chat, no lessons, no notes, no earlier reports. The words such a prompt brings back are searched on the public web.
+# The app says so with the field "model_prompt". When a caller forgets it, the bridge still knows, because it handed the prompt out itself.
+_TOOL_KEYS=('"prompt": ','"synthesis_prompt": ')   # how a prompt for the model looks in an answer of this bridge
+_CHAT_COMMANDS=('ask','voice_ask','local_only_ask','free_auto_chat','workspace_chat','workspace_auto_chat')   # a message of the owner begins
+_FRESH_COMMANDS=('record_chat','new_chat','conversation_open','create','restore','unlock','resume','lock','suspend','pre_update_restore')   # nothing is waiting any more
+_tool_open=False      # a prompt was handed out and no message of the owner came since
+_request_kinds={}     # text -> 'tool' or 'chat', whichever came last for this text; newest last
+
+def _request_key(text):return ' '.join(text.casefold().split())[:300]
+
+def _request_note(kind,values):
+    for value in values:
+        if isinstance(value,str) and value.strip():
+            key=_request_key(value);_request_kinds.pop(key,None);_request_kinds[key]=kind
+    while len(_request_kinds)>60:del _request_kinds[next(iter(_request_kinds))]
+
+def _tool_request(payload,answer):
+    """A prompt for the model leaves the bridge. The texts it belongs to come back as "text" of native_context."""
+    global _tool_open
+    _tool_open=True
+    try:asked,made=json.loads(payload),json.loads(answer)
+    except (TypeError,ValueError):return
+    _request_note('tool',(*(asked.get(k) for k in ('text','title','request','goal')),*(made.get(k) for k in ('goal','text'))))
+
+def _chat_request(command,text):
+    """A message of the owner begins, or a piece of work is over: unknown texts are ordinary messages again."""
+    global _tool_open
+    _tool_open=False
+    if command in _CHAT_COMMANDS:_request_note('chat',(text,))
+    elif command=='record_chat' and isinstance(text,str):_request_kinds.pop(_request_key(text),None)
+
+def _clean_request(data,query):
+    said=data.get('model_prompt')
+    if said is not None:return said is not False and said!=''
+    kind=_request_kinds.get(_request_key(query)) if query.strip() else None
+    return kind=='tool' or kind is None and _tool_open
+
 def _identity_reply(text):
     if not isinstance(text,str) or not text.strip() or len(text)>2000 or text.lstrip().startswith(('"',"'",'“','`')) or "\n" in text or "\r" in text:return None
     kind=identity.intent(intents.key(text))
@@ -516,12 +554,20 @@ def set_language(code):
     return native_english.set_language(code)
 
 def dispatch(command,payload='{}'):
+    """Runs one command of the app and returns its answer as JSON."""
+    with _lock:
+        answer=_command(command,payload)
+        if any(key in answer for key in _TOOL_KEYS):_tool_request(payload,answer)
+        return answer
+
+def _command(command,payload):
     global _unlocked,_model_metadata,_session_action,_recall_authorized,_cloud_mode,_CONTEXT_START,_conversations_ready
     with _lock:
         try:
             if _core is None:raise ValueError('Host not configured.')
             data=json.loads(payload)
             if not isinstance(data,dict):raise ValueError('Invalid request.')
+            if command in _CHAT_COMMANDS or command in _FRESH_COMMANDS:_chat_request(command,data.get('text'))
             if command=='status':return json.dumps(_status())
             if command=='resume':return json.dumps(_resume_app())
             if command=='suspend':_unlocked=_session_action=False;_recall_authorized=False;lab.clear();cloud_revoke();return json.dumps(_status())
@@ -973,6 +1019,8 @@ def dispatch(command,payload='{}'):
                     turns=[]
                     budget=data.get('budget',6400)
                     if type(budget) is not int or not 1000<=budget<=32000:raise ValueError('Invalid context budget.')
+                    # Update 78: a prompt that plans, judges or writes a report goes to the model alone. The system text stays the same, so the engine keeps its cache.
+                    if _clean_request(data,query):return json.dumps({'messages':[],'system':_system_context(),'hint':'','clean':True})
                     recent_history=_native_history(32 if query else 4)
                     for turn in recent_history:
                         if not _context_eligible(turn):continue
