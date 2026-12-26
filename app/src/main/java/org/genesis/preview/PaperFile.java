@@ -139,7 +139,7 @@ final class PaperFile {
         return out;
     }
     /** All cells as one text: tabs between the cells, a line for each row. The search looks through it. */
-    private static String said(String[][] cells) { StringBuilder b = new StringBuilder(); for (String[] r : cells) { if (b.length() > 0) b.append('\n'); for (int c = 0; c < r.length; c++) b.append(c > 0 ? "\t" : "").append(r[c].replace('\t', ' ').replace('\n', ' ')); } return b.toString(); }
+    private static String said(String[][] cells) { StringBuilder b = new StringBuilder(); for (int i = 0; i < cells.length; i++) { if (i > 0) b.append('\n'); for (int c = 0; c < cells[i].length; c++) b.append(c > 0 ? "\t" : "").append(cells[i][c].replace('\t', ' ').replace('\n', ' ')); } return b.toString(); }
 
     /** A place where the words of the search stand: number of the part, first letter, letter behind the last one. */
     static final class Hit { final int part, from, to; Hit(int part, int from, int to) { this.part = part; this.from = from; this.to = to; } }
