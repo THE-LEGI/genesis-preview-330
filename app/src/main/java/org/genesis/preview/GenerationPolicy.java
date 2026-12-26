@@ -109,10 +109,12 @@ final class GenerationPolicy {
         long mb=free/2/(1024*1024);
         return (int)Math.max(48,Math.min(constrained?192:768,mb));
     }
+    /** Threads for writing and for reading. Update 78: reading with four as well: on a phone with four fast and four slow cores, six are slower
+     *  (each word waits for the slowest core) and warm it up more. */
     static int[] threads(int cpu,boolean powerSave,boolean moderateHeat,boolean lowAvailable){
-        int cores=Math.max(1,cpu),gen=Math.min(cores,4),batch=Math.min(cores,6);
+        int cores=Math.max(1,cpu),gen=Math.min(cores,4),batch=Math.min(cores,4);
         if(powerSave||moderateHeat){gen=Math.min(gen,2);batch=Math.min(batch,2);}
-        else if(lowAvailable){gen=Math.min(gen,3);batch=Math.min(batch,4);}
+        else if(lowAvailable)gen=Math.min(gen,3);
         return new int[]{gen,batch};
     }
     static String[] trimHistory(String[] history,boolean constrained){
