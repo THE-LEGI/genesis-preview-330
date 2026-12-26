@@ -18,6 +18,7 @@ MAX_DIM = 4096
 MAX_NOTES = 2000          # newest notes indexed; older ones keep keyword search
 MAX_TEXT = 1500           # characters per note sent to the embedding model
 MAX_HITS = 12
+LEAD, LEAD_FROM = 5.5, 100      # Update 78: how far a key fact must stand out from the other notes, and from how many notes on that can be told
 _MODEL = re.compile(r'^[0-9a-f]{32}$')
 _REV = re.compile(r'^[0-9a-f]{64}$')
 
@@ -111,9 +112,10 @@ def put(core, model, items):
     return {'stored': stored}
 
 
-def vectors(core, model):
-    """All current vectors for this model, for scoring in Java. Stale revisions are skipped."""
-    model = model_id(model)
+def vectors(core, model, facts=()):
+    """All current vectors for this model, for scoring in Java. Stale revisions are skipped. facts: ids of her key facts;
+    they are marked, so that Java can look for the best ones among them (else excerpts of web pages take all the places)."""
+    model, facts = model_id(model), set(facts)
     out, dim = [], 0
     with core.db() as c:
         _ensure(c)
@@ -129,7 +131,7 @@ def vectors(core, model):
             if dim and size != dim:
                 continue
             dim = size
-            out.append({'id': ident, 'v': vec})
+            out.append({'id': ident, 'v': vec, **({'fact': True} if ident in facts else {})})
     return {'dim': dim, 'items': out}
 
 
@@ -158,6 +160,20 @@ def hits(value):
             raise ValueError('Invalid semantic score.')
         out.append((item['id'], score))
     return sorted(out, key=lambda x: -x[1])
+
+
+def near(value, notes):
+    """The ids of hits that are really close in meaning, best first. One fixed floor does not tell that: with 1,900 notes it offered a wrong fact
+    nearly every time the right one was missing. `lead` from Java does: (similarity - mean) / spread, over all notes but the three best.
+    notes: how many there are. With fewer than 100 the model's fixed floor, which Java has applied, has to do."""
+    lead = {}
+    for item in value or []:
+        far = item.get('lead') if isinstance(item, dict) else None
+        if far is not None and (type(far) not in (int, float) or not math.isfinite(far)):
+            raise ValueError('Invalid semantic hit.')
+        if isinstance(item, dict):
+            lead[item.get('id')] = far
+    return [ident for ident, _ in hits(value) if (notes < LEAD_FROM if lead[ident] is None else lead[ident] >= LEAD)]
 
 
 def profile(meta):

@@ -1196,7 +1196,7 @@ def _command(command,payload):
                         # Update 48: key facts she kept from her own task reports, with their sources (local model only).
                         try:
                             if query.strip():
-                                kept=research.fact_context(_core,query)
+                                kept=research.fact_context(_core,query,near=semantic.near(data.get('semantic_facts',data.get('semantic_hits')),finder.index(_core).size()))
                                 if kept:result['key_fact_context']=research.fact_block(kept);result['key_fact_ids']=[f['id'] for f in kept]
                                 # Update 49: her own earlier report, when it clearly covers the message.
                                 own=research.report_context(_core,query)
@@ -1281,7 +1281,7 @@ def _command(command,payload):
                     return json.dumps(result)
                 if command=='semantic_todo':return json.dumps(semantic.todo(_core,data.get('model'),data.get('limit',16)))
                 if command=='semantic_put':return json.dumps(semantic.put(_core,data.get('model'),data.get('items')))
-                if command=='semantic_vectors':return json.dumps(semantic.vectors(_core,data.get('model')))
+                if command=='semantic_vectors':return json.dumps(semantic.vectors(_core,data.get('model'),finder.index(_core).with_head((research.KEY_FACT_HEAD,))))
                 if command=='semantic_clear':
                     if data.get('confirmed') is not True:raise ValueError('Confirm removing the semantic index.')
                     return json.dumps(semantic.clear(_core,data.get('model')))

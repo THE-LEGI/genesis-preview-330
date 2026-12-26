@@ -551,8 +551,15 @@ def fact_list(core,limit=200):
         if len(out)>=limit:break
     return out
 
-def fact_context(core,question,limit=3):
-    """Her saved key facts that share real words with the question, for an ordinary chat answer."""
+def fact_context(core,question,limit=3,near=()):
+    """Her saved key facts for an ordinary chat answer: those that are close to the question in meaning (near: note ids from native_semantic.near),
+    whatever the words and the language. Without any the facts that share real words with it. The two are not mixed; that was worse than meaning alone."""
+    out=[]
+    for ident in near:
+        try:parts=fact_parts(core.note_detail(ident)['text'])
+        except ValueError:continue
+        if parts and len(out)<limit:parts['id']=ident;out.append(parts)
+    if out:return out
     keys={k.casefold() for k in key_words(question)}
     if not keys:return []
     need=1 if len(keys)<3 else 2;out=[]

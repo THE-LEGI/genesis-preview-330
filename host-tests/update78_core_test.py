@@ -413,6 +413,21 @@ def fast_memory(folder):
  core.NOTE_INDEX=None;file.unlink(missing_ok=True);call('unlock',password=PW);started=time.time();call('own_work_facts')
  while (core.NOTE_INDEX.seq is None or core.NOTE_INDEX.todo) and time.time()-started<20:time.sleep(.01)
  ok(core.NOTE_INDEX.seq is not None and not core.NOTE_INDEX.todo,'after unlocking she reads her notes in the background')
+ # Her key facts by meaning: only what clearly stands out
+ import native_research as R,native_semantic as M
+ fact=core.save_memory_text(R.KEY_FACT_HEAD+'\nTask: Heizung\nEine Wärmepumpe im Altbau braucht etwa 5000 Kilowattstunden im Jahr.\nSource: Amt — https://amt.example/x',origin='native_research')
+ ask=lambda **more:call('native_context',text='How much electricity does my new heating need?',budget=6400,owner_profile=True,**more).get('key_fact_ids',[])
+ ok(ask()==[] and ask(semantic_hits=[{'id':fact,'score':.86}])==[] and ask(semantic_hits=[{'id':fact,'score':.86,'lead':3.1}])==[],'a fact that does not stand out from 2,500 notes is not offered')
+ ok(ask(semantic_hits=[{'id':fact,'score':.86,'lead':6.2},{'id':new[0],'score':.9,'lead':7.0}])==[fact] and ask(semantic_hits=[],semantic_facts=[{'id':fact,'score':.86,'lead':5.5}])==[fact],'one that does is, although question and fact share no word and no language')
+ ok(M.near([{'id':5,'score':.8}],99)==[5] and M.near([{'id':5,'score':.8}],100)==[] and M.near(None,5)==[],'with few notes the fixed floor of the model counts')
+ import base64,struct
+ vec=base64.b64encode(struct.pack('<16e',*([.25]*16))).decode();model='a'*32;ids=[fact,new[0]]
+ with core.db() as c:
+  c.row_factory=None;rev={i:core.note_revision(c.execute('SELECT CAST(body AS BLOB) FROM notes WHERE id=?',(i,)).fetchone()[0]) for i in ids}
+ ok(call('semantic_put',model=model,items=[{'id':i,'revision':rev[i],'vector':vec} for i in ids]).get('stored')==2 and {x['id']:x.get('fact',False) for x in call('semantic_vectors',model=model)['items']}=={fact:True,new[0]:False},'the app is told which notes are key facts')
+ for bad in ([{'id':1,'score':.5,'lead':'x'}],[{'id':1,'score':.5,'lead':float('nan')}],['x']):
+  try:M.near(bad,5);raise AssertionError('accepted: '+str(bad))
+  except ValueError:pass
  F.forget(core);ok(not file.exists() and core.NOTE_INDEX.seq is None,'other data, other numbers')
  ok(len({F._code('@concept%d'%i) for i in range(len(core.KNOWLEDGE_TAXONOMY))})==len(core.KNOWLEDGE_TAXONOMY),'no two concepts share a number')
 

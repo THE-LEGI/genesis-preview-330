@@ -356,6 +356,12 @@ class Index:
             want = {n for n, name in enumerate(self.names) if name in kinds}
             return sorted(i for i, k in zip(self.ids, self.kinds) if i and k in want)
 
+    def size(self):
+        """How many notes there are."""
+        with self.lock:
+            self._ready()
+            return len(self.ids) - self.dead
+
     def with_head(self, heads):
         """The ids of all notes with one of these first lines, newest first."""
         with self.lock:
