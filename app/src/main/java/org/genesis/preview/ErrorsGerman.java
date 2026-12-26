@@ -372,7 +372,7 @@ final class ErrorsGerman {
         m.put("Write at least one learning goal.", "Schreib mindestens ein Lernziel.");
         m.put("Unknown report.", "Unbekannter Bericht.");
         m.put("Unknown fact.", "Unbekannter Merksatz.");
-        m.put("Choose 1 to 6 searches a day.", "Wähle 1 bis 6 Suchen am Tag.");
+        m.put("Choose 1 to 60 searches a day.", "Wähle 1 bis 60 Suchen am Tag.");
         m.put("Unknown command.", "Unbekannter Befehl.");
         m.put("Confirm deleting this.", "Bestätige bitte, dass das gelöscht werden soll.");
         m.put("Unknown task.", "Diese Aufgabe kenne ich nicht.");

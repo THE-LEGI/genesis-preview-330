@@ -288,6 +288,8 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 24. Language and look change at once, and a typed text is never lost.
 25. Many repairs from the full check: tables, photos that stood on their side, music that takes turns with other apps, notices that open the right place, a smaller database.
 26. Licence pages for the models, icons, books and languages.
+27. The + button opens a sheet with 15 tiles in three groups, all seen without scrolling; new is the camera: Gen looks at a photo you take now.
+28. Every field in a window has a clear frame, and nothing touches the edge.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.
