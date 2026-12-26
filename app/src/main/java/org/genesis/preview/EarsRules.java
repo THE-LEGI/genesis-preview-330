@@ -179,21 +179,26 @@ final class EarsRules {
     /** Somebody who spoke for two minutes should not lose everything because of a few words too many: the end is left out, and "…" shows it. */
     static String fits(String text, int most) { if (text.length() <= most) return text; int at = text.lastIndexOf(' ', most - 2); return text.substring(0, at < most / 2 ? most - 2 : at) + " …"; }
 
-    /** The writer knows the place of a word only roughly. Where a pause lies, the word before it ends and the word behind it begins there exactly. */
+    /**
+     * The writer knows the place of a word only roughly. Where a pause lies, the word before it ends and the word behind it begins there exactly, and no
+     * word begins before somebody speaks. A click or a breath of at most 160 ms that stands alone in a pause is no word.
+     */
     static List<Transcript.Word> placed(List<Transcript.Word> words, Piece p) {
-        int n = words.size(); if (n == 0) return words; int begins = (int) ms(p.from), frame = 1000 * FRAME / RATE, m = p.speech.length; int[] from = new int[n], to = new int[n];
-        for (int i = 0; i < n; i++) { from[i] = words.get(i).from - begins; to[i] = words.get(i).to - begins; }
-        int first = 0, last = m; while (first < m && p.speech[first] < 0.5f) first++; while (last > first && p.speech[last - 1] < 0.35f) last--;
-        for (int a = first; a < last; ) {
-            if (p.speech[a] >= 0.35f) { a++; continue; }
-            int b = a; while (b < last && p.speech[b] < 0.35f) b++;
-            if (b - a >= 3) {
-                int best = -1, least = 600; for (int i = 0; i + 1 < n; i++) { int at = to[i], far = at < a * frame ? a * frame - at : at > b * frame ? at - b * frame : 0; if (far < least || far == least && best >= 0 && best < i && far > 0) { least = far; best = i; } }
-                if (best >= 0 && a * frame > from[best] && b * frame < to[best + 1]) { to[best] = a * frame; from[best + 1] = b * frame; }
-            }
-            a = b;
+        int n = words.size(), m = p.speech.length, begins = (int) ms(p.from), frame = 1000 * FRAME / RATE; if (n == 0) return words;
+        List<int[]> said = new ArrayList<>();      // the stretches in which somebody speaks: first frame, the one behind the last
+        for (int a = 0, b; a < m; a = b) { b = a + 1; if (p.speech[a] < 0.35f) continue; while (b < m && p.speech[b] >= 0.35f) b++; int[] last = said.isEmpty() ? null : said.get(said.size() - 1); if (last != null && a - last[1] < 3) last[1] = b; else said.add(new int[]{a, b}); }
+        for (int i = 0; i < said.size() && said.size() > 1; ) { int[] s = said.get(i); if (s[1] - s[0] <= 5 && (i == 0 || s[0] - said.get(i - 1)[1] >= 10) && (i + 1 == said.size() || said.get(i + 1)[0] - s[1] >= 10)) said.remove(i); else i++; }
+        if (said.isEmpty()) return words;
+        int[] from = new int[n], to = new int[n], go = new int[n], stop = new int[n]; for (int i = 0; i < n; i++) { from[i] = words.get(i).from - begins; to[i] = words.get(i).to - begins; go[i] = stop[i] = -1; }
+        go[0] = said.get(0)[0] * frame; stop[n - 1] = said.get(said.size() - 1)[1] * frame;
+        for (int k = 1, used = -1, had = 0; k < said.size(); k++) {      // every pause goes to the nearest border between two words
+            int a = said.get(k - 1)[1] * frame, b = said.get(k)[0] * frame, best = -1, least = 600; for (int i = 0; i + 1 < n; i++) { int far = to[i] < a ? a - to[i] : Math.max(0, to[i] - b); if (far < least || far == least && far > 0 && best >= 0) { least = far; best = i; } }
+            if (best < 0 || best < used || best == used && least >= had) continue; stop[best] = a; go[best + 1] = b; used = best; had = least;
         }
-        if (first < m && first * frame < to[0]) from[0] = Math.max(from[0], first * frame); if (last * frame > from[n - 1]) to[n - 1] = last * frame;
+        for (int s = 0, e; s < n; s = e + 1) {      // the words between two pauses keep their places as far as they fit in
+            e = s; while (stop[e] < 0) e++; int low = go[s], high = Math.max(low + 1, stop[e]), least = Math.max(1, Math.min(60, (high - low) / (e - s + 1)));
+            from[s] = low; for (int i = s + 1; i <= e; i++) from[i] = Math.max(from[i], from[i - 1] + least); for (int i = e; i > s; i--) from[i] = Math.max(low, Math.min(from[i], high - least * (e - i + 1))); for (int i = s; i <= e; i++) to[i] = i < e ? from[i + 1] : high;
+        }
         List<Transcript.Word> out = new ArrayList<>(n); for (int i = 0; i < n; i++) { Transcript.Word w = words.get(i); out.add(new Transcript.Word(begins + from[i], begins + Math.max(from[i] + 1, to[i]), w.sure, w.text)); }
         return out;
     }

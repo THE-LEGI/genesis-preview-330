@@ -395,8 +395,9 @@ std::vector<int> ears_places(const std::vector<float> &table, int rows, int step
 }
 
 /**
- * The heads of the writer that look at the word they are about to write: {layer, head}, and how many steps they look behind its beginning.
- * Found by measuring with 56 recordings whose word borders are known: half of the words begin within 0.1 s of the right moment, 4 of 5 within 0.3 s.
+ * The heads of the writer that look at the word they are about to write: {layer, head}, and how many steps late they see the first word behind a sign.
+ * Chosen with 138 known borders between two sentences in 56 recordings; that is little, and other recordings would have led to other heads. So the
+ * places stay rough, in English more than in German, and EarsRules.placed() puts the words beside every pause right.
  */
 constexpr int FOLLOW[][2] = {{2, 2}, {3, 1}, {1, 5}}, BEHIND = 3;
 
@@ -426,8 +427,10 @@ std::string ears_words(const Writer &w, const std::vector<int> &ids, const std::
         if (piece.size() == 6 && piece.rfind("<0x", 0) == 0) piece.assign(1, static_cast<char>(std::stoi(piece.substr(3, 2), nullptr, 16)));      // a single byte of a rare character
         for (size_t at; (at = piece.find("\xE2\x96\x81")) != std::string::npos;) piece.replace(at, 3, " ");
         for (char &c : piece) if (static_cast<unsigned char>(c) < 32) c = ' ';
-        if (words.empty() || piece[0] == ' ' || ears_wide(piece) || ears_wide(words.back().text)) words.push_back({std::max(0, begin[i] - BEHIND), sure[i], piece});
-        else { words.back().text += piece; words.back().sure = std::min(words.back().sure, sure[i]); }
+        if (words.empty() || piece[0] == ' ' || ears_wide(piece) || ears_wide(words.back().text)) {
+            const bool late = i > 0 && std::find(w.marks.begin(), w.marks.end(), ids[i - 1]) != w.marks.end();
+            words.push_back({words.empty() ? begin[i] : std::max(words.back().from + 1, begin[i] - (late ? BEHIND : 0)), sure[i], piece});
+        } else { words.back().text += piece; words.back().sure = std::min(words.back().sure, sure[i]); }
     }
     std::string out;
     for (size_t i = 0; i < words.size(); ++i) {
