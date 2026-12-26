@@ -49,6 +49,12 @@ public class GuestStoreTest {
       check(GuestStore.sound(dir,GuestStore.one(dir,g.id),w,false,()->false)&&GuestStore.one(dir,g.id).seen==w.lastModified(),"a card that shows another time (summer time) costs one look at all bytes, not the guest");
       check(failure(()->GuestStore.sound(dir,GuestStore.one(dir,g.id),w,true,()->true))!=null&&!GuestStore.one(dir,g.id).broken,"Stop in the middle of the look leaves everything as it was");
 
+      // The owner puts a card in later: the whole folder moves there.
+      File before=new File(root,"later/phone"),after=new File(root,"later/card");GuestStore.Guest m=guest("move-3b",a,1);in(dir,new File(before,"guests"),m,a);StorageMove.moveAll(before,after,new String[]{"guests"},()->false,null);
+      List<File> now=List.of(new File(after,"guests"),new File(before,"guests"));File there=GuestStore.find(GuestStore.one(dir,"move-3b"),now);
+      check(there!=null&&there.getParentFile().equals(now.get(0))&&!GuestStore.weights(now.get(1),"move-3b").exists()&&GuestStore.sound(dir,GuestStore.one(dir,"move-3b"),there,true,()->false),"a guest that lay on the phone is found on the new card and is fine there");
+      GuestStore.remove(dir,"move-3b",now);check(GuestStore.one(dir,"move-3b")==null&&!there.exists(),"and is gone again");
+
       // A guest becomes the leader, and back.
       Files.write(ModelStore.slot(dir).toPath(),lead);for(String s:ModelStore.STARTS)Files.write(new File(dir,s).toPath(),new byte[5]);
       GuestStore.Guest old=guest("leader-4b",lead,1);long[] seen={0,0};

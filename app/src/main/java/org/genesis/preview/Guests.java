@@ -77,8 +77,8 @@ final class Guests {
         Job(String id, String label, Work work, long all) { this.id = id; this.label = label; this.work = work; this.all = all; }
     }
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    /** Main thread only. why: what went wrong the last time, and with whom. */
-    private static Job job; private static String who = "", why = ""; private static Runnable rest; private static final Set<Runnable> WATCH = new LinkedHashSet<>();
+    /** Changed on the main thread only. why: what went wrong the last time, and with whom. */
+    private static volatile Job job; private static String who = "", why = ""; private static Runnable rest; private static final Set<Runnable> WATCH = new LinkedHashSet<>();
 
     static Job job() { return job; }
     static String trouble(String id) { return who.equals(id) ? why : ""; }
