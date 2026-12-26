@@ -56,8 +56,8 @@ public final class BodyJob extends JobService {
 
     /** Update 78: after large deletions her database gives the room back to the phone. Only while it is charging, Gen is not on the screen and nothing is going on; when her data is closed, nothing happens. */
     private static void tidy(Context c) {
-        WorkRules.Now n = SelfWork.now(c); if (!n.plugged || n.busy || MainActivity.visible || SelfWork.running() || !com.chaquo.python.Python.isStarted()) return;
-        try { Head.PYTHON.ask("tidy", new org.json.JSONObject()); } catch (Exception | LinkageError ignored) {}
+        WorkRules.Now n = SelfWork.now(c); if (!n.plugged || n.busy || MainActivity.visible || SelfWork.running()) return;
+        try { if (com.chaquo.python.Python.isStarted()) Head.PYTHON.ask("tidy", new org.json.JSONObject()); } catch (Exception | LinkageError ignored) {}
     }
 
     /** Update 54: once a week, the week in a few lines. */
