@@ -21,6 +21,13 @@ final class NativeChat {
         setGrammar(grammar==null||grammar.isEmpty()?null:grammar.getBytes(StandardCharsets.UTF_8));
         try{return ask(path,prompt,new String[0],system,threads,batchThreads,policy,kvBudgetMb,progress);}finally{setGrammar(null);}
     }
+    /** Update 78: settings for the next answer only. seed 0 = a different answer every time, otherwise the same seed gives the same answer.
+     *  gentle = work of her own in the background: threads that sleep while they wait, and weights that stay in the file (less memory, slower reading). */
+    private static native void setNext(int seed,boolean gentle);
+    static void next(int seed,boolean gentle){if(AVAILABLE)setNext(seed,gentle);}
+    /** Update 78: how sure the engine was of the words of its last answer: average log probability, spread of the first word (0 = no doubt),
+     *  lowest word, average lead over the second choice, number of words. null without an answer. Read it right after the answer. */
+    static native float[] sureness();
     static native void release();
     /** Frees only the embedding model; the chat model and its conversation cache stay loaded. */
     static native void releaseEmbedding();

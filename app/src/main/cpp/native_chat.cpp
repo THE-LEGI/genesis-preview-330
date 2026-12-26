@@ -8,6 +8,7 @@
 // All inputs are bounded; every request is serialized by one engine mutex.
 #include <jni.h>
 #include <llama.h>
+#include <ggml-cpu.h>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -31,6 +32,14 @@ using Clock = std::chrono::steady_clock;
 std::atomic<bool> cancelled{false};
 // Update 78: an optional answer form (GBNF grammar) for the next generation only. Set by the app right before generate.
 std::mutex grammar_mutex; std::string pending_grammar; thread_local std::string active_grammar; std::atomic<int> grammar_runs{0};
+// Update 78: more settings for the next generation only. seed 0 = a different answer every time (as before); a fixed seed makes two runs comparable.
+// gentle = work of her own in the background: threads that sleep instead of waiting in a loop, and weights that stay in the file
+// (no second, unpacked copy in memory), because Android gives an app without a window much less memory.
+struct Once { uint32_t seed = 0; bool gentle = false; };
+Once pending_once; thread_local Once active_once;
+// Update 78: how sure the model was of the words of its last answer, from its own raw scores (before temperature and answer form change them).
+struct Sureness { double sum = 0, first = 0, lowest = 0, lead = 0; int n = 0; };
+Sureness last_sureness;                 // guarded by engine_mutex, like the chat slot
 std::mutex engine_mutex;
 std::once_flag backend;
 struct Deadline { Clock::time_point end; };
@@ -58,7 +67,16 @@ struct Slot {
     int n_ctx = 0;
     std::string path;
     struct stat st{};
-    void drop_context() { batch.reset(); ctx.reset(); tokens.clear(); n_ctx = 0; }
+    // Update 78: the worker threads stay alive between two words instead of being made new for every word.
+    ggml_threadpool_t pool = nullptr, pool_batch = nullptr;
+    int pool_threads = 0, pool_batch_threads = 0; bool pool_gentle = false;
+    void drop_pools() {
+        if (ctx && (pool || pool_batch)) llama_detach_threadpool(ctx.get());
+        if (pool_batch && pool_batch != pool) ggml_threadpool_free(pool_batch);
+        if (pool) ggml_threadpool_free(pool);
+        pool = pool_batch = nullptr; pool_threads = pool_batch_threads = 0;
+    }
+    void drop_context() { drop_pools(); batch.reset(); ctx.reset(); tokens.clear(); n_ctx = 0; }
     void release() { drop_context(); model.reset(); path.clear(); }
     bool matches(const std::string &p, const struct stat &s) const {
         return model && path == p && st.st_dev == s.st_dev && st.st_ino == s.st_ino && st.st_size == s.st_size && st.st_mtime == s.st_mtime;
@@ -83,10 +101,11 @@ void ensure_backend() {
     });
 }
 
-void load_model(Slot &slot, const std::string &path, const struct stat &st) {
+void load_model(Slot &slot, const std::string &path, const struct stat &st, bool gentle = false) {
     slot.release();
     auto mp = llama_model_default_params();
     mp.n_gpu_layers = 0;
+    mp.use_extra_bufts = !gentle;
     mp.load_mode = LLAMA_LOAD_MODE_MMAP;   // weights stay file-backed: lower resident memory, fast reload
     mp.progress_callback = progress;
     mp.progress_callback_user_data = &active_deadline;
@@ -145,6 +164,24 @@ void ensure_chat_context(int n_ctx) {
     BatchPtr batch(llama_batch_ext_init(ctx.get()), llama_batch_ext_free);
     require(bool(batch), "Batch allocation failed.");
     chat.ctx = std::move(ctx); chat.batch = std::move(batch); chat.n_ctx = n_ctx; chat.tokens.clear();
+}
+
+// The threads of the chat context. Without a pool the engine would start and end them for every single word.
+void ensure_pools(int threads, int batch_threads, bool gentle) {
+    llama_set_n_threads(chat.ctx.get(), threads, batch_threads);
+    if (chat.pool && chat.pool_threads == threads && chat.pool_batch_threads == batch_threads && chat.pool_gentle == gentle) return;
+    chat.drop_pools();
+    auto make = [gentle](int n, bool paused) {
+        auto p = ggml_threadpool_params_default(n);
+        p.poll = gentle ? 0 : 50; p.prio = GGML_SCHED_PRIO_NORMAL; p.paused = paused;
+        return ggml_threadpool_new(&p);
+    };
+    const bool two = batch_threads != threads;
+    chat.pool_batch = two ? make(batch_threads, false) : nullptr;
+    chat.pool = make(threads, two);
+    if (!chat.pool || (two && !chat.pool_batch)) { chat.drop_pools(); return; }   // the engine then makes its own threads, as before
+    llama_attach_threadpool(chat.ctx.get(), chat.pool, two ? chat.pool_batch : nullptr);
+    chat.pool_threads = threads; chat.pool_batch_threads = batch_threads; chat.pool_gentle = gentle;
 }
 
 // Evaluate tokens [from, to) at positions from..to-1; only the last token of the final chunk outputs logits.
@@ -208,7 +245,8 @@ std::string generate(const std::string &path, const std::string &question, const
     require(stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode), "Model file missing.");
     const bool warm = chat.matches(path, st);
     notify("", 0, 0, elapsed(), warm, 0);
-    if (!warm) load_model(chat, path, st);
+    if (!warm) load_model(chat, path, st, active_once.gentle);
+    last_sureness = {};
     auto *model = chat.model.get();
     auto *vocab = llama_model_get_vocab(model);
     const char *tmpl = llama_model_chat_template(model, nullptr);
@@ -262,7 +300,7 @@ std::string generate(const std::string &path, const std::string &question, const
     fit(n_ctx);
     ensure_chat_context(n_ctx);
     soft_require(!stopped(&active_deadline), cancelled.load() ? "Cancelled." : "Model preparation time limit reached. Try a smaller model.");
-    llama_set_n_threads(chat.ctx.get(), std::clamp(threads, 1, 8), std::clamp(batch_threads, 1, 8));
+    ensure_pools(std::clamp(threads, 1, 8), std::clamp(batch_threads, 1, 8), active_once.gentle);
 
     // Reuse the longest common prefix already in KV memory; at least one token must be evaluated for logits.
     size_t reuse = 0;
@@ -275,7 +313,7 @@ std::string generate(const std::string &path, const std::string &question, const
     }
     const int nt = static_cast<int>(tokens.size());
     notify("", 1, nt, elapsed(), warm, static_cast<int>(reuse));
-    active_deadline.end = Clock::now() + std::chrono::seconds(300);
+    active_deadline.end = Clock::now() + std::chrono::seconds(600);
     evaluate(tokens, reuse, tokens.size());
 
     SamplerPtr sampler(llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
@@ -290,9 +328,9 @@ std::string generate(const std::string &path, const std::string &question, const
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(temp <= 0.35f ? 0.9f : 0.95f, 1));
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_min_p(0.05f, 1));
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(temp));
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(active_once.seed ? active_once.seed : LLAMA_DEFAULT_SEED));
 
-    active_deadline.end = Clock::now() + std::chrono::seconds(std::clamp(generation_seconds, 30, 600));
+    active_deadline.end = Clock::now() + std::chrono::seconds(std::clamp(generation_seconds, 30, 1800));
     // When the template opened the reasoning block, the output starts inside it; mark that in the
     // returned text so the app can separate reasoning from the answer the same way in every case.
     std::string out = opens_reasoning ? "<think>\n" : "";
@@ -313,6 +351,7 @@ std::string generate(const std::string &path, const std::string &question, const
         }
         return true;
     };
+    Sureness sure;
     while (generated < max_new) {
         soft_require(!cancelled.load(), "Cancelled.");
         if (stopped(&active_deadline)) { finish = 5; break; }
@@ -322,12 +361,22 @@ std::string generate(const std::string &path, const std::string &question, const
         char piece[4096];
         const int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
         if (n < 0 || n > static_cast<int>(sizeof(piece))) { finish = 6; break; }
+        if (!in_reasoning) if (const float *score = llama_get_logits_ith(chat.ctx.get(), -1)) {
+            const int count = llama_vocab_n_tokens(vocab);
+            float top = -INFINITY, second = -INFINITY;
+            for (int i = 0; i < count; ++i) { const float v = score[i]; if (v > top) { second = top; top = v; } else if (v > second) second = v; }
+            double all = 0, spread = 0;       // words more than 20 below the best change the result by less than 0.0001
+            for (int i = 0; i < count; ++i) { const float d = score[i] - top; if (d > -20.f) { const double q = std::exp(static_cast<double>(d)); all += q; spread -= static_cast<double>(d) * q; } }
+            const double norm = std::log(all), own = static_cast<double>(score[token] - top) - norm;
+            if (sure.n == 0) sure.first = norm + spread / all;
+            sure.sum += own; sure.lowest = std::min(sure.lowest, own); sure.lead += static_cast<double>(top - second); ++sure.n;
+        }
         if (out.size() + static_cast<size_t>(n) > 64000) { finish = 7; break; }
         scan = out.size() > 8 ? out.size() - 8 : 0;
         out.append(piece, static_cast<size_t>(n)); ++generated;
         // Reasoning detection: "<think>" opens, "</think>" closes (only the first block counts).
         if (!reasoning_seen && out.find("<think>", scan) != std::string::npos) { reasoning_seen = true; in_reasoning = true; }
-        if (in_reasoning && out.find("</think>", scan) != std::string::npos) in_reasoning = false;
+        if (in_reasoning && out.find("</think>", scan) != std::string::npos) { in_reasoning = false; sure = {}; }     // only the answer counts
         else if (!reasoning_seen && out.find("</think>", scan) != std::string::npos) { reasoning_seen = true; reasoning_tokens += answer_tokens; answer_tokens = 0; }
         if (in_reasoning) ++reasoning_tokens; else ++answer_tokens;
         const long now = elapsed();
@@ -338,12 +387,13 @@ std::string generate(const std::string &path, const std::string &question, const
             const std::string close = "\n</think>\n\n";
             auto extra = tokenize(vocab, close, false);
             if (static_cast<int>(pos) + static_cast<int>(extra.size()) + 2 >= n_ctx) { finish = 4; break; }
-            out += close; in_reasoning = false;
+            out += close; in_reasoning = false; sure = {};
             if (!feed(extra)) { finish = stopped(&active_deadline) ? 5 : 6; break; }
         }
         if (!in_reasoning && answer_tokens >= answer_budget) { finish = 4; break; }
     }
     soft_require(!cancelled.load(), "Cancelled.");
+    last_sureness = sure;
     // The answer is the text after the reasoning block; an unfinished block means there is no answer yet.
     const size_t close_at = reasoning_seen ? out.find("</think>") : std::string::npos;
     const std::string answer = !reasoning_seen ? out : close_at == std::string::npos ? std::string() : out.substr(close_at + 8);
@@ -431,6 +481,15 @@ extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_setGrammar
     if (n > 0 && n <= 4096) { text.resize(static_cast<size_t>(n)); env->GetByteArrayRegion(value, 0, n, reinterpret_cast<jbyte*>(&text[0])); }
     std::lock_guard<std::mutex> g(grammar_mutex); pending_grammar.swap(text);
 }
+extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_setNext(JNIEnv *, jclass, jint seed, jboolean gentle) {
+    std::lock_guard<std::mutex> g(grammar_mutex); pending_once.seed = static_cast<uint32_t>(seed); pending_once.gentle = gentle == JNI_TRUE;
+}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_org_genesis_preview_NativeChat_sureness(JNIEnv *env, jclass) {
+    Sureness s; { std::lock_guard<std::mutex> serial(engine_mutex); s = last_sureness; }
+    if (s.n < 1) return nullptr;
+    const jfloat v[5] = {static_cast<jfloat>(s.sum / s.n), static_cast<jfloat>(s.first), static_cast<jfloat>(s.lowest), static_cast<jfloat>(s.lead / s.n), static_cast<jfloat>(s.n)};
+    auto a = env->NewFloatArray(5); if (a) env->SetFloatArrayRegion(a, 0, 5, v); return a;
+}
 extern "C" JNIEXPORT jint JNICALL Java_org_genesis_preview_NativeChat_grammarRuns(JNIEnv *, jclass) { return grammar_runs.load(); }
 extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_release(JNIEnv *, jclass) {
     std::lock_guard<std::mutex> serial(engine_mutex); release_all_locked();
@@ -454,7 +513,7 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_org_genesis_preview_NativeChat_gene
         std::vector<std::string> history;
         if (previous) {
             int n = env->GetArrayLength(previous); require(n <= 32 && n % 2 == 0, "Invalid conversation context.");
-            for (int i = 0; i < n; ++i) { auto item = static_cast<jbyteArray>(env->GetObjectArrayElement(previous, i)); history.push_back(bytes(env, item, 8192)); env->DeleteLocalRef(item); }
+            for (int i = 0; i < n; ++i) { auto item = static_cast<jbyteArray>(env->GetObjectArrayElement(previous, i)); history.push_back(bytes(env, item, 32768)); env->DeleteLocalRef(item); }
         }
         jmethodID method = nullptr;
         if (listener) { auto cls = env->GetObjectClass(listener); method = env->GetMethodID(cls, "onProgress", "([BIIJZI)V"); env->DeleteLocalRef(cls); require(method != nullptr, "Progress callback unavailable."); }
@@ -466,9 +525,9 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_org_genesis_preview_NativeChat_gene
             env->CallVoidMethod(listener, method, array, static_cast<jint>(stage), static_cast<jint>(tokens), static_cast<jlong>(millis), static_cast<jboolean>(reused), static_cast<jint>(cached));
             env->DeleteLocalRef(array); require(!env->ExceptionCheck(), "Progress callback failed.");
         };
-        { std::lock_guard<std::mutex> g(grammar_mutex); active_grammar.clear(); active_grammar.swap(pending_grammar); }
-        struct Clear { ~Clear() { active_grammar.clear(); } } clear_grammar;
-        auto out = generate(bytes(env, path, 4096), bytes(env, prompt, 16384), history, bytes(env, system, 8192), threads, batch_threads,
+        { std::lock_guard<std::mutex> g(grammar_mutex); active_grammar.clear(); active_grammar.swap(pending_grammar); active_once = pending_once; pending_once = Once{}; }
+        struct Clear { ~Clear() { active_grammar.clear(); active_once = Once{}; } } clear_grammar;
+        auto out = generate(bytes(env, path, 4096), bytes(env, prompt, 65536), history, bytes(env, system, 32768), threads, batch_threads,
                             max_tokens, seconds, temperature, think_budget, kv_budget_mb, notify);
         auto a = env->NewByteArray(static_cast<jsize>(out.size()));
         if (a) env->SetByteArrayRegion(a, 0, static_cast<jsize>(out.size()), reinterpret_cast<const jbyte*>(out.data()));
