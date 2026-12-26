@@ -1910,11 +1910,17 @@ def _heading(p, page, i, body, heavy):
 
 # ---- as text ------------------------------------------------------------------------------------------------------------------
 def table_text(table):
-    """A table as rows of "| a | b |"; a cell that is a list repeats its neighbour."""
+    """A table as rows of "| a | b |". A cell that is a list repeats its neighbour: names of columns and short words are said again, long texts are not."""
     out = []
     wide = max(len(row) for row in table)
     for i, row in enumerate(table):
-        cells = [(c[0] if isinstance(c, (list, tuple)) else c).replace('|', '¦').replace('\n', ' ').strip() for c in row] + [''] * (wide - len(row))
+        cells = []
+        for j, c in enumerate(row):
+            if isinstance(c, (list, tuple)):
+                aside = j > 0 and row[j - 1][0 if isinstance(row[j - 1], (list, tuple)) else slice(None)] == c[0]
+                c = c[0] if len(c[0]) <= (80 if i < 2 else 0 if aside else 40) else ''
+            cells.append(c.replace('|', '¦').replace('\n', ' ').strip())
+        cells += [''] * (wide - len(row))
         out.append('| ' + ' | '.join(cells) + ' |')
         if i == 0:
             out.append('|' + ' --- |' * wide)
