@@ -240,6 +240,10 @@ NEVER = ('Wie hoch ist der Turm von Quarlingen?', 'Wer erfand den Zwirbelmotor?'
 
 def questions():
     section('From a question to the page and the part that answers it')
+    import native_bookfind
+    for ask, german in (('Who was Ada Lovelace?', False), ('When did Elvis die?', False), ('Where was Napoleon born?', False), ('What was D-Day?', False), ('I am looking for the tallest tower', False), ('Why was the wall built?', False),
+                        ('Wer war Ada Lovelace?', True), ('Was ist Photosynthese?', True), ('Wann war die Schlacht bei Waterloo?', True), ('Was war der Wiener Kongress?', True), ('Wann hat Mozart gelebt?', True), ('Wie alt ist die Erde?', True)):
+        ok(native_bookfind.Question(ask, '').german == german, 'the language of: ' + ask)
     folder = FOLDER / 'one'
     folder.mkdir(exist_ok=True)
     (folder / DE.name).write_bytes(DE.read_bytes())

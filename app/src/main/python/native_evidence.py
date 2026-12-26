@@ -26,9 +26,15 @@ _NOUN = re.compile(r'(?:ung|heit|keit|schaft|tion|tät|nis|zahl|größe|länge|h
                    r'gewicht|alter|fläche|akku|display|bildschirm|kamera|speicher|farbe|namen?|art|arten|teil|teile|grund|gründe|unterschied|ende|anfang|datum|uhrzeit|temperatur|grad|prozent|euro|dollar|geld|strom|energie|leistung|volumen|liter|geburtstag|hauptstadt|land|länder|welt|erde|deutschland|europa|bäume|räume|zimmer|stockwerke|etagen|sorten|werte?|maße|daten)$')
 
 
+# Words of both languages, and words that only English has: "Who was …?" and "When did he die?" are not German.
+_BOTH = {'was', 'war', 'die', 'am', 'hat', 'gross'}
+_ENGLISH = set('who what when where which whose why how the is are were does did do of at with from for and he she it they that this there you my your his'.split())
+
+
 def is_german(text):
     words = [w.lower() for w in _WORD.findall(str(text or ''))]
-    return sum(w in _GERMAN for w in words) * 4 >= max(4, len(words))
+    english = any(w in _ENGLISH for w in words)
+    return sum(w in _GERMAN and not (english and w in _BOTH) for w in words) * 4 >= max(4, len(words))
 
 
 def sentences(text):
