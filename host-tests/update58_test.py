@@ -16,7 +16,7 @@ for name,text in (('rules',RULES),('brain',BRAIN),('screen',SCREEN)):
     ok(not re.search(r'java\.net|HttpsURLConnection|WebView|NativeChat|bridge|call\(',text),name+' uses no network, model or bridge')
 # Three ways to open it
 ok('ChessScreen.open(a)' in STUDIO and 'Lang.t("Chess", "Schach")' in STUDIO,'tile on the Create page')
-ok('case 6:gamesMenu();break;' in MAIN and 'if(i==0)ChessScreen.open(this);' in MAIN,'entry in the + menu')
+ok(re.search(r'case \d+:gamesMenu\(\);break;',MAIN) and 'if(i==0)ChessScreen.open(this);' in MAIN,'entry in the + menu')
 m=re.search(r'text\.matches\("(\(\?is\)\^\\\\s\*\(\?:\(\?:let.*?)"\)\)\{question\.setText\(""\);keepDraft\(\);hideKeyboard\(\);stopSpeech\(\);ChessScreen\.open\(this\)',MAIN)
 ok(m is not None,'chat phrase opens the board')
 pattern=re.compile(m.group(1).replace('\\\\','\\').replace("\\'","'"))

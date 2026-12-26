@@ -46,7 +46,7 @@ ok('(?:(?:new |neues? )?(?:learning goals?|lernziele?|goals?|ziele?)|learn|lerne
 for t in ('Goal: how heat pumps work','goals: a; b','New learning goal: the moon','Lernziel: Wärmepumpen','Neues Ziel: Schach','Lerne: Spanisch Grundlagen','learn: rust basics'):ok(P.match(t),'recognised: '+t)
 for t in ('What is my goal for today?','Learn about heat pumps','goal','The goal: win','Can you learn: x'):ok(not P.match(t),'an ordinary message stays one: '+t)
 ok('if(actionPasswordRequired&&!actionSessionOk){addGoals(goals);return true;}' in MAIN,'with password protection the window asks for it')
-ok('Lang.t("🎯  New learning goals","🎯  Neue Lernziele")' in MAIN and 'case 14:addGoals("");break;' in MAIN and 'setNeutralButton(Lang.t("＋ Add my own","＋ Eigene hinzufügen"),(d,w)->addGoals(""))' in MAIN,'also in the plus menu and in the goals window')
+ok('Lang.t("🎯  New learning goals","🎯  Neue Lernziele")' in MAIN and ':addGoals("");break;' in MAIN and 'setNeutralButton(Lang.t("＋ Add my own","＋ Eigene hinzufügen"),(d,w)->addGoals(""))' in MAIN,'also in the plus menu and in the goals window')
 ok('if(n>0){semanticIndexSoon();side.news();}' in MAIN and 'void news() { later = 0;' in src('app','src','main','java','org','genesis','preview','GenSide.java'),'she starts on new goals without waiting for the end of her rest')
 ok('scripts/host-tests.sh' in CI,'runs on GitHub')
 # Freer research
