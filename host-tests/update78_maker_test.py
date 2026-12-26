@@ -201,7 +201,7 @@ def window_checks():
     core = fresh(); now = int(time.time())
     m = Model(draft(SPLIT.replace('split(" ")', 'split(",")'), ['a,b => 2', 'x => 1', 'a,b,c => 3'], 'Comma count')); o = window(core, m, kind='program', request='count the entries between semicolons and commas in a line')
     ok(o['end'] == 'works' and o['title'] == 'Comma count' and 'Round 1: 3 of 3 tests passed' in o['log'], 'the window builds a program')
-    ok(making.kept(core, 'tool-1', 'Qwen3-1.7B') == 'Comma count' and making.open_job(core) == {}, 'it is kept and the window is free')
+    ok(making.kept(core, 'tool-1', 'Qwen3-1.7B') == {'title': 'Comma count', 'again': True} and making.open_job(core) == {}, 'it is kept and the window is free')
     s = record.standing(core, 'program', model='Qwen3-1.7B'); ok(s['n'] == 1, 'it stands in her record')
     st = work.state(core); ok([x['text'] for x in st['wishes']] == ['count the entries between semicolons and commas in a line'], 'she wants to look at it a second time')
     # by herself: the second program agrees

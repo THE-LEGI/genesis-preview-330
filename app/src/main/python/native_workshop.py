@@ -53,6 +53,15 @@ def examples(text):
     return out
 
 
+def readable(text):
+    """An example of the owner that cannot be read must not be dropped in silence: they would believe that it counts."""
+    for line in str(text or '')[:6000].split('\n'):
+        parts = _ARROW.split(line.strip(), 1)
+        if line.strip() and (len(parts) != 2 or not parts[1].strip()):
+            raise ValueError('Please write every example with both sides: input => result.')
+    return examples(text)
+
+
 def proven(tests):
     """Tests of a program of hers that a new one has to pass as well, exactly as they are."""
     good = [t for t in tests if isinstance(t, dict) and isinstance(t.get('input'), str) and isinstance(t.get('expect'), str)] if isinstance(tests, list) else []

@@ -227,6 +227,7 @@ final class ErrorsGerman {
         m.put("Notification not found.", "Benachrichtigung nicht gefunden.");
         m.put("Confirm a new chat.", "Bestätige den neuen Chat.");
         m.put("The draft is empty or too long.", "Der Entwurf ist leer oder zu lang.");
+        m.put("Please write every example with both sides: input => result.", "Bitte schreib jedes Beispiel mit beiden Seiten: Eingabe => Ergebnis.");
         m.put("Unknown creation.", "Unbekannte Erstellung.");
         m.put("Confirm deleting the conversation.", "Bestätige das Löschen der Unterhaltung.");
         m.put("Unrecognized online model.", "Unbekanntes Online-Modell.");

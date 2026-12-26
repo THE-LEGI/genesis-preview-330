@@ -25,6 +25,7 @@ PROBES = 12
 LINES = {'write': ('Writing a program…', 'Schreibe ein Programm…'), 'repair': ('Correcting my program…', 'Verbessere mein Programm…'), 'fresh': ('Writing it again in another way…', 'Schreibe es noch einmal auf andere Art…'),
          'run': ('Running it in the sealed box…', 'Lasse es in der abgeschlossenen Box laufen…'), 'referee': ('Checking which result is right…', 'Prüfe, welches Ergebnis stimmt…'),
          'compare': ('Comparing two independent programs…', 'Vergleiche zwei unabhängige Programme…'), 'open': ('Opening the app and pressing its buttons…', 'Öffne die App und drücke ihre Knöpfe…')}
+APP_LINES = {'write': ('Writing the app…', 'Schreibe die App…'), 'repair': ('Correcting the app…', 'Verbessere die App…'), 'fresh': ('Writing the app again in another way…', 'Schreibe die App noch einmal auf andere Art…')}
 
 
 def begin(kind, request, examples=(), language='en', recipe=None, base=None, wish='', double=False, known=None, ready=None, seed=1, lang='js'):
@@ -56,7 +57,7 @@ def step(v):
         return None
     r = v['recipe']; s = v['stage']; line = LINES.get(s, LINES['write']); lang = v.get('lang', 'js'); hint = langs.fits(r['hint'], lang)
     if s == 'write':
-        mode = v['mode']; line = LINES['repair' if mode in ('repair', 'change') else 'fresh' if mode == 'fresh' else 'write']
+        mode = v['mode']; line = (LINES if v['kind'] == 'program' else APP_LINES)['repair' if mode in ('repair', 'change') else 'fresh' if mode == 'fresh' else 'write']
         temperature = r['warm'] if mode == 'fresh' else r['temp']
         if v['kind'] == 'program':
             known = v['known'] if r['known'] else None
@@ -126,9 +127,9 @@ def _written(v, text):
     except ValueError as e:
         v['problem'] = str(e)[:300]; v['fails'] = []; _note(v, problem=v['problem']); _wrong(v, 99); return
     if before and v['kind'] == 'program' and made['code'] == before['code'] and made['tests'] == before['tests']:
-        v['repairs'] = 99; _wrong(v, len(v['fails'])); return                  # the same answer again: another repair would only bring it a third time
+        v['repairs'] = 99; _note(v, same=True); _wrong(v, len(v['fails'])); return                  # the same answer again: another repair would only bring it a third time
     if before and v['kind'] == 'app' and made['html'] == before['html']:
-        v['repairs'] = 99; _wrong(v, len(v['fails'])); return
+        v['repairs'] = 99; _note(v, same=True); _wrong(v, len(v['fails'])); return
     v['cur'] = made; v['problem'] = ''; v['stage'] = 'run' if v['kind'] == 'program' else 'open'
 
 
@@ -147,7 +148,7 @@ def _ran(v, outputs):
     v['fails'] = first['failures']; _note(v, first); _wrong(v, first['total'] - first['passed'], first)
 
 
-def _note(v, judged=None, errors=None, problem=''):
+def _note(v, judged=None, errors=None, problem='', same=False):
     """What happened in this round, for the owner to read."""
     x = {'n': v['n'], 'mode': v['mode'], 'try': v['try']}
     if judged:
@@ -156,6 +157,8 @@ def _note(v, judged=None, errors=None, problem=''):
         x['errors'] = errors
     if problem:
         x['problem'] = problem
+    if same:
+        x['same'] = True
     v['log'] = (v['log'] + [x])[-12:]
 
 
@@ -312,13 +315,17 @@ def report(v, german=False):
     show = lambda t: workshop._show(t) if t else say('(empty)', '(leer)')
     for x in v.get('log', []):
         head = say('From my shelf', 'Aus meinem Regal') if x['mode'] == 'ready' else say('Round %d', 'Runde %d') % x['n']
+        again = ' · ' + say('written anew', 'neu geschrieben') if x['mode'] == 'fresh' else ' · ' + say('corrected', 'verbessert') if x['mode'] == 'repair' else ''
         if x.get('problem'):
             lines.append(head + ': ' + say('my answer could not be used: ', 'meine Antwort war nicht verwendbar: ') + x['problem'])
+        elif x.get('same'):
+            lines.append(head + ': ' + say('the same answer once more, so I write it anew', 'noch einmal dieselbe Antwort, deshalb schreibe ich es neu'))
         elif 'errors' in x:
-            lines.append(head + ': ' + (say('opened without a script error', 'ohne Skriptfehler geöffnet') if not x['errors'] else say('%d problem(s) when opening', '%d Problem(e) beim Öffnen') % len(x['errors'])))
+            n = len(x['errors'])
+            lines.append(head + again + ': ' + (say('opened, buttons pressed, no fault', 'geöffnet, Knöpfe gedrückt, kein Fehler') if not n else say('1 fault' if n == 1 else '%d faults' % n, '%d Fehler' % n)))
             lines += ['   ✗ ' + e for e in x['errors']]
         else:
-            rows = x['rows']; fixed = sum(1 for r in rows if r[4]); again = ' · ' + say('written anew', 'neu geschrieben') if x['mode'] == 'fresh' else ' · ' + say('corrected', 'verbessert') if x['mode'] == 'repair' else ''
+            rows = x['rows']; fixed = sum(1 for r in rows if r[4])
             lines.append(head + again + ': ' + say('%d of %d tests passed', '%d von %d Tests bestanden') % (sum(1 for r in rows if r[3]), len(rows)) + (say(' (*%d of my own tests expected the wrong result; I worked it out again)', ' (*%d meiner Tests erwarteten das falsche Ergebnis; ich habe neu nachgerechnet)') % fixed if fixed else ''))
             for given, got, expect, good, corrected in rows:
                 lines.append('   ' + ('✓' if good else '✗') + ('*' if corrected else '') + ' ' + show(given) + ' → ' + show(got) + ('' if good else say('   (expected: ', '   (erwartet: ') + show(expect) + ')'))

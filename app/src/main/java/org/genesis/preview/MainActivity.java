@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
     /** Update 47: the passphrase was typed correctly once since unlocking, so action dialogs stop asking until she is locked. */
     private volatile boolean actionSessionOk;
     /** Update 78: everything she does on her own beside the open window goes through GenSide, the same loop as behind other apps. Only with the owner's switch. */
-    private boolean selfStudy;private GenSide side;private GenWindows windows;private GenPage genPage;private android.widget.ScrollView genScroll;
+    private volatile boolean selfStudy;private boolean leftOver;private GenSide side;private GenWindows windows;private GenPage genPage;private android.widget.ScrollView genScroll;
     /** Update 73: the visible notice is up, so she may go on while Gen is in the background (still in the list of open apps). */
     private boolean studyStandby;
     /** Update 73: an unsent text in the chat box does not hold her back. She only waits while the owner is typing right now (last key under a minute ago, Gen on screen), so the keyboard is not taken away mid-word. */
@@ -106,8 +106,8 @@ public class MainActivity extends Activity {
     private boolean keepWorking(){return backgroundJob&&busy;}
     /** Update 43: with password protection off she behaves like any app: leaving closes nothing, hides nothing and stops nothing. With protection on, the old rules stay. */
     private boolean stayOpen(){return unlocked&&!appPasswordRequired&&hostReady;}
-    private void workInBackground(){if(backgroundJob||closed)return;backgroundJob=WorkService.begin(this,()->{studyStandby=false;taskStopped=true;stopSpeech();cancelWork();});if(taskList!=null&&taskAt>=0)WorkService.note(getApplicationContext(),taskLine());}
-    private void endBackgroundIfIdle(){studyStandby=false;if(backgroundJob&&!busy&&!Viewer.working()&&taskList==null){backgroundJob=false;WorkService.end(getApplicationContext());}}
+    private void workInBackground(){if(backgroundJob||closed)return;backgroundJob=WorkService.begin(this,()->{studyStandby=false;LangScreen.stopAll();taskStopped=true;stopSpeech();cancelWork();});if(taskList!=null&&taskAt>=0)WorkService.note(getApplicationContext(),taskLine());}
+    private void endBackgroundIfIdle(){studyStandby=false;if(backgroundJob&&!busy&&!Viewer.working()&&!LangScreen.working()&&taskList==null){backgroundJob=false;WorkService.end(getApplicationContext());}}
     /** A failed or stopped request keeps what is already on screen; only the empty answer placeholder goes. */
     private void keepLive(){if(liveAnswer!=null&&liveAnswer.getText().length()==0)body.removeView(liveAnswer);liveQuestion=null;liveAnswer=null;}
     private void clearLive(){if(liveQuestion!=null)body.removeView(liveQuestion);if(liveAnswer!=null)body.removeView(liveAnswer);liveQuestion=null;liveAnswer=null;}
@@ -558,7 +558,7 @@ public class MainActivity extends Activity {
     private File modelDir(){return new File(new File(getFilesDir(),"genesis-preview"),"native-model");}
     /** How often something was stopped, see submit(). */
     private volatile int stopCount;
-    private void cancelWork(){stopCount++;GenSide.stop();IMPORT_CANCELLED.set(true);if(NativeChat.AVAILABLE){NativeChat.cancel();NativeVision.cancel();}if(bridge!=null)try{bridge.callAttr("cancel_research");}catch(Exception ignored){}}
+    private void cancelWork(){stopCount++;GenSide.stop();IMPORT_CANCELLED.set(true);if(workshop!=null)workshop.halt();if(NativeChat.AVAILABLE){NativeChat.cancel();NativeVision.cancel();}if(bridge!=null)try{bridge.callAttr("cancel_research");}catch(Exception ignored){}}
     private final java.util.ArrayList<AlertDialog> dialogs=new java.util.ArrayList<>();
     // Update 58: windows remember the window they were opened from. A button inside a window (Back, Close, Cancel)
     // or a tap beside it goes back one step; the phone's back arrow closes everything and returns to the chat.
@@ -1823,6 +1823,7 @@ public class MainActivity extends Activity {
         String problem=t.optString("problem");boolean mathFlag=problem.startsWith("Math review:");
         if(mathFlag){TextView reason=label(problem,14);reason.setTextColor(problemColor());body.addView(reason);body.addView(label("Original model response · review required",12));}
         formattedAnswer(said+(t.optBoolean("excerpt")?"\n[Excerpt]":""));
+        if(t.has("unrun")){TextView own=label(t.optString("unrun"),13);own.setTextColor(secondary());body.addView(own);}
         if(!mathFlag&&!problem.isEmpty()){TextView reason=label(problem,13);reason.setTextColor(problemColor());body.addView(reason);}
         if(t.optBoolean("incomplete")){
             boolean stoppedTurn="stopped".equals(t.optString("finish"));
@@ -1986,7 +1987,7 @@ public class MainActivity extends Activity {
         if(unlocked&&hostReady&&!partialAsked){partialAsked=true;root.postDelayed(this::restorePartial,700);}
         if(unlocked&&hostReady&&!begun){begun=true;DiscordBot.resume(this);root.postDelayed(this::firstStart78,1500);}
         if(unlocked){semanticIndexSoon();routePolicy=s.optString("route_policy","online");cloudContext=s.optString("cloud_context","online");autoRemember=s.optBoolean("auto_remember",true);}
-        if(s.has("self_study"))selfStudy=s.optBoolean("self_study");if(!unlocked)selfStudy=false;if(unlocked){side.soon(GenSide.SETTLE);side.readSoon(600);if(!bodyGlanced){bodyGlanced=true;bodyGlance();}autoCard();brainHint();}
+        if(s.has("self_study"))selfStudy=s.optBoolean("self_study");if(!unlocked)selfStudy=false;if(unlocked){side.soon(GenSide.SETTLE);side.readSoon(600);if(!leftOver){leftOver=true;side.ask("make",GenWindows.data("op","left"),null);/* what the workshop had open when Gen ended, she finishes by herself */}if(!bodyGlanced){bodyGlanced=true;bodyGlance();}autoCard();brainHint();}
         if(unlocked&&s.has("nexus_auto")){
             if(s.optBoolean("free_auto")&&online&&!actionPasswordRequired){nexusChatMode="free";cloudMode="quality";}
             else if(s.optBoolean("nexus_auto")&&online&&!actionPasswordRequired)nexusChatMode="auto";
@@ -2199,7 +2200,7 @@ public class MainActivity extends Activity {
             root.postDelayed(()->{if(!unlocked||closed||isFinishing()||busy)return;
                 new PrivateDialogBuilder(this).setTitle(Lang.t("A bigger brain fits this phone","Ein größeres Gehirn passt auf dieses Handy"))
                     .setMessage(Lang.t("My language model is smaller than what this phone can run. The largest one that fits is ","Mein Sprachmodell ist kleiner, als dieses Handy schafft. Das größte passende ist ")+best.label+" ("+best.sizeText()+")"+Lang.t(". With it my answers get better and I think harder questions through step by step; I answer more slowly. It replaces the current model. You find it later in Settings, in the model menu.",". Damit werden meine Antworten besser und ich denke schwere Fragen Schritt für Schritt durch; ich antworte langsamer. Es ersetzt das jetzige Modell. Später findest du es in den Einstellungen im Modell-Menü."))
-                    .setNegativeButton(Lang.t("Not now","Jetzt nicht"),null).setPositiveButton(Lang.t("Show the download","Download zeigen"),(d,w)->confirmDownload(best)).show();},1800);
+                    .setNegativeButton(Lang.t("Not now","Nicht jetzt"),null).setPositiveButton(Lang.t("Show the download","Download zeigen"),(d,w)->confirmDownload(best)).show();},1800);
         }catch(RuntimeException ignored){}
     }
     private void catalogMenu(String slot){
@@ -2474,7 +2475,7 @@ public class MainActivity extends Activity {
     /** True while GENESIS is on screen; the studio then shows results in the app instead of a notification. */
     static volatile boolean visible;
     @Override protected void onResume(){super.onResume();SelfWork.takeBack();resumed=true;visible=true;side.soon(GenSide.SETTLE);side.readSoon(300);WorkService.clearDone(getApplicationContext());OneNotice.later(getApplicationContext());creatorSessionRequested=false;lifecycle("resume");sessionHandler.removeCallbacks(graceExpiry);boolean expired=sessionGrace.resume(android.os.SystemClock.elapsedRealtime());final boolean stay=stayOpen();boolean locked=deviceLocked();endBackgroundIfIdle();if((expired||locked)&&!stay){closeDialogs();if(creatorLocalRunning)cancelWork();lifecycle(expired?"grace-expired":"device-locked");queueLock();}active=true;lockQueued=false;scheduleRelease();try{AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}if(stay)root.post(Rows::all);/* a switch may have changed in the phone's settings */if(stay&&!busy){status.post(this::refreshStatusCard);root.post(this::nextWaiting);root.post(this::herMessages);}else if(!busy){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}else if(backgroundJob&&!stay){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Still working on your request… it appears here when it is finished.","Ich arbeite noch an deiner Anfrage … sie erscheint hier, sobald sie fertig ist."));stop.setVisibility(View.VISIBLE);}}
-    @Override protected void onPause(){keepDraft();if(stayOpen()&&(busy||Viewer.working()))workInBackground();
+    @Override protected void onPause(){keepDraft();if(stayOpen()&&(busy||Viewer.working()))workInBackground();if(LangScreen.working(this::endBackgroundIfIdle)&&stayOpen())workInBackground();
         // Update 73: Gen goes to the background with self-study on: the notice goes up now (Android only allows that while she is still on screen) and she goes on with her own work.
         if(standbyAllowed()&&!isFinishing()){boolean idle=!backgroundJob;workInBackground();if(backgroundJob){studyStandby=true;if(idle)WorkService.note(getApplicationContext(),standbyLine());side.soon(GenSide.SETTLE);}}
         resumed=false;visible=false;if(!studyStandby)GenSide.stop();lendHead();
@@ -2524,7 +2525,7 @@ public class MainActivity extends Activity {
     }
     /** Gen is locked: the pages that show what she knows and thinks do not stay in memory. */
     private void dropPages(){
-        if(side!=null)side.forget();clearHers();herUnread=0;shownFeeling="";
+        if(side!=null)side.forget();leftOver=false;clearHers();herUnread=0;shownFeeling="";
         for(android.widget.ScrollView page:new android.widget.ScrollView[]{genScroll,memoryScroll,settingsScroll})if(page!=null)pages.removeView(page);
         genScroll=memoryScroll=settingsScroll=null;genPage=null;memoryPage=settingsPage=null;if(currentTab>CREATE)showTab(CHAT);
     }
@@ -2839,6 +2840,7 @@ public class MainActivity extends Activity {
         p.addView(groupTitle(Lang.t("Intelligence","Intelligenz")));
         p.addView(row(R.drawable.ic_cpu,Lang.t("Local language model","Lokales Sprachmodell"),Lang.t("Download, import or switch the chat model","Chat-Modell laden, importieren oder wechseln"),()->submit(()->call("model_info",new JSONObject()),this::modelMenu)));
         p.addView(row("🖼",Lang.t("Picture models","Bildmodelle"),Lang.t("Photo, anime and upscaler models","Foto-, Anime- und Hochskalier-Modelle"),()->{showTab(1);studio.modelsDialog();}));
+        p.addView(row(R.drawable.ic_brackets_curly,Lang.t("Programming languages","Programmiersprachen"),Lang.t("Python, Java, C++ and more for my programs","Python, Java, C++ und mehr für meine Programme"),()->LangScreen.open(this,null)));
         p.addView(row("⚡",Lang.t("Intelligence & capabilities","Intelligenz & Fähigkeiten"),Lang.t("Online help, routing, performance","Online-Hilfe, Routing, Leistung"),this::intelligenceMenu));
         p.addView(groupTitle(Lang.t("Security","Sicherheit")));
         p.addView(row("🔐",Lang.t("Password protection","Passwortschutz"),Lang.t("When GENESIS asks for the passphrase","Wann GENESIS nach der Passphrase fragt"),this::passwordMenu));
@@ -3569,7 +3571,7 @@ public class MainActivity extends Activity {
     private boolean begun;
     @Override public void onUserInteraction(){super.onUserInteraction();if(side!=null)side.touched();}
     /** Nothing goes on for the owner right now, and she may work where Gen stands: on the screen, or behind other apps with her notice showing. Never while Gen is locked. */
-    private boolean quietNow(){return unlocked&&hostReady&&!closed&&(resumed?active:studyStandby&&backgroundJob)&&!busy&&!jobRunning&&!lockQueued&&taskList==null&&!taskPaused&&waiting.isEmpty()&&!Viewer.showing()&&!typingNow()&&(!resumed||!deviceLocked())&&runningCreation()==null&&!(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()));}
+    private boolean quietNow(){return unlocked&&hostReady&&!closed&&(resumed?active:studyStandby&&backgroundJob)&&!busy&&!jobRunning&&!lockQueued&&taskList==null&&!taskPaused&&waiting.isEmpty()&&!Viewer.showing()&&!LangScreen.playing()&&!typingNow()&&(!resumed||!deviceLocked())&&runningCreation()==null&&!(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()));}
     private GenSide.Host sideHost(){
         return new GenSide.Host(){
             @Override public JSONObject call(String command,JSONObject data)throws Exception{return MainActivity.this.call(command,data);}
@@ -3681,8 +3683,9 @@ public class MainActivity extends Activity {
     private void keepProgram(JSONObject p){
         if(stillWorking())return;final String name=p.optString("name");
         submit(()->{
-            JSONObject spec=new JSONObject().put("name",name).put("description",p.optString("description")).put("code",p.optString("code")).put("tests",p.optJSONArray("tests"));
-            saveCreation(MediaVault.TOOL,name,"application/json",p.optString("task"),new JSONObject().put("tests",p.optJSONArray("tests")).put("description",p.optString("description")).put("workshop",true),spec.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));return new JSONObject();
+            final String lang=p.optString("lang");final org.json.JSONArray tests=p.optJSONArray("tests");JSONObject spec=new JSONObject().put("name",name).put("description",p.optString("description")).put("code",p.optString("code")).put("tests",tests),about=new JSONObject().put("tests",tests==null?0:tests.length()).put("description",p.optString("description")).put("workshop",true);
+            if(LangPacks.known(lang)){spec.put("lang",lang);about.put("lang",lang);}
+            saveCreation(MediaVault.TOOL,name,"application/json",p.optString("task"),about,spec.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));return new JSONObject();
         },r->{if(r.has("error")){error(r.optString("error"));return;}sayBriefly(Lang.t("The program is under Create now.","Das Programm liegt jetzt unter Erstellen."));});
     }
     /** The switch is the owner's standing approval. Turning it on asks like every other action; nothing runs while Gen is locked. */
@@ -4608,8 +4611,8 @@ public class MainActivity extends Activity {
             public AlertDialog.Builder dialog(){return new PrivateDialogBuilder(self);}
             public EditText input(String hint){EditText e=self.input(hint,false);e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);return e;}
             public void problem(String m){problemCard(m);}
-            public void createDocument(){self.createDocument();} public void createGame(){self.createGame();} public void createVideo(){self.createVideo();} public void createApp(){self.createApp();} public void improve(MediaVault.Item item){self.workshopImprove(item);} public void showCode(MediaVault.Item item){self.workshopCode(item);} public void createTool(){self.createTool();}
-            public void export(MediaVault.Item item){exportCreation(item);} public void openGame(MediaVault.Item item){self.openGame(item);} public void runTool(MediaVault.Item item){runOwnTool(item);}
+            public void createDocument(){self.createDocument();} public void createGame(){self.createGame();} public void createVideo(){self.createVideo();} public void createApp(){self.createApp();} public void improve(MediaVault.Item item){workshop().change(item);} public void showCode(MediaVault.Item item){workshop().code(item);} public void createTool(){self.createTool();}
+            public void export(MediaVault.Item item){exportCreation(item);} public void openGame(MediaVault.Item item){self.openGame(item);} public void runTool(MediaVault.Item item){workshop().use(item);}
             public void importPictureModel(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(i,3102);}catch(RuntimeException e){problemCard(Lang.t("File picker unavailable.","Dateiauswahl nicht verfügbar."));}}
             public long totalRamMb(){return self.totalRamMb();}
         };
@@ -4624,14 +4627,18 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable d=shape((problemColor()&0x00ffffff)|0x1f000000,14);d.setStroke(dp(1),problemColor());t.setBackground(d);
         android.widget.FrameLayout f=new android.widget.FrameLayout(this);f.setPadding(dp(18),dp(8),dp(18),0);f.addView(t);return f;
     }
+    /** Update 78: the ending of a program in another language, such as .py; "" for everything that is saved as it is stored. */
+    private static String programFile(MediaVault.Item item){return MediaVault.TOOL.equals(item.kind)&&item.extra!=null?LangPacks.ending(item.extra.optString("lang")):"";}
     private void exportCreation(MediaVault.Item item){
-        pendingExport=item;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(item.mime.isEmpty()?"application/octet-stream":item.mime);
-        i.putExtra(Intent.EXTRA_TITLE,MediaNames.fileName(item.title,item.mime));
+        final String own=programFile(item);pendingExport=item;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(item.mime.isEmpty()||!own.isEmpty()?"application/octet-stream":item.mime);
+        i.putExtra(Intent.EXTRA_TITLE,own.isEmpty()?MediaNames.fileName(item.title,item.mime):MediaNames.fileName(item.title,"")+own);
         try{startActivityForResult(i,3101);}catch(RuntimeException e){pendingExport=null;problemCard(Lang.t("File picker unavailable.","Dateiauswahl nicht verfügbar."));}
     }
     private void finishExport(Uri uri){
         MediaVault.Item item=pendingExport;pendingExport=null;if(item==null)return;
-        WORK.execute(()->{String problem=null;try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("closed");vault().read(item.id,out);}catch(IOException|RuntimeException e){problem=Lang.t("Saving failed.","Speichern fehlgeschlagen.");}
+        WORK.execute(()->{String problem=null;try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("closed");
+                if(programFile(item).isEmpty())vault().read(item.id,out);else out.write(new JSONObject(new String(vault().readBytes(item.id,4L*1024*1024),java.nio.charset.StandardCharsets.UTF_8)).getString("code").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }catch(IOException|org.json.JSONException|RuntimeException e){problem=Lang.t("Saving failed.","Speichern fehlgeschlagen.");}
             final String p2=problem;runOnUiThread(()->{if(p2!=null)problemCard(p2);else{status.setTextColor(secondary());status.setText(Lang.t("Saved.","Gespeichert."));}});});
     }
     private void importPictureModel(Uri uri){
@@ -4737,10 +4744,7 @@ public class MainActivity extends Activity {
                 catch(Exception e){problemCard(Lang.t("The game could not be saved.","Das Spiel konnte nicht gespeichert werden."));}
             }));
     }
-    private void openGame(MediaVault.Item item){
-        try{String html=new String(vault().readBytes(item.id,4L*1024*1024),java.nio.charset.StandardCharsets.UTF_8);Sandbox.play(this,html,item.title);}
-        catch(IOException|RuntimeException e){problemCard(Lang.t("The game could not be opened.","Das Spiel konnte nicht geöffnet werden."));}
-    }
+    private void openGame(MediaVault.Item item){workshop().open(item);}
     private void createVideo(){
         if(!unlocked)return;
         requestDialog(Lang.t("New video","Neues Video"),Lang.t("What should the video explain or tell?","Was soll das Video erklären oder erzählen?"),new String[]{Lang.t("With spoken narration","Mit Sprecherstimme"),Lang.t("Text only, no sound","Nur Text, ohne Ton")},0,(request,i)->
@@ -4758,179 +4762,30 @@ public class MainActivity extends Activity {
                 showTab(1);if(j==null)problemCard(Lang.t("Too many jobs are waiting.","Zu viele Aufträge warten."));else if(studio!=null)studio.refreshJobs();
             }));
     }
-    // ---- Update 77: her programming workshop --------------------------------------------------------------------
-    // She writes code, runs it in her sealed box, reads what failed and fixes it herself, up to four rounds.
-    private void createTool(){workshopAsk("program");}
-    private void createApp(){workshopAsk("app");}
-    private void workshopAsk(final String kind){
-        if(!unlocked)return;final boolean program=kind.equals("program");
-        String typed=chatRequest;chatRequest=null;
-        if(typed!=null&&!typed.trim().isEmpty()){workshopRun(kind,typed.trim(),"",null,null,null);return;}
-        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(20),dp(4),dp(20),0);
-        TextView about=label(program?Lang.t("I write a small program, run it in my sealed box, read what failed and fix it myself, up to four rounds. It is saved only when every test passes. It takes a text and gives a text back.","Ich schreibe ein kleines Programm, lasse es in meiner abgeschlossenen Box laufen, lese, was fehlschlug, und repariere es selbst, bis zu vier Runden. Gespeichert wird es nur, wenn jeder Test besteht. Es bekommt einen Text und gibt einen Text zurück.")
-            :Lang.t("I write a small app as one page with its own buttons and display. I open it once in my sealed box and fix script errors myself, up to four rounds. It runs offline; it cannot reach the internet or your files.","Ich schreibe eine kleine App als eine Seite mit eigenen Knöpfen und eigener Anzeige. Ich öffne sie einmal in meiner abgeschlossenen Box und repariere Skriptfehler selbst, bis zu vier Runden. Sie läuft offline; ins Internet oder an deine Dateien kommt sie nicht."),13);about.setTextColor(secondary());box.addView(about);
-        final EditText what=input(program?Lang.t("What should it do? e.g. \u201ccount the words\u201d, \u201csort lines by length\u201d","Was soll es tun? z. B. \u201eWörter zählen\u201c, \u201eZeilen nach Länge sortieren\u201c"):Lang.t("What app? e.g. \u201ca tip calculator\u201d, \u201ca stopwatch with laps\u201d","Welche App? z. B. \u201eein Trinkgeldrechner\u201c, \u201eeine Stoppuhr mit Runden\u201c"),false);what.setMinLines(3);what.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);if(kind.equals(keptTitle)){what.setText(keptRequest);what.setSelection(what.length());}box.addView(what);
-        final EditText ex=input(Lang.t("Your examples (optional), one per line:\ninput => expected output","Deine Beispiele (freiwillig), eins pro Zeile:\nEingabe => erwartete Ausgabe"),false);ex.setMinLines(2);ex.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);if(program)box.addView(ex);
-        TextView problem=label("",13);problem.setTextColor(problemColor());problem.setVisibility(View.GONE);box.addView(problem);
-        ScrollView sc=new ScrollView(this);sc.addView(box);
-        AlertDialog d=new PrivateDialogBuilder(this).setTitle(program?Lang.t("New program","Neues Programm"):Lang.t("New mini app","Neue Mini-App")).setView(sc).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Create","Erstellen"),null).create();
-        d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String t=what.getText().toString().trim();if(t.isEmpty()||t.length()>4000){problem.setText(Lang.t("Describe it in 1–4000 characters.","Beschreibe es in 1–4000 Zeichen."));problem.setVisibility(View.VISIBLE);return;}if(busy){problem.setText(stillBusy());problem.setVisibility(View.VISIBLE);return;}keptTitle=kind;keptRequest=t;d.dismiss();workshopRun(kind,t,ex.getText().toString(),null,null,null);}));
-        d.show();
-    }
-    /** One build in the workshop: its rounds, the newest code and what happened in each round. */
-    private static final class Shop{
-        String kind,request,examples,wish,html,asked,title="";JSONObject spec;int round,rounds=4,corrected;boolean first=true,again;String lastCode="";
-        org.json.JSONArray failures=new org.json.JSONArray(),errors=new org.json.JSONArray();String problem="";
-        final StringBuilder log=new StringBuilder();AlertDialog window;TextView progress;
-    }
-    private void workshopRun(String kind,String request,String examples,JSONObject baseSpec,String baseHtml,String wish){
-        if(!unlocked||stillWorking())return;
-        Shop s=new Shop();s.asked=creationAsked;creationAsked=null;s.kind=kind;s.request=request;s.examples=examples==null?"":examples;s.wish=wish;s.spec=baseSpec;s.html=baseHtml;
-        s.progress=label(Lang.t("Preparing…","Bereite vor…"),13);s.window=creationWindow(Lang.t("Workshop · round 1","Werkstatt · Runde 1"),s.progress);
-        IMPORT_CANCELLED.set(false);if(NativeChat.AVAILABLE)NativeChat.resetCancel();DiagLog.add("workshop","start "+kind+(wish!=null?" (change)":""));
-        workshopRound(s);
-    }
-    private void workshopRound(final Shop s){
-        if(closed||IMPORT_CANCELLED.get()){if(s.window.isShowing())s.window.dismiss();giveBack(s.asked);return;}
-        if(busy){sessionHandler.postDelayed(()->workshopRound(s),400);return;}
-        s.round++;final boolean program=s.kind.equals("program");
-        s.window.setTitle(Lang.t("Workshop · round ","Werkstatt · Runde ")+s.round+Lang.t(" of "," von ")+s.rounds);
-        s.progress.setText(s.round==1?Lang.t("Writing the first version…","Schreibe die erste Fassung…"):Lang.t("Fixing what failed…","Repariere, was fehlschlug…"));
-        submit(()->{
-            try{
-                JSONObject ask=new JSONObject().put("kind",s.kind).put("language",Lang.code()).put("request",s.request).put("examples",s.examples);
-                if(s.first&&s.wish!=null)ask.put("op","change").put("wish",s.wish).put("spec",s.spec).put("html",s.html==null?"":s.html);
-                else if(s.first)ask.put("op","start");
-                else ask.put("op","repair").put("spec",s.spec).put("html",s.html==null?"":s.html).put("failures",s.failures).put("errors",s.errors).put("problem",s.problem).put("again",s.again);
-                JSONObject p=call("workshop",ask);if(p.has("error"))return new JSONObject().put("fatal",p.optString("error"));
-                if(p.has("rounds"))s.rounds=p.optInt("rounds",4);
-                String draft=creationText(p.getString("prompt"),p.optInt("tokens",1200),p.optInt("seconds",900),s.progress,p.optString("grammar"));
-                JSONObject build=new JSONObject().put("op","build").put("kind",s.kind).put("draft",draft.length()>200000?draft.substring(0,200000):draft).put("examples",s.examples).put("request",s.wish!=null?s.wish:s.request);
-                if(s.spec!=null)build.put("spec",s.spec);// a repair answer that only corrects the tests keeps her code
-                JSONObject built=call("workshop",build);
-                return built.has("error")?new JSONObject().put("fatal",built.optString("error")):built;
-            }catch(Exception e){return new JSONObject().put("fatal",e.getMessage()==null?e.getClass().getSimpleName():e.getMessage());}
-        },r->{
-            if(r.has("fatal")){workshopEnd(s,false,IMPORT_CANCELLED.get()?null:r.optString("fatal"));return;}
-            s.first=false;s.failures=new org.json.JSONArray();s.errors=new org.json.JSONArray();s.problem="";
-            if(!r.optBoolean("ok")){
-                s.problem=r.optString("problem");s.log.append(Lang.t("Round ","Runde ")).append(s.round).append(": ").append(Lang.t("my answer could not be used: ","meine Antwort war nicht verwendbar: ")).append(s.problem).append('\n');
-                if(s.round<s.rounds)workshopRound(s);else workshopEnd(s,false,null);return;
+    // ---- Update 78: her workshop has a page of its own, see Workshop ----
+    private Workshop workshop;
+    private Workshop workshop(){if(workshop==null)workshop=new Workshop(workshopHost());return workshop;}
+    private void createTool(){make("program");}
+    private void createApp(){make("app");}
+    private void make(String kind){if(!unlocked)return;final String typed=chatRequest,asked=creationAsked;chatRequest=creationAsked=null;workshop().make(kind,typed,asked);}
+    private Workshop.Host workshopHost(){
+        return new Workshop.Host(){
+            @Override public android.app.Activity activity(){return MainActivity.this;}
+            @Override public boolean work(Workshop.Job job,GenWindows.Then end){
+                if(busy||closed||!unlocked)return false;IMPORT_CANCELLED.set(false);if(NativeChat.AVAILABLE)NativeChat.resetCancel();
+                submit(()->{try{return job.run();}catch(Exception e){return new JSONObject().put("why","error").put("text",e instanceof IllegalStateException&&e.getMessage()!=null?e.getMessage():"");}},end::then);stop.setVisibility(View.VISIBLE);return true;
             }
-            s.title=r.optString("title");s.html=r.optString("html");
-            s.progress.setText(program?Lang.t("Running the tests in my sealed box…","Lasse die Tests in meiner abgeschlossenen Box laufen…"):Lang.t("Opening the app in my sealed box…","Öffne die App in meiner abgeschlossenen Box…"));
-            if(program){
-                s.spec=r.optJSONObject("spec");{String code=s.spec.optString("code");s.again=code.equals(s.lastCode);s.lastCode=code;}// the same program twice: the next round starts fresh
-                final org.json.JSONArray tests=s.spec.optJSONArray("tests");
-                java.util.List<String> inputs=new java.util.ArrayList<>();for(int k=0;k<tests.length();k++)inputs.add(tests.optJSONObject(k).optString("input"));
-                Sandbox.runTool(this,s.html,inputs,(results,problem)->{
-                    final org.json.JSONArray ran=new org.json.JSONArray();
-                    for(String[] one:results)ran.put(new org.json.JSONArray().put(one[0]).put(one[1]).put(one[2]));
-                    s.progress.setText(Lang.t("Checking the results…","Prüfe die Ergebnisse…"));
-                    // Update 78: when a test of her own disagrees with a program that ran cleanly, she first decides which of the two is right.
-                    final Runnable[] go={null};go[0]=()->{
-                    if(closed||IMPORT_CANCELLED.get()){if(s.window.isShowing())s.window.dismiss();giveBack(s.asked);return;}
-                    if(busy){sessionHandler.postDelayed(go[0],400);return;}
-                    submit(()->{
-                        try{
-                            JSONObject base=new JSONObject().put("kind","program").put("spec",s.spec).put("results",ran).put("request",s.wish!=null?s.wish:s.request).put("round",s.round);
-                            JSONObject d=call("workshop",new JSONObject(base.toString()).put("op","disputes"));if(d.has("error"))return new JSONObject().put("fatal",d.optString("error"));
-                            org.json.JSONArray asks=d.optJSONArray("asks"),verdicts=new org.json.JSONArray();
-                            for(int k=0;asks!=null&&k<asks.length()&&!IMPORT_CANCELLED.get();k++){JSONObject q=asks.getJSONObject(k);
-                                runOnUiThread(()->s.progress.setText(Lang.t("A test and the program disagree. Working out which is right…","Ein Test und das Programm widersprechen sich. Rechne nach, wer recht hat…")));
-                                String answer;try{answer=creationText(q.getString("prompt"),q.optInt("tokens",120),q.optInt("seconds",300),null,q.optString("grammar"));}catch(IllegalStateException stop){if(IMPORT_CANCELLED.get())throw stop;answer="";}
-                                verdicts.put(new JSONObject().put("index",q.getInt("index")).put("swap",q.optBoolean("swap")).put("answer",answer));}
-                            JSONObject v=call("workshop",new JSONObject(base.toString()).put("op","settle").put("verdicts",verdicts));
-                            return v.has("error")?new JSONObject().put("fatal",v.optString("error")):v;
-                        }catch(Exception e){return new JSONObject().put("fatal",e.getMessage()==null?e.getClass().getSimpleName():e.getMessage());}
-                    },v->{
-                        if(v.has("fatal")){workshopEnd(s,false,IMPORT_CANCELLED.get()?null:v.optString("fatal"));return;}
-                        if(v.optJSONObject("spec")!=null)s.spec=v.optJSONObject("spec");
-                        int passed=v.optInt("passed"),total=v.optInt("total"),corrected=v.optInt("corrected");org.json.JSONArray rows=v.optJSONArray("rows");
-                        s.failures=v.optJSONArray("failures")==null?new org.json.JSONArray():v.optJSONArray("failures");s.corrected=corrected;
-                        s.log.append(Lang.t("Round ","Runde ")).append(s.round).append(": ").append(passed).append(Lang.t(" of "," von ")).append(total).append(Lang.t(" tests passed"," Tests bestanden"))
-                            .append(corrected>0?Lang.t(" ("+corrected+" test(s) of mine expected the wrong result; I corrected them after working it out again)"," ("+corrected+" meiner Tests erwartete(n) das falsche Ergebnis; nach erneutem Nachrechnen korrigiert)"):"").append('\n');
-                        org.json.JSONArray now=s.spec.optJSONArray("tests");
-                        for(int k=0;rows!=null&&k<rows.length();k++){JSONObject row=rows.optJSONObject(k);String in=row.optString("input").replace("\n","\u23ce"),got=row.optString("got").replace("\n","\u23ce");boolean good=row.optBoolean("ok");
-                            boolean fixedTest=now!=null&&k<now.length()&&now.optJSONObject(k).optBoolean("corrected");
-                            s.log.append(good?(fixedTest?"   ✓* ":"   ✓ "):"   ✗ ").append(in.isEmpty()?Lang.t("(empty)","(leer)"):in).append(" → ").append(got.length()>120?got.substring(0,120)+"…":got).append(good?"":Lang.t("   (expected: ","   (erwartet: ")+row.optString("expect").replace("\n","\u23ce")+")").append('\n');}
-                        DiagLog.add("workshop","round "+s.round+": "+passed+"/"+total+(corrected>0?" corrected "+corrected:"")+" form "+NativeChat.grammarRuns());
-                        if(total>0&&passed==total)workshopEnd(s,true,null);else if(s.round<s.rounds)workshopRound(s);else workshopEnd(s,false,null);
-                    });};go[0].run();
-                });
-            }else Sandbox.checkApp(this,s.html,(errors,problem)->{
-                for(String e:errors)s.errors.put(e);if(problem!=null)s.errors.put(problem);
-                s.log.append(Lang.t("Round ","Runde ")).append(s.round).append(": ").append(s.errors.length()==0?Lang.t("opened without a script error","ohne Skriptfehler geöffnet"):s.errors.length()+Lang.t(" problem(s) when opening"," Problem(e) beim Öffnen")).append('\n');
-                for(int k=0;k<s.errors.length();k++)s.log.append("   ✗ ").append(s.errors.optString(k)).append('\n');
-                DiagLog.add("workshop","round "+s.round+": "+s.errors.length()+" app errors");
-                if(s.errors.length()==0)workshopEnd(s,true,null);else if(s.round<s.rounds)workshopRound(s);else workshopEnd(s,false,null);
-            });
-        });
+            @Override public JSONObject head(String command,JSONObject data)throws Exception{return call(command,data);}
+            @Override public boolean stopped(){return IMPORT_CANCELLED.get();}
+            @Override public void stop(){cancelWork();}
+            @Override public void line(String text){if(!busy||text.isEmpty())return;status.setText(text);WorkService.note(getApplicationContext(),text);}
+            @Override public MediaVault vault(){return MainActivity.this.vault();}
+            @Override public void made(boolean show){if(closed||!unlocked)return;if(show)showTab(CREATE);if(studio!=null)studio.refreshGallery();}
+            @Override public void giveBack(String text){MainActivity.this.giveBack(text);}
+            @Override public void tell(String text){sayBriefly(text);}
+            @Override public void problem(String text){problemCard(text);}
+            @Override public boolean alone(){return selfStudy;}
+            @Override public void begin(){side.begin();}
+        };
     }
-    private MediaVault.Item workshopSave(Shop s)throws Exception{
-        if(s.kind.equals("program")){JSONObject x=new JSONObject().put("tests",s.spec.optJSONArray("tests").length()).put("description",s.spec.optString("description")).put("rounds",s.round).put("workshop",true);
-            return saveCreation(MediaVault.TOOL,s.spec.optString("name","Program"),"application/json",s.wish!=null?s.wish:s.request,x,s.spec.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}
-        return saveCreation(MediaVault.GAME,s.title.isEmpty()?"App":s.title,"text/html",s.wish!=null?s.wish:s.request,new JSONObject().put("app",true).put("rounds",s.round).put("workshop",true),s.html.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-    }
-    private void workshopEnd(final Shop s,boolean good,String fatal){
-        if(s.window.isShowing())s.window.dismiss();
-        status.setTextColor(secondary());status.setText(Lang.t("Ready","Bereit"));
-        if(good)keptTitle=keptRequest="";else giveBack(s.asked);// Update 78: nothing typed is lost
-        if(fatal==null&&IMPORT_CANCELLED.get()&&!good)return;// cancelled by the owner
-        final boolean program=s.kind.equals("program");final String log=s.log.toString().trim();
-        if(good){
-            try{final MediaVault.Item item=workshopSave(s);created(item);
-                String head=program?Lang.t("Saved. Every test passed","Gespeichert. Jeder Test hat bestanden"):Lang.t("Saved. It opened without a script error","Gespeichert. Sie öffnete sich ohne Skriptfehler");
-                String tail=program?(s.spec.optInt("fixed")>0?"":Lang.t("\n\nThese tests are my own. They show that the program does what I think is right, not that I understood you correctly. To be sure, give me one or two examples of your own (input => output).","\n\nDiese Tests stammen von mir. Sie zeigen, dass das Programm tut, was ich für richtig halte, nicht, dass ich dich richtig verstanden habe. Für Sicherheit gib mir ein oder zwei eigene Beispiele (Eingabe => Ausgabe)."))+(s.corrected>0?Lang.t("\n✓* = a test I corrected after working it out again.","\n✓* = ein Test, den ich nach erneutem Nachrechnen korrigiert habe."):""):Lang.t("\n\nI checked that it opens without errors. Whether every button does the right thing I cannot see; try it, and use \"Change it…\" to tell me what to fix.","\n\nGeprüft habe ich, dass sie sich ohne Fehler öffnet. Ob jeder Knopf das Richtige tut, kann ich nicht sehen; probiere sie aus und sag mir über „Ändern…“, was ich reparieren soll.");
-                AlertDialog.Builder b=new PrivateDialogBuilder(this).setTitle(item.title).setView(problemView(head+(s.round==1?Lang.t(" in the first round."," in der ersten Runde."):Lang.t(" after "," nach ")+s.round+Lang.t(" rounds."," Runden."))+"\n\n"+log+tail)).setNegativeButton(Lang.t("Close","Schließen"),null);
-                if(!program)b.setPositiveButton(Lang.t("Open","Öffnen"),(d,w)->openGame(item));else b.setPositiveButton(Lang.t("Use","Benutzen"),(d,w)->runOwnTool(item));
-                b.show();
-            }catch(Exception e){problemCard(Lang.t("It could not be saved.","Es konnte nicht gespeichert werden."));}
-            return;
-        }
-        String why=fatal!=null?fatal:program?Lang.t("After "+s.round+" rounds not every test passes, so I did not save it. Describe it more precisely, or give me one or two examples of your own.","Nach "+s.round+" Runden besteht nicht jeder Test, deshalb habe ich es nicht gespeichert. Beschreibe es genauer oder gib mir ein oder zwei eigene Beispiele.")
-            :Lang.t("After "+s.round+" rounds the app still has problems when it opens, so I did not save it.","Nach "+s.round+" Runden hat die App beim Öffnen noch Probleme, deshalb habe ich sie nicht gespeichert.");
-        AlertDialog.Builder b=new PrivateDialogBuilder(this).setTitle(program?Lang.t("The program is not right yet","Das Programm stimmt noch nicht"):Lang.t("The app is not right yet","Die App stimmt noch nicht")).setView(problemView(why+(log.isEmpty()?"":"\n\n"+log))).setNegativeButton(Lang.t("Close","Schließen"),null);
-        final String code=program?(s.spec==null?"":s.spec.optString("code")):s.html==null?"":s.html;
-        if(!code.isEmpty())b.setNeutralButton(Lang.t("Show the code","Code zeigen"),(d,w)->workshopShow(Lang.t("Last version (not saved)","Letzte Fassung (nicht gespeichert)"),code,!program));
-        if(!program&&s.html!=null&&!s.html.isEmpty()&&fatal==null)b.setPositiveButton(Lang.t("Save anyway","Trotzdem speichern"),(d,w)->{try{MediaVault.Item item=workshopSave(s);created(item);openGame(item);}catch(Exception e){problemCard(Lang.t("It could not be saved.","Es konnte nicht gespeichert werden."));}});
-        b.show();
-    }
-    private void workshopShow(String title,String code,boolean app){
-        final String[] shown={code};
-        Runnable show=()->{TextView t=label(shown[0],12);t.setTypeface(android.graphics.Typeface.MONOSPACE);t.setTextIsSelectable(true);t.setPadding(dp(16),dp(8),dp(16),dp(8));ScrollView sc=new ScrollView(this);sc.addView(t);
-            new PrivateDialogBuilder(this).setTitle(title).setView(sc).setNegativeButton(Lang.t("Close","Schließen"),null).setPositiveButton(Lang.t("Copy","Kopieren"),(d,w)->copyText(shown[0])).show();};
-        if(!app){show.run();return;}
-        // An app is shown as she wrote it, without the guard lines the workshop adds.
-        WORK.execute(()->{try{String plain=call("workshop",new JSONObject().put("op","source").put("kind","app").put("html",code)).optString("text");if(!plain.isEmpty())shown[0]=plain;}catch(Exception ignored){}runOnUiThread(()->{if(!closed)show.run();});});
-    }
-    private void workshopCode(MediaVault.Item item){
-        try{String raw=new String(vault().readBytes(item.id,4L*1024*1024),java.nio.charset.StandardCharsets.UTF_8);boolean app=!MediaVault.TOOL.equals(item.kind);
-            workshopShow(item.title,app?raw:new JSONObject(raw).optString("code"),app);}
-        catch(Exception e){problemCard(Lang.t("The code could not be opened.","Der Code konnte nicht geöffnet werden."));}
-    }
-    /** The owner says what to change; she rewrites it and tests it again. The old version stays; the new one is saved beside it. */
-    private void workshopImprove(MediaVault.Item item){
-        if(!unlocked||stillWorking())return;final boolean program=MediaVault.TOOL.equals(item.kind);
-        final String raw;try{raw=new String(vault().readBytes(item.id,4L*1024*1024),java.nio.charset.StandardCharsets.UTF_8);}catch(Exception e){problemCard(Lang.t("It could not be opened.","Es konnte nicht geöffnet werden."));return;}
-        final EditText wish=input(Lang.t("What should I change?","Was soll ich ändern?"),false);wish.setMinLines(3);wish.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Change: ","Ändern: ")+item.title).setMessage(Lang.t("I rewrite it, test it again and save the new version beside the old one.","Ich schreibe es neu, teste es wieder und speichere die neue Fassung neben der alten.")).setView(wish).setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
-            .setPositiveButton(Lang.t("Change","Ändern"),(d,w)->{String t=wish.getText().toString().trim();if(t.isEmpty()||t.length()>4000)return;
-                try{if(program)workshopRun("program",item.prompt==null||item.prompt.trim().isEmpty()?t:item.prompt,"",new JSONObject(raw),null,t);else workshopRun("app",item.prompt==null||item.prompt.trim().isEmpty()?t:item.prompt,"",null,raw,t);}
-                catch(Exception e){problemCard(Lang.t("It could not be opened.","Es konnte nicht geöffnet werden."));}}).show();
-    }
-    /** Runs a saved own tool on a text the owner types. */
-    private void runOwnTool(MediaVault.Item item){
-        JSONObject tool;try{tool=new JSONObject(new String(vault().readBytes(item.id,1024*1024),java.nio.charset.StandardCharsets.UTF_8));}catch(Exception e){problemCard(Lang.t("The tool could not be opened.","Das Werkzeug konnte nicht geöffnet werden."));return;}
-        EditText in=input(Lang.t("Input text","Eingabetext"),false);
-        new PrivateDialogBuilder(this).setTitle(item.title).setMessage(tool.optString("description")).setView(in).setNegativeButton(Lang.t("Close","Schließen"),null).setPositiveButton(Lang.t("Run","Ausführen"),(d,w)->{
-            String text=in.getText().toString();String html="<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'\"></head><body><script>\"use strict\";\n"+tool.optString("code").replace("</","<\\/")+"\n;window.__genesisRun=function(input){try{var r=run(String(input));return JSON.stringify({ok:true,out:String(r)});}catch(e){return JSON.stringify({ok:false,out:String(e&&e.message||e)});}};</script></body></html>";
-            Sandbox.runTool(this,html,java.util.Collections.singletonList(text),(results,problem)->{
-                String result=problem!=null?problem:results.isEmpty()?Lang.t("No result.","Kein Ergebnis."):results.get(0)[2];
-                TextView t=label(result,15);t.setTextIsSelectable(true);t.setPadding(dp(20),dp(8),dp(20),0);
-                new PrivateDialogBuilder(this).setTitle(Lang.t("Result","Ergebnis")).setView(t).setNegativeButton(Lang.t("Close","Schließen"),null).setPositiveButton(Lang.t("Copy","Kopieren"),(a,b)->copyText(result)).show();
-            });
-        }).show();
-    }
-
 }

@@ -89,7 +89,7 @@ def translation(request, base, wish):
 def start(core, kind, request, examples='', language='en', spec=None, html='', wish='', seed=None, now=None, lang=''):
     """A new job in front of the owner. spec/html with wish: change something she made before.
     lang: the language of the program; without it the one the request names, otherwise JavaScript."""
-    now = int(now if now is not None else time.time()); given = workshop.examples(examples) if kind == 'program' else []
+    now = int(now if now is not None else time.time()); given = workshop.readable(examples) if kind == 'program' else []
     base = None; lang = 'js' if kind != 'program' else langs.checked(lang) if lang else langs.wanted(request)
     if wish:
         base = spec if kind == 'program' else {'html': html}
@@ -112,7 +112,10 @@ def _out(s, language):
     if step is None:
         return _done(s, language)
     s['n'] += 1
-    return {**step, 'id': s['n'], 'line': step['line'][k], 'round': max(1, v['n'] + (1 if step['op'] == 'ask' and v['stage'] == 'write' else 0)), 'again': v['mode'] in ('fresh', 'repair')}
+    lang = v.get('lang', 'js')                                 # pack: the language that has to be on the phone for this job
+    if step['op'] == 'ask':
+        step = {**step, 'system': work.SYSTEM}                 # the same words as when she practises, so what she learned there counts here
+    return {**step, 'id': s['n'], 'line': step['line'][k], 'round': max(1, v['n'] + (1 if step['op'] == 'ask' and v['stage'] == 'write' else 0)), 'pack': '' if lang == 'js' else lang, 'log': maker.report(v, language == 'de')}
 
 
 def _instead(v, german):
@@ -127,8 +130,6 @@ def _done(s, language):
         out['spec'] = o['spec']
     if 'html' in o:
         out['html'] = o['html']
-    if o.get('question'):
-        out['question'] = o['question']
     return out
 
 
@@ -146,31 +147,22 @@ def took(core, data, language='en', now=None):
     return out
 
 
-def answer(core, expect, language='en', now=None):
-    """The owner said what comes out for the input her two programs disagreed about."""
-    s = _load(core)
-    if not s or s['v']['end'] != 'ask' or not str(expect).strip():
-        raise ValueError('There is no job open.')
-    maker.told(s['v'], str(expect)); s['t'] = int(now if now is not None else time.time())
-    out = _out(s, language); _store(core, s)
-    return out
-
-
 def kept(core, item='', model='', now=None):
-    """The app stored the result. It joins her shelf and her record, and she looks at it a second time when she is by herself. Returns the line for the diary."""
+    """The app stored the result. It joins her shelf and her record, and she looks at it a second time when she is by herself: {'title', 'again'}."""
     s = _load(core); now = int(now if now is not None else time.time())
     if not s or not s['v']['end']:
-        return ''
+        return {'title': '', 'again': False}
     v = s['v']; o = maker.outcome(v); _store(core, {})
     if o['end'] == 'fails':                                    # "save anyway": hers, but not proven
-        return ''
+        return {'title': '', 'again': False}
     _shelved(core, v, o, s.get('shelf', 0), now)
-    w = work.Work(core, now, model=model)
+    w = work.Work(core, now, model=model); again = False
+    w.s['wishes'] = [x for x in w.s['wishes'] if not (x['src'] == 'owner' and x['kind'] == v['kind'] and x['request'] == v['request'] and not v['wish'] and not x.get('title'))]     # what she still wanted to try by herself is done now
     if not o['shelf']:
         _counted(w, v['kind'], True, o['title'], s['ms'], s['tokens'], ('"' + o['title'] + '" works', '„' + o['title'] + '“ läuft'))
-        _look_again(w, v, o, item)
+        again = _look_again(w, v, o, item)
     w.save()
-    return o['title']
+    return {'title': o['title'], 'again': again}
 
 
 def _shelved(core, v, o, ident, now):
@@ -189,10 +181,11 @@ def _counted(w, kind, ok, text, ms, tokens, words):
 
 
 def _look_again(w, v, o, item=''):
-    """One program is one opinion. She writes it a second time when she is by herself."""
+    """One program is one opinion. She writes it a second time when she is by herself. True when she will."""
     if v['kind'] == 'program' and o['alone'] and not o['shelf'] and not v['wish']:
         w.s['wishes'].append({'id': _next(w), 'kind': 'program', 'request': v['request'], 'fixed': v['fixed'], 't': w.now, 'tries': 0, 'rest': 0, 'src': 'check', 'base': o['spec'], 'item': str(item)[:80], 'title': o['title'], **({'lang': o['spec']['lang']} if o['spec'].get('lang') else {})})
-        _trim(w)
+        _trim(w); return True
+    return False
 
 
 def failed(core, model='', now=None):
@@ -263,7 +256,7 @@ def wish(core, kind, request, examples='', now=None, lang=''):
     if kind not in ('program', 'app'):
         raise ValueError('Unknown creation.')
     request = workshop._request(request)
-    return _wish(work.Work(core, now), kind, request, workshop.examples(examples) if kind == 'program' else [], 'owner', lang='js' if kind != 'program' else langs.checked(lang) if lang else langs.wanted(request))
+    return _wish(work.Work(core, now), kind, request, workshop.readable(examples) if kind == 'program' else [], 'owner', lang='js' if kind != 'program' else langs.checked(lang) if lang else langs.wanted(request))
 
 
 def left(core, now=None, model=''):

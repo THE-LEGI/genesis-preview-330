@@ -37,6 +37,7 @@ class QuietHands implements Hands {
     private final QuietBox box; private final LangBox langs;
     private volatile LangPacks.Load mine;       // the language she is loading by herself
     private java.util.function.Consumer<String> tell = text -> {};
+    private volatile java.util.function.IntConsumer count = n -> {};
     private final Object step = new Object();
     private boolean stopped, modelRuns;         // guarded by step
     private volatile boolean owner;             // the owner waits for this step
@@ -52,6 +53,7 @@ class QuietHands implements Hands {
         box.stop(); LangPacks.Load l = mine; if (l != null) l.stop();
     }
     @Override public void telling(java.util.function.Consumer<String> to) { tell = to; }
+    @Override public void counting(java.util.function.IntConsumer to) { count = to; }
     @Override public JSONObject can() {
         try {
             boolean web = SelfWork.web(c), run = android.os.Build.VERSION.SDK_INT < 26 || android.webkit.WebView.getCurrentWebViewPackage() != null;
@@ -93,7 +95,7 @@ class QuietHands implements Hands {
         watcher.start();
         try {
             NativeChat.next(s.optInt("seed", 0), gentle);
-            NativeChat.Progress note = (bytes, stage, tokens, millis, reused, cached) -> { if (stage >= 2) { last[0] = stage; last[1] = tokens; } };
+            NativeChat.Progress note = (bytes, stage, tokens, millis, reused, cached) -> { if (stage >= 2) { last[0] = stage; last[1] = tokens; count.accept(tokens); } };
             String raw = NativeChat.askForm(path, s.optString("prompt"), before, s.optString("system", NativeChat.DEFAULT_SYSTEM), threads[0], threads[1], policy, kv, s.optString("grammar"), note);
             Answer a = new Answer(); a.text = Reasoning.answer(raw).trim(); a.finish = last[0] >= 3 ? GenerationPolicy.finish(last[0]) : ""; a.tokens = last[1];
             a.millis = SystemClock.elapsedRealtime() - start; a.sure = NativeChat.sureness();

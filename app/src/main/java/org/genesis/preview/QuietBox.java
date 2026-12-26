@@ -20,6 +20,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -77,6 +78,23 @@ final class QuietBox {
     /** A page without a window gets no pictures to draw, so a game would stand still in the test and hide its faults. Its clock gives the beat instead. */
     private static final String STEADY = "<script>window.requestAnimationFrame=function(f){return setTimeout(function(){f(performance.now())},16)};window.cancelAnimationFrame=function(n){clearTimeout(n)}</script>";
 
+    /**
+     * Tries out an app the way a person does: every empty field gets a value, then the buttons are pressed one after the other,
+     * one with each call. k: what was pressed, missing when nothing is left. Before the press: e: the faults up to then, so a new
+     * one belongs to the button before; b: something is still shown.
+     */
+    static final String PRESS = "(function(w,d,i){var K=w.__genesisKeys,E=w.__genesisErr||[],B=d.body&&(d.body.children.length||d.body.innerText.length)?1:0,k;"
+        + "function seen(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0&&w.getComputedStyle(e).visibility!=='hidden'}"
+        + "function say(e,n){e.dispatchEvent(new Event(n,{bubbles:true}))}function each(q,f){[].forEach.call(d.querySelectorAll(q),f)}"
+        + "try{E=E.slice(0);if(!K){K=w.__genesisKeys=[];"
+        + "each('input,textarea',function(e){var v={number:'12',text:'test',search:'test',email:'a@b.de',tel:'123',url:'https://example.org',password:'test',date:'2024-05-17',time:'12:30',textarea:'test'}[e.type];if(v&&!e.value&&!e.disabled&&!e.readOnly&&seen(e)){e.value=v;say(e,'input');say(e,'change')}});"
+        + "each('button,input[type=button],input[type=submit],input[type=reset],input[type=checkbox],input[type=radio],select,summary,[role=button],[onclick]',function(e){if(K.length<24&&!e.disabled&&seen(e))K.push(e)})}"
+        + "var e=K[i];if(e){k=String(e.getAttribute('aria-label')||e.innerText||(e.labels&&e.labels[0]?e.labels[0].innerText:'')||(/^(checkbox|radio)$/.test(e.type)?'':e.value)||e.id||e.tagName).trim().replace(/\\s+/g,' ').slice(0,30)||'?';"
+        + "if(e.isConnected&&!e.disabled&&seen(e)){if(e.tagName==='SELECT'){if(e.options.length>1){e.selectedIndex=(e.selectedIndex+1)%e.options.length;say(e,'input');say(e,'change')}}else e.click()}}}catch(x){}"
+        + "return JSON.stringify({k:k,e:E,b:B})})(window,document,";
+    /** After each press the page gets this long to show a fault. */
+    private static final long PRESS_MS = 70L;
+
     private final Context c;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Object bell = new Object();
@@ -105,7 +123,7 @@ final class QuietBox {
         return out;
     }
 
-    /** Opens an app once and returns the faults it showed; an empty list means that it ran. */
+    /** Opens an app once, presses its buttons and returns the faults it showed; an empty list means that it ran. */
     JSONArray open(String html) throws Hands.Failed {
         JSONArray faults = new JSONArray(); Page page = new Page(html); boolean hung = false;
         try {
@@ -116,8 +134,25 @@ final class QuietBox {
             JSONArray e = r.optJSONArray("e");
             for (int i = 0; e != null && i < e.length() && i < FAULTS; i++) faults.put(cut(e.optString(i), FAULT));
             if (faults.length() == 0 && r.optInt("n") == 0 && r.optInt("t") == 0) faults.put(Lang.t("The page stays empty: nothing is shown.", "Die Seite bleibt leer: Es wird nichts angezeigt."));
+            if (faults.length() == 0) hung = !press(page, faults);                       // with a fault at the start the buttons would only show the same fault again
             return faults;
         } finally { page.close(hung); }
+    }
+    /** False when the page does not answer any more. */
+    private boolean press(Page page, JSONArray faults) throws Hands.Failed {
+        String last = ""; int known = 0; List<String> said = new ArrayList<>();
+        for (int i = 0; faults.length() < FAULTS; i++) {
+            String value = page.value(PRESS + i + ")", CALL_MS), after = last.isEmpty() ? "" : Lang.t("After pressing “" + last + "”: ", "Nach dem Druck auf „" + last + "“: ");
+            if (value == null) { faults.put(after + Lang.t("the page does not answer any more. A script in it probably runs without end.", "die Seite antwortet nicht mehr. Wahrscheinlich läuft ein Skript darin ohne Ende.")); return false; }
+            JSONObject r = object(value); if (r == null) return true;
+            JSONArray e = r.optJSONArray("e");
+            for (int k = known; e != null && k < e.length() && faults.length() < FAULTS; k++) if (!said.contains(e.optString(k))) { said.add(e.optString(k)); faults.put(cut(after + e.optString(k), FAULT)); }
+            known = e == null ? known : e.length();
+            if (r.optInt("b", 1) == 0) { faults.put(after + Lang.t("the page is empty.", "die Seite ist leer.")); return true; }
+            last = r.optString("k"); if (last.isEmpty()) return true;
+            rest(PRESS_MS);
+        }
+        return true;
     }
 
     private static String tooLong() { return Lang.t("The tool took too long and was stopped.", "Das Werkzeug brauchte zu lange und wurde gestoppt."); }
