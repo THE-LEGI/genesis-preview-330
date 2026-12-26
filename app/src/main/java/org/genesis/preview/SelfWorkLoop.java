@@ -37,8 +37,8 @@ final class SelfWorkLoop {
     private static final long LAST_START_MS = 45_000L;
     /** After so many steps in a row that gave nothing, the run ends instead of turning in a circle. */
     private static final int FAULTS = 4;
-    /** An answer for the owner may take several steps; after so many the usual rules hold again. */
-    private static final int ANSWER_STEPS = 8;
+    /** An answer for the owner may take several steps, a second opinion the most: hers, those of a guest and a look at a page. After so many the usual rules hold again. */
+    private static final int ANSWER_STEPS = 14;
 
     private final Context c;
     private final Hands hands;

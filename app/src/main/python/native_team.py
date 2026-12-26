@@ -229,8 +229,11 @@ def _names(core):
     return out
 
 
+_PROGRAM = re.compile(r"(?i)^\W*(?:please |bitte |can you |could you |kannst du |könntest du |i need |ich brauche )*(?:write|make|create|build|program|code|develop|give me|show me|schreibe?|mache?|erstelle?|baue?|programmiere?|entwickle|gib mir|zeige? mir|an?|einen?|eine)\b.{0,80}?(?:\b|[a-zäöü-])(?:programs?|programme?|scripts?|skripte?|functions?|funktion(?:en)?|code|apps?|website|webseite|regex)\b")
+
+
 def kept_back(core, question):
-    """Why no guest is asked: 'private', 'self', 'feelings', 'story', 'talk', 'long', or '' when one may be. A guest runs on this phone too, but it reads the bare task and nothing about people."""
+    """Why no guest is asked: 'private', 'self', 'feelings', 'story', 'program', 'talk', 'long', or '' when one may be. A guest runs on this phone too, but it reads the bare task and nothing about people."""
     import native_talk as talk
     import native_work as work
     q = ' '.join(str(question or '').split())
@@ -246,6 +249,8 @@ def kept_back(core, question):
         return 'feelings'
     if _STORY.search(q) and _MAKE.search(q):
         return 'story'
+    if _PROGRAM.search(q):
+        return 'program'                                     # a test decides about it, never a vote
     return '' if '?' in q or len(q.split()) >= 3 else 'talk'
 
 
@@ -253,6 +258,7 @@ BACK = {'private': ('This is about you or people you know. That stays between us
         'self': ('This is about me. No other model can know that; what I say about myself is measured on this phone.', 'Hier geht es um mich. Das kann kein anderes Modell wissen; was ich über mich sage, ist auf diesem Handy gemessen.'),
         'feelings': ('For feelings there is no right or wrong, so I do not let others vote on it.', 'Bei Gefühlen gibt es kein Richtig oder Falsch, darum lasse ich andere nicht darüber abstimmen.'),
         'story': ('A story is neither right nor wrong, so there is nothing to check.', 'Eine Geschichte ist weder richtig noch falsch, darum gibt es nichts zu prüfen.'),
+        'program': ('Nobody can vote on a program: it has to run. Ask me for it under Create → Program. There I write it, test it and fix it.', 'Über ein Programm kann niemand abstimmen: Es muss laufen. Wünsch es dir unter Erstellen → Programm. Dort schreibe, teste und repariere ich es.'),
         'talk': ('I see no question in this that another model could check.', 'Darin sehe ich keine Frage, die ein anderes Modell prüfen könnte.'),
         'long': ('This text is too long for a second opinion. Ask me one question about it.', 'Dieser Text ist zu lang für eine zweite Meinung. Stell mir eine einzelne Frage dazu.')}
 

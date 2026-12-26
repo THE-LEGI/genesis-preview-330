@@ -198,9 +198,10 @@ def opinion_checks():
     r = call('opinion', op='begin', question=q, can=CAN); ok('error' in call('opinion', op='took', id=r['id'] + 5, text='x') and call('opinion', op='forget') == {} and 'error' in call('opinion', op='took', id=r['id'], text='x'), 'a late answer changes nothing')
     # What a guest never gets.
     before = len(team.load(core)['log'])
-    for question, answer in (('How old is my sister Anna?', 'She is 9.'), ('What is my password?', 'I do not know it.'), ('I feel so sad today, what can I do?', 'I am here.'), ('How are you today?', 'I am working.'), ('Write me a poem about the sea', 'The sea is wide.')):
+    for question, answer in (('How old is my sister Anna?', 'She is 9.'), ('What is my password?', 'I do not know it.'), ('I feel so sad today, what can I do?', 'I am here.'), ('How are you today?', 'I am working.'), ('Write me a poem about the sea', 'The sea is wide.'), ('Write a Python function that reverses a string.', 'def f(s): return s[::-1]'), ('Schreib mir ein Programm, das Primzahlen ausgibt.', 'print(2)')):
         said(question, answer); ok(call('opinion', op='begin', text='Are you sure?', can=CAN) == {'op': 'no'}, 'never checked by others: ' + question)
         r = call('opinion', op='begin', text='ask the others', can=CAN); ok(r['op'] == 'done' and r['end'] == 'none' and r['text'], 'asked for it she says why not: ' + r['text'])
+    ok('Create → Program' in r['text'] and team.kept_back(core, 'What does the function of the heart depend on?') == team.kept_back(core, 'Which app do most people use?') == '', 'a program is decided by its test: ' + r['text'])
     call('remember', text='My neighbour is called Wendelin.'); r = call('opinion', op='begin', question='When did Wendelin move to Berlin?', can=CAN); ok(r['op'] == 'done' and 'between us' in r['text'], 'a name the owner has told her never goes to a guest')
     ok(len(team.load(core)['log']) == before, 'and none of it stands in the list')
     # A calculation is decided by the calculator.
