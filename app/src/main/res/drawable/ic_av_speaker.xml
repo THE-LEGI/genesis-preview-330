@@ -1,0 +1,37 @@
+<!-- Reading aloud: the two waves come one after the other, one round 1400 ms, ends in the full sign. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="24dp" android:height="24dp" android:viewportWidth="256" android:viewportHeight="256">
+            <path android:name="body" android:strokeColor="#FFFFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M80,168H32a8,8,0,0,1,-8,-8V96a8,8,0,0,1,8,-8H80l72,-56V224Z" />
+            <path android:name="edge" android:strokeColor="#FFFFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M80,88L80,168" />
+            <path android:name="near" android:strokeColor="#FFFFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M192,106.85a32,32,0,0,1,0,42.3" />
+            <path android:name="far" android:strokeColor="#FFFFFFFF" android:strokeWidth="16" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M221.67,80a72,72,0,0,1,0,96" />
+        </vector>
+    </aapt:attr>
+    <target android:name="near">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="1400" android:interpolator="@android:interpolator/linear">
+                <propertyValuesHolder android:propertyName="strokeAlpha" android:valueType="floatType">
+                    <keyframe android:fraction="0" android:value="1" />
+                    <keyframe android:fraction="0.12" android:value="0.2" />
+                    <keyframe android:fraction="0.24" android:value="0.2" />
+                    <keyframe android:fraction="0.36" android:value="1" />
+                    <keyframe android:fraction="1" android:value="1" />
+                </propertyValuesHolder>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="far">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="1400" android:interpolator="@android:interpolator/linear">
+                <propertyValuesHolder android:propertyName="strokeAlpha" android:valueType="floatType">
+                    <keyframe android:fraction="0" android:value="1" />
+                    <keyframe android:fraction="0.12" android:value="0.2" />
+                    <keyframe android:fraction="0.42" android:value="0.2" />
+                    <keyframe android:fraction="0.54" android:value="1" />
+                    <keyframe android:fraction="1" android:value="1" />
+                </propertyValuesHolder>
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+</animated-vector>

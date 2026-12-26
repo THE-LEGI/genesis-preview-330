@@ -70,7 +70,7 @@ public final class AutomaticUpdateJob extends JobService {
         Intent open=new Intent(c,MainActivity.class).putExtra("genesis_update_notice",true).putExtra("genesis_install_ready",install);
         PendingIntent pi=PendingIntent.getActivity(c,install?2:1,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,channel):new Notification.Builder(c);OneNotice.join(c,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(c,R.drawable.genesis_face));
-        try{nm.notify(NOTICE,b.setSmallIcon(error?android.R.drawable.stat_notify_error:android.R.drawable.stat_sys_download_done).setContentTitle(title).setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message)).setContentIntent(pi).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());}catch(RuntimeException ignored){}
+        try{nm.notify(NOTICE,b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(title).setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message)).setContentIntent(pi).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());}catch(RuntimeException ignored){}
     }
     static void configure(Context c,Uri tree,int flags)throws IOException{
         if(!BuildSubmit.connected(c)||!RemoteUpdates.connected(c))throw new IOException("Connect source and release access first.");

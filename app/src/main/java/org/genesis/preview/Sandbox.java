@@ -59,7 +59,7 @@ final class Sandbox {
         WebView w = sealed(a);
         box.addView(w, new FrameLayout.LayoutParams(-1, -1));
         android.widget.Button close = new android.widget.Button(a);
-        close.setText("✕"); close.setTextColor(Color.WHITE); close.setBackgroundColor(0x66000000);
+        close.setText(Icons.sign(a, R.drawable.ic_x, Icons.BIG)); close.setPadding(0, 0, 0, 0); close.setTextColor(Color.WHITE); close.setBackgroundColor(0x66000000);
         close.setContentDescription(Lang.t("Close game", "Spiel schließen"));
         int size = Math.round(48 * a.getResources().getDisplayMetrics().density);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size, android.view.Gravity.BOTTOM | android.view.Gravity.END);

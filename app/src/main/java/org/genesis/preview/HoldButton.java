@@ -123,7 +123,7 @@ final class HoldButton extends Button {
         float tw = p.measureText(text), s = 17 * d, gap = 8 * d, all = tw + (mark == 0 ? 0 : s + gap), x = (getWidth() - all) / 2f, cy = getHeight() / 2f, base = cy - (p.ascent() + p.descent()) / 2f;
         line.setColor(MotionMath.alpha(color, alpha));
         if (mark == 1) { Motion.bin(c, x + s / 2, cy, s, line, box, path); c.drawText(text, x + s + gap, base, p); }
-        else { c.drawText(text, x, base, p); if (mark == 2) Motion.tick(c, x + tw + gap + s / 2, cy, s * 0.9f, line, path); }
+        else { Icons.draw(getContext(), c, text, x, base, p); if (mark == 2) Motion.tick(c, x + tw + gap + s / 2, cy, s * 0.9f, line, path); }
         p.setTextSize(normal); p.setColor(before);
     }
 }

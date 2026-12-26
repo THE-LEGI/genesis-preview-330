@@ -84,7 +84,7 @@ public final class WorkService extends Service {
         return b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("GENESIS is working","GENESIS arbeitet"))
             .setContentText(note.isEmpty()?Lang.t("Finishing your request in the background. Tap to open.","Deine Anfrage wird im Hintergrund fertiggestellt. Tippen zum Öffnen."):note)
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel,Lang.t("Stop","Stopp"),stop).setProgress(permille>=0?1000:0,Math.max(0,permille),false).build();
+            .addAction(R.drawable.ic_x,Lang.t("Stop","Stopp"),stop).setProgress(permille>=0?1000:0,Math.max(0,permille),false).build();
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         // Android requires startForeground after startForegroundService, also when the job is already over.
