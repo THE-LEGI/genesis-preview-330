@@ -15,7 +15,8 @@ NEAR = 0.72                   # close enough to be a good example
 
 # Words that mean the same for a task, English and German. The first one of a line stands for all.
 _GROUPS = [line.split() for line in '''
-count amount counter anzahl zähle zählen zaehlen wieviele häufigkeit frequency
+count amount counter anzahl zähle zählen zaehlen wieviele
+frequency häufigkeit häufigkeiten
 word words wort wörter worte wörtern
 letter letters buchstabe buchstaben
 character characters char chars zeichen
@@ -127,7 +128,8 @@ _EMPTY = frozenset('''a an the of to in on at by for from with and or is are be 
 write create make build need want give show tell let get got have has program programs function script code tool small little simple text texts string strings input output number numbers value values given some any
 all into out as if when then one two user there their they them not no yes than so just also using use uses return returns say says whether
 ein eine einen einem einer eines der die das den dem des und oder ist sind sei im in ins an am auf aus von vom zu zum zur für mit bei nach wie was wer welche welcher welches ob mir mich du dein deine mein meine ich
-wir bitte schreibe schreib erstelle mach mache baue brauche will möchte gib zeige sag programm programme funktion skript werkzeug kleines kleine einfaches text texte texten eingabe ausgabe zahlen wert werte hat haben wird werden alle allen integer integers whole natural positive non-negative occur occurs occurring appear appears vorkommt vorkommen kommt contained enthalten contains um up bis'''.split())
+wir bitte schreibe schreib erstelle mach mache baue brauche will möchte gib zeige sag programm programme funktion skript werkzeug kleines kleine einfaches text texte texten eingabe ausgabe zahlen wert werte hat haben wird werden alle allen integer integers whole natural positive non-negative occur occurs occurring appear appears vorkommt vorkommen kommt contained enthalten contains um up bis
+zahl gibt ausgibt ausgeben angibt anzeigt anzeigen sagt macht eingegeben eingegebene eingegebenen aller alles'''.split())
 # Words that only count when nothing else is said: "a tip calculator" is about tips, "a calculator" about calculating.
 _WEAK = {w: g.split()[0] for g in ('calculator calculate calculation compute work berechne berechnen berechnung ausrechnen rechner taschenrechner rechenausdruck rechne', 'convert converter turn transform change umwandeln umrechnen wandle umrechnung konvertiere conversion',
                                     'check valid validate verify test gültig prüfen prüfe überprüfen', 'find finde finden search suche generate generator print display') for w in g.split()}
@@ -135,6 +137,12 @@ _WEAK = {w: g.split()[0] for g in ('calculator calculate calculation compute wor
 _THINGS = {w: 'numbers' for w in 'number numbers zahl zahlen integer integers digit digits'.split()}
 # Between these the direction counts: Celsius to Fahrenheit is another task than Fahrenheit to Celsius.
 _SIDES = frozenset('celsius fahrenheit kelvin kilometre mile kilogram pound centimetre inch metre second minute hour binary decimal hexadecimal roman net gross morse camel snake csv json iso german kmh metrespersecond comma line text letter'.split())
+# A way to write something. Beside a plain word the direction counts here, too: "Morse code to text" is another task than "text to Morse code".
+_FORMS = frozenset('morse binary decimal hexadecimal roman zero comma'.split())
+_PLAIN = {w: g.split()[0] for g in ('text texts texte texten string', 'number numbers zahl zahlen integer', 'list liste listen') for w in g.split()}
+_WAY = frozenset('to in into zu nach'.split())
+# "Is it a prime number?" and "print the prime numbers" are about the same thing and still two tasks: the first one only checks.
+_ASKS = re.compile(r'\b(?:check(?:s|er|ing)?|valid\w*|verif\w+|tests?|gültig\w*|prüf\w*|überprüf\w*|prüfung|whether|ob|(?:find out|sees?|tells?(?: me| you)?|says?|determines?|decides?) if)\b|^\W*(?:is|are|does|has|can|ist|sind|hat|kann|enthält)\b')
 
 
 def _canon(word):
@@ -146,19 +154,45 @@ def _canon(word):
     return word[:-1] if len(word) > 4 and word.endswith('s') and not word.endswith('ss') else word
 
 
+def _known(word):
+    return word in _EMPTY or word in _WEAK or word in _CANON
+
+
+def _root(word):
+    """"converts" is "convert" and "zählt" is "zähle": after "a program that …" and "ein Programm, das …" the same word has another end."""
+    if not _known(word):
+        for end, room, more in (('t', 4, ('e', 'en', 'n')), ('et', 4, ('e', 'en')), ('s', 3, ('',)), ('es', 4, ('',))):
+            for w in (word[:-len(end)] + x for x in more) if word.endswith(end) and len(word) - len(end) >= room else ():
+                if _known(w):
+                    return w
+    return word
+
+
 def meaning(text):
     """What a task is about: its important words, the same word for the same thing. Numbers stay as they are."""
     text = str(text or '').casefold().replace('e-mail', 'email').replace('km/h', 'kmh').replace('m/s', 'metrespersecond')
     text = re.sub(r'\b(?:the |die )?(?:number|amount|anzahl) (?:of|der|von)\b|\bhow (?:many|much)\b|\bwie viele?\b|\bhow long is\b', ' count ', text)
-    words = re.findall(r'\d+(?:[.,]\d+)?|[^\W\d_]+(?:-[^\W\d_]+)*', text)
+    words = [_root(w) for x in re.findall(r'\d+(?:[.,]\d+)?|[^\W\d_]+(?:-[^\W\d_]+)*', text) for w in ([x] if _known(x) else x.split('-'))]      # "Fibonacci-Zahlen" are two words
     strong = [_canon(w) for w in words if w not in _EMPTY and w not in _WEAK]
     sides = [w for k, w in enumerate(strong) if w in _SIDES and w not in strong[:k]]
     if len(sides) == 2 and re.search(r'\b(?:to|in|into|zu|nach)\b', text):
         strong.append(sides[0] + '>' + sides[1])
+    elif len(sides) == 1 and sides[0] in _FORMS:
+        form = sides[0]; order = ['>' if w in _WAY else form if _canon(w) == form else _PLAIN.get(w, '') for w in words]
+        for k in (k for k, w in enumerate(order) if w == '>'):
+            left, right = [w for w in order[:k] if w not in ('', '>')], [w for w in order[k + 1:] if w not in ('', '>')]
+            if left and right and (form in left) != (form in right):
+                strong.append(form + '>' + right[0] if form in left else left[-1] + '>' + form); break
     strong = set(strong)
     if strong <= {'extract'}:
         strong |= {_THINGS[w] for w in words if w in _THINGS} | {_WEAK[w] for w in words if w in _WEAK}
     return strong
+
+
+def doing(text):
+    """What a task does with its subject: 'check' when the answer is yes or no, otherwise 'find', 'convert', 'calculator', or '' when it does not say."""
+    text = str(text or '').casefold()
+    return 'check' if _ASKS.search(text) else next((_WEAK[w] for w in (_root(x) for x in re.findall(r'[^\W\d_]+', text)) if _WEAK.get(w, 'check') != 'check'), '')
 
 
 def _figures(means):
@@ -175,6 +209,12 @@ def close(a, b):
     return share if fa == fb else share * (0.9 if fa and fb else 0.8)
 
 
+def _alike(a, does, b, did):
+    """How close two tasks are: (0 to 1, how well what they do fits). One that checks is never the same as one that does something else."""
+    score = close(a, b)
+    return (min(score, 0.9) if 'check' in (does, did) and does and did and does != did else score), 2 if does == did else 1 if not does or not did else 0
+
+
 def _table(c):
     c.execute('CREATE TABLE IF NOT EXISTS ' + TABLE + '(id INTEGER PRIMARY KEY AUTOINCREMENT,t INTEGER NOT NULL,lang TEXT NOT NULL,src TEXT NOT NULL,good INTEGER NOT NULL DEFAULT 1,bad INTEGER NOT NULL DEFAULT 0,used INTEGER NOT NULL DEFAULT 0,body BLOB NOT NULL)')
 
@@ -186,7 +226,7 @@ def starter():
     if not _starter:
         import native_starter
         for i, p in enumerate(native_starter.programs()):
-            _starter.append({'id': -1 - i, 'lang': 'js', 'src': 'starter', 'task': p['ask'][0], 'spec': {'name': p['name'], 'description': p['about'], 'code': p['code'], 'tests': p['tests']}, 'means': [meaning(a) for a in p['ask'] + [p['name']]]})
+            _starter.append({'id': -1 - i, 'lang': 'js', 'src': 'starter', 'task': p['ask'][0], 'spec': {'name': p['name'], 'description': p['about'], 'code': p['code'], 'tests': p['tests']}, 'means': [(meaning(a), doing(a)) for a in p['ask'] + [p['name']]]})
     return _starter
 
 
@@ -199,31 +239,31 @@ def own(core, lang=''):
             b = json.loads(body)                      # the row opens what was sealed
         except ValueError:
             continue
-        out.append({'id': ident, 't': t, 'lang': speech, 'src': src, 'good': good, 'bad': bad, 'used': uses, 'task': b['task'], 'spec': b['spec'], 'means': [meaning(b['task'])]})
+        out.append({'id': ident, 't': t, 'lang': speech, 'src': src, 'good': good, 'bad': bad, 'used': uses, 'task': b['task'], 'spec': b['spec'], 'means': [(meaning(b['task']), doing(b['task']))]})
     return out
 
 
 def find(core, request, lang='js', mine=True):
     """The best program for a task: {'row', 'score', 'same'} or None. Programs of hers that failed more than they worked are passed over.
     lang: the language it must be in, '' for any."""
-    text = ' '.join(str(request).split()); want = meaning(text); best = None
-    first = re.split(r'(?<=[a-zäöüß\d][.:!?])\s', text, maxsplit=1)[0]; wants = [(want, 1.0)] + ([(meaning(first), 0.9)] if first != text else [])     # details after the first sentence make it another task, not another subject
+    text = ' '.join(str(request).split()); best = None; does = doing(text)
+    first = re.split(r'(?<=[a-zäöüß\d][.:!?])\s', text, maxsplit=1)[0]; wants = [(meaning(text), 1.0)] + ([(meaning(first), 0.9)] if first != text else [])     # details after the first sentence make it another task, not another subject
     for row in (own(core, lang) if mine else []) + (starter() if lang in ('js', '') else []):
         if row.get('bad', 0) > row.get('good', 1):
             continue
-        for m in row['means']:
-            score = max(close(x, m) * weight for x, weight in wants)
-            if score >= NEAR and (best is None or score > best['score']):
-                best = {'row': row, 'score': round(score, 3), 'same': score >= SAME}
+        for m, did in row['means']:
+            score, fit = max((s * weight, fit) for s, fit, weight in ((*_alike(x, does, m, did), weight) for x, weight in wants))
+            if score >= NEAR and (best is None or (round(score, 3), fit) > (best['score'], best['fit'])):
+                best = {'row': row, 'score': round(score, 3), 'same': score >= SAME, 'fit': fit}
     return best
 
 
 def keep(core, request, spec, src, lang='js', now=None):
     """A program that was proven just now. The same task with the same code only counts one more time. Returns its number."""
-    task = ' '.join(str(request).split())[:400]; means = meaning(task)
+    task = ' '.join(str(request).split())[:400]; means = meaning(task), doing(task)
     small = {'name': str(spec.get('name', ''))[:80], 'description': str(spec.get('description', ''))[:200], 'code': spec['code'], 'tests': [{'input': t['input'], 'expect': t['expect']} for t in spec.get('tests', [])][:8]}
     for row in own(core, lang):
-        if row['spec']['code'] == small['code'] or row['src'] == src and close(means, row['means'][0]) >= SAME:
+        if row['spec']['code'] == small['code'] or row['src'] == src and _alike(*means, *row['means'][0])[0] >= SAME:
             with core.db() as c:
                 c.execute('UPDATE ' + TABLE + ' SET good=good+1,body=? WHERE id=?', (core.seal_text(json.dumps({'task': task, 'spec': small}, ensure_ascii=False)), row['id']))
             return row['id']

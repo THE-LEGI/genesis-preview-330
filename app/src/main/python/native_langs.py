@@ -524,7 +524,7 @@ _MODULES = re.compile(r'\b(?:numpy|pandas|scipy|scikit|sklearn|machine learning|
 
 def fits(hint, lang):
     """A sentence from her own development that also helps in this language. Those that name JavaScript itself stay with JavaScript."""
-    return hint if lang == 'js' or not re.search(r'[(){}=;]|\binput\.|\bNumber\b|javascript|\brun\b', str(hint or ''), re.I) else ''
+    return hint if lang == 'js' or not re.search(r'[(){}=;]|\binput\.\w|\bNumber\b|javascript|\brun\b', str(hint or ''), re.I) else ''
 
 
 def libraries(lang, request=''):
