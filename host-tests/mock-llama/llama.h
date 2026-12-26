@@ -1,4 +1,4 @@
-// Host-only fake of the llama.cpp b13000 API subset used by native_chat.cpp.
+// Host-only fake of the llama.cpp b13719 API subset used by native_chat.cpp.
 // Never compiled into the APK. No real inference: the "model" emits a scripted token stream.
 // The fake enforces the rules the real engine relies on: batch capacity, contiguous KV positions,
 // at least one output per decode, n_ctx limits, and the abort callback.
@@ -17,7 +17,8 @@ using llama_seq_id = int32_t;
 enum ggml_log_level { GGML_LOG_LEVEL_NONE = 0 };
 typedef void (*ggml_log_callback)(enum ggml_log_level, const char *, void *);
 typedef bool (*ggml_abort_callback)(void *);
-// Update 78: worker threads that stay alive. The fake only watches that a pool is never used or attached after it was freed.
+// Update 78: worker threads that stay alive. The fake only watches that a pool is never used or attached after it was freed. Like the real
+// engine it remembers the pool of the last calculation and touches it once more when the next calculation comes with another one.
 enum ggml_sched_priority { GGML_SCHED_PRIO_LOW = -1, GGML_SCHED_PRIO_NORMAL = 0 };
 struct ggml_threadpool_params { int n_threads; enum ggml_sched_priority prio; uint32_t poll; bool strict_cpu, paused; };
 struct ggml_threadpool { int n_threads; };
@@ -25,7 +26,7 @@ typedef struct ggml_threadpool *ggml_threadpool_t;
 namespace mock { inline std::set<ggml_threadpool_t> &pools() { static std::set<ggml_threadpool_t> live; return live; } }
 inline ggml_threadpool_params ggml_threadpool_params_default(int n) { return {n, GGML_SCHED_PRIO_NORMAL, 50, false, false}; }
 inline ggml_threadpool_t ggml_threadpool_new(ggml_threadpool_params *p) { if (p->n_threads < 1) std::abort(); auto t = new ggml_threadpool{p->n_threads}; mock::pools().insert(t); return t; }
-inline void ggml_threadpool_free(ggml_threadpool_t t) { if (!mock::pools().erase(t)) std::abort(); delete t; }
+inline void ggml_threadpool_free(ggml_threadpool_t t) { if (!mock::pools().erase(t)) std::abort(); }   // its address is never given out again, so a late use is always seen
 enum llama_flash_attn_type { LLAMA_FLASH_ATTN_TYPE_AUTO = -1, LLAMA_FLASH_ATTN_TYPE_DISABLED = 0, LLAMA_FLASH_ATTN_TYPE_ENABLED = 1 };
 enum llama_pooling_type { LLAMA_POOLING_TYPE_UNSPECIFIED = -1, LLAMA_POOLING_TYPE_NONE = 0, LLAMA_POOLING_TYPE_MEAN = 1, LLAMA_POOLING_TYPE_CLS = 2, LLAMA_POOLING_TYPE_LAST = 3, LLAMA_POOLING_TYPE_RANK = 4 };
 enum llama_process_type { LLAMA_PROCESS_TYPE_ENCODE, LLAMA_PROCESS_TYPE_DECODE };
@@ -68,7 +69,7 @@ struct llama_context {
     bool logits = false;              // the last decode produced logits for its final token
     std::vector<float> embd;
     bool gentle = false; std::vector<float> scores;      // raw scores of the last output, with the scripted word in front
-    ggml_threadpool_t pool = nullptr, pool_batch = nullptr;
+    ggml_threadpool_t pool = nullptr, pool_batch = nullptr, pool_last = nullptr;
 };
 struct llama_memory_i { llama_context *ctx; };
 typedef struct llama_memory_i *llama_memory_t;
@@ -145,11 +146,11 @@ inline llama_context_params llama_context_default_params() { llama_context_param
 inline llama_context *llama_init_from_model(llama_model *m, llama_context_params p) {
     if (!p.n_batch || p.n_ubatch > p.n_batch || p.n_seq_max != 1 || p.n_ctx < 256 || p.n_ctx > 8192 || p.n_ctx % 256) return nullptr;
     if (!p.embeddings && p.n_batch > p.n_ctx) return nullptr;
-    auto c = new llama_context{m->mode, p.n_ctx, p.n_batch, p.embeddings, p.abort_callback, p.abort_callback_data, {}, 0, false, {}, m->gentle, {}, nullptr, nullptr};
+    auto c = new llama_context{m->mode, p.n_ctx, p.n_batch, p.embeddings, p.abort_callback, p.abort_callback_data, {}, 0, false, {}, m->gentle, {}, nullptr, nullptr, nullptr};
     return c;
 }
-inline void llama_free(llama_context *c) { if (c && (c->pool || c->pool_batch)) std::abort(); delete c; }   // pools must be let go first
-inline void llama_attach_threadpool(llama_context *c, ggml_threadpool_t a, ggml_threadpool_t b) { if (!mock::pools().count(a) || (b && !mock::pools().count(b))) std::abort(); c->pool = a; c->pool_batch = b; }
+inline void llama_free(llama_context *c) { delete c; }
+inline void llama_attach_threadpool(llama_context *c, ggml_threadpool_t a, ggml_threadpool_t b) { if (!mock::pools().count(a) || (b && !mock::pools().count(b))) std::abort(); c->pool = a; c->pool_batch = b ? b : a; }
 inline void llama_detach_threadpool(llama_context *c) { c->pool = c->pool_batch = nullptr; }
 inline void llama_set_n_threads(llama_context *, int32_t t, int32_t b) { if (t < 1 || b < 1) std::abort(); }
 inline enum llama_pooling_type llama_pooling_type(const llama_context *c) { return c->mode == mock::EMBED ? LLAMA_POOLING_TYPE_MEAN : LLAMA_POOLING_TYPE_NONE; }
@@ -181,7 +182,9 @@ inline bool llama_batch_ext_set_output_logits(llama_batch_ext *b, int32_t idx, b
 inline bool llama_batch_ext_set_output_embd(llama_batch_ext *b, int32_t idx, bool v) { return llama_batch_ext_set_output_logits(b, idx, v); }
 inline int32_t llama_process(llama_context *c, enum llama_process_type type, llama_batch_ext *b) {
     if (type != LLAMA_PROCESS_TYPE_DECODE || b->tok.empty()) return -1;
-    if ((c->pool && !mock::pools().count(c->pool)) || (c->pool_batch && !mock::pools().count(c->pool_batch))) std::abort();
+    const auto pool = b->tok.size() > 1 ? c->pool_batch : c->pool;
+    if ((pool && !mock::pools().count(pool)) || (c->pool_last && c->pool_last != pool && !mock::pools().count(c->pool_last))) std::abort();
+    c->pool_last = pool;
     if (c->abort && c->abort(c->abort_data)) return 2;
     for (size_t i = 0; i < b->tok.size(); ++i)                                         // contiguous positions only
         if (!b->posset[i] || b->pos[i] != static_cast<llama_pos>(c->kv.size() + i)) return -1;

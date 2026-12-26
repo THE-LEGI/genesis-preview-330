@@ -123,8 +123,9 @@ public class MockResponseTest {
             NativeChat.next(7,false);check(run(normal,"Q",new String[0]).text.equals("ABH"),"a fixed seed reaches the sampler");
             check(run(normal,"Q",new String[0]).text.equals("ABC"),"a seed holds for one answer only");
             NativeChat.release();NativeChat.next(0,true);run(normal,"Q",new String[0]);check(NativeChat.sureness()[3]==3f,"background work loads the weights without a second copy");
-            NativeChat.resetCancel();NativeChat.ask(normal,"Q",new String[0],"S",3,4,GenerationPolicy.forText("Q",false),KV,null);NativeChat.ask(normal,"Q",new String[0],"S",2,2,GenerationPolicy.forText("Q",false),KV,null);
-            check(NativeChat.cached(normal),"another number of threads replaces the lasting threads safely");
+            // The engine still touches the threads it used last when another group takes over; a group freed too early ends the test (and would end the app).
+            NativeChat.resetCancel();for(int[] t:new int[][]{{3,4},{2,2},{4,4},{3,4},{1,1}})check(NativeChat.ask(normal,"Q"+t[1],new String[0],"S",t[0],t[1],GenerationPolicy.forText("Q",false),KV,null).equals("ABC"),"another number of threads takes over safely ("+t[0]+" and "+t[1]+")");
+            NativeChat.next(0,true);check(run(normal,"Q",new String[0]).text.equals("ABC")&&NativeChat.cached(normal),"and so do the sleeping threads of background work");
             NativeChat.release();check(!NativeChat.cached(normal)&&NativeChat.cachedTokens()==0&&NativeChat.contextTokens()==0,"explicit release");
             System.out.println(n+" mock JNI checks passed (no real inference)");
         }finally{NativeChat.release();for(Path p:paths)Files.deleteIfExists(p);}
