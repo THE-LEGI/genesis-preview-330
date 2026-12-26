@@ -826,6 +826,8 @@ def app():
     ok(tuple(re.findall(r"'(\w+)'", re.search(r'^_LIVE=\((.*?)\)', bridge, re.M)[1])) == live.COMMANDS, 'the bridge knows exactly the commands of the module')
     source = java.read_text(encoding='utf-8')
     ok(set(re.findall(r'"([a-z0-9-]+(?:\.[a-z0-9-]+)+)"', re.search(r'HOSTS\s*=.*?;', source, re.S)[0])) == set(live.HOSTS), 'Java opens exactly the hosts of the module')
+    rights = (ROOT / 'app/src/main/assets/licences/knowledge.txt').read_text(encoding='utf-8')
+    ok(all(h in rights for h in live.HOSTS) and 'Gregory Szorc' in rights and 'Zstandard' in rights, 'the licences name every service and the unpacker')
     for name in ('native_live', 'native_livefacts', 'native_liveweather', 'native_livetime'):
         text = (ROOT / ('app/src/main/python/%s.py' % name)).read_text(encoding='utf-8')
         ok(not re.search(r'^\s*(?:import|from)\s+(?:socket|ssl|urllib\.request|http|requests)', text, re.M), name + ' opens no connection itself')
