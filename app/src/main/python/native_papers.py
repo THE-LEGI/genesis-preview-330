@@ -170,7 +170,7 @@ _LIGHT = frozenset('''der die das den dem des ein eine einen einem einer eines u
  document page much many any all some per yes no until
 '''.split())
 # Words of letters, contracts and manuals that ask for the same thing. Written as they are said; their common part counts.
-_SAME = [line.split() for line in '''zahlen bezahlen überweisen fällig betrag abgebucht nachzahlung nachforderung zahlbar
+_SAME = [line.split() for line in '''zahlen bezahlen überweisen überwiesen fällig betrag abgebucht nachzahlung nachforderung zahlbar
 schulden forderung nachzahlung betrag offen
 mehrwertsteuer umsatzsteuer mwst ust
 bankverbindung konto kontonummer iban
@@ -666,6 +666,19 @@ _CLAUSES = re.compile(ears._CLAUSE.pattern + r'|\s\|\s|\s+(?:(?:oder|und|or|and)
                       r'|\s+und\s+(?=[a-zäöüß]+\s+(?:\w+\s+){0,2}(?:nicht|kein\w*)\b)|\s+and\s+(?=(?:do|does|did|is|are|was|were|will|would|can|cannot|could|may|must|should|has|have|had)\b)')
 
 
+def _clauses(text):
+    """The parts of a sentence that say something of their own. "It is not advised, to use vinegar" is one: the "not" belongs to the vinegar."""
+    out, at = [], 0
+    for m in list(_CLAUSES.finditer(text)) + [None]:
+        part = text[at:m.start() if m else len(text)]
+        if out and re.search(r'\b(?:zu\s+\w+n|\w+zu\w+en)\W*$', part) and not re.match(r'\W*(?:um|ohne|statt|anstatt)\b', part):
+            out[-1] += ', ' + part
+        else:
+            out.append(part)
+        at = m.end() if m else at
+    return out
+
+
 _BAN = re.compile(r'(?i)\b(?:verboten|untersagt|ausgeschlossen|ausgenommen|unzulässig|unmöglich|forbidden|prohibited|excluded|banned|impossible)\b')
 _LET = re.compile(r'(?i)\b(?:erlaubt|erlaubnis|gestattet|zustimmung|verboten|untersagt|darf|dürfen|darfst|may|allowed|permitted|permission|consent|forbidden|prohibited|must\s+not)\b')
 
@@ -827,7 +840,7 @@ class Proof:
     def turned(self, sentence, i):
         """True when a part of the sentence says "not" and the place does not, or the other way round."""
         place = next(p for p in self.places if p.i == i)
-        return any(self._turned(part, place) for part in _CLAUSES.split(sentence))
+        return any(self._turned(part, place) for part in _clauses(sentence))
 
     def _turned(self, part, p):
         paper, like = self.paper, self.paper.tongue.like
@@ -835,7 +848,7 @@ class Proof:
         most, said, above = {True: 0.0, False: 0.0}, {True: set(), False: set()}, paper.above(p.i)
         rules = paper.pieces[above].text if above is not None else paper.heads[paper.pieces[p.i].head]
         for k in [p.i] + p.near:
-            for clause in _CLAUSES.split(paper.pieces[k].text):
+            for clause in _clauses(paper.pieces[k].text):
                 same, here = (_negative(clause) != (k == p.i and above is not None and _negative(rules))) == no, set(paper.tongue.words(clause))      # a point of a list below "Do not take it:"
                 weight = sum(paper.worth(w) for w in words if any(like(w, o) >= 0.6 for o in here))
                 if weight > most[same]:
@@ -936,7 +949,7 @@ def fits(question, text):
 
 # ---- questions --------------------------------------------------------------------------------------------------------
 _ABOUT = re.compile(r'(?i)^\W*(?:bitte\s+)?(?:worum\s+(?:geht|handelt)|um\s+was\s+geht|was\s+(?:ist|steht|will)\s+(?:das|hier|da|in\s+(?:diesem|dem)|dieses|der\s+brief|dieser\s+brief)\b[^?]{0,30}\??$|fass\w*\b.*\bzusammen|zusammenfassung|kurzfassung|what(?:\s+is|\'s)\s+(?:it|this|the\s+(?:document|letter|text))\s+(?:about|for)|what\s+does\s+(?:it|this|the\s+(?:document|letter))\s+say\W*$|sum(?:marize|marise|mary|\s+(?:it|this)\s+up))')
-_NOWHERE = re.compile(r'(?i)nicht im (?:dokument|text)\b|not in the (?:document|text)\b|\bkeine?r?n? (?:angaben?|informationen?|aussagen?|antwort)\b|\bno (?:information|mention|answer)\b|^\W*(?:keine?[rsn]?|none|nichts|nothing|unbekannt|unknown|n/a)\W*$')
+_NOWHERE = re.compile(r'(?i)(?:nicht|fehlt|fehlen) im (?:dokument|text)\b|not in the (?:document|text)\b|\bkeine?r?n? (?:angaben?|informationen?|aussagen?|antwort)\b|\bno (?:information|mention|answer)\b|^\W*(?:keine?[rsn]?|none|nichts|nothing|unbekannt|unknown|n/a)\W*$')
 _TEXT = re.compile(r'(?i)\b(?:text\w*|dokument\w*|schreiben\w*|brief\w*|unterlagen?|document|letter)\b')
 _TELLS = re.compile(r'(?i)\b(?:steht|stehen|erwähn\w*|genannt|nennt?|angegeben|gegeben|sagt|gesagt|enthält|enthalten|hervor\w*|beantwort\w*|beschr\w+|behandelt|stated?s?|mention\w*|says?|said|specif\w*|given|gives?|provided?s?|contain\w*|answer\w*|described?s?|cover\w*|includ\w*|tells?|told|found)\b')
 _NO = re.compile(r"(?i)\b(?:nicht|nichts|kein\w*|nirgend\w*|weder|not|nothing|nowhere|no|neither)\b|n['’]t\b")
@@ -1070,14 +1083,23 @@ def _ask(paper, question, steps):
     for look in range(1 if whole else 3):
         steps['left'] = 2
         there = yield _step(_there_task(paper, picked, question), 6, 120, grammar='root ::= "steht im Text" | "fehlt im Text"' if _de() else 'root ::= "in the text" | "not in the text"')
-        if there.strip().casefold().startswith(('steht', 'in the')):
+        there = there.strip().casefold().startswith(('steht', 'in the'))
+        # A small model says "not in the text" too easily. When everything the question names does stand in the document she answers all the same, and the check decides.
+        if there or not look and not missing and not foreign:
             steps['left'] = 1
             got = answer(paper, (yield _step(_question_task(paper, picked, question, foreign), 220)), picked, question, foreign)
             at = got.pop('at')
             if got['found'] and not missing:
                 return got
             # A noun of the question is nowhere in the document: "The previous tenant was …" can be a mix-up, so she shows the place and does not claim it.
-            close = close or (got.get('nothing', False), picked, at)
+            if there:
+                close = close or (got.get('nothing', False), picked, at)
+            closer = [] if look or missing or foreign or got.get('nothing') else _closer(paper, ranked or rank(paper, asked_words(paper, question), question), picked)
+            if closer:                                   # the check refused what she made of all of it: once more with the few places that fit best
+                steps['left'] = 1
+                got = answer(paper, (yield _step(_question_task(paper, closer, question, foreign), 220)), picked, question)
+                if set(got.pop('at')) & set(closer):
+                    return got
         seen |= set(picked)
         ranked = [r for r in ranked if r[1] not in seen]
         if not ranked or ranked[0][0] < 0.4 * first:      # nothing else in the document speaks about it
@@ -1115,6 +1137,13 @@ def _nowhere(paper, nothing, picked, question, missing, at=()):
     if near:
         text.append('Diese Stellen passen am besten dazu:' if de else 'These places come closest:')
     return {'text': ' '.join(text), 'points': _shown(paper, near), 'found': False}
+
+
+def _closer(paper, ranked, picked, size=700):
+    """The few places that fit a question best, or [] when that is not much less than what she has read already."""
+    inside, whole = set(picked), sum(len(paper.pieces[i].text) + 3 for i in picked)
+    out = gather(paper, [(s, i) for s, i in ranked if i in inside], min(size, whole // 2), 0.5)
+    return out if sum(len(paper.pieces[i].text) + 3 for i in out) <= 0.6 * whole else []
 
 
 def _spread(paper, size=PART):

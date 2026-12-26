@@ -345,7 +345,7 @@ ok([v['mark'] for v in view] == ['S. 1', 'S. 2', 'S. 3'] and any(p['k'] == 't' a
 
 
 def go(command, writes, ident='a', **more):
-    """Works through a command like the app. writes(prompt, number) is the made-up model, or the list of what it writes."""
+    """Works through a command like the app. writes(prompt, number) is the made-up model, or the list of what it writes (the last one again when it is asked once more)."""
     data = dict(id=ident, drafts=[], **more); steps = []
     while True:
         r = call(command, **data)
@@ -355,7 +355,7 @@ def go(command, writes, ident='a', **more):
         assert r['part'] == len(steps) + 1 and r['parts'] >= r['part'] and 0 < r['tokens'] <= 700 and len(r['prompt']) < 4300, (r['part'], r['parts'], r['tokens'], len(r['prompt']))
         steps.append(r)
         assert len(steps) < 60, 'it never ends'
-        data['drafts'].append(writes(r['prompt'], len(steps)) if callable(writes) else writes[len(steps) - 1])
+        data['drafts'].append(writes(r['prompt'], len(steps)) if callable(writes) else writes[min(len(steps), len(writes)) - 1])
 
 
 # ---- questions: only what stands there, with the page that says it --------------------------------------------------------------------------------------
@@ -371,8 +371,10 @@ r, s = go('paper_ask', ['steht im Text', 'Haustiere sind im Waschkeller erlaubt.
 ok(not r['found'], 'a turned "not" is noticed')
 r, s = go('paper_ask', ['steht im Text', 'Nein. Haustiere sind im Waschkeller nicht erlaubt.'], question='Darf mein Hund in den Waschkeller?')
 ok(r['found'] and r['text'] == 'Nein, Haustiere sind im Waschkeller nicht erlaubt (S. 3).', '"No." goes together with the sentence that bears it out: %s' % r['text'])
-r, s = go('paper_ask', ['fehlt im Text'], question='Wie lange dauert das alles noch?')
-ok(not r['found'] and r['text'].startswith('Dazu habe ich in diesem Dokument nichts gefunden.'), 'she found nothing: she does not claim that it is not there: %s' % r['text'])
+r, s = go('paper_ask', ['fehlt im Text', 'Das dauert noch drei Wochen.'], question='Wie lange dauert das alles noch?')
+ok(not r['found'] and len(s) == 2 and r['text'].startswith('Dazu habe ich in diesem Dokument nichts gefunden.'), 'she found nothing: she does not claim that it is not there: %s' % r['text'])
+r, s = go('paper_ask', ['fehlt im Text', 'Nein. Haustiere sind im Waschkeller nicht erlaubt.'], question='Darf mein Hund in den Waschkeller?')
+ok(r['found'] and r['text'] == 'Nein, Haustiere sind im Waschkeller nicht erlaubt (S. 3).', 'she thought it was not there, but everything the question names is: she answers all the same, and the check says yes: %s' % r['text'])
 r, s = go('paper_ask', ['fehlt im Text'], question='Wie hoch ist die Kaution?')
 ok(not r['found'] and len(s) == 1 and r['text'].startswith('Das steht nicht in diesem Dokument. Das Wort „Kaution“ kommt darin nicht vor.'), 'what is not there is said, and the word that is nowhere: %s' % r['text'])
 for said in ('Im Text wird keine Kaution erwähnt.', 'Der Text sagt dazu nichts.', 'Es steht im Text nichts über eine Kaution.', 'NICHT IM DOKUMENT', 'Keine.', 'Das Schreiben enthält keine Angaben dazu.', 'Es wird nicht gesagt, wie hoch die Kaution ist. Das steht nicht im Dokument.'):
@@ -452,8 +454,8 @@ call('paper_load', id='long', title='Häuser', unit='page', names=[], first=True
 r, s = go('paper_ask', ['steht im Text', 'Das Haus Nummer 1703 hat %d Zimmer.' % (3 + (17 * 7 + 3) % 40)], ident='long', question='Wie viele Zimmer hat das Haus Nummer 1703?')
 ok(r['found'] and r['points'][0]['page'] == 17 and '(S. 18)' in r['text'] and len(s[0]['prompt']) < 3400 and 'Nummer 1703' in s[0]['prompt'], 'the right page of sixty: %s' % r['text'])
 r, s = go('paper_ask', lambda p, k: 'fehlt im Text', ident='long', question='Warum ist die Straße im Winter glatt?')
-ok(not r['found'] and len(s) == 3 and len({x['prompt'] for x in s}) == 3 and 'keine sichere Antwort' in r['text'] and len(r['points']) == 3, 'she looks at three different places, then she shows the ones that come closest: %s' % r['text'])
-ok(sum('[S. ' in x['prompt'] for x in s) == 3, 'the pages are named in what she reads')
+ok(not r['found'] and len(s) == 4 and len({x['prompt'][:x['prompt'].rindex('>>>')] for x in s}) == 3 and 'keine sichere Antwort' in r['text'] and len(r['points']) == 3, 'she looks at three different places, then she shows the ones that come closest: %s' % r['text'])
+ok(all('[S. ' in x['prompt'] for x in s), 'the pages are named in what she reads')
 
 # ---- the summary ---------------------------------------------------------------------------------------------------------------------------------------
 call('paper_load', id='a', title='Abrechnung', unit='page', names=[], copy=True, first=True, more=False, pages=kept)
@@ -546,4 +548,7 @@ ok(papers._paper is None and papers._file is None and 'error' in call('paper_vie
 java = ''.join((ROOT / 'app/src/main/java/org/genesis/preview' / f).read_text(encoding='utf-8') for f in ('PaperFile.java', 'PaperScreen.java', 'Papers.java'))
 used = set(re.findall(r'"(paper_[a-z]+)"', java)) | {'paper_' + w for w in re.findall(r'"(ask|summary|todo|remember|keep)"', java)}
 ok(set(b._PAPERS) - {'paper_scan', 'paper_todo'} <= used and used - {'paper_'} <= set(b._PAPERS), 'the page and the core know the same commands: %s' % sorted(set(b._PAPERS) ^ used))
+kinds = set(re.findall(r'"([^"]+/[^"]+)"', re.search(r'TYPES = \{(.*?)\};', java, re.S)[1]))
+offered = [l for l in (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8').split('\n') if 'intent.action.VIEW"/><category' in l and 'intent.action.SEND"/>' in l]
+ok(len(offered) == 1 and set(re.findall(r'mimeType="([^"]+)"', offered[0])) == kinds and len(kinds) == 21, 'Android offers Gen for the kinds of files the page can open, and for no others')
 print('PASS papers:', n, 'checks')

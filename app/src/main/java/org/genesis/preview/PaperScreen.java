@@ -76,6 +76,15 @@ final class PaperScreen {
         if (uri == null || !"content".equals(uri.getScheme()) && !"file".equals(uri.getScheme())) return false; if ("file".equals(uri.getScheme())) return PaperFile.readable(null, uri.getLastPathSegment());
         try { String type = c.getContentResolver().getType(uri); return PaperFile.readable(type, null) || PaperFile.readable(type, StorageArchive.displayName(c, uri)); } catch (RuntimeException e) { return false; }
     }
+    /** Did another app hand over a file with "Open with"? */
+    static boolean viewed(Intent i) { return i != null && Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && "content".equals(i.getData().getScheme()); }
+    /** A document from another app ("Share" or "Open with") gets its page. False when it is something else: a link, a picture, an update. */
+    static boolean take(Activity a, Intent i) {
+        Object given = viewed(i) ? i.getData() : i != null && Intent.ACTION_SEND.equals(i.getAction()) ? i.getParcelableExtra(Intent.EXTRA_STREAM) : null; if (!(given instanceof Uri)) return false; Uri uri = (Uri) given; String type = i.getType(), home = uri.getAuthority();
+        if (!PaperFile.readable(type, null)) try { if (!PaperFile.readable(type, StorageArchive.displayName(a, uri))) return false; } catch (RuntimeException e) { return false; }      // "application/octet-stream" says little, the name says more
+        if (!"content".equals(uri.getScheme()) || home == null || home.startsWith(a.getPackageName() + ".")) android.widget.Toast.makeText(a, Lang.t("This document did not arrive. Share it again.", "Dieses Dokument ist nicht angekommen. Teile es noch einmal."), android.widget.Toast.LENGTH_LONG).show(); else open(a, uri, null);
+        return true;
+    }
     /** For the file chooser of the phone: only what she can read, and pictures of paper. */
     static Intent chooser() { String[] types = java.util.Arrays.copyOf(PaperFile.TYPES, PaperFile.TYPES.length + 1); types[types.length - 1] = "image/*"; return new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_MIME_TYPES, types); }
     /** @param title null = the page looks up what the document is called */
@@ -335,6 +344,7 @@ final class PaperScreen {
                 names.add(Lang.t("Copy the text", "Text kopieren")); acts.add(() -> { if (mayCopy()) text(this::copy); }); names.add(Lang.t("Share the text", "Text teilen")); acts.add(() -> { if (mayCopy()) text(this::share); });
                 names.add(Lang.t("Save as …", "Speichern als …")); acts.add(() -> { if (!mayCopy()) return; List<CharSequence> n = new ArrayList<>(); List<Runnable> r = new ArrayList<>(); n.add("Word"); r.add(() -> save("docx", ".docx")); if (tables > 0) { n.add(Lang.t("Excel (the tables)", "Excel (die Tabellen)")); r.add(() -> save("xlsx", ".xlsx")); } n.add("Text"); r.add(() -> save("txt", ".txt")); Origin.menu(a, menu, n.toArray(new CharSequence[0]), r.toArray(new Runnable[0])); });
             }
+            if (uri != null && "content".equals(uri.getScheme())) { names.add(Lang.t("Open in another app", "In einer anderen App öffnen")); acts.add(this::elsewhere); }
             names.add(Lang.t("Read again from the start", "Von vorn lesen")); acts.add(this::again); names.add(Lang.t("Forget this document …", "Dieses Dokument vergessen …")); acts.add(this::forget); Origin.menu(a, menu, names.toArray(new CharSequence[0]), acts.toArray(new Runnable[0]));
         }
         private void forget() {
@@ -345,6 +355,11 @@ final class PaperScreen {
         private void share(String t) {
             if (t.length() > 90_000) { toast(Lang.t("This text is too long to share. Save it as a file instead.", "Dieser Text ist zum Teilen zu lang. Speichere ihn als Datei.")); return; }
             go(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, t), Lang.t("Share the text", "Text teilen")));
+        }
+        /** The file itself, in the app the phone has for it. */
+        private void elsewhere() {
+            String type = null; try { type = a.getContentResolver().getType(uri); } catch (RuntimeException ignored) {}
+            go(Intent.createChooser(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, type == null ? "*/*" : type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), Lang.t("Open in another app", "In einer anderen App öffnen")).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new android.content.ComponentName[]{new android.content.ComponentName(a, MainActivity.class)}));
         }
         private void go(Intent i) { try { a.startActivity(i); } catch (RuntimeException e) { toast(Lang.t("There is no app for this.", "Dafür gibt es keine App.")); } }
         private interface Work { Object run() throws Exception; }
