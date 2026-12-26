@@ -105,7 +105,7 @@ public class MainActivity extends Activity {
     /** Update 43: with password protection off she behaves like any app: leaving closes nothing, hides nothing and stops nothing. With protection on, the old rules stay. */
     private boolean stayOpen(){return unlocked&&!appPasswordRequired&&hostReady;}
     private void workInBackground(){if(backgroundJob||closed)return;backgroundJob=WorkService.begin(this,()->{studyStandby=false;taskStopped=true;stopSpeech();cancelWork();});if(taskList!=null&&taskAt>=0)WorkService.note(getApplicationContext(),taskLine());}
-    private void endBackgroundIfIdle(){studyStandby=false;studyHidden=false;if(backgroundJob&&!busy&&!Viewer.showing()&&taskList==null){backgroundJob=false;WorkService.end(getApplicationContext());}}
+    private void endBackgroundIfIdle(){studyStandby=false;studyHidden=false;if(backgroundJob&&!busy&&!Viewer.working()&&taskList==null){backgroundJob=false;WorkService.end(getApplicationContext());}}
     /** A failed or stopped request keeps what is already on screen; only the empty answer placeholder goes. */
     private void keepLive(){if(liveAnswer!=null&&liveAnswer.getText().length()==0)body.removeView(liveAnswer);liveQuestion=null;liveAnswer=null;}
     private void clearLive(){if(liveQuestion!=null)body.removeView(liveQuestion);if(liveAnswer!=null)body.removeView(liveAnswer);liveQuestion=null;liveAnswer=null;}
@@ -1565,7 +1565,7 @@ public class MainActivity extends Activity {
     private void nextWaiting(){
         openChosen();
         // Update 78: a shared link, a tapped notice or the widget waits here until she is free (onNewIntent comes before onResume and never sees it as "resumed").
-        if(unlocked&&resumed&&!busy&&!closed&&!lockQueued&&!deviceLocked()){creatorSessionReady();if(!handleSharedUpdate())openUpdateNotice();if(busy)return;}
+        if(unlocked&&resumed&&!busy&&!closed&&!lockQueued&&!deviceLocked()){creatorSessionReady();if(!handleSharedUpdate()&&!openPlace())openUpdateNotice();if(busy)return;}
         if(waiting.isEmpty()||busy||closed||!unlocked||!resumed||currentTab!=0||Viewer.showing())return;
         if(!question.getText().toString().trim().isEmpty())return;// a confirmation or an unsent text is in the bar
         question.setText(waiting.poll());showWaiting();sendChat();
@@ -1918,6 +1918,23 @@ public class MainActivity extends Activity {
         if(android.os.Build.VERSION.SDK_INT<33){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Copied.","Kopiert."));}
     }
     private void updateBell(int unread){if(AutomaticUpdateJob.unread(this))unread++;bell.setText(unread>0?"🔔 "+Math.min(unread,99):"🔔");bell.setContentDescription("GENESIS notifications: "+unread);}
+    /** Update 78: a tap on a notice or on the widget leads to the right place (see Places). */
+    private boolean openPlace(){
+        if(!active||!resumed||!unlocked||closed||lockQueued||deviceLocked())return false;
+        final String place=Places.take(this);if(place==null)return false;
+        if(!busy&&!Viewer.working())closeDialogs();// a running search keeps its window
+        switch(place){
+            case Places.ASK:showTab(0);question.requestFocus();question.postDelayed(()->{if(!resumed)return;android.view.inputmethod.InputMethodManager keys=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(keys!=null)keys.showSoftInput(question,0);},300);break;
+            case Places.SPEAK:showTab(0);if(!stillWorking())dictation();break;
+            case Places.CREATE:showTab(1);break;
+            case Places.BODY:showTab(0);if(!stillWorking())bodyCheck();break;
+            case Places.DISCORD:if(!stillWorking())discordMenu();break;
+            case Places.LEARN:if(!stillWorking())screenLearnMenu();break;
+            case Places.MUSIC:hideKeyboard();MusicScreen.open(this);break;
+            default:showTab(0);
+        }
+        return true;
+    }
     private void openUpdateNotice(){
         Intent i=getIntent();if(i==null||!unlocked||!resumed||deviceLocked()||!i.getBooleanExtra("genesis_update_notice",false))return;
         boolean install=i.getBooleanExtra("genesis_install_ready",false);i.removeExtra("genesis_update_notice");i.removeExtra("genesis_install_ready");
@@ -1947,7 +1964,7 @@ public class MainActivity extends Activity {
             org.json.JSONArray history=s.optJSONArray("history");if(history==null||history.length()==0){TextView welcome=label(Lang.ui("How can I help?"),23);faceOn(welcome);welcome.setGravity(android.view.Gravity.CENTER);body.addView(welcome,new LinearLayout.LayoutParams(-1,-1));}
             else for(int i=0;i<history.length();i++){JSONObject t=history.optJSONObject(i);if(t!=null){try{t.put("latest",i==history.length()-1);}catch(org.json.JSONException ignored){}turn(t);}}
             scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));scroll.postDelayed(()->{if(!closed)scroll.scrollTo(0,Integer.MAX_VALUE/2);},350);
-            creatorSessionReady();if(!handleSharedUpdate())openUpdateNotice();
+            creatorSessionReady();if(!handleSharedUpdate()&&!openPlace())openUpdateNotice();
             housekeeping();
             if(unansweredText!=null){
                 // Nothing the owner wrote is lost: the unanswered question returns to the composer.
@@ -2421,7 +2438,7 @@ public class MainActivity extends Activity {
     /** True while GENESIS is on screen; the studio then shows results in the app instead of a notification. */
     static volatile boolean visible;
     @Override protected void onResume(){super.onResume();resumed=true;visible=true;WorkService.clearDone(getApplicationContext());OneNotice.later(getApplicationContext());creatorSessionRequested=false;lifecycle("resume");sessionHandler.removeCallbacks(graceExpiry);boolean expired=sessionGrace.resume(android.os.SystemClock.elapsedRealtime());final boolean stay=stayOpen();boolean locked=deviceLocked();endBackgroundIfIdle();if((expired||locked)&&!stay){closeDialogs();if(creatorLocalRunning)cancelWork();lifecycle(expired?"grace-expired":"device-locked");queueLock();}active=true;lockQueued=false;scheduleRelease();try{AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}if(stay&&!busy){status.post(this::refreshStatusCard);root.post(this::nextWaiting);}else if(!busy){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}else if(backgroundJob&&!stay){status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Still working on your request… it appears here when it is finished.","Ich arbeite noch an deiner Anfrage … sie erscheint hier, sobald sie fertig ist."));stop.setVisibility(View.VISIBLE);}}
-    @Override protected void onPause(){keepDraft();sessionHandler.removeCallbacks(studyTick);if(stayOpen()&&(busy||Viewer.showing()))workInBackground();
+    @Override protected void onPause(){keepDraft();sessionHandler.removeCallbacks(studyTick);if(stayOpen()&&(busy||Viewer.working()))workInBackground();
         // Update 73: Gen goes to the background with self-study on: the notice goes up now (Android only allows that while she is still on screen) and she keeps looking for things to learn.
         if(standbyAllowed()&&!isFinishing()){boolean idle=!backgroundJob;workInBackground();if(backgroundJob){studyStandby=true;if(idle)WorkService.note(getApplicationContext(),standbyLine());sessionHandler.postDelayed(studyTick,90000);}}
         resumed=false;visible=false;
@@ -3271,6 +3288,7 @@ public class MainActivity extends Activity {
         return new Viewer.Host(){
             public void read(String title,String url,String text,boolean signIn){browserRead(title,url,text,signIn);}
             @Override public void heavy(){freeForBrowser();}
+            @Override public void idle(){if(!studyStandby)endBackgroundIfIdle();}
             public void saved(String answer,android.net.Uri uri,String mime,String page){browserSaved(answer,uri,mime,page);}
             public int background(){return self.bg();} public int surface(){return self.surface();} public int text(){return textColor();}
             public int secondary(){return self.secondary();} public int accent(){return self.accent();} public int dp(int n){return self.dp(n);}
