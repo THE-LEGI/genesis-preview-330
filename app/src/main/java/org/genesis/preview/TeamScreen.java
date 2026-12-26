@@ -324,14 +324,16 @@ final class TeamScreen {
             GuestStore.Guest g = id.isEmpty() ? s.first : s.guest(id); if (g == null && s.first != null && s.first.id.equals(id)) g = s.first; if (g == null) { d.dismiss(); return; }      // removed, or exchanged from somewhere else
             boolean first = g == s.first; JSONObject x = first ? s.leader == null ? new JSONObject() : s.leader : s.card(g.id); title(x.has("label") ? x.optString("label") : g.name()); JSONObject t = s.trial();
             String key = first + "|" + g.broken + s.away.contains(g.id) + "|" + x.optString("word") + x.optBoolean("over") + x.optString("says") + x.optBoolean("may") + x.optBoolean("eyes") + "|" + (first ? String.valueOf(t) : "") + "|" + s.on() + s.testing(g.id) + "|" + x.optDouble("speed") + x.optLong("load_ms") + "|" + (Guests.job() != null && Guests.job().id.equals(g.id));
-            if (fresh(page, key)) { tasks = waits = null; bar = null; about(s, g, x, first); if (!x.optBoolean("over") && x.has("all") && !(first && s.guests.isEmpty())) exam(s, g, x, first); else if (x.optBoolean("over")) result(g, x); if (first) back(s, t); else keys(s, g, x); Cards.join(page); }
+            if (fresh(page, key)) { tasks = waits = null; bar = null; about(s, g, x, first); if (!x.optBoolean("over") && x.has("all") && !(first && s.guests.isEmpty())) exam(s, g, x, first); else if (x.optBoolean("over")) result(g, x); if (first) back(s, t, true); else keys(s, g, x); Cards.join(page); }
             if (tasks != null) { tasks.setText(of(x.optInt("done"), x.optInt("all")) + Lang.t(" tasks done", " Aufgaben gemacht")); bar.set(x.optInt("done") / (float) Math.max(1, x.optInt("all"))); } if (waits != null) waits.setText(host.state());
         }
 
         private void about(State s, GuestStore.Guest g, JSONObject x, boolean first) {
-            ModelCatalog.Entry e = ModelCatalog.find(ModelCatalog.ENTRIES, g.id); String asks = names(s.said);
+            ModelCatalog.Entry e = ModelCatalog.find(ModelCatalog.ENTRIES, g.id); String asks = names(s.said); boolean away = !first && s.away.contains(g.id), broken = !first && g.broken;
+            if (broken) page.addView(tell(R.drawable.ic_warning_circle, Lang.t("Its file is damaged", "Seine Datei ist beschädigt"), Lang.t("Not every byte of it is right any more, so I do not use it. Load it again.", "Nicht mehr jedes Byte darin stimmt, darum benutze ich es nicht. Lade sie neu.")));
+            else if (away) page.addView(tell(R.drawable.ic_warning_circle, Lang.t("Its file is not here", "Seine Datei ist nicht da"), Lang.t("If the memory card is out, put it back in. If the file is gone for good, load it again.", "Ist die Speicherkarte draußen, steck sie wieder ein. Ist die Datei ganz weg, lade sie neu.")));
             page.addView(tell(first ? R.drawable.ic_crown_simple : R.drawable.ic_handshake, first ? Lang.t("It leads", "Es führt") : Lang.t("It is my guest", "Es ist mein Gast"), first ? Lang.t("I think with it when you write to me and when I work by myself.", "Damit denke ich, wenn du mir schreibst und wenn ich allein arbeite.")
-                : (asks.isEmpty() ? Lang.t("I ask it when you say \"ask the others\".", "Ich frage es, wenn du „frag die anderen“ sagst.") : Lang.t("I ask it when you say \"ask the others\", and by myself when I am not sure about: ", "Ich frage es, wenn du „frag die anderen“ sagst, und von allein, wenn ich mir hierbei nicht sicher bin: ") + asks + ".")));
+                : away || broken ? Lang.t("I cannot ask it right now.", "Gerade kann ich es nicht fragen.") : (asks.isEmpty() ? Lang.t("I ask it when you say \"ask the others\".", "Ich frage es, wenn du „frag die anderen“ sagst.") : Lang.t("I ask it when you say \"ask the others\", and by myself when I am not sure about: ", "Ich frage es, wenn du „frag die anderen“ sagst, und von allein, wenn ich mir hierbei nicht sicher bin: ") + asks + ".")));
             boolean phone = first || s.away.contains(g.id) || Guests.onPhone(a, place(g)); String speed = x.optDouble("speed") > 0 ? Math.round(x.optDouble("speed")) + Lang.t(" pieces of words a second on this phone", " Wortstücke pro Sekunde auf diesem Handy") : "", load = x.optLong("load_ms") > 0 ? Lang.t("loaded in ", "geladen in ") + Math.max(1, Math.round(x.optLong("load_ms") / 1000f)) + " s" : "";
             if (!speed.isEmpty() || !load.isEmpty()) page.addView(tell(R.drawable.ic_timer, Lang.t("How fast it is", "Wie schnell es ist"), GenPage.capital(speed + (speed.isEmpty() || load.isEmpty() ? "" : ", ") + load)));
             page.addView(tell(phone ? R.drawable.ic_device_mobile : R.drawable.ic_sd_card, size(g) + (s.away.contains(g.id) ? "" : phone ? Lang.t(" on the phone", " auf dem Handy") : Lang.t(" on the memory card", " auf der Speicherkarte")), g.repo.isEmpty() ? Lang.t("Your own file", "Deine eigene Datei") : g.repo + " · " + g.license));
@@ -363,15 +365,19 @@ final class TeamScreen {
         }
 
         /** The way back to the model that led before. */
-        private void back(State s, JSONObject t) {
+        private void back(State s, JSONObject t, boolean first) {
             GuestStore.Guest old = t == null ? null : s.guest(t.optString("from")); if (old == null || old.broken || s.away.contains(old.id)) return; LinearLayout b = box(); LinearLayout.LayoutParams p = LangScreen.wide(px(Cards.GROUP)); page.addView(b, p);
-            b.addView(soft((t.optBoolean("on") ? Lang.t("It leads on trial until ", "Es führt auf Probe bis ") + day(t.optLong("until")) + ". " : "") + Lang.t("The model before it is still here. If you like that one better, it leads again.", "Das Modell davor ist noch da. Gefällt dir das besser, führt es wieder.")));
+            String on = t.optBoolean("on") ? day(t.optLong("until")) + ". " : "";
+            b.addView(soft(first ? (on.isEmpty() ? "" : Lang.t("It leads on trial until ", "Es führt auf Probe bis ") + on) + Lang.t("The model before it is still here. If you like that one better, it leads again.", "Das Modell davor ist noch da. Gefällt dir das besser, führt es wieder.")
+                : Lang.t("This model led before. ", "Dieses Modell hat vorher geführt. ") + (on.isEmpty() ? "" : Lang.t("The new one is on trial until ", "Das neue ist auf Probe bis ") + on) + Lang.t("If you like this one better, it leads again.", "Gefällt dir dieses hier besser, führt es wieder.")));
             b.addView(new Get(a, k, old.id, old.name() + Lang.t(" leads again", " führt wieder"), () -> lead(old)), LangScreen.wide(px(Cards.SMALL)));
         }
         private void lead(GuestStore.Guest g) { host.owner(Lang.t("Exchange the leader", "Das führende Modell tauschen"), () -> Guests.lead(a, host::head, g, host::changed)); }
 
         private void keys(State s, GuestStore.Guest g, JSONObject x) {
-            if (g.broken) page.addView(new Get(a, k, g.id, Lang.t("Load it again · ", "Neu laden · ") + size(g), () -> load(a, host, g)), LangScreen.wide(px(Cards.GROUP)));
+            JSONObject t = s.trial();
+            if (g.broken || s.away.contains(g.id)) page.addView(new Get(a, k, g.id, Lang.t("Load it again · ", "Neu laden · ") + size(g), () -> load(a, host, g)), LangScreen.wide(px(Cards.GROUP)));
+            else if (t != null && t.optString("from").equals(g.id)) back(s, t, false);
             else if (x.optBoolean("eyes") && s.first != null) {
                 page.addView(soft(Lang.t("Before it may lead, read five answers of both. I do not tell you whose they are.", "Bevor es führen darf, lies fünf Antworten von beiden. Von wem sie sind, sage ich dir vorher nicht.")), LangScreen.wide(px(Cards.GROUP)));
                 ProgressButton go = new ProgressButton(a, k, Lang.t("Compare five answers", "Fünf Antworten vergleichen"), true); go.setOnClickListener(v -> { Origin.from(v); new Eyes(this, g.id, s.first.id).open(); }); page.addView(go, LangScreen.wide(px(Cards.GAP)));
