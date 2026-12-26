@@ -3,21 +3,23 @@
 Vectors come from the owner's local llama.cpp embedding model (computed in Java, never online).
 This module only stores and serves them:
 - one row per note and embedding model, sealed with the vault key like the notes themselves;
-- a row is valid only for the exact note revision it was computed from, so edits re-index;
-- rows of deleted notes are removed;
+- a row belongs to the exact wording of a note: the database drops it as soon as the note is changed or
+  deleted, whoever does that, so a note without a row is one that still has to be read;
 - similarity is computed in Java; Python receives only note ids with scores and then applies the
   same recall rules as keyword search (owner notes only, unedited, no conflicts).
 Keyword search stays the fallback whenever no embedding model is installed.
+Update 78: every note, not only the newest 2,000. The app fetches the vectors in blocks, so that the memory stays small.
 """
 import base64
+import json
 import math
 import re
 import struct
 
 MAX_DIM = 4096
-MAX_NOTES = 2000          # newest notes indexed; older ones keep keyword search
+MAX_BLOCK = 2000          # vectors in one answer
 MAX_TEXT = 1500           # characters per note sent to the embedding model
-MAX_HITS = 12
+MAX_HITS = 24             # the eight best of all notes, of the owner's notes and of her key facts
 LEAD, LEAD_FROM = 5.5, 100      # Update 78: how far a key fact must stand out from the other notes, and from how many notes on that can be told
 _MODEL = re.compile(r'^[0-9a-f]{32}$')
 _REV = re.compile(r'^[0-9a-f]{64}$')
@@ -29,10 +31,21 @@ def model_id(value):
     return value
 
 
-def _ensure(c):
+def _ensure(core, c):
     c.execute('CREATE TABLE IF NOT EXISTS note_vectors(note_id INTEGER NOT NULL, model TEXT NOT NULL, '
               'revision TEXT NOT NULL, vec BLOB NOT NULL, PRIMARY KEY(note_id, model))')
     c.execute('CREATE TRIGGER IF NOT EXISTS note_vectors_delete AFTER DELETE ON notes '
+              'BEGIN DELETE FROM note_vectors WHERE note_id=OLD.id; END')
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='note_vectors_change'").fetchone():
+        return
+    # Once, for data from before Update 78: vectors of notes that were changed or deleted since.
+    if not c.in_transaction:
+        c.execute('BEGIN IMMEDIATE')
+    cur = c.execute('SELECT v.rowid,v.revision,CAST(n.body AS BLOB) FROM note_vectors v LEFT JOIN notes n ON n.id=v.note_id')
+    cur.row_factory = None
+    old = [(row,) for row, revision, raw in cur if raw is None or core.note_revision(raw) != revision]
+    c.executemany('DELETE FROM note_vectors WHERE rowid=?', old)
+    c.execute('CREATE TRIGGER IF NOT EXISTS note_vectors_change AFTER UPDATE OF body ON notes WHEN OLD.body IS NOT NEW.body '
               'BEGIN DELETE FROM note_vectors WHERE note_id=OLD.id; END')
 
 
@@ -41,30 +54,37 @@ def _text(core, raw):
     return value.decode('utf-8', 'replace') if isinstance(value, bytes) else value
 
 
-def todo(core, model, limit=16):
-    """Notes (newest first) that have no vector for this model and revision."""
+def _marks(fact, own):
+    """What Java has to know about a note: it also looks for the best ones among the owner's notes and among her key facts, else excerpts of web pages take all the places."""
+    return {**({'fact': True} if fact else {}), **({'own': True} if own else {})}
+
+
+def todo(core, model, limit=16, fact_head=''):
+    """Notes (newest first) that have no vector for this model yet. count: how many have one, so that Java notices when notes were deleted. fact_head: the first line of her key facts."""
     model = model_id(model)
     if type(limit) is not int or not 1 <= limit <= 64:
         raise ValueError('Invalid batch size.')
-    out, remaining = [], 0
+    out = []
     with core.db() as c:
-        c.execute('BEGIN IMMEDIATE')
-        _ensure(c)
-        c.execute('DELETE FROM note_vectors WHERE note_id NOT IN (SELECT id FROM notes)')
-        have = set(c.execute('SELECT note_id,revision FROM note_vectors WHERE model=?', (model,)).fetchall())
-        cur = c.execute('SELECT id,CAST(body AS BLOB) FROM notes ORDER BY id DESC LIMIT ?', (MAX_NOTES,))
+        _ensure(core, c)
+        count = c.execute('SELECT count(*) FROM note_vectors WHERE model=? AND note_id>0', (model,)).fetchone()[0]
+        missing = 'FROM notes n LEFT JOIN note_vectors v ON v.note_id=n.id AND v.model=? WHERE n.id>0 AND v.note_id IS NULL'
+        remaining = c.execute('SELECT count(*) ' + missing, (model,)).fetchone()[0]
+        cur = c.execute('SELECT n.id,CAST(n.body AS BLOB),(SELECT detail FROM note_provenance WHERE note_id=n.id) ' + missing + ' ORDER BY n.id DESC', (model,))
         cur.row_factory = None
-        for ident, raw in cur.fetchall():
-            rev = core.note_revision(raw)
-            if (ident, rev) in have:
-                continue
-            if len(out) >= limit:
-                remaining += 1
-                continue
-            text = ' '.join(_text(core, raw).split())[:MAX_TEXT]
+        for ident, raw, origin in cur:
+            remaining -= 1
+            try:
+                text = _text(core, raw)
+                marks = _marks(text.split('\n', 1)[0].rstrip() == fact_head, origin is not None and json.loads(core.unpack_text(origin)).get('kind') == 'owner')
+            except Exception:
+                continue                # one damaged note does not stop the others
+            text = ' '.join(text.split())[:MAX_TEXT]
             if text:
-                out.append({'id': ident, 'revision': rev, 'text': text})
-    return {'items': out, 'remaining': remaining}
+                out.append({'id': ident, 'revision': core.note_revision(raw), 'text': text, **marks})
+            if len(out) >= limit:
+                break
+    return {'items': out, 'remaining': max(0, remaining), 'count': count}
 
 
 def decode(blob, dim=None):
@@ -92,7 +112,7 @@ def put(core, model, items):
     stored, dim = 0, None
     with core.db() as c:
         c.execute('BEGIN IMMEDIATE')
-        _ensure(c)
+        _ensure(core, c)
         row = c.execute('SELECT vec FROM note_vectors WHERE model=? LIMIT 1', (model,)).fetchone()
         if row:
             dim = len(base64.b64decode(row[0])) // 2
@@ -112,32 +132,29 @@ def put(core, model, items):
     return {'stored': stored}
 
 
-def vectors(core, model, facts=()):
-    """All current vectors for this model, for scoring in Java. Stale revisions are skipped. facts: ids of her key facts;
-    they are marked, so that Java can look for the best ones among them (else excerpts of web pages take all the places)."""
-    model, facts = model_id(model), set(facts)
+def vectors(core, model, facts=(), own=(), before=None, limit=MAX_BLOCK):
+    """One block of the vectors for this model, newest note first, for the comparison in Java. "next" says that there are more: it is the `before` of the next block.
+    facts, own: the ids of her key facts and of the owner's notes."""
+    model, facts, own = model_id(model), set(facts), set(own)
+    if type(limit) is not int or not 1 <= limit <= MAX_BLOCK or before is not None and type(before) is not int:
+        raise ValueError('Invalid batch size.')
     out, dim = [], 0
     with core.db() as c:
-        _ensure(c)
-        current = {}
-        cur = c.execute('SELECT id,CAST(body AS BLOB) FROM notes ORDER BY id DESC LIMIT ?', (MAX_NOTES,))
-        cur.row_factory = None
-        for ident, raw in cur.fetchall():
-            current[ident] = core.note_revision(raw)
-        for ident, rev, vec in c.execute('SELECT note_id,revision,vec FROM note_vectors WHERE model=?', (model,)).fetchall():
-            if current.get(ident) != rev or not isinstance(vec, str):
-                continue
-            size = (len(vec) * 3 // 4 - vec.count('=')) // 2
-            if dim and size != dim:
-                continue
-            dim = size
-            out.append({'id': ident, 'v': vec, **({'fact': True} if ident in facts else {})})
-    return {'dim': dim, 'items': out}
+        _ensure(core, c)
+        rows = c.execute('SELECT note_id,vec FROM note_vectors WHERE model=? AND note_id>0 AND note_id<? ORDER BY note_id DESC LIMIT ?',
+                         (model, 2 ** 62 if before is None else before, limit + 1)).fetchall()
+    for ident, vec in rows[:limit]:
+        size = (len(vec) * 3 // 4 - vec.count('=')) // 2 if isinstance(vec, str) else 0
+        if not size or dim and size != dim:
+            continue
+        dim = size
+        out.append({'id': ident, 'v': vec, **_marks(ident in facts, ident in own)})
+    return {'dim': dim, 'items': out, **({'next': rows[limit - 1][0]} if len(rows) > limit else {})}
 
 
 def clear(core, model=None):
     with core.db() as c:
-        _ensure(c)
+        _ensure(core, c)
         if model is None:
             c.execute('DELETE FROM note_vectors')
         else:

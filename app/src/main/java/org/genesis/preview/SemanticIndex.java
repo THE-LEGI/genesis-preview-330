@@ -1,20 +1,94 @@
 package org.genesis.preview;
 
 import java.util.Arrays;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * Semantic memory scoring (Update 30). Vectors are computed on the phone by the owner's local
  * embedding model, stored sealed in the vault by Python, and scored here because plain Python is
  * too slow for thousands of dot products. Pure Java (no Android classes) so host tests can run it.
+ *
+ * Update 78: all notes, not only the newest 2,000. They come in blocks and stay as 16-bit numbers, so 20,000 notes
+ * need about 20 MB. An index never changes; with() gives a new one that shares the vectors of the old one.
  */
 final class SemanticIndex {
-    static final int MAX_DIM = 4096, MAX_ITEMS = 2000;
-    final int dim; final int[] ids; final float[][] vectors;
+    static final int MAX_DIM = 4096, BLOCK = 400;
+    /** With so many notes the spread of all similarities tells how far a hit stands out; Python (native_semantic.near) counts the same way. */
+    static final int LEAD_FROM = 100;
+    private static final byte OTHER = 0, FACT = 1, OWN = 2;
+    final int dim; final int[] ids;                                  // the newest note first, then notes that were added later
+    private final short[][] vectors; private final float[] scale; private final byte[] kinds;
 
-    SemanticIndex(int dim, int[] ids, float[][] vectors) {
-        if (dim < 8 || dim > MAX_DIM || ids.length != vectors.length || ids.length > MAX_ITEMS) throw new IllegalArgumentException("Invalid semantic index.");
-        for (float[] v : vectors) if (v.length != dim) throw new IllegalArgumentException("Mixed vector sizes.");
-        this.dim = dim; this.ids = ids; this.vectors = vectors;
+    private SemanticIndex(int dim, int[] ids, short[][] vectors, float[] scale, byte[] kinds) { this.dim = dim; this.ids = ids; this.vectors = vectors; this.scale = scale; this.kinds = kinds; }
+
+    // For a main screen that still reads everything in one piece.
+    SemanticIndex(int dim, int[] ids, float[][] vectors) throws JSONException {
+        Batch b = new Batch(); for (int i = 0; i < ids.length; i++) b.add(new JSONObject().put("id", ids[i]), vectors[i]);
+        this.dim = dim; this.ids = ids; this.vectors = b.vectors; this.scale = b.scale; this.kinds = b.kinds;
+    }
+    int[][] top(float[] query, int k, float minScore) {
+        float[] scores = query.length == dim ? scores(query) : new float[0]; int[] best = best(scores, k, minScore, -1); int[][] out = new int[best.length][];
+        for (int i = 0; i < out.length; i++) out[i] = new int[]{ids[best[i]], Math.round(scores[best[i]] * 10000)};
+        return out;
+    }
+
+    /** Collects the vectors of notes that were just computed or read. */
+    static final class Batch {
+        private int n, dim; private int[] ids = new int[16]; private short[][] vectors = new short[16][]; private float[] scale = new float[16]; private byte[] kinds = new byte[16];
+        /** note: what Python says about it, {"id","own","fact"}. */
+        void add(JSONObject note, float[] v) throws JSONException { short[] h = new short[v.length]; for (int i = 0; i < h.length; i++) h[i] = toHalf(v[i]); add(note, h); }
+        private void add(JSONObject note, short[] v) throws JSONException {
+            double norm = 0; for (short h : v) { double x = HALF[h & 0xffff]; norm += x * x; }
+            if (v.length < 8 || v.length > MAX_DIM || dim != 0 && v.length != dim || !(norm > 1e-12) || Double.isInfinite(norm)) throw new IllegalArgumentException("Mixed vector sizes.");
+            if (n == ids.length) { int more = n * 2; ids = Arrays.copyOf(ids, more); vectors = Arrays.copyOf(vectors, more); scale = Arrays.copyOf(scale, more); kinds = Arrays.copyOf(kinds, more); }
+            dim = v.length; ids[n] = note.getInt("id"); vectors[n] = v; scale[n] = (float) (1 / Math.sqrt(norm)); kinds[n++] = note.optBoolean("own") ? OWN : note.optBoolean("fact") ? FACT : OTHER;
+        }
+        SemanticIndex index() { return n == 0 ? null : new SemanticIndex(dim, Arrays.copyOf(ids, n), Arrays.copyOf(vectors, n), Arrays.copyOf(scale, n), Arrays.copyOf(kinds, n)); }
+    }
+
+    /** Where the stored vectors come from: the answer of the command semantic_vectors. */
+    interface Source { JSONObject block(JSONObject request) throws Exception; }
+
+    /** All stored vectors of a model, a block at a time; null when there are none. When the memory does not reach for all, the oldest notes are left out: they are still found by their words. */
+    static SemanticIndex read(String model, Source source) throws Exception {
+        Batch all = new Batch(); JSONObject ask = new JSONObject().put("model", model).put("limit", BLOCK);
+        while (true) {
+            JSONObject r = source.block(ask); JSONArray items = r.optJSONArray("items");
+            if (r.has("error") || items == null) return null;
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject x = items.getJSONObject(i); short[] v = halves(x.getString("v")); if (all.n > 0 && v.length != all.dim) continue;
+                all.add(x, v);
+                if (all.n >= room(all.dim)) return all.index();
+            }
+            if (!r.has("next")) return all.index();
+            ask.put("before", r.getInt("next"));
+        }
+    }
+    /** So many notes fit: an eighth of the memory Android gives the app, at most 48 MB. */
+    static int room(int dim) { return (int) (memory / (2L * dim + 24)); }
+    static long memory = Math.min(48L << 20, Runtime.getRuntime().maxMemory() / 8);      // a test makes it smaller
+
+    /** False when the vault holds another number of vectors than this index: notes were deleted, so it has to be read again. */
+    boolean matches(int stored) { return ids.length == Math.min(stored, room(dim)); }
+
+    /** This index and the notes of the batch, which take the place of their older wording. The oldest notes make room for new ones. */
+    SemanticIndex with(Batch b) {
+        if (b.n == 0) return this;
+        if (b.dim != dim) throw new IllegalArgumentException("Mixed vector sizes.");
+        java.util.HashMap<Integer, Integer> places = new java.util.HashMap<>(); for (int i = 0; i < ids.length; i++) places.put(ids[i], i);
+        int most = ids.length + b.n, n = ids.length; int[] id = Arrays.copyOf(ids, most); short[][] v = Arrays.copyOf(vectors, most); float[] s = Arrays.copyOf(scale, most); byte[] k = Arrays.copyOf(kinds, most);
+        for (int i = 0; i < b.n; i++) {
+            Integer old = places.get(b.ids[i]); int at = old != null ? old : n++; if (old == null) places.put(b.ids[i], at);
+            id[at] = b.ids[i]; v[at] = b.vectors[i]; s[at] = b.scale[i]; k[at] = b.kinds[i];
+        }
+        int room = Math.max(1, room(dim));
+        if (n > room) {
+            int[] sorted = Arrays.copyOf(id, n); Arrays.sort(sorted); int oldest = sorted[n - room], all = n; n = 0;
+            for (int i = 0; i < all; i++) if (id[i] >= oldest) { id[n] = id[i]; v[n] = v[i]; s[n] = s[i]; k[n++] = k[i]; }
+        }
+        return new SemanticIndex(dim, Arrays.copyOf(id, n), Arrays.copyOf(v, n), Arrays.copyOf(s, n), Arrays.copyOf(k, n));
     }
 
     /** Truncate (Matryoshka models only; dims 0 keeps all) and L2-normalize. */
@@ -28,20 +102,40 @@ final class SemanticIndex {
         return out;
     }
 
-    /** Best matches first: {id, score*10000} pairs, only scores >= minScore, at most k. */
-    int[][] top(float[] query, int k, float minScore) {
-        if (query.length != dim || k < 1) return new int[0][];
-        int[] bestId = new int[k]; float[] best = new float[k]; int count = 0;
-        for (int i = 0; i < ids.length; i++) {
-            float[] v = vectors[i]; float s = 0; for (int j = 0; j < dim; j++) s += v[j] * query[j];
-            if (s < minScore || (count == k && s <= best[k - 1])) continue;
-            int pos = count < k ? count++ : k - 1;
-            while (pos > 0 && best[pos - 1] < s) { best[pos] = best[pos - 1]; bestId[pos] = bestId[pos - 1]; pos--; }
-            best[pos] = s; bestId[pos] = ids[i];
+    /**
+     * The notes that are nearest to a question, for Python: [{"id","score","lead"}], best first. The k best of all notes, of the owner's notes and of her key facts,
+     * because among thousands of excerpts from web pages the owner's own note would find no place. lead: how far a hit stands out from all other notes, in spreads.
+     */
+    JSONArray hits(float[] query, int k, float minScore) throws JSONException {
+        JSONArray out = new JSONArray(); if (query.length != dim || k < 1) return out;
+        float[] scores = scores(query); int[] top = best(scores, 3, -2, -1); double sum = 0, squares = 0; int n = ids.length - top.length;
+        for (float s : scores) { sum += s; squares += (double) s * s; }
+        for (int i : top) { sum -= scores[i]; squares -= (double) scores[i] * scores[i]; }
+        double mean = n > 0 ? sum / n : 0, spread = n > 0 ? Math.sqrt(Math.max(0, squares / n - mean * mean)) : 0;
+        java.util.TreeSet<Integer> found = new java.util.TreeSet<>((a, b) -> scores[a] != scores[b] ? Float.compare(scores[b], scores[a]) : a - b);
+        for (int kind : new int[]{-1, OWN, FACT}) for (int i : best(scores, k, minScore, kind)) found.add(i);
+        for (int i : found) {
+            JSONObject hit = new JSONObject().put("id", ids[i]).put("score", Math.round(Math.max(-1, Math.min(1, scores[i])) * 10000) / 10000.0);
+            if (ids.length >= LEAD_FROM && spread > 1e-6) hit.put("lead", Math.round((scores[i] - mean) / spread * 100) / 100.0);
+            out.put(hit);
         }
-        int[][] out = new int[count][];
-        for (int i = 0; i < count; i++) out[i] = new int[]{bestId[i], Math.round(best[i] * 10000)};
         return out;
+    }
+    private float[] scores(float[] query) {
+        float[] out = new float[ids.length];
+        for (int i = 0; i < out.length; i++) { short[] v = vectors[i]; float s = 0; for (int j = 0; j < v.length; j++) s += HALF[v[j] & 0xffff] * query[j]; out[i] = s * scale[i]; }
+        return out;
+    }
+    /** The places of the k best scores of one kind (-1: any), best first. */
+    private int[] best(float[] scores, int k, float minScore, int kind) {
+        int[] best = new int[k]; int count = 0;
+        for (int i = 0; i < scores.length; i++) {
+            float s = scores[i]; if (s < minScore || kind >= 0 && kinds[i] != kind || count == k && s <= scores[best[k - 1]]) continue;
+            int pos = count < k ? count++ : k - 1;
+            while (pos > 0 && scores[best[pos - 1]] < s) { best[pos] = best[pos - 1]; pos--; }
+            best[pos] = i;
+        }
+        return Arrays.copyOf(best, count);
     }
 
     // IEEE 754 half precision, little-endian: the format Python's struct 'e' reads and writes.
@@ -67,6 +161,10 @@ final class SemanticIndex {
         return Float.intBitsToFloat(sign | ((exp - 15 + 127) << 23) | (mant << 13));
     }
 
+    /** Every 16-bit number as a float: looking it up is several times faster than taking it apart. */
+    private static final float[] HALF = new float[1 << 16];
+    static { for (int h = 0; h < HALF.length; h++) HALF[h] = fromHalf((short) h); }
+
     private static final char[] B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toCharArray();
     private static final int[] DEC = new int[128];
     static { Arrays.fill(DEC, -1); for (int i = 0; i < 64; i++) DEC[B64[i]] = i; }
@@ -83,6 +181,11 @@ final class SemanticIndex {
     }
 
     static float[] decode(String s) {
+        short[] h = halves(s); float[] v = new float[h.length]; for (int i = 0; i < v.length; i++) v[i] = HALF[h[i] & 0xffff];
+        return v;
+    }
+    /** The numbers of a stored vector as they are. */
+    private static short[] halves(String s) {
         if (s == null || s.length() % 4 != 0 || s.isEmpty() || s.length() > (MAX_DIM * 2 + 2) / 3 * 4) throw new IllegalArgumentException("Invalid vector.");
         int pad = s.endsWith("==") ? 2 : s.endsWith("=") ? 1 : 0, len = s.length() / 4 * 3 - pad;
         if (len % 2 != 0) throw new IllegalArgumentException("Invalid vector.");
@@ -97,8 +200,8 @@ final class SemanticIndex {
             }
             for (int j = 0; j < 3 && o < len; j++) b[o++] = (byte) (n >> (16 - 8 * j));
         }
-        float[] v = new float[len / 2];
-        for (int i = 0; i < v.length; i++) v[i] = fromHalf((short) ((b[2 * i] & 255) | (b[2 * i + 1] << 8)));
+        short[] v = new short[len / 2];
+        for (int i = 0; i < v.length; i++) v[i] = (short) ((b[2 * i] & 255) | (b[2 * i + 1] << 8));
         return v;
     }
 }

@@ -4,6 +4,8 @@ A file for Excel keeps numbers as 1234.5 and formulas in English with commas, wh
 written with, and =SUMME(B2;B3) becomes SUM(B2,B3). Only a formula that is complete and uses known functions gets in; everything else stays visible as text, because Excel
 refuses a whole file for one broken formula. No eval, no network.
 """
+import csv
+import io
 import re
 from decimal import Decimal
 
@@ -212,6 +214,41 @@ class _Reader:
         if not least <= len(got) <= most:
             raise _Broken()
         return prefix + name + '(' + ','.join(got) + ')'
+
+
+# ---------------------------------------------------------------- a table in a text file (CSV)
+_POINT = re.compile(r'[-+]?(?:\d+[.,]?\d*|[.,]\d+)(?:[eE][-+]?\d{1,3})?')      # .5 and 1,5E+05
+
+
+def split(text):
+    """The sign between the columns, and the rows. A German Excel writes ";", an English one ",": the right sign gives every row the same columns. '' for a single column."""
+    text = text.lstrip('\ufeff'); said = re.match(r'"?sep=([^\w\s]|\t)"?[ ]*\r?\n', text, re.I); found, broken = [], None      # Excel's own line about it
+    for sign in said[1] if said else '\t;|,':
+        try:
+            rows = [r for r in csv.reader(io.StringIO(text[said.end() if said else 0:]), delimiter=sign, strict=True) if any(map(str.strip, r))]
+        except csv.Error as e:
+            broken = e; continue
+        if rows and all(len(r) == len(rows[0]) for r in rows):
+            found.append((sign, rows))
+    several = [f for f in found if len(f[1][0]) > 1]
+    if several:                                                         # 1,5;2,5 can be read in two ways: the one that gives numbers counts, then the sign that is rarer in ordinary text
+        return max(several, key=lambda f: sum(not c.strip() or _parts(c) is not None for r in f[1][1:300] for c in r) / len(f[1][0]))
+    if found and not any(s in found[0][1][0][0] for s in '\t;|,'):
+        return '', found[0][1]
+    raise broken or ValueError('CSV must have consistent columns and at most 10,000 rows.')
+
+
+def values(head, cells, mark):
+    """The numbers in a column, None for a cell that is none, and what stands beside them (€, %). Codes like 01067 are no numbers."""
+    cells = [c.strip() for c in cells]; mark = _mark(cells) or mark; parts = [_parts(c) for c in cells]; units = {p[1] or p[3] for p in parts if p}
+    if _CODES.search(head) or any(_CODE.fullmatch(c) for c in cells) or len(units) > 1:
+        return [None] * len(cells), ''
+    out = []
+    for c, p in zip(cells, parts):
+        v = Decimal(numbers.machine(p[2], mark)) if p else Decimal(c.replace(',', '.')) if _POINT.fullmatch(c) else None
+        v = None if v is None or v.adjusted() > 100 else v
+        out.append(-v if p and v is not None and p[0] in ('-', '−') else v)
+    return out, units.pop() if units else ''
 
 
 # ---------------------------------------------------------------- a whole sheet

@@ -418,6 +418,8 @@ final class ErrorsGerman {
         m.put("Evolution record is not authenticated.", "Der Eintrag zur Entwicklung ist nicht echt.");
         m.put("The copy is damaged.", "Die Kopie ist beschädigt.");
         m.put("Not enough free storage for the copy.", "Zu wenig freier Speicher für die Kopie.");
+        m.put("Not enough free storage to make the database smaller.", "Zu wenig freier Speicher, um die Datenbank zu verkleinern.");
+        m.put("The database is in use right now. Try again in a moment.", "Die Datenbank wird gerade benutzt. Versuch es gleich noch einmal.");
         m.put("Invalid memory card folder.", "Ungültiger Ordner auf der Speicherkarte.");
         m.put("There is no earlier data to go back to.", "Es gibt keine früheren Daten, zu denen ich zurück kann.");
         m.put("This file is no copy of my memory.", "Diese Datei ist keine Kopie meines Gedächtnisses.");
@@ -444,6 +446,7 @@ final class ErrorsGerman {
         m.put("Invalid context budget.", "Ungültige Größe für den Gesprächsverlauf.");
         m.put("Invalid conversation record.", "Ungültiger Gesprächseintrag.");
         m.put("Invalid note.", "Ungültige Notiz.");
+        m.put("Open the Gen page to change this.", "Öffne die Seite „Gen“, um das zu ändern.");
         m.put("Invalid plan.", "Ungültiger Plan.");
         m.put("Invalid summary.", "Ungültige Zusammenfassung.");
         m.put("Unknown kind of work.", "Diese Art von Arbeit kenne ich nicht.");

@@ -112,22 +112,28 @@ def report(core,run=False):
     text=(prefix+f'Independent learning · {n}/{LIMIT} exact-error cases\nRecorded comparable model errors: {c["wrong"]}; later correct model responses: {c["correct"]}; exact local replays: {c["local"]}.\nReference rechecks: {c["checks"]-c["failed_checks"]}/{c["checks"]} passed historically. These are narrow regression observations, not a model accuracy rate or general intelligence score.\n\n'+queue+'\n\nAutomatic capture only records supported numeric errors and comparable subsequent attempts. No network request or model training. At capacity, existing cases continue to be tracked; new cases are not added.')
     return {'answer':text,'origin':ORIGIN,'problem':''}
 
+def owner_notes(core):
+    """(number, text) of every note of the owner, newest first. Read in blocks, so that thousands of notes need little memory."""
+    ids=sorted(core.note_ids_of('owner'),reverse=True)
+    for k in range(0,len(ids),200):
+        with core.db() as c:part=c.execute('SELECT id,body FROM notes WHERE id IN ('+','.join(map(str,ids[k:k+200]))+') ORDER BY id DESC').fetchall()
+        yield from part
+
 def recall_correction(core,question):
     if not 2<=len(question)<=500 or not safe(core,question):raise ValueError('Enter the original non-secret question (2–500 characters, one line).')
     prefix='Owner correction (unverified) for question: '
     matches=[]
-    with core.db() as c:
-        for ident,body in c.execute('SELECT id,body FROM notes ORDER BY id DESC LIMIT 200'):
-            if not isinstance(body,str) or not body.startswith(prefix):continue
-            original,sep,value=body[len(prefix):].partition('\nCorrection: ')
-            if not sep or key(original)!=key(question):continue
-            detail=core.note_detail(ident);origin=detail.get('origin') or {}
-            if origin.get('kind')!='owner' or origin.get('edited') or not safe(core,value):continue
-            matches.append((ident,value))
+    for ident,body in owner_notes(core):
+        if not isinstance(body,str) or not body.startswith(prefix):continue
+        original,sep,value=body[len(prefix):].partition('\nCorrection: ')
+        if not sep or key(original)!=key(question):continue
+        detail=core.note_detail(ident);origin=detail.get('origin') or {}
+        if origin.get('kind')!='owner' or origin.get('edited') or not safe(core,value):continue
+        matches.append((ident,value))
     unique={value for _,value in matches}
     if len(unique)>1:answer='Conflicting owner corrections found in notes '+', '.join('#'+str(i) for i,_ in matches)+'. Review the original notes; no correction selected.'
     elif unique:answer='Owner correction (unverified), note #'+str(matches[0][0])+':\n'+matches[0][1]
-    else:answer='No matching unchanged owner correction found in the latest 200 notes.'
+    else:answer='No matching unchanged owner correction found in your notes.'
     return {'answer':answer,'origin':ORIGIN,'problem':''}
 
 def command(core,text):

@@ -18,6 +18,8 @@ public final class LocalMemoryRouteTest {
                 "Please remember lesson: example", "\"Remember lesson: example\"", "Remember lesson", "Remember lessoning: private",
                 "Memory overview??", "Explain recall timeline: topic", "\"Recall timeline: topic\"", "Explain learning report", "\"Recall correction: test\"", "Memory overview extra", "Recall unified memory ; topic", "Recall unified memoryx: topic",
                 "Run maintenance cycle", "Check update", "Recall unified memory\u200b: topic", "I am GENESIS", "Explain evolution report", "Evolution history??", "\"Run evolution cycle\""}) check(text, false);
+        for (String text : new String[]{"Räum deine Datenbank auf.", "räume die Datenbank auf", "RAEUM DEINE DATENBANK AUF!", "Bitte verkleinere deine Datenbank", "Datenbank komprimieren", "Compact your database", "\u00a0Please tidy up the database. "}) check(text, true);
+        for (String text : new String[]{"Wie räume ich meine Datenbank auf?", "Räum dein Zimmer auf", "\"Compact your database\"", "Compact your database and send it", "Compact your database?", "Was ist eine Datenbank?"}) check(text, false);
         System.out.println(n + " local memory route checks passed");
         int checks=0;
         for(String t:new String[]{"Investigate: public topic","investigation plan : X","Review investigation:","Save investigation: X", "Delete investigation: X confirm","LIST INVESTIGATIONS","\u00a0list investigations\u00a0","\u0085Investigate\u0085: X","InvestIgAtE: X","Investigate: X\nprivate"}){if(!LocalMemoryRoute.investigation(t))throw new AssertionError(t);checks++;}

@@ -163,7 +163,8 @@ public final class StudioService extends Service {
     private void makeRoom(StudioJobs.Job j) throws IOException {
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo(); getSystemService(ActivityManager.class).getMemoryInfo(mi);
         if (!NativeChat.AVAILABLE || mi.totalMem > 13L * 1024 * 1024 * 1024) return;
-        JOBS.progress(j, Lang.t("Making room in the memory…", "Mache Platz im Speicher…"), -1); NativeChat.release();
+        JOBS.progress(j, Lang.t("Making room in the memory…", "Mache Platz im Speicher…"), -1);
+        SelfWork.handOver(20_000); NativeChat.release();                  // her own step ends first
         if (j.cancel.get()) throw new IOException("cancelled");
     }
 

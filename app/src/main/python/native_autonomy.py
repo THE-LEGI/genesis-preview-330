@@ -7,7 +7,8 @@ import native_learning as learning
 
 ORIGIN='GENESIS local evolution cycle'
 TABLE='native_evolution2300'
-LIMIT=32
+LIMIT=1000      # Update 78: with 32 the record was full one day, and nothing new was written down any more
+SHOWN=60
 COMMANDS={'run evolution cycle','evolution report','evolution history','review evolution result'}
 TASKS={k:v[1] for k,v in maintenance.SIGNALS.items() if k!='other warning'}
 TASKS.update(reasoning='Reproduce the failing deterministic reasoning regression with fixed public fixtures; correct the cause and preserve existing regression checks.',learning='Reproduce an exact-reference mismatch using synthetic numeric fixtures; investigate changes in the solver and add a regression without copying private learning records.')
@@ -69,13 +70,15 @@ def command(core,text):
             if history and all(history[-1][1][k]==v for k,v in r.items() if k not in ('time','boundary','anchor')):
                 ident,r=history[-1];note='Existing equivalent evidence baseline reused.'
             elif len(history)>=LIMIT:
-                return answer('Evolution history is full (32 records). Existing evidence preserved; no new baseline written.','History capacity reached.')
+                return answer(f'Evolution history is full ({LIMIT} records). Existing evidence preserved; no new baseline written.','History capacity reached.')
             else:
                 ident=c.execute('INSERT INTO '+TABLE+'(body) VALUES(?)',(core.seal_text(json.dumps(r,separators=(',',':'))),)).lastrowid;note='Encrypted baseline saved.'
         return answer(f'Cycle #{ident} · {note}\n'+describe(r)+'\nNo external job started, source edited or software installed.')
     with closing(core.db()) as c:history=rows(core,c)
     if not history:return answer('No evolution baseline yet. Say Run evolution cycle.')
-    if key=='evolution history':return answer('Evolution history · local encrypted baselines\n'+'\n'.join(f'#{i} · {r["version"]} · {r["priority"]} · {r["tests"]-r["failed"]}/{r["tests"]} fixed checks' for i,r in history))
+    if key=='evolution history':
+        many=len(history);history=history[-SHOWN:]
+        return answer('Evolution history · local encrypted baselines'+(f' · the newest {SHOWN} of {many}' if many>SHOWN else '')+'\n'+'\n'.join(f'#{i} · {r["version"]} · {r["priority"]} · {r["tests"]-r["failed"]}/{r["tests"]} fixed checks' for i,r in history))
     ident,base=history[-1]
     if key=='evolution report':return answer(f'Cycle #{ident}\n'+describe(base)+'\nRecorded baseline, not a live check. No external job started.')
     # Prefer the last earlier-version baseline even if a new cycle has already been saved.
