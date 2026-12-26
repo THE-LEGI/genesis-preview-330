@@ -93,6 +93,7 @@ final class CreateStudio {
             @Override public void create(String packId) { StudioService.PictureTask t = new StudioService.PictureTask(); t.packId = packId; pictureDialog(t); }
             @Override public void again(StudioJobs.Job job) { StudioJobs.Job j = StudioService.submit(a, job.kind, job.title, job.payload); if (j != null) jobs.hide(job.id); started(j); }
             @Override public void files() { Viewer.myFiles(a, viewer()); }
+            @Override public void saved(android.net.Uri picture, String name) { Viewer.savedPicture(a, viewer(), picture, name); }
             @Override public void small(String id, Consumer<Bitmap> got) {
                 final MediaVault v = vault; if (v == null) return;
                 WORK.execute(() -> { Bitmap b = null; try { b = Creations.picture(v.meta(id)); } catch (IOException | RuntimeException ignored) {} final Bitmap small = b; main.post(() -> got.accept(small)); });

@@ -32,7 +32,7 @@ public final class StudioService extends Service {
         boolean hires;
         byte[] sourceRgb; int sourceWidth, sourceHeight; float strength = 0.6f;
     }
-    static final class UpscaleTask { String itemId; int factor = 2; /** Update 71: a picture from a website instead of one from the gallery. */ byte[] data; String name, from; }
+    static final class UpscaleTask { String itemId; int factor = 2; /** Update 71: a picture from a website instead of one from the gallery. */ byte[] data; String name, from; /** Update 78: where that picture was saved, so it can be opened. */ PictureSaver.Saved kept; }
     static final class DownloadTask { String packId; }
     /** Videos are rendered by {@link VideoEngine}; the task carries its own renderer. */
     interface VideoTask { MediaVault.Item render(Context c, MediaVault vault, StudioJobs.Job job, StudioJobs jobs) throws IOException; }
@@ -279,7 +279,7 @@ public final class StudioService extends Service {
             try {
                 try (java.io.FileOutputStream f = new java.io.FileOutputStream(tmp)) { if (!big.compress(Bitmap.CompressFormat.PNG, 100, f)) throw new IOException("PNG encoding failed."); }
                 finally { big.recycle(); }
-                PictureSaver.Saved kept = PictureSaver.save(this, tmp, base + "-" + out.width + "x" + out.height + ".png", "image/png", String.valueOf(t.from));
+                PictureSaver.Saved kept = PictureSaver.save(this, tmp, base + "-" + out.width + "x" + out.height + ".png", "image/png", String.valueOf(t.from)); t.kept = kept;
                 DiagLog.add("sharpen", out.width + "×" + out.height + " · " + kept.where);
             } finally { if (!tmp.delete()) tmp.deleteOnExit(); }
             JOBS.done(j, "", System.currentTimeMillis());

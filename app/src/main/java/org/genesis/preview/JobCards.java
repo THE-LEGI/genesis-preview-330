@@ -36,6 +36,8 @@ final class JobCards extends LinearLayout {
         void create(String packId);
         void again(StudioJobs.Job job);
         void files();
+        /** Shows a picture that lies with the other files on the phone. */
+        void saved(android.net.Uri picture, String name);
         /** Fetches the small picture of a finished creation; answers on the user-interface thread. */
         void small(String id, Consumer<Bitmap> got);
     }
@@ -206,7 +208,7 @@ final class JobCards extends LinearLayout {
                 if (picture != null) { picture.setContentDescription(null); picture.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); picture.setOnClickListener(v -> next.open(made)); next.small(made, b -> { if (b != null && picture != null) place(b); }); }
                 return;
             }
-            if (StudioJobs.UPSCALE.equals(job.kind)) { say(line, line.getText() + Lang.t(" · saved with your files", " · bei deinen Dateien gespeichert")); turn(true, Lang.t("My files", "Meine Dateien"), v -> next.files()); return; }
+            if (StudioJobs.UPSCALE.equals(job.kind)) { say(line, line.getText() + Lang.t(" · saved with your files", " · bei deinen Dateien gespeichert")); final PictureSaver.Saved kept = ((StudioService.UpscaleTask) job.payload).kept; if (kept != null && kept.uri != null) turn(true, Lang.t("Open", "Öffnen"), v -> next.saved(kept.uri, job.title)); else turn(true, Lang.t("My files", "Meine Dateien"), v -> next.files()); return; }
             ImageCatalog.Pack p = job.payload instanceof StudioService.DownloadTask ? ImageCatalog.find(((StudioService.DownloadTask) job.payload).packId) : null;
             if (p != null && !p.modes.isEmpty()) turn(true, Lang.t("Create a picture", "Bild erstellen"), v -> next.create(p.id));
             else bar.setVisibility(GONE);                               // a sharpener or her eyes: installed, nothing to open
