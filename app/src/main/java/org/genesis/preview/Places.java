@@ -39,6 +39,7 @@ final class Places {
     /** Where the tap that started or woke the main screen should lead, or null. The place is used up by this call. */
     static String take(Activity a) {
         Intent i = a.getIntent(); String action = i == null ? null : i.getAction(); if (action == null || !action.startsWith(GO)) return null;
+        if ((i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) { drop(a); return null; }      // opened from the list of recent apps: the button was tapped long ago, "Speak" must not start the microphone again
         String sent; try { sent = i.getStringExtra(KEY); } catch (RuntimeException e) { sent = null; }      // extras of a foreign app may hold things this app cannot read
         if (sent == null || !sent.equals(key(a))) return null;
         String place = action.substring(GO.length()); drop(a); return place;
