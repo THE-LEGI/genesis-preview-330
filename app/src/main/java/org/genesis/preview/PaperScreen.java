@@ -23,6 +23,7 @@ import android.text.TextUtils;
 import android.text.method.LinkMovementMethod;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ClickableSpan;
+import android.text.style.ForegroundColorSpan;
 import android.util.LruCache;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -132,7 +133,7 @@ final class PaperScreen {
 
             middle = new FrameLayout(a); page.addView(middle, new LinearLayout.LayoutParams(-1, 0, 1f));
             list = new ListView(a); list.setDivider(null); list.setSelector(new ColorDrawable(0)); list.setCacheColorHint(0); list.setClipToPadding(false); list.setPadding(px(16), 0, px(16), px(16)); list.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
-            head = new LinearLayout(a); head.setOrientation(LinearLayout.VERTICAL); list.addHeaderView(head, null, false); FrameLayout foot = new FrameLayout(a); foot.setPadding(0, px(12), px(12), px(4)); grows = new SkeletonFrame(a, k, SkeletonFrame.TEXT, 3); foot.addView(grows); list.addFooterView(foot, null, false); list.setAdapter(rows); middle.addView(list, new FrameLayout.LayoutParams(-1, -1));
+            head = new LinearLayout(a); head.setOrientation(LinearLayout.VERTICAL); FrameLayout over = new FrameLayout(a); over.addView(head); list.addHeaderView(over, null, false); FrameLayout foot = new FrameLayout(a); foot.setPadding(0, px(12), px(12), px(4)); grows = new SkeletonFrame(a, k, SkeletonFrame.TEXT, 3); foot.addView(grows); list.addFooterView(foot, null, false); list.setAdapter(rows); middle.addView(list, new FrameLayout.LayoutParams(-1, -1));
             list.setOnItemLongClickListener((p, v, at, x) -> { Row r = rows.row(at - 1); if (r == null || r.part < 0) return false; partMenu(v, r.part); return true; });
 
             // below: how far she is, what she can do, and the question
@@ -198,7 +199,7 @@ final class PaperScreen {
             if (gone) return; boolean busy = run != null && run.busy(), words = !parts.isEmpty(), whole = paper != null && paper.next(0, PaperFile.NEW) < 0, searches = search.isOpen() && !search.query().isEmpty(); int read = paper == null ? 0 : paper.read();
             found.setText(hitCount == 1 ? Lang.t("Found in 1 place", "An 1 Stelle gefunden") : Lang.t("Found in " + hitCount + " places", "An " + hitCount + " Stellen gefunden")); found.setVisibility(searches && hitCount > 0 ? View.VISIBLE : View.GONE);
             detail.setText(paper == null ? "" : paper.size() + (paper.torn ? Lang.t(" · a part of this file is missing", " · von dieser Datei fehlt ein Stück") : "")); detail.setVisibility(detail.length() == 0 ? View.GONE : View.VISIBLE); menu.setVisibility(paper != null && !busy ? View.VISIBLE : View.INVISIBLE); search.setVisibility(words ? View.VISIBLE : View.INVISIBLE);
-            boolean ready = words && !busy && !thinks; for (TextView t : tool) t.setAlpha(ready ? 1f : 0.45f); send.setAlpha(ready ? 1f : 0.45f); grows.setVisibility(busy && words && !searches ? View.VISIBLE : View.GONE); toolRow.setVisibility(searches ? View.GONE : View.VISIBLE); panel.setVisibility(known && fault.isEmpty() && (words || busy) && lockedOut() == null ? View.VISIBLE : View.GONE);
+            boolean ready = words && !busy && !thinks; for (TextView t : tool) t.setAlpha(ready ? 1f : 0.45f); send.setAlpha(ready ? 1f : 0.45f); grows.setVisibility(busy && words && !searches ? View.VISIBLE : View.GONE); head.setVisibility(searches ? View.GONE : View.VISIBLE); toolRow.setVisibility(searches ? View.GONE : View.VISIBLE); panel.setVisibility(known && fault.isEmpty() && (words || busy) && lockedOut() == null ? View.VISIBLE : View.GONE);
             if (busy) state(paper == null || paper.count < 2 ? Lang.t("I am reading …", "Ich lese …") : Lang.t("I am reading: ", "Ich lese: ") + read + Lang.t(" of ", " von ") + paper.size(), Lang.t("Stop", "Stopp"), v -> { run.stop(); act.setEnabled(false); });
             else if (run != null && run.state == Papers.Run.FAILED) state(run.error, Lang.t("Try again", "Noch einmal"), v -> read());
             else if (paper != null && !whole) state(Lang.t("I have read ", "Ich habe ") + read + Lang.t(" of ", " von ") + paper.size() + Lang.t(".", " gelesen."), Lang.t("Go on", "Weiter"), v -> read()); else state("", "", null);
@@ -344,6 +345,7 @@ final class PaperScreen {
                 names.add(Lang.t("Copy the text", "Text kopieren")); acts.add(() -> { if (mayCopy()) text(this::copy); }); names.add(Lang.t("Share the text", "Text teilen")); acts.add(() -> { if (mayCopy()) text(this::share); });
                 names.add(Lang.t("Save as …", "Speichern als …")); acts.add(() -> { if (!mayCopy()) return; List<CharSequence> n = new ArrayList<>(); List<Runnable> r = new ArrayList<>(); n.add("Word"); r.add(() -> save("docx", ".docx")); if (tables > 0) { n.add(Lang.t("Excel (the tables)", "Excel (die Tabellen)")); r.add(() -> save("xlsx", ".xlsx")); } n.add("Text"); r.add(() -> save("txt", ".txt")); Origin.menu(a, menu, n.toArray(new CharSequence[0]), r.toArray(new Runnable[0])); });
             }
+            if (!parts.isEmpty()) { names.add(Lang.t("Frequent words", "Häufige Wörter")); acts.add(() -> think("words", "", false)); }
             if (uri != null && "content".equals(uri.getScheme())) { names.add(Lang.t("Open in another app", "In einer anderen App öffnen")); acts.add(this::elsewhere); }
             names.add(Lang.t("Read again from the start", "Von vorn lesen")); acts.add(this::again); names.add(Lang.t("Forget this document …", "Dieses Dokument vergessen …")); acts.add(this::forget); Origin.menu(a, menu, names.toArray(new CharSequence[0]), acts.toArray(new Runnable[0]));
         }
@@ -399,7 +401,7 @@ final class PaperScreen {
                 } catch (Exception e) { return new JSONObject().put("error", stopped ? "" : e.getMessage() == null || e.getMessage().isEmpty() ? Lang.t("That did not work.", "Das hat nicht geklappt.") : e.getMessage()); }
             }, r -> {
                 if (gone) return; thinks = false; live = null; if (r.has("error")) { head.removeView(card); if (!r.optString("error").isEmpty()) toast(ErrorsGerman.of(r.optString("error"))); refresh(); return; }
-                try { for (String key : new String[]{"text", "points", "facts", "rows"}) if (r.has(key)) note.put(key, r.get(key)); note.put("found", r.optBoolean("found", true)); } catch (JSONException ignored) {}
+                try { for (String key : new String[]{"text", "points", "facts", "rows", "words"}) if (r.has(key)) note.put(key, r.get(key)); note.put("found", r.optBoolean("found", true)); } catch (JSONException ignored) {}
                 keep(p, note, false); int at = head.indexOfChild(card); head.removeView(card); for (int i = 0; i < head.getChildCount(); i++) ((NoteCard) head.getChildAt(i)).open(false); head.addView(new NoteCard(note, false), Math.max(0, at), gap()); refresh(); list.setSelection(0);
             });
             if (!goes) return false; thinks = true; live = card; head.addView(card, 0, gap()); refresh(); list.setSelection(0); return true;
@@ -414,8 +416,8 @@ final class PaperScreen {
             private final JSONObject note; private ProgressButton bar; private final String kind; private final LinearLayout body, top; private TextView name, first; private ImageView dots; private boolean open = true;
             NoteCard(JSONObject note, boolean writes) {
                 super(a); this.note = note; setOrientation(VERTICAL); setPadding(px(16), px(8), px(8), px(12)); setBackground(Cards.shape(a, k.surface, Cards.CARD)); kind = note.optString("kind"); boolean asks = kind.equals("ask"), keeps = kind.equals("remember"), does = kind.equals("todo");
-                top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL); top.setMinimumHeight(px(48)); addView(top); top.addView(Icons.view(a, asks ? R.drawable.ic_chat_circle_text : keeps ? R.drawable.ic_brain : does ? R.drawable.ic_list_checks : R.drawable.ic_file_text, k.accent, Icons.MID), new LayoutParams(px(20), px(20)));
-                name = Cards.text(a, asks ? note.optString("question") : keeps ? Lang.t("I can remember this", "Das kann ich mir merken") : does ? Lang.t("What you have to do", "Was du tun musst") : Lang.t("Summary", "Kurzfassung"), Cards.READ, k.text); name.setTypeface(Cards.medium()); first = Cards.text(a, "", Cards.DETAIL, k.soft); first.setSingleLine(true); first.setEllipsize(TextUtils.TruncateAt.END); first.setVisibility(GONE); LinearLayout names = new LinearLayout(a); names.setOrientation(VERTICAL); names.setPadding(px(10), 0, px(4), 0); names.addView(name); names.addView(first); top.addView(names, new LayoutParams(0, -2, 1f)); body = new LinearLayout(a); body.setOrientation(VERTICAL);
+                top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL); top.setMinimumHeight(px(48)); addView(top); top.addView(Icons.view(a, asks ? R.drawable.ic_chat_circle_text : keeps ? R.drawable.ic_brain : does ? R.drawable.ic_list_checks : kind.equals("words") ? R.drawable.ic_magnifying_glass : R.drawable.ic_file_text, k.accent, Icons.MID), new LayoutParams(px(20), px(20)));
+                name = Cards.text(a, asks ? note.optString("question") : keeps ? Lang.t("I can remember this", "Das kann ich mir merken") : does ? Lang.t("What you have to do", "Was du tun musst") : kind.equals("words") ? Lang.t("Frequent words", "Häufige Wörter") : Lang.t("Summary", "Kurzfassung"), Cards.READ, k.text); name.setTypeface(Cards.medium()); first = Cards.text(a, "", Cards.DETAIL, k.soft); first.setSingleLine(true); first.setEllipsize(TextUtils.TruncateAt.END); first.setVisibility(GONE); LinearLayout names = new LinearLayout(a); names.setOrientation(VERTICAL); names.setPadding(px(10), 0, px(4), 0); names.addView(name); names.addView(first); top.addView(names, new LayoutParams(0, -2, 1f)); body = new LinearLayout(a); body.setOrientation(VERTICAL);
                 if (writes) {
                     bar = new ProgressButton(a, k, "", true); addView(bar, new LayoutParams(-1, -2)); bar.start(); bar.note(Lang.t("I am reading it …", "Ich lese es …")); bar.progress(-1); addView(body);
                     TextView stop = Cards.text(a, Lang.t("Stop", "Stopp"), Cards.DETAIL, k.text); stop.setTypeface(Cards.medium()); stop.setGravity(Gravity.CENTER); stop.setPadding(px(16), 0, px(16), 0); stop.setBackground(Cards.touch(a, k, k.raised, 24)); stop.setOnClickListener(v -> { stopped = true; stop.setEnabled(false); stop.setAlpha(0.5f); if (host != null) host.stop(); }); top.addView(stop, new LayoutParams(-2, px(48))); return;
@@ -433,6 +435,7 @@ final class PaperScreen {
                 body.removeAllViews(); picks.clear(); JSONArray points = from.optJSONArray("points"), rows = from.optJSONArray("rows"), facts = from.optJSONArray("facts"); boolean asks = kind.equals("ask"), keeps = kind.equals("remember");
                 if (!from.optString("text").isEmpty()) { TextView t = Cards.text(a, marks(from.optString("text"), points), Cards.READ, k.text); t.setLineSpacing(0, 1.18f); t.setPadding(0, px(4), px(8), px(6)); t.setMovementMethod(LinkMovementMethod.getInstance()); t.setHighlightColor(0); body.addView(t); }
                 if (rows != null) for (int i = 0; i < rows.length(); i++) { JSONObject r = rows.optJSONObject(i); if (r == null) continue; if (r.optString("kind").equals("can") && i > 0 && !rows.optJSONObject(i - 1).optString("kind").equals("can")) caption(Lang.t("You may also", "Das kannst du außerdem")); deed(r); } if (facts != null && facts.length() > 0) { caption(Lang.t("In this letter", "In diesem Schreiben")); for (int i = 0; i < facts.length(); i++) fact(facts.optJSONObject(i)); }
+                if (from.optJSONArray("words") != null) words(from.optJSONArray("words"));
                 if (points != null) for (int i = 0; i < points.length(); i++) if (keeps) offer(points.optJSONObject(i)); else point(points.optJSONObject(i), asks || rows == null && !from.optBoolean("long") && !from.optString("text").isEmpty()); if (keeps) keeper();
             }
             /** @param early what the core has found already while her model still writes, or null */
@@ -446,6 +449,15 @@ final class PaperScreen {
             /** One thing that is written there, with its page. A tap shows the place. */
             private void point(JSONObject p, boolean quote) {
                 if (p == null) return; LinearLayout row = line(p), both = beside(row); TextView at = mark(p); at.setMinWidth(px(48)); at.setMaxWidth(px(96)); at.setPadding(0, 0, px(8), 0); both.addView(at); TextView t = Cards.text(a, quote ? Lang.t("“", "„") + p.optString("text") + Lang.t("”", "“") : p.optString("text"), 15, quote ? k.soft : k.text); t.setLineSpacing(0, 1.15f); both.addView(t, new LayoutParams(0, -2, 1f)); row.setContentDescription(p.optString("mark") + ": " + p.optString("text"));
+            }
+            /** The words that stand there most often, with how often. A tap looks for the word. */
+            private void words(JSONArray from) {
+                Wrap all = new Wrap(a, px(6)); body.addView(all, new LayoutParams(-1, -2)); if (from.length() == 0) { TextView none = Cards.text(a, Lang.t("No word stands here twice.", "Kein Wort steht hier zweimal."), 15, k.soft); none.setPadding(0, px(4), 0, px(6)); body.addView(none); }
+                for (int i = 0; i < from.length(); i++) {
+                    JSONObject w = from.optJSONObject(i); if (w == null) continue; final String word = w.optString("word"); SpannableString s = new SpannableString(word + "  " + w.optInt("count")); s.setSpan(new ForegroundColorSpan(k.soft), word.length(), s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    TextView t = Cards.text(a, s, 15, k.text); t.setSingleLine(true); t.setGravity(Gravity.CENTER); t.setMinHeight(px(48)); t.setBackground(new android.graphics.drawable.InsetDrawable(Cards.touch(a, k, k.raised, 20), 0, px(4), 0, px(4))); t.setPadding(px(14), 0, px(14), 0); t.setFocusable(true); t.setOnClickListener(v -> { search.open(true); search.field.setText(word); search.field.setSelection(word.length()); list.setSelection(0); });
+                    t.setContentDescription(word + ", " + w.optInt("count") + Lang.t(" times. Tap to look for it.", "-mal. Tippen zum Suchen.")); all.addView(t);
+                }
             }
             /** Something that has to be done or that happens: the day, how long it is until then, and what. */
             private void deed(final JSONObject p) {
@@ -491,8 +503,17 @@ final class PaperScreen {
                 if (!goes) countPicks();
             }
             private String plain() {
-                StringBuilder b = new StringBuilder(); if (kind.equals("ask")) b.append(note.optString("question")).append("\n\n"); b.append(note.optString("text")); for (String key : new String[]{"rows", "facts", "points"}) { JSONArray p = note.optJSONArray(key); if (p != null) for (int i = 0; i < p.length(); i++) { JSONObject x = p.optJSONObject(i); if (x == null) continue; if (b.length() > 0) b.append('\n'); if (key.equals("facts")) b.append(x.optString("name")).append(": ").append(x.optString("value")); else b.append(key.equals("rows") && !x.optString("day").isEmpty() ? x.optString("day") + ": " : "").append(x.optString("text")).append(" (").append(x.optString("mark")).append(')'); } } return b.toString().trim();
+                StringBuilder b = new StringBuilder(); if (kind.equals("ask")) b.append(note.optString("question")).append("\n\n"); b.append(note.optString("text")); JSONArray many = note.optJSONArray("words"); if (many != null) for (int i = 0; i < many.length(); i++) b.append(i == 0 ? "\n" : ", ").append(many.optJSONObject(i).optString("word")).append(" (").append(many.optJSONObject(i).optInt("count")).append(')'); for (String key : new String[]{"rows", "facts", "points"}) { JSONArray p = note.optJSONArray(key); if (p != null) for (int i = 0; i < p.length(); i++) { JSONObject x = p.optJSONObject(i); if (x == null) continue; if (b.length() > 0) b.append('\n'); if (key.equals("facts")) b.append(x.optString("name")).append(": ").append(x.optString("value")); else b.append(key.equals("rows") && !x.optString("day").isEmpty() ? x.optString("day") + ": " : "").append(x.optString("text")).append(" (").append(x.optString("mark")).append(')'); } } return b.toString().trim();
             }
+        }
+        /** Puts its parts beside each other and begins a new line when one does not fit any more. */
+        private static final class Wrap extends ViewGroup {
+            private final int gap; Wrap(Context c, int gap) { super(c); this.gap = gap; }
+            private int place(int width, boolean puts) {
+                int x = 0, y = 0, high = 0; for (int i = 0; i < getChildCount(); i++) { View v = getChildAt(i); int w = v.getMeasuredWidth(), h = v.getMeasuredHeight(); if (x > 0 && x + w > width) { x = 0; y += high; high = 0; } if (puts) v.layout(x, y, x + w, y + h); x += w + gap; high = Math.max(high, h); } return y + high;
+            }
+            @Override protected void onMeasure(int w, int h) { int width = MeasureSpec.getSize(w); measureChildren(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED); setMeasuredDimension(width, place(width, false)); }
+            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) { place(r - l, true); }
         }
         /** "p. 1" never breaks at the end of a line. */
         private static String one(String mark) { return mark.length() > 12 ? mark : mark.replace(' ', '\u00a0'); }

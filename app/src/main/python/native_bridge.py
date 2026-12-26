@@ -240,7 +240,7 @@ _LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_
 _BOOKS=('books_folder','books_list','books_close','book_rows','book_search','book_page','book_link')   # native_books
 _LIVE=('live_ask','live_next','live_place')   # native_live
 _EARS=('ears_summary','ears_ask','ears_remember','ears_keep')   # native_ears
-_PAPERS=('paper_open','paper_page','paper_scan','paper_close','paper_load','paper_view','paper_text','paper_save','paper_ask','paper_summary','paper_todo','paper_remember','paper_keep')   # native_papers
+_PAPERS=('paper_open','paper_page','paper_scan','paper_close','paper_load','paper_view','paper_text','paper_save','paper_ask','paper_summary','paper_todo','paper_remember','paper_keep','paper_words')   # native_papers
 _TOOL_KEYS=('"prompt": ','"synthesis_prompt": ')   # how a prompt for the model looks in an answer of this bridge
 _CHAT_COMMANDS=('ask','voice_ask','local_only_ask','free_auto_chat','workspace_chat','workspace_auto_chat')   # a message of the owner begins
 _FRESH_COMMANDS=('record_chat','new_chat','conversation_open','create','restore','unlock','resume','lock','suspend','pre_update_restore')   # nothing is waiting any more
@@ -392,7 +392,8 @@ def _self_report(kind,c,de):
             '- Kleine Programme und Apps schreiben, testen und selbst reparieren.\n'
             '- Von mir aus lernen: eigene Suchen, Projekte und Ideen'+('' if _core.setting('self_study','0')=='1' else ' (gerade ausgeschaltet)')+'. Frag mich „Was hast du heute gelernt?“.\n'
             '- Apps öffnen und Dinge am Handy erledigen, zum Beispiel einen Timer stellen.\n'
-            '- Dokumente und Bilder ansehen und auswerten.\n'
+            '- PDFs, Briefe, Verträge und andere Dokumente lesen: Fragen dazu beantworten und die Seite nennen, auf der es steht, kurz zusammenfassen und sagen, was du bis wann tun musst.\n'
+            '- Bilder ansehen und auswerten.\n'
             '- Mich selbst prüfen (Selbsttest) und ein Fehlerprotokoll führen.\n'
             '- Für Fortgeschrittene: Entwicklungsaufträge an einen eingerichteten Worker geben und die Ergebnisse prüfen.\n\n'
             'Frag mich „Was kannst du noch nicht?“, dann nenne ich dir ehrlich meine Lücken.')
@@ -408,7 +409,8 @@ def _self_report(kind,c,de):
             '- Write small programs and apps, test them and repair them myself.\n'
             '- Learn on my own: searches, projects and ideas'+('' if _core.setting('self_study','0')=='1' else ' (switched off at the moment)')+'. Ask me "What did you learn today?".\n'
             '- Open apps and do things on the phone, for example set a timer.\n'
-            '- Look at documents and pictures and work with them.\n'
+            '- Read PDFs, letters, contracts and other documents: answer questions about them and name the page that says it, sum them up and say what you have to do and until when.\n'
+            '- Look at pictures and work with them.\n'
             '- Check myself (self-test) and keep an error log.\n'
             '- Advanced: send software development jobs to a configured worker and review the results.\n\n'
             'Ask me "What can you not do yet?" and I will tell you my gaps honestly.')

@@ -1487,6 +1487,44 @@ def _keep(core, data):
 
 
 # ---- as a file of its own ---------------------------------------------------------------------------------------------
+_COMMON = frozenset('''durch gegen ohne zwischen gemäß innerhalb außerhalb falls damit dabei dazu davon dafür darüber darin worden wären würde würden sollte sollten könnte könnten lassen lässt andere anderen anderer anderes weitere weiteren weiterer jeweils bereits
+their them they there these those than then been being would could should more most other some such only also over under out our his her its any each every must shall within between during after before both where while because about above below again against
+once few same own just very herr herrn frau fräulein dear mr mrs ms sehr geehrte geehrter januar februar märz april mai juni juli august september oktober november dezember january february march may june july october december
+montag dienstag mittwoch donnerstag freitag samstag sonntag monday tuesday wednesday thursday friday saturday sunday uhr euro eur und'''.split())
+
+
+def _words(paper, most=12):
+    """How long the document is, and the words it uses most: a tap on one looks for it. Counted by code, without her model."""
+    german, forms, noun, whole, signs = paper.language == 'de' or not paper.language and _de(), {}, {}, 0, 0
+    for p in paper.pieces:
+        whole += len(re.findall(r"[^\W_]+(?:[-‑'’.,][^\W_]+)*", p.text))
+        signs += len(p.text)
+        for m in re.finditer(r'[^\W_]{3,}(?:-[^\W_]{3,})*', p.text):
+            w = m[0]
+            if w.casefold() in _LIGHT or w.casefold() in _COMMON or 2 * sum(map(str.isalpha, w)) <= len(w):
+                continue
+            s, begins = paper.tongue.stem(w.casefold()), not m.start() or re.search(r'[.!?:•|„“"(]\s*$', p.text[:m.start()])
+            here = forms.setdefault(s, {})
+            here[w] = here.get(w, 0) + 1
+            noun[s] = noun.get(s, 0) + (0 if begins else 1 if w[0].isupper() else -1)      # in German a noun is written large, also in the middle of a sentence
+    count = {s: sum(f.values()) for s, f in forms.items()}
+    worth = {s: n * (0.25 if german and noun[s] < 0 else 0.6 if german and not noun[s] else 1) for s, n in count.items() if n > 1}
+    best = sorted(worth, key=lambda s: (-worth[s], -len(s), s))[:most]
+    size = ['%d %s' % (len(paper.pages), ('Seite' if len(paper.pages) == 1 else 'Seiten') if _de() else 'page' if len(paper.pages) == 1 else 'pages')] if paper.unit == 'page' else []
+    size += [_grouped(whole) + ' ' + (('Wort' if whole == 1 else 'Wörter') if _de() else 'word' if whole == 1 else 'words'), _grouped(signs) + ' ' + ('Zeichen' if _de() else 'characters')]
+    return {'text': ' · '.join(size), 'words': [{'word': max(forms[s], key=lambda w: (forms[s][w], w[0].isupper() == (noun[s] > 0), -len(w), w)), 'count': count[s]} for s in best]}
+
+
+def _grouped(n):
+    return format(n, ',').replace(',', '.' if _de() else ',')
+
+
+def _at_once(result):
+    """Something code alone has found: there is nothing to write."""
+    return result
+    yield
+
+
 def _blocks(paper):
     """The document in the form of the app's own writer of Word and Excel files."""
     out = []
@@ -1564,7 +1602,7 @@ def think(paper, command, data):
     if command == 'paper_ask' and not 2 <= len(question) <= 300:
         raise ValueError('Ask in 2–300 characters.')
     steps = {'left': 1}
-    work = _ask(paper, question, steps) if command == 'paper_ask' else _todo(paper, steps) if command == 'paper_todo' else _remember(paper, steps) if command == 'paper_remember' else _summary(paper, data.get('long') is True, steps)
+    work = _ask(paper, question, steps) if command == 'paper_ask' else _todo(paper, steps) if command == 'paper_todo' else _remember(paper, steps) if command == 'paper_remember' else _at_once(_words(paper)) if command == 'paper_words' else _summary(paper, data.get('long') is True, steps)
     try:
         step = next(work)
         for d in drafts:

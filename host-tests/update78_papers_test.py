@@ -457,6 +457,14 @@ r, s = go('paper_ask', lambda p, k: 'fehlt im Text', ident='long', question='War
 ok(not r['found'] and len(s) == 4 and len({x['prompt'][:x['prompt'].rindex('>>>')] for x in s}) == 3 and 'keine sichere Antwort' in r['text'] and len(r['points']) == 3, 'she looks at three different places, then she shows the ones that come closest: %s' % r['text'])
 ok(all('[S. ' in x['prompt'] for x in s), 'the pages are named in what she reads')
 
+# ---- the words it uses most ------------------------------------------------------------------------------------------------------------------------------
+call('paper_load', id='w', title='Garten', unit='page', names=[], first=True, more=False, pages=[{'n': 0, 'parts': [{'k': 'h', 't': 'Der Garten', 'd': 1}, {'k': 'p', 't': 'Der Garten hat zwei Beete. Im Garten blüht es, und die Beete sind gepflegt. Bitte gießen Sie die Beete am 3. Mai 2027.'}]}, {'n': 1, 'parts': [{'k': 'p', 't': 'Bitte gießen Sie auch die Gärten nebenan. Das Beet am Zaun braucht Wasser.'}]}])
+r, s = go('paper_words', [], ident='w')
+ok(not s and r['text'] == '2 Seiten · 38 Wörter · 202 Zeichen' and [(w['word'], w['count']) for w in r['words']] == [('Beete', 4), ('Garten', 4), ('gießen', 2)], 'the words that stand there most often, without her model: %s' % r)
+b.set_language('en')
+ok(go('paper_words', [], ident='w')[0]['text'] == '2 pages · 38 words · 202 characters', 'and in English')
+b.set_language('de')
+
 # ---- the summary ---------------------------------------------------------------------------------------------------------------------------------------
 call('paper_load', id='a', title='Abrechnung', unit='page', names=[], copy=True, first=True, more=False, pages=kept)
 SUM = 'Die Hausverwaltung Nord GmbH schickt die Abrechnung der Nebenkosten 2026. Sie müssen 215,40 € bis zum 29. Januar 2027 nachzahlen. Die Vorauszahlung steigt auf 999,00 € im Monat. Einwendungen sind innerhalb von zwölf Monaten möglich.'
@@ -546,7 +554,7 @@ call('paper_load', id='a', title='Abrechnung', unit='page', names=[], copy=True,
 call('lock')
 ok(papers._paper is None and papers._file is None and 'error' in call('paper_view', id='a', **{'from': 0, 'to': 1}), 'locked: the document is gone from the memory')
 java = ''.join((ROOT / 'app/src/main/java/org/genesis/preview' / f).read_text(encoding='utf-8') for f in ('PaperFile.java', 'PaperScreen.java', 'Papers.java'))
-used = set(re.findall(r'"(paper_[a-z]+)"', java)) | {'paper_' + w for w in re.findall(r'"(ask|summary|todo|remember|keep)"', java)}
+used = set(re.findall(r'"(paper_[a-z]+)"', java)) | {'paper_' + w for w in re.findall(r'"(ask|summary|todo|remember|keep|words)"', java)}
 ok(set(b._PAPERS) - {'paper_scan', 'paper_todo'} <= used and used - {'paper_'} <= set(b._PAPERS), 'the page and the core know the same commands: %s' % sorted(set(b._PAPERS) ^ used))
 kinds = set(re.findall(r'"([^"]+/[^"]+)"', re.search(r'TYPES = \{(.*?)\};', java, re.S)[1]))
 offered = [l for l in (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8').split('\n') if 'intent.action.VIEW"/><category' in l and 'intent.action.SEND"/>' in l]
