@@ -8,7 +8,6 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.text.TextPaint;
-import android.text.TextUtils;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 
@@ -27,7 +26,7 @@ final class ProgressButton extends Button {
     ProgressButton(Context c, Motion.Look look, String label, boolean full) {
         super(c);
         this.look = look; this.full = full; d = c.getResources().getDisplayMetrics().density;
-        setAllCaps(false); setBackground(null); setStateListAnimator(null); setTextSize(15); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); setMinHeight(Math.round(56 * d)); setMinimumHeight(Math.round(56 * d));
+        setAllCaps(false); setMaxLines(1); setBackground(null); setStateListAnimator(null); setTextSize(15); setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); setMinHeight(Math.round(56 * d)); setMinimumHeight(Math.round(56 * d));
         setMinWidth(0); setMinimumWidth(0); setPadding(Math.round(22 * d), 0, Math.round(22 * d), 0); setText(label); setWillNotDraw(false);
         super.setOnClickListener(v -> { if (go != null && !running()) go.onClick(v); });
     }
@@ -59,13 +58,17 @@ final class ProgressButton extends Button {
     @Override public void onVisibilityAggregated(boolean seen) { super.onVisibilityAggregated(seen); if (loop != null && seen && move.moving()) roll(); }
     @Override protected void onTextChanged(CharSequence t, int a, int b, int c) { super.onTextChanged(t, a, b, c); fit(); }
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) { super.onSizeChanged(w, h, ow, oh); fit(); }
+    /** The line on which the words really stand. For long words Android would count on two lines, and a row of buttons would push this one down. */
+    @Override public int getBaseline() { TextPaint p = getPaint(); return Math.round((getMeasuredHeight() - p.ascent() - p.descent()) / 2f); }
     private void fit() {
         if (d == 0f || getWidth() == 0) return;
-        TextPaint p = getPaint(); float normal = getTextSize(), room = Math.max(1, getWidth() - getPaddingLeft() - getPaddingRight()); String t = getText().toString(); p.setTextSize(normal); float w = p.measureText(t);
-        size = w > room ? Math.max(0.78f, room / w) * normal : normal; p.setTextSize(size); shown = TextUtils.ellipsize(t, p, room, TextUtils.TruncateAt.END).toString(); p.setTextSize(normal);
+        TextPaint p = getPaint(); float normal = getTextSize(), room = getWidth() - getPaddingLeft() - getPaddingRight(); String words = getText().toString();
+        size = Motion.fit(p, words, normal, room, 0.78f * normal); shown = Motion.cut(p, words, size, room);
     }
 
-    @Override protected void onDraw(Canvas c) {
+    /** Android moves the content of a button with a single line far to the side; what is drawn here stays in its place. */
+    @Override protected void onDraw(Canvas c) { c.save(); c.translate(getScrollX(), getScrollY()); face(c); c.restore(); }
+    private void face(Canvas c) {
         float w = getWidth(), h = getHeight(), high = Math.min(46 * d, h), open = move.open.at, wide = MotionMath.clamp(open, 0f, 1f), seen = isEnabled() ? 1f : 0.45f;
         TextPaint p = getPaint(); float normal = getTextSize(); int before = p.getColor(); p.setTextSize(size == 0 ? normal : size); p.setTextAlign(Paint.Align.LEFT);
         float words = p.measureText(shown), button = full ? w : Math.min(w, words + getPaddingLeft() + getPaddingRight()), bar = full ? w : Math.min(w, Math.max(button * 1.64f, 220 * d));

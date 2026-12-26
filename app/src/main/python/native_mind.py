@@ -410,18 +410,24 @@ def next_field(m, rng=None):
 
 # ---- her line of thought --------------------------------------------------------------------------------------------
 
+def _stop(text):
+    """A full stop at the end, but not a second one behind a quoted sentence: "… in 1998." needs none."""
+    text = text.rstrip()
+    return text if re.search(r'[.!?…]["“”»\']?$', text) else text + '.'
+
+
 def thought_line(m, german=False):
     """What just became her focus and why, written by the app from the log. Nothing in it is made up."""
     f = m.get('focus')
     if not f:
         return ''
     k = 'de' if german else 'en'
-    text = ('Ich wende mich dem zu: ' if german else 'I turn to this: ') + f.get(k, '') + '. '
+    text = ('Ich wende mich dem zu: ' if german else 'I turn to this: ') + _stop(f.get(k, '')) + ' '
     why = why_words(f, german)
     text += ('Grund: ' if german else 'Reason: ') + why + '.' if why else ''
     w = m.get('want')
     if w and w.get(k):
-        text += (' Danach möchte ich: ' if german else ' After that I would like to: ') + w[k] + '.'
+        text += (' Danach möchte ich: ' if german else ' After that I would like to: ') + _stop(w[k])
     return ' '.join(text.split())
 
 
@@ -481,7 +487,27 @@ def facts(core, m, now=None, german=False, limit=6):
     return out[:limit]
 
 
-def show(core, m, working=False, german=False, now=None):
+def lines(core, limit=12, german=False, now=None):
+    """Her thoughts for the page, newest first. When she goes back and forth between two pieces of work, each of them is named once and not at every turn."""
+    now = int(now if now is not None else time.time()); k = 'de' if german else 'en'; out = []; turned = []
+    for x in log(core, 'thought', min(LOG_MAX['thought'], max(1, limit) * 6)):
+        text = x.get(k, '')
+        if not text:
+            continue
+        if x.get('k') == 'focus':
+            main = text.split(' Grund: ' if german else ' Reason: ')[0]
+            if main in turned[-3:]:
+                continue
+            turned.append(main)
+        else:
+            turned = []                                # something came of it, so turning to it again is news
+        out.append({'id': x['id'], 'text': text, 'kind': x.get('k', ''), 't': x['t'], 'when': ago(now - x['t'], german)})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def show(core, m, working=False, german=False, now=None, thoughts=12):
     """Everything for her page."""
     now = int(now if now is not None else time.time()); k = 'de' if german else 'en'
     n = needs(m, None, now); f = m.get('focus'); w = m.get('want'); word = mood(m, working, now)
@@ -491,7 +517,7 @@ def show(core, m, working=False, german=False, now=None):
         'needs': [{'key': x, 'name': NEEDS[x][1 if german else 0], 'need': n[x]['need'], 'text': n[x][k]} for x in NEEDS if x in n],
         'focus': {'text': f[k], 'why': why_words(f, german), 'when': ago(now - f.get('since', now), german)} if f and f.get(k) else None,
         'want': {'text': w[k], 'why': why_words(w, german)} if w and w.get(k) else None,
-        'thoughts': [{'text': x.get(k, ''), 'when': ago(now - x['t'], german)} for x in log(core, 'thought', 12) if x.get(k)],
+        'thoughts': lines(core, thoughts, german, now),
         'likes': likes(m, german),
         'foresight': (('Was ich als Nächstes tue, habe ich %d von %d Mal richtig vorhergesagt.' if german else 'I foresaw my own next step %d of %d times.') % (hits, tries)) if tries >= 10 else '',
         'changes': [{'text': x.get(k, ''), 'when': ago(now - x['t'], german)} for x in log(core, 'change', 6) if x.get(k)],

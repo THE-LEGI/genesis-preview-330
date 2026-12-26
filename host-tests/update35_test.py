@@ -25,7 +25,7 @@ note=p.note_text('https://example.org/article/1',[{'url':'https://example.org/ph
 ok('A red panda on a branch.' in note and 'javascript' not in note and note.count('\n- ')==1 and 'not verified' in note,'only described https pictures enter the note, marked as machine-made')
 ok(p.note_text('https://example.org/',[])=='','no pictures, no note')
 with tempfile.TemporaryDirectory() as d:
- b.configure(pathlib.Path(d)/'app');pw='Owner-update35-test-3500'
+ b.configure(pathlib.Path(d)/'app');b.set_language('de');pw='Owner-update35-test-3500'
  ok(call('create',password=pw,confirm=pw)['unlocked'],'owner setup')
  ok('Lies zuerst die Seite' in call('page_pictures',text='https://example.org/article/1',topic='https://example.org/article/1').get('error',''),'pictures are only fetched for a page that was just read')
  ok('Lies zuerst die Seite' in call('picture_notes',text='https://example.org/article/1',topic='https://example.org/article/1',pictures=[{'url':'https://example.org/a.jpg','text':'A cat.'}]).get('error',''),'picture notes need the page that was just read')

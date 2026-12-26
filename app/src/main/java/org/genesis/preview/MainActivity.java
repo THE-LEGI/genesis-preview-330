@@ -643,7 +643,7 @@ public class MainActivity extends Activity {
         if(state!=null)Places.drop(this);// Update 78: rebuilt by Android with the old intent; what was tapped long ago must not act again
         if(!crashHook){crashHook=true;final Thread.UncaughtExceptionHandler before=Thread.getDefaultUncaughtExceptionHandler();
             Thread.setDefaultUncaughtExceptionHandler((thread,problem)->{try{DiagLog.crash(thread.getName(),problem);}catch(Throwable ignored){}if(before!=null)before.uncaughtException(thread,problem);});}
-        Lang.set(getPreferences(MODE_PRIVATE).getString("ui_language",Lang.SYSTEM),java.util.Locale.getDefault().getLanguage());
+        SelfWork.language(this);
         lastVoiceLanguage=Lang.code();voiceChoiceLanguage=Lang.code();
         String appearance=getPreferences(MODE_PRIVATE).getString("appearance","dark");
         lightTheme="light".equals(appearance)||("system".equals(appearance)&&(getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_NO);
@@ -1296,9 +1296,9 @@ public class MainActivity extends Activity {
             String a=arguments.getText().toString(),p=pass.getText().toString();arguments.setText("");pass.setText("");submit(()->call("nexus_invoke",args("name",name).put("arguments",a).put("password",p).put("confirmed",true)),r->{if(resumed&&unlocked)toolResult(r,"MCP tool result");});stop.setVisibility(View.VISIBLE);
         }).show();
     }
-    private void languageMenu(){String current=getPreferences(MODE_PRIVATE).getString("ui_language",Lang.SYSTEM);String[] ids={Lang.SYSTEM,Lang.GERMAN,Lang.ENGLISH};int checked=Lang.GERMAN.equals(current)?1:Lang.ENGLISH.equals(current)?2:0;
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Language","Sprache")).setSingleChoiceItems(new String[]{Lang.t("Like the phone (German unless the phone is English)","Wie das Telefon (Deutsch, außer das Telefon ist Englisch)"),"Deutsch","English"},checked,(d,i)->{
-            getPreferences(MODE_PRIVATE).edit().putString("ui_language",ids[i]).apply();Lang.set(ids[i],java.util.Locale.getDefault().getLanguage());d.dismiss();
+    private void languageMenu(){final String[] ids={Lang.ENGLISH,Lang.GERMAN};int checked=Lang.german()?1:0;
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Language","Sprache")).setSingleChoiceItems(new String[]{"English","Deutsch"},checked,(d,i)->{
+            getPreferences(MODE_PRIVATE).edit().putString("ui_language",ids[i]).apply();Lang.set(ids[i]);d.dismiss();
             if(voiceLanguage().equals("auto"))lastVoiceLanguage=Lang.code();
             submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),r->{render(r);status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Language saved. Menus change now; the main screen changes the next time GENESIS opens.","Sprache gespeichert. Menüs wechseln sofort, der Hauptbildschirm beim nächsten Öffnen von GENESIS."));});
         }).setNegativeButton("Cancel",null).show();}

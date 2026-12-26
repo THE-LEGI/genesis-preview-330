@@ -114,6 +114,11 @@ with tempfile.TemporaryDirectory() as d:
     old = M.LOG_MAX['thought']; M.LOG_MAX['thought'] = 20
     for i in range(90): M.think(core, m, 'thought %d' % i, '', '', T + i)
     ok(20 <= len(M.log(core, 'thought', 500)) <= 71 and M.log(core, 'thought', 1)[0]['en'] == 'thought 89', 'the log stays small'); M.LOG_MAX['thought'] = old
+    M.clear(core); a, b = 'I turn to this: bridges. Reason: you gave it to me.', 'I turn to this: tides. Reason: I had already started it.'
+    for i, (x, kind) in enumerate([(a, 'focus'), (b, 'focus'), (a.replace('you gave it to me', 'I had already started it'), 'focus'), (b, 'focus'), ('Found out who checks bridges.', 'search'), (a, 'focus'), (b, 'focus'), (a, 'focus')]): M.think(core, m, x, x.replace('I turn to this', 'Ich wende mich dem zu').replace('Reason', 'Grund'), kind, T + i)
+    said = [x['text'] for x in M.lines(core, 12, False, T + 20)]
+    ok([x.split(' Reason')[0] for x in said] == ['I turn to this: bridges.', 'I turn to this: tides.', 'Found out who checks bridges.', 'I turn to this: tides.', 'I turn to this: bridges.'], 'going back and forth between two things is told once: ' + str(said))
+    ok(len(M.lines(core, 2, True, T + 20)) == 2 and M.lines(core, 12, True, T + 20)[0]['text'].startswith('Ich wende mich dem zu: bridges.') and len(M.lines(core, 12, True, T + 20)) == 5 and {'id', 'text', 'kind', 't', 'when'} == set(M.lines(core, 1)[0]), 'the same in German, as many as asked for')
     M.clear(core); ok(M.log(core, 'thought') == [] and M.load(core)['guess'] == [0, 0] and 'focus' not in M.load(core), 'the owner can delete all of it')
 # ---- how sure she is of an answer: numbers of real answers of the 1.7B from the measurement
 good = [-0.03, 0.2, -0.4, 4.0, 9, -0.03, -0.4, 9]; weak = [-0.4, 1.8, -2.9, 0.3, 40, -0.45, -2.6, 12]
