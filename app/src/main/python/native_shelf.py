@@ -240,6 +240,19 @@ def used(core, ident, ok):
             _table(c); c.execute('UPDATE ' + TABLE + ' SET used=used+1,good=good+?,bad=bad+? WHERE id=?', (1 if ok else 0, 0 if ok else 1, ident))
 
 
+def one(core, ident):
+    """The program with this number, hers or one she began with; None when there is none."""
+    return next((row for row in (starter() if type(ident) is int and ident < 0 else own(core)) if row['id'] == ident), None)
+
+
+def drop(core, ident):
+    """The owner takes one of her programs away. What she began with stays."""
+    if type(ident) is not int or ident < 1:
+        return False
+    with core.db() as c:
+        _table(c); return c.execute('DELETE FROM ' + TABLE + ' WHERE id=?', (ident,)).rowcount == 1
+
+
 def count(core):
     with core.db() as c:
         _table(c); return {'own': c.execute('SELECT COUNT(*) FROM ' + TABLE).fetchone()[0], 'starter': len(starter())}

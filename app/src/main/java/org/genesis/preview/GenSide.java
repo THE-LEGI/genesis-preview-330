@@ -79,6 +79,8 @@ final class GenSide {
     static void stop() { SelfWorkLoop l = loop; if (l != null) l.stop(); }
     /** The same, and returns when nothing of hers beside the window uses the engine any more. */
     static void stopAndWait(long ms) { SelfWorkLoop l = loop; if (l != null) l.stopAndWait(ms); }
+    /** The owner types: she makes room at once, unless she writes an answer to the owner. */
+    static void typed() { SelfWorkLoop l = loop; if (l != null && !l.owes()) l.stop(); }
     static boolean working() { SelfWorkLoop l = loop; return l != null && !l.stopped(); }
 
     // ---- when she works ----

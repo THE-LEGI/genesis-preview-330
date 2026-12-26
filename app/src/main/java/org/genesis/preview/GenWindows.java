@@ -45,6 +45,8 @@ final class GenWindows {
         String state();
         /** Lets her begin with her next piece of work right now. */
         void begin();
+        /** One of her programs shall stand among the things of the owner. */
+        void keep(JSONObject program);
     }
 
     private static final Motion.Look LOOK = Motion.Look.DARK;                 // the windows of Gen are dark in both looks
@@ -54,7 +56,7 @@ final class GenWindows {
     // ---- small helpers ----
 
     private int px(float dp) { return Cards.px(a, dp); }
-    private static JSONObject data(Object... pairs) { JSONObject o = new JSONObject(); try { for (int i = 0; i + 1 < pairs.length; i += 2) o.put((String) pairs[i], pairs[i + 1]); } catch (JSONException e) { throw new IllegalStateException(e); } return o; }
+    static JSONObject data(Object... pairs) { JSONObject o = new JSONObject(); try { for (int i = 0; i + 1 < pairs.length; i += 2) o.put((String) pairs[i], pairs[i + 1]); } catch (JSONException e) { throw new IllegalStateException(e); } return o; }
     private static JSONArray list(JSONObject o, String key) { JSONArray all = o == null ? null : o.optJSONArray(key); return all == null ? new JSONArray() : all; }
     private static String close() { return Lang.t("Close", "Schließen"); }
     private LinearLayout column() { LinearLayout l = new LinearLayout(a); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(px(22), px(4), px(22), px(8)); return l; }
@@ -134,6 +136,38 @@ final class GenWindows {
             List<ListWindow.Item> out = new ArrayList<>(); JSONArray all = list(r, "thoughts"); for (int i = 0; i < all.length(); i++) { JSONObject t = all.optJSONObject(i); out.add(new ListWindow.Item(GenPage.sign(t.optString("kind")), t.optString("text"), when(t.optLong("t")), false, t)); }
             window.show(out);
         }));
+    }
+
+    // ---- her programs ----
+
+    void programs() {
+        ListWindow[] w = new ListWindow[1];
+        w[0] = ListWindow.open(a, h.window().setNegativeButton(close(), null), Lang.t("My programs", "Meine Programme"), Lang.t("No program yet.", "Noch kein Programm."), (item, row) -> h.from(w[0].dialog, () -> h.ask("programs", data("id", ((JSONObject) item.about).optInt("id")), this::program)),
+            window -> h.ask("programs", data(), r -> {
+                List<ListWindow.Item> out = new ArrayList<>(); JSONArray own = list(r, "own"), starter = list(r, "starter");
+                for (int i = 0; i < own.length(); i++) {
+                    JSONObject p = own.optJSONObject(i); int used = p.optInt("used");
+                    out.add(new ListWindow.Item(R.drawable.ic_code, p.optString("name"), p.optString("description") + "\n" + when(p.optLong("t")) + (used == 0 ? "" : used == 1 ? Lang.t(" · used once", " · einmal genutzt") : Lang.t(" · used ", " · ") + used + Lang.t(" times", "-mal genutzt")), true, p));
+                }
+                for (int i = 0; i < starter.length(); i++) { JSONObject p = starter.optJSONObject(i); out.add(new ListWindow.Item(R.drawable.ic_code, p.optString("name"), p.optString("description"), false, p)); }
+                window.show(out);
+            }));
+    }
+    private void program(final JSONObject p) {
+        LinearLayout box = column(); box.addView(text(p.optString("description"), Cards.READ, LOOK.text));
+        int id = p.optInt("id"), good = p.optInt("good"), bad = p.optInt("bad");
+        box.addView(text(id < 0 ? Lang.t("I had this program from the beginning.", "Dieses Programm hatte ich von Anfang an.") : Lang.t("Written ", "Geschrieben ") + when(p.optLong("t")) + (good + bad == 0 ? "" : Lang.t(" · worked ", " · lief ") + good + Lang.t(" of ", " von ") + (good + bad) + Lang.t(" times", "-mal richtig")), Cards.DETAIL, LOOK.soft));
+        JSONArray tests = list(p, "tests"); StringBuilder all = new StringBuilder(); for (int i = 0; i < tests.length(); i++) { JSONObject t = tests.optJSONObject(i); if (i > 0) all.append('\n'); all.append(t.optString("input").replace("\n", " ⏎ ")).append("  →  ").append(t.optString("expect").replace("\n", " ⏎ ")); }
+        if (all.length() > 0) { box.addView(text(Lang.t("It passed these tests", "Diese Tests hat es bestanden"), Cards.DETAIL, LOOK.soft)); box.addView(code(all.toString())); }
+        box.addView(text(Lang.t("The program", "Das Programm"), Cards.DETAIL, LOOK.soft)); box.addView(code(p.optString("code")));
+        AlertDialog.Builder b = h.window().setTitle(p.optString("name")).setView(scroll(box)).setNegativeButton(Lang.t("Back", "Zurück"), null).setPositiveButton(Lang.t("Put under Create", "Unter Erstellen ablegen"), (d, w) -> h.keep(p));
+        if (id > 0) b.setNeutralButton(Lang.t("Delete", "Löschen"), (d, w) -> h.ask("programs", data("id", id, "delete", true, "confirmed", true), r -> h.changed()));
+        b.show();
+    }
+    /** Code and tests in letters of one width; long lines can be pushed aside. */
+    private View code(String s) {
+        TextView v = text(s, Cards.LABEL, LOOK.text); v.setTypeface(android.graphics.Typeface.MONOSPACE); v.setTextIsSelectable(true); v.setHorizontallyScrolling(true); v.setPadding(px(12), px(10), px(12), px(10));
+        android.widget.HorizontalScrollView s2 = new android.widget.HorizontalScrollView(a); s2.setBackground(Cards.shape(a, LOOK.raised, Cards.SMALL)); s2.addView(v); return s2;
     }
 
     // ---- something to do ----

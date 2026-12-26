@@ -342,6 +342,7 @@ final class ErrorsGerman {
         m.put("Unknown command.", "Unbekannter Befehl.");
         m.put("Confirm deleting this.", "Bestätige bitte, dass das gelöscht werden soll.");
         m.put("Unknown task.", "Diese Aufgabe kenne ich nicht.");
+        m.put("Unknown program.", "Dieses Programm gibt es nicht mehr.");
         m.put("Unknown learning goal.", "Unbekanntes Lernziel.");
         m.put("Unknown step.", "Unbekannter Schritt.");
         m.put("Invalid text.", "Ungültiger Text.");

@@ -21,11 +21,11 @@ ok("o.optBoolean(\"signIn\")) v.line(\"✗\", site + Lang.t(\" · sign-in page, 
 # The browser engine only when needed
 ok('WebView web; final FrameLayout holder;' in VIEW and 'void ensureWeb() {' in VIEW and 'if (web != null || closed) return; final Activity a = activity; host.heavy(); web = new WebView(a);' in VIEW,'the browser engine starts late, and the model makes room first')
 ok('if (closed) return; ensureWeb(); if (web == null) { then.onReceiveValue(null); return; }' in VIEW and 'if (web != null) { web.stopLoading(); web.loadUrl("about:blank"); holder.removeAllViews(); web.destroy(); web = null; }' in VIEW,'it is destroyed when the research window closes')
-ok('default void heavy() {}' in VIEW and '@Override public void heavy(){freeForBrowser();}' in MAIN and 'freeForBrowser();Viewer.research(' not in MAIN and MAIN.count('Viewer.research(')>=7,'the model stays loaded during light research')
+ok('default void heavy() {}' in VIEW and '@Override public void heavy(){freeForBrowser();}' in MAIN and 'freeForBrowser();Viewer.research(' not in MAIN and MAIN.count('Viewer.research(')==5 and 'private void freeForBrowser(){releaseModel();' in MAIN,'the model stays loaded during light research')
 ok('s.setBlockNetworkImage(true);' in VIEW,'also in her browser, research loads no pictures')
 # The model
 ok('return 180000;' in POL and 'if(severe)return 0;' in POL and 'if(saving||hot)return 20000;' in POL,'three idle minutes; sooner when the phone is hot, saving power or short of memory')
-ok('if(!closed)scheduleRelease();' in MAIN and 'if(wasChat&&!closed)scheduleRelease();' not in MAIN and 'if(this.busy){scheduleRelease();return;}' in MAIN,'after every job, and never while she works')
+ok('if(!closed){scheduleRelease();' in MAIN and 'if(wasChat&&!closed)scheduleRelease();' not in MAIN and 'if(this.busy||GenSide.working()||SelfWork.running()){scheduleRelease();return;}' in MAIN,'after every job, and never while she works')
 ok('} else if (!chat.ctx) {' in CPP and 'n_ctx = std::clamp(sized, std::min(2048, ceiling), ceiling);' in CPP and 'if (fits) n_ctx = chat.n_ctx;' in CPP,'a fresh context is sized to the job; a running conversation keeps its context')
 ok('org.genesis.preview.LightReadTest' in CI and 'scripts/host-tests.sh' in CI,'runs on GitHub')
 print('PASS update75',n,'checks')

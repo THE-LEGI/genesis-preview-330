@@ -405,6 +405,7 @@ GERMAN={
     'Unknown command.': 'Unbekannter Befehl.',
     'Confirm deleting this.': 'Bestätige bitte, dass das gelöscht werden soll.',
     'Unknown task.': 'Diese Aufgabe kenne ich nicht.',
+    'Unknown program.': 'Dieses Programm gibt es nicht mehr.',
     'Unknown learning goal.':'Unbekanntes Lernziel.',
     'Unknown kind of work.':'Diese Art von Arbeit kenne ich nicht.',
     'Invalid topic.':'Ungültiges Thema.',
