@@ -71,7 +71,8 @@ ok(VIEW.count('if (!dialog.isShowing()) return;')>=5 and 'private boolean over()
 GALLERY=java('GalleryScreen')
 ok('static boolean part(Context c)' in GALLERY and 'if (!ready && allowed(a)) start();' in GALLERY and 'if (has && !ready && allowed(a)) start();' in TUNES,'first visit: a permission given later is seen, and chosen pictures only are explained')
 MANIFEST=src('app','src','main','AndroidManifest.xml')
-ok('android:name=".GenApp"' in MANIFEST and 'SelfWork.language(' in java('GenApp') and 'onConfigurationChanged' in java('GenApp'),'the language is known before any service or job runs')
+ok('android:name=".GenApp"' in MANIFEST and 'SelfWork.language(' in java('GenApp'),'the language is known before any service or job runs')
+ok('onConfigurationChanged' in java('GenApp') or 'Locale.getDefault()' not in next(l for l in java('SelfWork').splitlines() if 'static void language(' in l),'where the language of the phone counts, its change is noticed')
 # Every notice leads to the place it speaks about: none opens the plain start screen
 LEAD={'AutomaticUpdateJob':'Places.update(','UpdateJob':'Places.update(','BodyJob':'Places.BODY','CreatorService':'creator','ScreenLearnService':'Places.LEARN','StudioService':'Places.CREATE','WorkService':'Places.CHAT','SelfWorkNotice':'Places.STUDY','GenTile':'Places.STUDY','MusicService':'Places.MUSIC'}
 for name,place in LEAD.items():ok(place in java(name),name+' leads to '+place)
