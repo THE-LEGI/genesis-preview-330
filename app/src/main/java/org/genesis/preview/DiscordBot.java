@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -44,6 +46,7 @@ import javax.net.ssl.HttpsURLConnection;
  * with a key in the Android Keystore and never shows, logs or sends it anywhere except to Discord itself.
  * While the owner's switch is on, this service keeps one connection to Discord's gateway open and answers slash commands and its own buttons
  * (DiscordRules). It is always visible as a notification with Stop. It only runs while the phone is on and Gen was started; there is no hidden start.
+ * Update 78: the phone is kept awake only while there is a connection. Without internet the bot rests completely and comes back with the network.
  */
 public final class DiscordBot extends Service {
     static final String START = "org.genesis.preview.discord.START", STOP = "org.genesis.preview.discord.STOP";
@@ -55,6 +58,10 @@ public final class DiscordBot extends Service {
     static volatile String state = "", problem = "";
     static final List<Runnable> watchers = new java.util.concurrent.CopyOnWriteArrayList<>();
     private volatile boolean stopped; private volatile GenSocket socket; private Thread worker; private PowerManager.WakeLock wake;
+    /** The phone's internet: {@code watched} is false when Android does not tell (then the bot simply tries). Guarded by {@code net}. */
+    private final Object net = new Object(); private boolean watched, wakeUp; private Network network;
+    /** Shorter waits keep the phone awake, so a change from Wi-Fi to mobile data takes seconds; longer ones let it sleep. */
+    private static final long SHORT = 20000L;
     private final ExecutorService answers = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private DiscordRules rules;
@@ -89,11 +96,32 @@ public final class DiscordBot extends Service {
         Cipher x = Cipher.getInstance("AES/GCM/NoPadding"); x.init(Cipher.DECRYPT_MODE, key(false), new GCMParameterSpec(128, Base64.decode(a[0], Base64.NO_WRAP)));
         return new String(x.doFinal(Base64.decode(a[1], Base64.NO_WRAP)), StandardCharsets.UTF_8);
     }
-    /** Stops the bot and deletes the token and its key from this phone. */
+    /** Deletes the token and its key from this phone and stops the bot. The secrets go first, so nothing that fails afterwards can keep them. */
     static void forget(Context c) {
-        stop(c); prefs(c).edit().clear().apply();
+        prefs(c).edit().clear().commit();
         try { KeyStore ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null); ks.deleteEntry(KEY); } catch (Exception ignored) {}
+        stop(c); prefs(c).edit().clear().commit(); synchronized (GAMES) { games(c).delete(); }      // also what the running bot wrote in the meantime
         state("", "");
+    }
+    private static final Object GAMES = new Object();
+    private static java.io.File games(Context c) { return new java.io.File(c.getApplicationContext().getFilesDir(), "discord_games.json"); }
+    /** Writes the running games down after each move, so neither an update of Gen nor a restart of the phone ends them. */
+    private void keep() {
+        synchronized (GAMES) {
+            if (!hasToken(this)) return; java.io.File to = games(this), half = new java.io.File(to.getPath() + ".new");
+            try {
+                if (rules.running() == 0) { to.delete(); return; }
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(half)) { out.write(rules.save().toString().getBytes(StandardCharsets.UTF_8)); out.getFD().sync(); }
+                if (!half.renameTo(to)) throw new IOException("rename");
+            } catch (Exception e) { half.delete(); DiagLog.add("discord", "games not kept: " + e.getClass().getSimpleName()); }
+        }
+    }
+    private void takeUp() {
+        synchronized (GAMES) {
+            java.io.File from = games(this); if (!from.isFile() || from.length() > 1000000) return;
+            try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(from))) { byte[] b = new byte[(int) from.length()]; in.readFully(b); int n = rules.restore(new JSONObject(new String(b, StandardCharsets.UTF_8))); if (n > 0) DiagLog.add("discord", "games taken up: " + n); }
+            catch (Exception e) { DiagLog.add("discord", "games not readable: " + e.getClass().getSimpleName()); }
+        }
     }
     /** The owner's switch. Starting is only possible while Gen is open (Android's rule for services with a notice). */
     static boolean start(Context c) {
@@ -121,7 +149,7 @@ public final class DiscordBot extends Service {
     }
 
     private Notification notification() {
-        PendingIntent show = PendingIntent.getActivity(this, NOTICE, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent show = Places.open(this, Places.DISCORD);
         PendingIntent stop = PendingIntent.getService(this, NOTICE + 1, new Intent(this, DiscordBot.class).setAction(STOP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(this);OneNotice.join(this,b); if (Build.VERSION.SDK_INT >= 26) b.setChannelId(CHANNEL);
         String line = state.isEmpty() ? Lang.t("Connecting…", "Verbinde…") : state;
@@ -138,27 +166,68 @@ public final class DiscordBot extends Service {
         catch (RuntimeException e) { DiagLog.add("discord", "no notice: " + e.getClass().getSimpleName()); finish(); return START_NOT_STICKY; }
         if (intent != null && STOP.equals(intent.getAction())) { prefs(this).edit().putBoolean("on", false).apply(); finish(); return START_NOT_STICKY; }
         if (worker == null && !stopped) {
-            try { PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE); if (pm != null) { wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "genesis:discord"); wake.setReferenceCounted(false); wake.acquire(); } } catch (RuntimeException ignored) {}
-            rules = new DiscordRules(phone, new java.util.Random()); rules.owner = prefs(this).getString("owner", "");
+            try { PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE); if (pm != null) { wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "genesis:discord"); wake.setReferenceCounted(false); } } catch (RuntimeException ignored) {}
+            rules = new DiscordRules(phone, new java.util.Random()); rules.owner = prefs(this).getString("owner", ""); watchNetwork();
             worker = new Thread(this::run, "genesis-discord"); worker.start();
         }
         return START_NOT_STICKY;      // after Android ended the app, the bot stays off until Gen is opened again; nothing restarts in secret
     }
 
+    /** Ends everything; safe on the main thread: the line is only cut here, its own thread closes it properly. */
     private void finish() {
-        stopped = true; GenSocket s = socket; if (s != null) s.close(); if (worker != null) worker.interrupt();
-        try { if (wake != null && wake.isHeld()) wake.release(); } catch (RuntimeException ignored) {}
-        try { stopForeground(true); } catch (RuntimeException ignored) {}
+        letGo(); try { stopForeground(true); } catch (RuntimeException ignored) {}
         stopSelf(); if (problem.isEmpty()) state("", ""); else tell();
     }
-    @Override public void onDestroy() { stopped = true; GenSocket s = socket; if (s != null) s.close(); answers.shutdownNow(); try { if (wake != null && wake.isHeld()) wake.release(); } catch (RuntimeException ignored) {} if (live == this) live = null; super.onDestroy(); }
+    private void letGo() {
+        stopped = true; GenSocket s = socket; if (s != null) s.cut(); Thread w = worker; if (w != null) w.interrupt(); rest();
+        try { ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE); if (cm != null && watched) { watched = false; cm.unregisterNetworkCallback(netWatch); } } catch (RuntimeException ignored) {}
+    }
+    @Override public void onDestroy() { letGo(); answers.shutdown(); if (live == this) live = null; super.onDestroy(); }      // an answer that is already being written is still sent
+
+    // ---------------------------------------------------------------- when the phone may sleep
+
+    /** Keeps the processor on for this long. Each heartbeat asks again, so a hanging thread can never keep the phone awake. */
+    private synchronized void awake(long millis) { try { if (wake != null && !stopped) wake.acquire(millis); } catch (RuntimeException ignored) {} }
+    private synchronized void rest() { try { if (wake != null && wake.isHeld()) wake.release(); } catch (RuntimeException ignored) {} }
+
+    private final ConnectivityManager.NetworkCallback netWatch = new ConnectivityManager.NetworkCallback() {
+        @Override public void onAvailable(Network now) { changed(now, now); }
+        @Override public void onLost(Network gone) { changed(null, gone); }
+    };
+    /** Another network carries the phone now (or none): a connection over the old one is dead, so it is ended at once instead of waiting for a missed heartbeat. */
+    private void changed(Network now, Network about) {
+        boolean cut;
+        synchronized (net) { if (now == null && network != null && !network.equals(about)) return; cut = network != null && !network.equals(now); network = now; if (now != null) wakeUp = true; net.notifyAll(); }
+        if (now != null) awake(15000); GenSocket s = socket; if (cut && s != null) s.cut();
+    }
+    private void watchNetwork() {
+        try { ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE); if (cm == null) return; synchronized (net) { network = cm.getActiveNetwork(); watched = true; } cm.registerDefaultNetworkCallback(netWatch); }
+        catch (RuntimeException e) { synchronized (net) { watched = false; } }      // a known fault of some Android 11 phones; then the bot tries again after its usual waits
+    }
+    /** Without internet: no attempts, no wake lock, just waiting for the network. */
+    private void waitForNetwork() throws InterruptedException {
+        synchronized (net) { if (!watched || network != null) return; }
+        rest(); say(Lang.t("No internet right now. I come back by myself.", "Gerade kein Internet. Ich komme von selbst wieder."), "");
+        synchronized (net) { while (!stopped && watched && network == null) net.wait(); }
+    }
+    /** The wait before the next attempt. A returning network ends it early; a long one lets the phone sleep and sets an alarm. */
+    private void pause(long millis) throws InterruptedException {
+        long until = android.os.SystemClock.elapsedRealtime() + millis; final android.app.AlarmManager.OnAlarmListener ring = () -> { awake(15000); synchronized (net) { wakeUp = true; net.notifyAll(); } };
+        android.app.AlarmManager alarms = millis <= SHORT ? null : (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+        if (alarms == null) awake(millis + 5000);
+        else { try { alarms.set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, until, "genesis:discord", ring, main); } catch (RuntimeException ignored) {} rest(); }
+        try { synchronized (net) { wakeUp = false; long left; while (!stopped && !wakeUp && (left = until - android.os.SystemClock.elapsedRealtime()) > 0) net.wait(left); } }
+        finally { if (alarms != null) try { alarms.cancel(ring); } catch (RuntimeException ignored) {} }
+    }
 
     // ---------------------------------------------------------------- the connection
 
     private void run() {
         String token; try { token = token(this); } catch (Exception e) { say("", Lang.t("The saved token cannot be read. Enter it again.", "Das gespeicherte Token lässt sich nicht lesen. Gib es neu ein.")); main.post(this::finish); return; }
-        final java.util.Random random = new java.util.Random(); int attempt = 0; String session = null, host = "gateway.discord.gg"; long[] seq = {-1};
+        takeUp(); final java.util.Random random = new java.util.Random(); int attempt = 0; String session = null, host = "gateway.discord.gg"; long[] seq = {-1};
         while (!stopped) {
+            try { waitForNetwork(); } catch (InterruptedException e) { break; }
+            if (stopped) break; awake(60000);
             say(Lang.t("Connecting…", "Verbinde…"), ""); int closed = -1; final boolean[] acked = {true}; Thread beat = null;
             try (GenSocket ws = new GenSocket(session == null ? "gateway.discord.gg" : host, 443, "/?v=10&encoding=json", true)) {
                 socket = ws; ws.connect(15000);
@@ -170,10 +239,10 @@ public final class DiscordBot extends Service {
                 beat = new Thread(() -> {
                     try {
                         Thread.sleep((long) (interval * random.nextDouble()));
-                        while (!stopped) { if (!acked[0]) { ws.close(); return; } acked[0] = false; ws.send(DiscordRules.heartbeat(seqNow[0])); Thread.sleep(interval); }      // no answer to the last beat: the line is dead
+                        while (!stopped) { if (!acked[0]) { ws.close(); return; } awake(interval + 60000); acked[0] = false; ws.send(DiscordRules.heartbeat(seqNow[0])); Thread.sleep(interval); }      // no answer to the last beat: the line is dead
                     } catch (InterruptedException | IOException | org.json.JSONException | RuntimeException ignored) { ws.close(); }
                 }, "genesis-discord-beat");
-                beat.start(); ws.timeout((int) (interval * 2 + 15000));
+                awake(interval + 60000); beat.start(); ws.timeout((int) (interval * 2 + 15000));
                 while (!stopped) {
                     String text = ws.read(); if (text == null) { closed = ws.closeCode; break; }
                     JSONObject m = new JSONObject(text); if (!m.isNull("s")) seq[0] = m.optLong("s", seq[0]);
@@ -209,8 +278,9 @@ public final class DiscordBot extends Service {
             }
             if (closed > 0 && !DiscordRules.resumable(closed)) { session = null; seq[0] = -1; }
             long wait = DiscordRules.backoff(attempt++, random); say(Lang.t("Reconnecting soon…", "Verbinde gleich neu…"), "");
-            try { Thread.sleep(wait); } catch (InterruptedException e) { break; }
+            try { pause(wait); } catch (InterruptedException e) { break; }
         }
+        rest();
     }
 
     private static JSONObject http(String method, String url, String token, String body) throws IOException { return http(method, url, token, body, null); }
@@ -240,6 +310,10 @@ public final class DiscordBot extends Service {
         catch (Exception e) { DiagLog.add("discord", "commands not registered: " + e.getClass().getSimpleName()); }
     }
     private void answer(JSONObject interaction) {
+        reply(interaction); JSONObject d = interaction.optJSONObject("data"); String about = d == null ? "" : d.optString("custom_id", d.optString("name"));
+        if (about.matches("(ch|ttt):.*|chess|tictactoe")) keep();      // after the answer: Discord waits only three seconds for it
+    }
+    private void reply(JSONObject interaction) {
         try {
             String id = interaction.optString("id"), reply = interaction.optString("token"); if (!id.matches("\\d{5,25}") || !reply.matches("[A-Za-z0-9_.-]{20,400}")) return;
             String ownerBefore = rules.owner; JSONObject body = rules.handle(interaction); if (body == null) return;
@@ -318,22 +392,22 @@ public final class DiscordBot extends Service {
     }
     private static String line(MusicService.Track t) { String a = DiscordRules.plain(t.artist, 60), s = DiscordRules.plain(t.title, 90); return a.isEmpty() || "unknown".equalsIgnoreCase(a) ? s : s + " · " + a; }
     private final DiscordRules.Phone phone = new DiscordRules.Phone() {
-        @Override public String now() { return onMain(() -> { MusicService.Track t = MusicService.running() ? MusicService.current() : null; return t == null ? "" : line(t) + (MusicService.playing ? "" : " (paused)"); }, ""); }
+        @Override public String now() { return onMain(() -> { MusicService.Track t = MusicService.running() ? MusicService.current() : null; return t == null ? "" : line(t) + (MusicService.playing ? "" : DiscordRules.PAUSED); }, ""); }
         @Override public List<String> upNext(final int limit) {
             return onMain(() -> { List<String> out = new ArrayList<>(); if (!MusicService.running()) return out; int[] order = MusicService.order; for (int p = MusicService.pos + 1; p < order.length && out.size() < limit; p++) if (order[p] >= 0 && order[p] < MusicService.queue.size()) out.add(line(MusicService.queue.get(order[p]))); return out; }, new ArrayList<String>());
         }
         @Override public String play(String query) {
             final Context c = getApplicationContext(); String need = Build.VERSION.SDK_INT >= 33 ? android.Manifest.permission.READ_MEDIA_AUDIO : android.Manifest.permission.READ_EXTERNAL_STORAGE;
-            if (Build.VERSION.SDK_INT >= 23 && c.checkSelfPermission(need) != android.content.pm.PackageManager.PERMISSION_GRANTED) return "!Gen may not read the phone's music yet. Open Music in Gen once and allow it.";
+            if (Build.VERSION.SDK_INT >= 23 && c.checkSelfPermission(need) != android.content.pm.PackageManager.PERMISSION_GRANTED) return DiscordRules.NOT_ALLOWED;
             final List<MusicService.Track> found = new ArrayList<>(); String like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
             try (Cursor k = c.getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, new String[]{"_id", "title", "artist", "album", "album_id", "duration"}, "is_music != 0 AND (title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", new String[]{like, like}, "title")) {
                 while (k != null && k.moveToNext() && found.size() < 30) { MusicService.Track t = new MusicService.Track(); t.id = k.getLong(0); t.title = k.getString(1) == null ? "" : k.getString(1); t.artist = k.getString(2) == null ? "" : k.getString(2); t.album = k.getString(3) == null ? "" : k.getString(3); t.albumId = k.getLong(4); t.duration = k.getLong(5); found.add(t); }
-            } catch (RuntimeException e) { return "!I could not read the phone's music."; }
+            } catch (RuntimeException e) { return DiscordRules.NOT_READABLE; }
             if (found.isEmpty()) return "";
             String lower = query.toLowerCase(java.util.Locale.ROOT); int best = 0; for (int i = 0; i < found.size(); i++) if (found.get(i).title.toLowerCase(java.util.Locale.ROOT).startsWith(lower)) { best = i; break; }
             final int first = best; onMain(() -> { MusicService.start(c, found, first); return true; }, false);
             for (int i = 0; i < 15 && MusicService.live == null; i++) try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
-            if (MusicService.live == null) return "!Android did not let the player start while Gen is closed. Open Gen on the phone once, then try again.";
+            if (MusicService.live == null) return DiscordRules.NOT_STARTED;
             return line(found.get(first));
         }
         @Override public boolean control(final String action) {

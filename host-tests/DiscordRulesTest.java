@@ -33,6 +33,74 @@ public final class DiscordRulesTest {
         r = walk(d, user, id, r, ChessRules.square(from)); r = d.handle(press(user, "ch:" + id + ":ok")); ok(r.getInt("type") == 7 && board(r).getInt("selected") == ChessRules.square(from), "picked " + from);
         r = walk(d, user, id, r, ChessRules.square(to)); return d.handle(press(user, "ch:" + id + ":ok"));
     }
+    /** The same interaction from a person whose Discord app speaks this language. */
+    static JSONObject in(String language, JSONObject i) throws Exception { return i.put("locale", language); }
+    static void german(Object o, String at) throws Exception {
+        if (o instanceof JSONArray) { JSONArray a = (JSONArray) o; for (int i = 0; i < a.length(); i++) german(a.get(i), at + "." + i); return; }
+        if (!(o instanceof JSONObject)) return; JSONObject x = (JSONObject) o;
+        if (x.has("description")) { JSONObject l = x.getJSONObject("description_localizations"); ok(l.length() == 1 && l.getString("de").length() >= 3 && l.getString("de").length() <= 100 && !l.getString("de").equals(x.getString("description")), "a German description at " + at); }
+        if (x.has("name_localizations")) ok(x.getJSONObject("name_localizations").getString("de").length() <= 100, "a German choice at " + at);
+        for (String k : x.keySet()) if (!k.endsWith("_localizations")) german(x.get(k), at + "." + k);
+    }
+    /** Words that only stand in English texts of the bot. */
+    static void noEnglish(JSONObject r, String at) {
+        String all = r.toString().replaceAll("\\\\u201e.*?\\\\u201c", " ").replaceAll("\\\\u[0-9a-fA-F]{4}", " ");      // the person's own words stand in quotes
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(the|this|your|you|is|to|against|White|Black|move|piece|resign|wins|frame|picked|press|nothing|song|music now playing|queue is|playing|paused|cancel|queen|draw)\\b", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(all.replaceAll("\"custom_id\":\"[^\"]*\"", "").replaceAll("\"(from|to|selected|cursor|view|fen|targets)\":", "").replaceAll("`[^`]*`", ""));
+        if (m.find()) throw new AssertionError("English word \"" + m.group() + "\" in a German answer at " + at + ": " + all.substring(0, Math.min(400, all.length()))); n++;
+    }
+    static void languages(DiscordRules.Phone phone, String OWNER, String GUEST, String THIRD) throws Exception {
+        // Update 78: both languages. Discord says which language the person's own app has.
+        german(DiscordRules.commands(), "commands"); int choices = 0; for (String w : new String[]{"Weiß", "Schwarz", "Zufall", "Leicht", "Mittel", "Schwer", "Jemand von hier"}) if (DiscordRules.commands().toString().contains(w)) choices++; ok(choices == 7, "the choices are translated too");
+        DiscordRules g1 = new DiscordRules(phone, new Random(11)); playing = "";
+        String[][] asked = {{"gen", "help"}, {"music", "now"}, {"music", "queue"}, {"music", "pause"}, {"gen", "claim"}, {"music", "explode"}, {"nothing", null}};
+        for (String[] q : asked) noEnglish(g1.handle(in("de", cmd(GUEST, q[0], q[1], "code", "1"))), q[0] + " " + q[1]);
+        g1.owner = OWNER; for (String q : new String[]{"pause", "play", "explode"}) { noEnglish(g1.handle(in("de", cmd(OWNER, "music", q, "song", "nothing"))), "owner " + q); noEnglish(g1.handle(in("de", cmd(GUEST, "music", q, "song", "nothing"))), "guest " + q); }
+        for (String reason : new String[]{DiscordRules.NOT_ALLOWED, DiscordRules.NOT_READABLE, DiscordRules.NOT_STARTED}) {
+            DiscordRules g2 = new DiscordRules(new DiscordRules.Phone() { public String now() { return "Lied · Band" + DiscordRules.PAUSED; } public List<String> upNext(int limit) { return new ArrayList<>(); } public String play(String q) { return reason; } public boolean control(String a1) { return true; } }, new Random(1)); g2.owner = OWNER;
+            JSONObject e = g2.handle(in("en-US", cmd(OWNER, "music", "play", "song", "abc"))), g = g2.handle(in("de", cmd(OWNER, "music", "play", "song", "abc"))); noEnglish(g, reason); ok(!text(e).startsWith("!") && text(e).length() > 25 && !text(e).contains(reason.substring(1) + "\"") && onlyYou(g), "the reason in words: " + text(e));
+            ok(text(g2.handle(in("de", cmd(GUEST, "music", "now")))).equals("🎵 Jetzt läuft: Lied · Band (pausiert)") && text(g2.handle(in("fr", cmd(GUEST, "music", "now")))).equals("🎵 Now playing: Lied · Band (paused)"), "the resting music in both languages");
+            for (String c1 : new String[]{"pause", "resume", "next", "previous", "queue"}) noEnglish(g2.handle(in("de", cmd(OWNER, "music", c1))), c1);
+        }
+        JSONObject dg = g1.handle(in("de", cmd(GUEST, "chess", null, "side", "white", "elo", 400))); String did1 = pad(dg, 0, 0).getString("custom_id").split(":")[1]; noEnglish(dg, "chess start"); ok(text(dg).contains("(Weiß) gegen Gen (Schwarz) · Elo 400\nWeiß ist am Zug · Rahmen auf e2") && pad(dg, 2, 3).getString("label").equals("🏳 Aufgeben"), "a German board: " + text(dg));
+        JSONObject dm = g1.handle(in("en-GB", press(GUEST, "ch:" + did1 + ":n"))); ok(text(dm).contains("Weiß ist am Zug · Rahmen auf e3"), "a game keeps the language it began in"); for (String act : new String[]{"ok", "next", "ok", "next", "cancel", "fly", "resign", "n", "ry"}) noEnglish(g1.handle(in("de", press(GUEST, "ch:" + did1 + ":" + act))), "chess " + act);
+        noEnglish(g1.handle(in("de", press(THIRD, "ch:" + did1 + ":resign"))), "resigned"); noEnglish(g1.handle(in("de", press(GUEST, "ch:none:n"))), "too old");
+        for (String fen : new String[]{"6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1", "7k/5Q2/8/8/8/8/8/K7 b - - 0 1", "7k/8/8/8/8/8/8/K7 w - - 0 1", "3n2k1/4P3/8/8/8/8/6K1/8 w - - 0 1", "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1", "7k/8/8/8/8/8/8/K5R1 w - - 100 90"}) {
+            JSONObject two = g1.handle(in("de", cmd(OWNER, "chess", null, "opponent", "friend"))); String tid = pad(two, 0, 0).getString("custom_id").split(":")[1]; DiscordRules.Chess set = g1.game(tid); set.black = GUEST; set.board = new ChessRules(fen); noEnglish(g1.handle(in("de", press(set.board.side == 1 ? OWNER : GUEST, "ch:" + tid + ":cancel"))), fen);
+            if (fen.startsWith("3n2k1")) { JSONObject pr = go(g1, OWNER, tid, g1.handle(press(OWNER, "ch:" + tid + ":cancel")), "e7", "d8"); noEnglish(pr, "promotion"); ok(text(pr).contains("wähle die neue Figur für d8"), "promotion in German"); noEnglish(g1.handle(in("de", press(OWNER, "ch:" + tid + ":n"))), "piece first"); }
+            if (fen.startsWith("6k1")) { JSONObject mate = go(g1, OWNER, tid, g1.handle(press(OWNER, "ch:" + tid + ":cancel")), "a1", "a8"); noEnglish(mate, "mate"); ok(text(mate).contains("Schachmatt. Weiß gewinnt!"), "mate in German"); }
+            noEnglish(g1.handle(in("de", press(THIRD, "ch:" + tid + ":n"))), "a stranger");
+        }
+        JSONObject dt = g1.handle(in("de", cmd(GUEST, "tictactoe", null, "opponent", "friend", "size", 4))); String dtid = cell(dt, 4, 0).getString("custom_id").split(":")[1]; noEnglish(dt, "ttt"); ok(text(dt).contains("(vier in einer Reihe) · <@" + GUEST + "> (X) gegen die Person, die zuerst drückt (O)\nX ist dran."), "a German round: " + text(dt));
+        for (String who1 : new String[]{THIRD, GUEST, GUEST, THIRD, OWNER}) noEnglish(g1.handle(in("de", press(who1, "ttt:" + dtid + ":" + (who1.equals(THIRD) ? 1 : 0)))), "ttt press"); noEnglish(g1.handle(in("de", press(GUEST, "ttt:old:0"))), "old round"); noEnglish(g1.handle(in("de", press(GUEST, "ttt:x"))), "strange");
+    }
+    static void restart(DiscordRules.Phone phone, String OWNER, String GUEST, String THIRD) throws Exception {
+        // Update 78: running games survive a restart
+        DiscordRules s1 = new DiscordRules(phone, new Random(21)); JSONObject c1 = s1.handle(in("de", cmd(GUEST, "chess", null, "side", "black", "elo", 700))); String cid1 = pad(c1, 0, 0).getString("custom_id").split(":")[1]; Random hand = new Random(9);
+        for (int k = 0; k < 6; k++) { ChessRules sh = new ChessRules(board(c1).getString("fen")); List<Integer> l = sh.legalList(); int m = l.get(hand.nextInt(l.size())); c1 = go(s1, GUEST, cid1, c1, ChessRules.name(ChessRules.from(m)), ChessRules.name(ChessRules.to(m))); }
+        JSONObject c2 = s1.handle(cmd(OWNER, "chess", null, "opponent", "friend")); String cid2 = pad(c2, 0, 0).getString("custom_id").split(":")[1]; c2 = go(s1, OWNER, cid2, c2, "e2", "e4"); c2 = walk(s1, GUEST, cid2, s1.handle(press(GUEST, "ch:" + cid2 + ":n")), ChessRules.square("g8")); c2 = s1.handle(press(GUEST, "ch:" + cid2 + ":ok"));      // a knight is picked, not moved yet
+        JSONObject c3 = s1.handle(cmd(THIRD, "chess", null)); String cid3 = pad(c3, 0, 0).getString("custom_id").split(":")[1]; s1.handle(press(THIRD, "ch:" + cid3 + ":resign")); s1.handle(press(THIRD, "ch:" + cid3 + ":ry"));      // over
+        JSONObject c4 = s1.handle(cmd(THIRD, "chess", null)); String cid4 = pad(c4, 0, 0).getString("custom_id").split(":")[1]; c4 = s1.handle(press(THIRD, "ch:" + cid4 + ":resign"));      // the question is still open
+        JSONObject t1 = s1.handle(cmd(GUEST, "tictactoe", null, "size", 5, "level", "hard")); String tid1 = cell(t1, 5, 0).getString("custom_id").split(":")[1]; t1 = s1.handle(press(GUEST, "ttt:" + tid1 + ":12"));
+        JSONObject t2 = s1.handle(cmd(GUEST, "tictactoe", null, "opponent", "friend")); String tid2 = cell(t2, 3, 0).getString("custom_id").split(":")[1]; t2 = s1.handle(press(GUEST, "ttt:" + tid2 + ":4"));
+        ok(s1.running() == 5, "five games are running"); String kept = s1.save().toString(); ok(kept.length() < 4000 && !kept.contains(cid3 + "\"") && !kept.toLowerCase().contains("name"), "what is kept is small and holds no names (" + kept.length() + " characters)");
+        DiscordRules s2 = new DiscordRules(phone, new Random(22)); ok(s2.restore(new JSONObject(kept)) == 5 && s2.running() == 5, "all five go on after a restart");
+        ok(s2.save().toString().equals(kept), "nothing is lost on the way");
+        JSONObject again = s2.handle(press(GUEST, "ch:" + cid2 + ":next")), same = s1.handle(press(GUEST, "ch:" + cid2 + ":next")); ok(again.toString().equals(same.toString()) && board(again).getInt("selected") == ChessRules.square("g8"), "a picked piece is still picked");
+        again = s2.handle(in("en", press(GUEST, "ch:" + cid1 + ":next"))); same = s1.handle(in("en", press(GUEST, "ch:" + cid1 + ":next"))); ok(again.toString().equals(same.toString()) && text(again).contains("(Weiß) gegen <@" + GUEST + "> (Schwarz) · Elo 700"), "the same board, the same words");
+        ok(text(s2.handle(press(GUEST, "ch:" + cid4 + ":ry"))).contains("not for you"), "the open question still belongs to the asker"); ok(text(s2.handle(press(THIRD, "ch:" + cid4 + ":ry"))).contains("resigned"), "and can be answered");
+        ok(text(s2.handle(press(THIRD, "ch:" + cid3 + ":n"))).contains("over or too old"), "a finished game is not taken up");
+        again = s2.handle(press(GUEST, "ttt:" + tid1 + ":0")); ok(again.getInt("type") == 7 && text(again).contains("5×5"), "Tic Tac Toe goes on"); again = s2.handle(press(THIRD, "ttt:" + tid2 + ":0")); ok(cell(again, 3, 0).getString("label").equals("O") && cell(again, 3, 4).getString("label").equals("X"), "the free seat is still free, the crosses stand");
+        String fresh = pad(s2.handle(cmd(OWNER, "chess", null)), 0, 0).getString("custom_id").split(":")[1]; ok(!fresh.equals(cid1) && !fresh.equals(cid2) && !fresh.equals(cid3) && !fresh.equals(cid4), "new games get new numbers");
+        // The same position three times is still a draw when the restart lies in between
+        DiscordRules r1 = new DiscordRules(phone, new Random(3)); JSONObject rp = r1.handle(cmd(OWNER, "chess", null, "opponent", "friend")); String rid = pad(rp, 0, 0).getString("custom_id").split(":")[1]; r1.game(rid).black = GUEST; String[][] dance = {{"g1", "f3"}, {"g8", "f6"}, {"f3", "g1"}, {"f6", "g8"}};
+        for (int k = 0; k < 4; k++) rp = go(r1, k % 2 == 0 ? OWNER : GUEST, rid, rp, dance[k][0], dance[k][1]);
+        DiscordRules r2 = new DiscordRules(phone, new Random(4)); ok(r2.restore(new JSONObject(r1.save().toString())) == 1, "one game"); rp = r2.handle(press(OWNER, "ch:" + rid + ":cancel"));
+        for (int k = 0; k < 4; k++) rp = go(r2, k % 2 == 0 ? OWNER : GUEST, rid, rp, dance[k][0], dance[k][1]); ok(text(rp).contains("the same position came three times"), "repetition is counted across the restart: " + text(rp));
+        // Damaged or invented files never reach a game
+        DiscordRules bad1 = new DiscordRules(phone, new Random(1)); ok(bad1.restore(null) == 0 && bad1.restore(new JSONObject()) == 0 && bad1.restore(new JSONObject("{\"v\":1,\"chess\":[1,{},{\"id\":\"a:b\"}],\"tic\":\"x\"}")) == 0, "nonsense is left out");
+        JSONObject one = new JSONObject(kept); JSONArray list = one.getJSONArray("chess"); list.getJSONObject(0).put("fen", "not a position"); list.getJSONObject(1).put("w", "<@&1>"); one.getJSONArray("tic").getJSONObject(0).put("cells", "xxxxxxxxxxxxxxxxxxxxxxxxx"); one.getJSONArray("tic").getJSONObject(1).put("cells", "xox").put("x", 5);
+        DiscordRules part = new DiscordRules(phone, new Random(1)); ok(part.restore(one) == 1, "only the readable game goes on");
+    }
     static String text(JSONObject r) { return r.getJSONObject("data").getString("content"); }
     static boolean onlyYou(JSONObject r) { return r.getJSONObject("data").optInt("flags") == 64; }
     static JSONObject cell(JSONObject r, int size, int at) { return r.getJSONObject("data").getJSONArray("components").getJSONObject(at / size).getJSONArray("components").getJSONObject(at % size); }
@@ -171,6 +239,7 @@ public final class DiscordRulesTest {
         ok(text(f).contains("X wins!") && cell(f, 5, 3).getInt("style") == 3 && cell(f, 5, 24).getBoolean("disabled"), "four in a row wins and locks the board");
         ok(d.handle(press(GUEST, "ttt:" + fg + ":20")).getInt("type") == 7, "pressing a finished board only shows it again");
         ok(text(d.handle(cmd(GUEST, "unknown", null))).contains("do not know"), "an unknown command");
+        languages(phone, OWNER, GUEST, THIRD); restart(phone, OWNER, GUEST, THIRD);
         System.out.println("PASS DiscordRules " + n + " checks");
     }
 }
