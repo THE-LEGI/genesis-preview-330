@@ -39,6 +39,8 @@ final class GuestStore {
         boolean thinks;
         /** The weights are not what they were. She does not use them until they are loaded again. */
         boolean broken;
+        /** What she calls it: without the letters that say how its numbers were made smaller. */
+        String name() { int cut = label.indexOf(" · "); return cut < 0 ? label : label.substring(0, cut); }
         String sizeText() { return size >= 1L << 30 ? String.format(java.util.Locale.ROOT, "%.1f GB", size / 1073741824.0) : (size >> 20) + " MB"; }
     }
 

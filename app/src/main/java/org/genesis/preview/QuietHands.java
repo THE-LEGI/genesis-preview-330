@@ -124,7 +124,7 @@ class QuietHands implements Hands {
 
     /** Every byte of a guest's file is looked at before the engine loads it. From a memory card that takes about as long as loading it, and the loading itself is quick afterwards. */
     private void check(GuestStore.Guest g, File weights) throws Failed {
-        tell.accept(Lang.t("Loading ", "Lädt ") + g.label + "…"); boolean whole;
+        tell.accept(Lang.t("Loading ", "Lädt ") + g.name() + "…"); boolean whole;
         try { whole = Guests.ready(c, g, weights, () -> { synchronized (step) { return stopped; } }) != null; }
         catch (java.io.IOException e) { synchronized (step) { if (stopped) throw new Failed("stopped", ""); } throw new Failed("no_model", "the file of the guest cannot be read"); }
         finally { tell.accept(""); }

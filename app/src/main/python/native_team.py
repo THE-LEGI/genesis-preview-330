@@ -1036,7 +1036,7 @@ def show(core, data, now=None):
     led_ = next((x for x in reversed(s['led']) if first and x.get('id') == first['id']), None); job = work.load(core)['job'] or {}
     trial = {'since': led_['t'], 'until': led_['t'] + TRIAL, 'on': now < led_['t'] + TRIAL, 'from': led_['from'], 'name': next((g['label'] for g in able if g['id'] == led_['from']), led_.get('name', ''))} if led_ and led_.get('from') in [g['id'] for g in able] else None
     return {'leader': cards[0] if first else None, 'guests': cards[1:] if first else cards, 'kinds': kinds, 'trial': trial, 'log': shown_log(core), 'testing': job['d'].get('id', '') if job.get('kind') == 'team' else '', 'wanted': s['scout'].get('test') or '',
-            'on': core.setting('self_study', '0') == '1', 'rules': {k: v for k, v in RULES.items()}}
+            'on': core.setting('self_study', '0') == '1', 'asks': [_name(k, de) for k in closed.KINDS if RULES[k]]}
 
 
 _TEAM = re.compile(r"(?i)^\W*(?:(?:hey|hi|gen|genesis|and|und|so)\W+)*(?:who(?:['’]s| is| are)?(?: there| all)? (?:in|on) your team|what (?:other )?(?:ai )?models do you (?:have|use|lead)|(?:show|tell) me (?:about )?your team|who are your guests|do you have a team|which (?:of your )?(?:ai )?models? is (?:better|best)(?: at what)?|who (?:of you )?is (?:better|best) at what"

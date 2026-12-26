@@ -400,6 +400,12 @@ def page_checks():
     call('team', op='promote', confirmed=True, id=GRANITE['id'], facts=GRANITE, **{'from': LEADER}); d = call('team', op='show', can={**can, 'leader': GRANITE, 'guests': [LEADER]})
     ok(d['leader']['id'] == GRANITE['id'] and d['trial'] and d['trial']['on'] and d['trial']['from'] == LEADER['id'] and d['trial']['name'] == 'Qwen3 4B' and d['trial']['until'] - d['trial']['since'] == 14 * 86400, 'the new leader is on trial for two weeks, and the page knows the way back')
     ok(d['guests'][0]['word'] == 'lost' and not d['guests'][0]['may'], 'the same results, seen from the other side'); ok(call('team', op='show', can={**can, 'leader': GRANITE, 'guests': []})['trial'] is None, 'without the old file there is no way back, so none is promised')
+    # The page reads only what her head really says: a name that is written differently on the two sides would show an empty place.
+    def names(x):
+        return set().union(*[{k} | names(v) for k, v in x.items()]) if isinstance(x, dict) else set().union(*[names(v) for v in x]) if isinstance(x, list) else set()
+    s = team.load(core); s['log'].append({'n': 1, 't': 5, 'q': 'q', 'kind': 'fact', 'end': 'differ', 'hers': 'a', 'guest': 'b', 'name': 'G', 'id': GRANITE['id'], 'sent': 'q', 'right': ''}); team.store(core, s)
+    page = java('TeamScreen'); used = set(re.findall(r'\.(?:opt\w*|has)\("(\w+)"', page)) | set(re.findall(r'Windows\.list\(\w[\w.]*, "(\w+)"\)', page))
+    known = names([d, call('team', op='show', can={**can, 'leader': GRANITE, 'guests': [LEADER]}), P, b_, {'pairs': 0, 'blind': 0, 'error': 0, 'op': 0}]); ok(len(used) > 30 and not used - known, 'the page asks for nothing her head does not say: %d names %s' % (len(used), sorted(used - known)))
     for t in ('Who is in your team?', 'Welche Modelle hast du?', 'Wer von euch ist am besten?', 'Show me your team', 'Welches Modell ist besser?'):
         ok(team.about(t), 'asks about the team: ' + t)
     for t in ('Who is in the national team of Spain?', 'Welche Modelle hat Tesla?', 'Wer ist besser, Messi oder Ronaldo?', 'My team lost today', 'Which model is better for hiking, A or B?'):

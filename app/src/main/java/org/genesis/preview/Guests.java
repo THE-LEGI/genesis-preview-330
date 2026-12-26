@@ -48,7 +48,7 @@ final class Guests {
         JSONArray out = new JSONArray(); GuestStore.Guest first = leader(c); for (GuestStore.Guest g : GuestStore.all(dir(c))) if (!g.broken && (first == null || !first.id.equals(g.id)) && find(c, g) != null) out.put(facts(c, g)); return out;
     }
     static JSONObject facts(Context c, GuestStore.Guest g) throws JSONException {
-        return new JSONObject().put("id", g.id).put("label", g.label).put("arch", g.arch).put("family", g.family).put("size", g.size).put("sha", g.sha256).put("thinks", g.thinks).put("load_ms", prefs(c).getLong("load_" + g.id, 0)).put("speed", Math.round(prefs(c).getFloat("speed_" + g.id, 0) * 10) / 10.0);
+        return new JSONObject().put("id", g.id).put("label", g.name()).put("arch", g.arch).put("family", g.family).put("size", g.size).put("sha", g.sha256).put("thinks", g.thinks).put("load_ms", prefs(c).getLong("load_" + g.id, 0)).put("speed", Math.round(prefs(c).getFloat("speed_" + g.id, 0) * 10) / 10.0);
     }
     /** The chat model as one of the team, or null when there is none: an entry of the list, a former guest, or a file of the owner's own. */
     static GuestStore.Guest leader(Context c) {
@@ -112,10 +112,10 @@ final class Guests {
     /** Loads a guest and takes it in: size and SHA-256 must be exactly those of the list, and plain code looks at the head of the file before the engine does. */
     static boolean load(Context context, Head head, GuestStore.Guest g, Runnable over) {
         final Context c = context.getApplicationContext(); final long[] shown = {0};
-        return begin(c, new Job(g.id, g.label, Work.LOAD, g.size), j -> {
+        return begin(c, new Job(g.id, g.name(), Work.LOAD, g.size), j -> {
             forgetPlaces(); File folder = places(c).get(0), part = GuestStore.part(folder, g.id); java.net.URI url = java.net.URI.create("https://huggingface.co/" + g.repo + "/resolve/" + g.revision + "/" + g.file);
             j.done = part.length();
-            ModelDownload.fetch(ModelDownload.https(j.stop::get), url, part, g.size, g.sha256, j.stop::get, (done, all) -> at(c, j, done, all, shown, Lang.t("Loading ", "Lädt ") + g.label));
+            ModelDownload.fetch(ModelDownload.https(j.stop::get), url, part, g.size, g.sha256, j.stop::get, (done, all) -> at(c, j, done, all, shown, Lang.t("Loading ", "Lädt ") + g.name()));
             j.work = Work.CHECK; MAIN.post(Guests::tell);
             GuestStore.admit(dir(c), folder, g, j.stop::get, f -> {
                 JSONObject info = head.ask("staged_model_info", new JSONObject().put("path", f.getAbsolutePath()).put("slot", ModelStore.GUEST)); if (info.has("error")) throw new IOException(info.optString("error"));
@@ -127,7 +127,7 @@ final class Guests {
     /** Exchanges the leader: next is one of the guests. The engine lets go of its model first. */
     static boolean lead(Context context, Head head, GuestStore.Guest next, Runnable over) {
         final Context c = context.getApplicationContext(); final long[] shown = {0};
-        return begin(c, new Job(next.id, next.label, Work.LEAD, next.size), j -> {
+        return begin(c, new Job(next.id, next.name(), Work.LEAD, next.size), j -> {
             forgetPlaces(); File weights = find(c, next); if (weights == null) throw new IOException("The file of this model is not here."); GuestStore.Guest old = leader(c);
             if (old != null && old.id.startsWith("own-")) { JSONObject info = head.ask("model_info", new JSONObject()); old.label = info.optString("name"); old.arch = info.optString("architecture"); if (old.label.isEmpty()) old.label = Lang.t("Your own model", "Dein eigenes Modell"); }
             JSONObject told = head.ask("team", new JSONObject().put("op", "promote").put("confirmed", true).put("id", next.id).put("facts", facts(c, next)).put("from", old == null ? JSONObject.NULL : facts(c, old))); if (told.has("error")) throw new IOException(told.optString("error"));
