@@ -5,6 +5,7 @@ from urllib.parse import urlencode, urlsplit, quote, parse_qsl
 from html import unescape
 import native_lab as lab
 import native_search as finder
+from native_evidence import NO_END
 
 CANCEL=threading.Event()
 _ARXIV_LAST=None
@@ -159,7 +160,7 @@ def figures(text):
     """All numbers of a text, comparable: 1,440 = 1.440 = 1440 and 3,5 = 3.5."""
     plain=re.sub(r"(?<=\d)[.,\s\u00a0\u202f'](?=\d{3}(?!\d))",'',str(text or ''))
     return {re.sub(r'\D','.',f) for f in _FIGURE.findall(plain)}
-_PIECE=re.compile(r'(?:(?<=[.!?])|(?<=[.!?]["“”)]))(?:\s*\[[\d,;\s–-]+\])*\s+(?=[^\W\d_a-zäöüß]|["„“(])')
+_PIECE=re.compile(r'(?:(?<=[.!?])|(?<=[.!?]["“”)]))'+NO_END+r'(?:\s*\[[\d,;\s–-]+\])*\s+(?=[^\W\d_a-zäöüß]|["„“(])')
 def pieces(line):
     """(bullet or number at the start, the sentences of one line). Lines that only say what is open or answered have none."""
     if _OPEN.match(line) or _ANSWERED.match(line):return line,[]
@@ -545,13 +546,14 @@ def retry_queries(core,goal,tried):
         if len(out)==2:break
     return out
 
+_SENTENCES=re.compile(r'(?<=[.!?])'+NO_END+r'\s+(?=[^\W\d_]|\d)|\n+')
 KEY_FACT_HEAD='Key fact from a task report (written by the local model from web pages; not independently verified)'
 _LOOSE=re.compile(r"(?i)(?:er|sie|he|she|they|its|their|dabei|dort|damit|dadurch|seine?|ihre?)\s+(?-i:[a-zäöü])|(?:it|this|these|those|dies|diese[rs]?)\s+(?:is|are|was|were|has|have|had|can|will|ist|sind|war|waren|hat|haben|kann|wird)\b(?!.{0,40}\b(?:that|to|dass|zu)\b)")
 def key_facts(summary,task,sources,limit=5):
     """The statements of a report that name a page, as single notes: at most five, the ones with figures first."""
     by={n:(t,u) for n,t,u in sources};found=[]
     text=re.sub(r'(?m)^\s*(?:[-*•]|\d{1,2}[.)])\s+','',str(summary or ''))
-    for i,sent in enumerate(re.split(r'(?<=[.!?])\s+(?=[^\W\d_]|\d)|\n+',text)):
+    for i,sent in enumerate(_SENTENCES.split(text)):
         m=_CITATION.search(sent)
         if not m or _OPEN.match(sent):continue
         plain=re.sub(r'\s+([.,;:!?])',r'\1',' '.join(_CITATION.sub('',sent).replace('**','').split())).strip(' -–:')

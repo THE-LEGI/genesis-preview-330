@@ -82,6 +82,9 @@ public final class PageAnswerTest {
         p = new Play().core("{'wanted':true,'titles_prompt':'T'}").core("{'wanted':true}");
         check(PageAnswer.book(p, "q") == null && p.asked.size() == 2, "her titles lead nowhere: asked once, not more");
 
+        p = new Play().core("{'wanted':true,'answer':'apple','origin':'dictionary'}");
+        r = PageAnswer.book(p, "q");
+        check("apple".equals(r.optString("answer")) && "dictionary".equals(r.optString("origin")) && p.prompts.isEmpty(), "a dictionary answers at once, without the model");
         p = new Play().core(PLAN).core("{'nothing':true}").model("{'answer':'The pages do not say it.'}");
         check(PageAnswer.book(p, "q") == null, "the book does not say it: she answers as before");
         p = new Play().core(PLAN).core("{'again':'x'}").core("{'nothing':true}").model("{'answer':'512 m [1]'}").model("{'answer':'The pages do not say it.'}");

@@ -388,6 +388,62 @@ def work():
     call('books_folder', folder='')
 
 
+APFEL = '''<html><head><title>Apfel</title></head><body><h1>Apfel</h1><section><h2 id="Apfel_(Deutsch)">Apfel (<a href="Deutsch">Deutsch</a>)</h2><section><h3>Substantiv, <em title="Genus: Maskulinum">m</em></h3>
+<table class="wikitable float-right inflection-table" style="float:right"><tbody><tr><th></th><th>Singular</th><th>Plural</th></tr><tr><td>Nominativ</td><td>der Apfel</td><td>die Äpfel</td></tr><tr><td>Genitiv</td><td>des Apfels</td><td>der Äpfel</td></tr></tbody></table>
+<p>Worttrennung:</p><dl><dd>Ap·fel, <i>Plural:</i> Äp·fel</dd></dl><p>Bedeutungen:</p><dl><dd>[1] <i>Botanik:</i> essbare Frucht des Apfelbaums</dd><dd>[2] <i>kurz für:</i> Apfelbaum</dd></dl>
+<p>Herkunft:</p><dl><dd>mittelhochdeutsch <i>apfel</i>, althochdeutsch <i>apful</i></dd></dl><p>Beispiele:</p><dl><dd>[1] Der <i>Apfel</i> fällt nicht weit vom Stamm.</dd></dl>
+<section><h4 id="Übersetzungen">Übersetzungen</h4><div class="NavFrame"><div class="NavHead">[1] Frucht</div><div class="NavContent"><table><tbody><tr><td><ul><li>Dänisch: [1] <a>æble</a> <sup><a>(da)</a></sup></li>
+<li>Englisch: [1] <a>apple</a> <sup><a>(en)</a></sup>; [2] <a>apple tree</a> <sup><a>(en)</a></sup></li><li>Niederländisch: [1] <a>appel</a> <sup><a>(nl)</a></sup></li></ul></td></tr></tbody></table></div></div></section></section></section></body></html>'''
+HOUSE = '''<html><head><title>house</title></head><body><h1>house</h1><section><h2>English</h2><section><h3>Etymology 1</h3><p>From Old English <i>hūs</i> (“dwelling”).</p><section><h4>Noun</h4><p><b>house</b> (<i>plural</i> <b>houses</b>)</p>
+<ol><li>A structure serving as an abode of human beings.<dl><dd><span>Synonyms:</span> dwelling, home</dd></dl><ul><li><b>1909</b>, somebody wrote a line</li></ul></li><li>A dynasty.</li></ol>
+<section><h5>Translations</h5><div class="NavFrame"><div class="NavHead">human abode</div><div class="NavContent"><table class="translations"><tbody><tr><td><ul><li>Chinese:<dl><dd>Cantonese: 屋 (uk¹)</dd><dd>Mandarin: 房子 (zh) (fángzi)</dd></dl></li><li>French: maison (fr) f</li></ul></td>
+<td><ul><li>German: Haus (de) n<dl><dd>Alemannic German: Huus n</dd></dl></li><li>Serbo-Croatian:<dl><dd>Roman: kuća (sh) f</dd></dl></li></ul></td></tr></tbody></table></div></div>
+<div class="NavFrame"><div class="NavHead">Translations to be checked</div><div class="NavContent"><table class="translations"><tbody><tr><td><ul><li>Italian: (please verify) domo (it)</li></ul></td></tr></tbody></table></div></div></section></section></section></section>
+<section><h2>Danish</h2><section><h3>Noun</h3><p><b>house</b> c</p><ol><li>house music</li></ol></section></section></body></html>'''
+
+
+def words():
+    section('Questions about a word: the dictionary says it itself')
+    import native_bookwords as bookwords
+    for text, word, what, tongue, sure in (
+            ('Was heißt Apfel auf Englisch?', 'Apfel', 'tongue', 'en', True), ('Wie sagt man „guten Appetit“ auf Italienisch?', 'guten Appetit', 'tongue', 'it', True), ('Übersetze Haus ins Französische', 'Haus', 'tongue', 'fr', True),
+            ('Was ist das englische Wort für Baum?', 'Baum', 'tongue', 'en', True), ('Apfel auf Spanisch', 'Apfel', 'tongue', 'es', False), ('How do you say tree in German?', 'tree', 'tongue', 'de', True), ("What's the French word for bread?", 'bread', 'tongue', 'fr', True),
+            ('Was bedeutet obsolet?', 'obsolet', 'meaning', '', False), ('Was bedeutet das Wort redundant?', 'redundant', 'meaning', '', False), ('What does ubiquitous mean?', 'ubiquitous', 'meaning', '', False), ('Plural von Globus', 'Globus', 'forms', '', True),
+            ('der, die oder das Butter?', 'Butter', 'forms', '', True), ('What is the past tense of swim?', 'swim', 'forms', '', True), ('Synonyme für schnell', 'schnell', 'like', '', True), ('another word for quick', 'quick', 'like', '', True), ('Was ist das Gegenteil von mutig?', 'mutig', 'opposite', '', True),
+            ('Woher kommt das Wort Kaffee?', 'Kaffee', 'origin', '', True), ('etymology of salary', 'salary', 'origin', '', True), ('definition of house', 'house', 'meaning', '', False), ('Bedeutung des Wortes Muße', 'Muße', 'meaning', '', False), ('plural of mouse', 'mouse', 'forms', '', True)):
+        a = bookwords.asked(text)
+        ok(a and (a.word, a.what, a.tongue, a.sure) == (word, what, tongue, sure), text + ' ' + str(a and (a.word, a.what, a.tongue, a.sure)))
+    for text in ('Was heißt das?', 'What does it mean?', 'Wie hoch ist der Eiffelturm?', 'Was ist Photosynthese?', 'Wie heißt du?', 'Übersetze mir diesen langen Satz, den ich gleich schreibe, bitte ins Englische', 'Was bedeutet das alles für mich und meine Familie in Zukunft?', 'Woher kommst du?'):
+        ok(bookwords.asked(text) is None, 'no question about a word: ' + text)
+    folder = FOLDER / 'words'
+    folder.mkdir()
+    write(folder / 'wiktionary_de_all.zim', [('C', 'Apfel', 'Apfel', APFEL, None)], notes={'Title': 'Wiktionary', 'Language': 'deu', 'Date': '2026-05-10', 'Name': 'wiktionary_de_all'})
+    write(folder / 'wiktionary_en_all.zim', [('C', 'house', 'house', HOUSE, None)], notes={'Title': 'Wiktionary', 'Language': 'eng', 'Date': '2026-05-10', 'Name': 'wiktionary_en_all'})
+
+    class Core(dict):
+        setting, put_setting = dict.get, dict.__setitem__
+    core = Core()
+    books.run(core, 'books_folder', {'folder': str(folder)})
+    say = lambda text, language='de': books.chat_plan(core, {'text': text}, language)
+    a = say('Was heißt Apfel auf Englisch?')
+    ok('**apple** – Botanik: essbare Frucht des Apfelbaums' in a['answer'] and '**apple tree** – kurz für: Apfelbaum' in a['answer'] and 'æble' not in a['answer'] and 'synthesis_prompt' not in a, 'the translation with its meaning, without the model')
+    ok(a['answer'].endswith('Quellen:\n[1] Apfel (Wiktionary offline, Mai 2026)\nhttps://de.wiktionary.org/wiki/Apfel') and a['origin'].startswith('GENESIS offline knowledge · Wiktionary, Stand Mai 2026'), 'source and state of the book')
+    ok('Singular: der Apfel, Plural: die Äpfel' in say('der, die oder das Apfel?')['answer'], 'article and plural')
+    ok('1. Botanik: essbare Frucht des Apfelbaums\n2. kurz für: Apfelbaum' in say('Was bedeutet Apfel?')['answer'], 'the meanings')
+    ok('althochdeutsch apful' in say('Woher kommt das Wort Apfel?')['answer'] and 'fällt nicht weit' not in say('Woher kommt das Wort Apfel?')['answer'], 'where the word comes from')
+    a = say('What is the German word for house?', 'en')['answer']
+    ok('**Haus n** – human abode' in a and 'Huus' not in a and '*Noun*' in a, 'from the English dictionary, without dialects')
+    ok('房子' in say('house in Chinese', 'en')['answer'] and '屋' not in say('house in Chinese', 'en')['answer'] and 'kuća' in say('Was heißt house auf Kroatisch?')['answer'], 'languages that stand below another name')
+    ok(say('house in Italian', 'en') == {'wanted': True} or 'domo' not in str(say('house in Italian', 'en')), 'what the dictionary itself does not trust is left out')
+    ok('dwelling, home' in say('synonyms for house', 'en')['answer'] and '1909' not in say('What does house mean?', 'en')['answer'] and 'house music' not in say('What does house mean?', 'en')['answer'], 'words like it, without examples and without other languages')
+    ok('house (plural houses)' in say('plural of house', 'en')['answer'], 'the plural')
+    ok(say('Was heißt Regenschirm auf Englisch?') == {'wanted': True}, 'a word that is not in the dictionary: she answers as before')
+    row = books.look_up(core, 'Was heißt Apfel auf Englisch?')['rows'][0]
+    ok(row['text'].startswith('Das Wort „Apfel“, auf Englisch: Substantiv, m: apple – Botanik') and row['url'].startswith('https://de.wiktionary.org/') and row['kind'] == 'Offline page', 'her own work gets it as a row')
+    books.run(core, 'books_folder', {'folder': ''})
+    books._state['folder'] = ''
+
+
 def app():
     section('What the app needs for it')
     gradle = (ROOT / 'app/build.gradle').read_text(encoding='utf-8')
@@ -397,7 +453,7 @@ def app():
 
 
 if __name__ == '__main__':
-    parts = (reader, broken, index, text, wanted, questions, reading, chat, work, app)
+    parts = (reader, broken, index, text, wanted, questions, words, reading, chat, work, app)
     chosen = sys.argv[1:]
     for part in parts:
         if not chosen or part.__name__ in chosen:

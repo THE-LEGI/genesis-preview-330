@@ -48,7 +48,9 @@ final class PageAnswer{
             catch(IllegalStateException failed){if(h.stopped())throw failed;names="";}
             plan=h.call("book_answer",new JSONObject().put("text",text).put("titles",names==null?"":names));
         }
-        if(plan.has("error")||!plan.has("synthesis_prompt")||h.stopped())return null;
+        if(plan.has("error")||h.stopped())return null;
+        // A dictionary says it itself: exact, at once, without the model.
+        if(!plan.has("synthesis_prompt"))return plan.has("answer")?new JSONObject().put("answer",plan.getString("answer")).put("origin",plan.optString("origin")):null;
         final String prompt=plan.getString("synthesis_prompt"),form=plan.optString("grammar"),origin=plan.optString("origin");
         final JSONObject passages=new JSONObject().put("answer",plan.optString("answer")).put("origin",origin);
         JSONObject local;

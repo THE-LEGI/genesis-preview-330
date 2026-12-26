@@ -9,6 +9,7 @@ import os, re, threading, urllib.parse
 
 import native_bookfind as find
 import native_booktext as booktext
+import native_bookwords as bookwords
 import native_english
 import native_evidence as evidence
 import native_zim as zim
@@ -248,6 +249,11 @@ def _rows(one, question, chosen):
 
 def look_up(core, text, language='', room=ROOM, names=()):
     """{'rows': parts of pages for the prompt, 'points': how sure she is, 'books': is there any book}. No rows: no page fits."""
+    asked, row = _word(core, text)
+    if row:
+        return {'rows': [row], 'points': 9.0, 'books': True, 'book': row['book'], 'answer': row.pop('answer')}
+    if asked and asked.sure:
+        return {'rows': [], 'points': 0.0, 'books': has_books(core), 'known': False}          # an encyclopedia does not say how a word is called elsewhere
     question = find.Question(text, language)
     books, best, known = _order(shelf(core), question), None, False
     for one in books[:6]:
@@ -268,6 +274,21 @@ def look_up(core, text, language='', room=ROOM, names=()):
         return {'rows': [], 'points': round(best[1][0].points, 2) if best else 0.0, 'books': bool(books), 'known': known}
     reader, hits, one = best
     return {'rows': _rows(one, question, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name}
+
+
+def _word(core, text):
+    """A question about a word and the line of a dictionary for it: (question or None, row or None)."""
+    ask = bookwords.asked(text)
+    if ask is None:
+        return None, None
+    books = sorted((b for b in shelf(core) if b.kind == 'wiktionary'), key=lambda b: (b.language() == 'de') != ask.german)
+    found = bookwords.look(books, ask) if books else None
+    if found is None:
+        return ask, None
+    one = found['one']
+    state = one.state(ask.german)
+    return ask, {'title': found['title'][:110] + ' (%s offline%s)' % (one.family(), ', ' + state if state else ''), 'url': found['url'], 'text': bookwords.plain_of(ask, found)[:1500], 'kind': 'Offline page', 'family': one.family(), 'state': state,
+                 'book': one.name, 'answer': bookwords.text_of(ask, found)}
 
 
 def _compared(one, question, room):
@@ -318,14 +339,18 @@ def titles_parse(raw):
 
 # ---- an answer in the chat -------------------------------------------------------------------------------------------
 
-_NOTHING = re.compile(r"(?i)\b(?:seiten?|quellen?|texte?n?|auszüge?|artikel|informationen|pages?|sources?|texts?|excerpts?|articles?|information)\b[^.!?\n]{0,90}?\b(?:nicht|keine?n?|nichts|not|no|don't|doesn't|do not|does not|none|nothing)\b|\b(?:nicht|keine?|not|no)\b[^.!?\n]{0,60}\b(?:seiten?|quellen?|texte?n?|pages?|sources?|texts?|excerpts?)\b")
+_NOTHING = re.compile(r"(?i)\b(?:(?:web)?seiten?|websites?|quellen?|texte?n?|auszüge?|artikel|informationen|pages?|sources?|texts?|excerpts?|articles?|information)\b[^.!?\n]{0,90}?\b(?:nicht|keine?n?|nichts|not|no|don't|doesn't|do not|does not|none|nothing)\b|\b(?:nicht|keine?|not|no)\b[^.!?\n]{0,60}\b(?:seiten?|quellen?|texte?n?|pages?|sources?|texts?|excerpts?)\b")
+
+
+# … or that very plainly in her first sentence, however long she goes on after it.
+_UNSAID = re.compile(r"(?i)\b(?:frage|question)\b[^.!?\n]{0,120}\b(?:nicht|not|n't)\b[^.!?\n]{0,20}\b(?:beantwort\w*|answer\w*)|\b(?:nicht bekannt|unbekannt|not known|unknown),? (?:da|weil|because|as|since)\b[^.!?\n]{0,60}\b(?:seiten?|webseiten?|quellen?|texte?n?|pages?|sources?|texts?)\b|\b(?:keine|no) (?:genauen? |direkten? |exact |direct )?(?:informationen|angaben?|information|details) (?:über|zu|zur|zum|about|on|for)\b[^.!?\n]{0,90}\b(?:seiten?|webseiten?|quellen?|texte?n?|pages?|sources?|texts?)\b")
 
 
 def says_nothing(summary):
     """Her answer only says that the pages do not answer the question."""
     text = ' '.join(re.sub(r'\[[\d,;\s–-]+\]', '', str(summary or '')).split())
     first = re.split(r'(?<=[.!?])\s', text, maxsplit=1)[0]
-    return not text or bool(_NOTHING.search(first)) and len(text) < 420
+    return not text or bool(_UNSAID.search(first)) or bool(_NOTHING.search(first)) and len(text) < 420
 
 
 # "Who was the first …", "the smallest country": the answer is a name that the question does not hold. She may propose it, the book proves it.
@@ -338,7 +363,8 @@ def chat_plan(core, data, language):
     text = data.get('text')
     if not isinstance(text, str) or not text.strip() or len(text) > 2000:
         raise ValueError('Enter 1–2000 characters.')
-    if not has_books(core) or not wanted(text):
+    text = re.sub(r'(?i)^\s*(?:local only|nur lokal)\s*:\s*', '', text)
+    if not has_books(core) or not wanted(text) and not bookwords.asked(text):
         return {'wanted': False}
     asked = data.get('titles')
     names = titles_parse(asked) if isinstance(asked, str) else ()
@@ -348,12 +374,15 @@ def chat_plan(core, data, language):
     if not found['rows']:
         return {'wanted': True}
     import native_research as research
-    rows = found['rows']
+    rows, german = found['rows'], language == 'de'
+    where = rows[0]['family'] + (', ' + ('Stand ' if german else 'as of ') + rows[0]['state'] if rows[0]['state'] else '')
+    if 'answer' in found:                                # a dictionary says it itself: exact, at once, without the model
+        return {'wanted': True, 'answer': found['answer'] + ('\n\nQuellen:\n[1] ' if german else '\n\nSources:\n[1] ') + rows[0]['title'] + '\n' + rows[0]['url'], 'topic': 'book: ' + rows[0]['title'][:150], 'sources_read': 1,
+                'origin': 'GENESIS offline knowledge · ' + where + ' · 1 page · without internet'}
     plan = research.web_prompt(find.core_of(text), rows, language, limit=len(rows), way={'pages': len(rows), 'room': max(ROOM, 900 * len(rows))})
     if not plan:
         return {'wanted': True}
-    german, pages = language == 'de', list(dict.fromkeys(r['url'].split('#')[0] for r in rows))
-    where = rows[0]['family'] + (', ' + ('Stand ' if german else 'as of ') + rows[0]['state'] if rows[0]['state'] else '')
+    pages = list(dict.fromkeys(r['url'].split('#')[0] for r in rows))
     return {'wanted': True, 'rows': rows, 'topic': 'book: ' + rows[0]['title'][:150], 'numbers': plan['numbers'], 'sources': plan['sources'], 'excerpts': plan['excerpts'],
             'synthesis_prompt': plan['prompt'], 'grammar': plan['grammar'], 'answer': research.web_text(None, [], plan['sources'], plan['excerpts'], german=german), 'sources_read': len(pages),
             'origin': 'GENESIS offline knowledge · ' + where + ' · ' + str(len(pages)) + (' page' if len(pages) == 1 else ' pages') + ' · without internet'}

@@ -7,7 +7,9 @@ Small models make two mistakes with web pages again and again. Plain code finds 
 import re
 
 _WORD = re.compile(r"[^\W_][\w'’]*", re.U)
-_SENTENCE = re.compile(r'(?<=[.!?])["”“)]?\s+(?=[^\W\d_a-zäöüß]|["„“(\d])|\n+')
+# A full stop that ends no sentence: "z. B.", "J. F. Kennedy", "12. April", "Dr.", "ca.". Without this a date or a name was cut in half.
+NO_END = r'(?<![\s(.][A-Za-zÄÖÜäöü]\.)(?<![\s(]\d\.)(?<![\s(]\d\d\.)' + ''.join('(?<!' + re.escape(a) + ')' for a in 'bzw. ca. Dr. Mr. Mrs. Ms. St. Nr. No. vgl. Chr. geb. gest. sog. Prof. Mio. Mrd. approx. e.g. i.e. inkl. max. min. vs.'.split())
+_SENTENCE = re.compile(r'(?<=[.!?])' + NO_END + r'["”“)]?\s+(?=[^\W\d_a-zäöüß]|["„“(\d])|\n+')
 _CITE = re.compile(r'\[[\d,;\s–-]+\]')
 _GERMAN = set('wie was der die das den dem ist sind war waren welche welcher welches welchen wann wo wer wen hat haben im am von vom zum zur mit und oder viele viel lange hoch gross groß kostet gibt es ein eine einen einer eines für auf bei nach aus'.split())
 _COMMON = set('the and for how who what when where which why does did are was were has have had can could will would many much long high tall deep old large big far fast heavy with from into than that this these those there about year years last first of in on at to is it its a an do be by or '
