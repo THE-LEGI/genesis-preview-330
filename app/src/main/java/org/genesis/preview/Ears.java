@@ -32,7 +32,7 @@ final class Ears {
 
     /** What the hearing model needs in the memory while it works (measured on the build computer), and what the phone needs besides. */
     static final long NEED = 1000L * 1024 * 1024, SPARE = 500L * 1024 * 1024;
-    private static final Object MODEL = new Object(); private static String loaded = ""; private static int users;
+    private static final Object MODEL = new Object(); private static String loaded = ""; private static volatile int users;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Runnable LATER = () -> new Thread(Ears::free, "genesis-ears-rest").start();
 
@@ -61,11 +61,23 @@ final class Ears {
             users++;
         }
     }
-    /** @param rest true keeps the model for one more minute, for somebody who speaks again; false frees the memory at once */
-    static void give(boolean rest) {
+    /** @param soon true when somebody may speak again in a moment: the model stays for one more minute then, but only when the chat model, which answers next, would still fit beside it */
+    static void give(Context c, boolean soon) {
         synchronized (MODEL) { users = Math.max(0, users - 1); if (users > 0) return; }
-        if (rest) MAIN.postDelayed(LATER, 60_000); else free();
+        File chat = ModelStore.slot(new File(new File(c.getFilesDir(), "genesis-preview"), "native-model"));
+        if (soon && guests == 0 && (!chat.isFile() || ModelStore.fitsRam(chat.length(), free(c)))) MAIN.postDelayed(LATER, 60_000); else free();
     }
+    private static volatile int guests;
+    /**
+     * An answer goes first: when Gen is asked something while she listens to a recording, she stops listening for that long and her ears leave the memory.
+     * Worker thread, before the chat model is loaded; it waits until the piece was heard that she is at, some seconds at most. Every aside() needs one back().
+     */
+    static void aside() {
+        synchronized (MODEL) { guests++; MAIN.removeCallbacks(LATER); }
+        for (long end = SystemClock.elapsedRealtime() + 30_000; users > 0 && SystemClock.elapsedRealtime() < end; ) SystemClock.sleep(50);
+        free();
+    }
+    static void back() { synchronized (MODEL) { guests = Math.max(0, guests - 1); } }
     private static void free() { synchronized (MODEL) { if (users > 0 || loaded.isEmpty()) return; loaded = ""; NativeEars.release(); } }
     private static long free(Context c) { ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo(); ((ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(m); return m.availMem; }
 
@@ -116,9 +128,11 @@ final class Ears {
         static final int LOADS = 0, HEARS = 1, STOPPED = 2, DONE = 3, FAILED = 4;
         final String id, title; private final Context app; private final Uri uri; private final File file; volatile Transcript text;
         volatile int state = LOADS; volatile String error = ""; private volatile boolean stop, held; private final Turn turn = new Turn();
+        /** She answers something else first and listens on afterwards. */
+        volatile boolean waits;
         /** Where she is, and how long the recording is, in milliseconds (0 = the file does not say it). How long it will still take, -1 = not known yet. */
         volatile int at, length; volatile long left = -1;
-        final List<Watcher> watchers = new CopyOnWriteArrayList<>(); private long told, read;                            // when the page heard of it last · samples that were read
+        final List<Watcher> watchers = new CopyOnWriteArrayList<>(); private long told, asked, read, from, since; private boolean took;      // when the page heard of it last · when she asked for the notice last · samples that were read · the sample where she began, and when
 
         Run(Context app, String id, Uri uri, File file, String title, Transcript before) { this.app = app; this.id = id; this.uri = uri; this.file = file; this.title = title; text = before; if (before != null) { at = before.until(); length = before.length; } }
         boolean busy() { return state == LOADS || state == HEARS; }
@@ -127,56 +141,65 @@ final class Ears {
 
         private void begin() {
             // The same small notice that keeps a long answer alive also keeps the hearing alive when the owner leaves the app.
-            held = !WorkService.wanted() && WorkService.begin(app, this::stop); new Thread(this::work, "genesis-ears").start();
+            hold(); new Thread(this::work, "genesis-ears").start();
         }
+        /** Main thread. An answer that ends takes the notice away with it, so she asks for it again. Android allows that only while the app is open. */
+        private void hold() { asked = SystemClock.elapsedRealtime(); if (busy() && !WorkService.wanted()) held = WorkService.begin(app, this::stop); }
         private void say(int state, int line) { this.state = state; MAIN.post(() -> { for (Watcher w : watchers) w.heard(this, line); }); }
 
         private void work() {
-            EarsSource s = null; boolean took = false; int end = STOPPED;
+            EarsSource s = null; int end = STOPPED;
             try {
                 while (!stop && !turn.take()) SystemClock.sleep(100);                              // the owner is still speaking to her
                 if (!stop) { takePauses(app); take(app); took = true; }
                 if (!stop) {
-                    long from = text == null ? 0 : EarsRules.samples(text.until()), since = SystemClock.elapsedRealtime(); s = new EarsSource(app, uri, file, from);
+                    from = text == null ? 0 : EarsRules.samples(text.until()); since = SystemClock.elapsedRealtime(); s = new EarsSource(app, uri, file, from);
                     if (text == null) { length = s.length; text = new Transcript(title, length); }
-                    say(HEARS, -1); if (listen(s, from, since)) { text.finish(); text.keep(file(app, id), MediaKeys::androidKey, null, 0); end = DONE; }
+                    say(HEARS, -1); if (listen(s)) { text.finish(); text.keep(file(app, id), MediaKeys::androidKey, null, 0); end = DONE; }
                 }
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 if (!stop) { end = FAILED; error = e instanceof IOException && e.getMessage() != null ? e.getMessage() : e instanceof IllegalStateException && e.getMessage() != null ? ErrorsGerman.of(e.getMessage()) : Lang.t("Listening did not work.", "Das Zuhören hat nicht geklappt."); }
-            } finally { if (s != null) s.close(); if (took) give(false); turn.give(); }
+            } finally { if (s != null) s.close(); if (took) give(app, false); turn.give(); }
             left = -1; final int last = end; if (held) MAIN.post(() -> WorkService.end(app)); say(last, -1);
         }
 
         /** Reads, finds the pauses, hears piece after piece. True when the end of the recording was reached. */
-        private boolean listen(EarsSource s, long from, long since) throws IOException {
+        private boolean listen(EarsSource s) throws IOException {
             EarsRules.Cutter c = new EarsRules.Cutter(from); read = from; short[] rest = new short[0]; boolean fresh = true;
             for (short[] block; !stop && (block = s.next()) != null; ) {
                 int had = rest.length; rest = Arrays.copyOf(rest, had + block.length); System.arraycopy(block, 0, rest, had, block.length);
                 int n = rest.length / EarsRules.FRAME; if (n < 16) continue;                   // half a second at a time is quicker than single frames
-                cut(c, rest, n, fresh, since, from); fresh = false; rest = Arrays.copyOfRange(rest, n * EarsRules.FRAME, rest.length); show(EarsRules.ms(c.done()), since, from);
+                cut(c, rest, n, fresh); fresh = false; rest = Arrays.copyOfRange(rest, n * EarsRules.FRAME, rest.length); show(EarsRules.ms(c.done()));
             }
             if (stop) return false;
-            rest = Arrays.copyOf(rest, (rest.length + EarsRules.FRAME - 1) / EarsRules.FRAME * EarsRules.FRAME); cut(c, rest, rest.length / EarsRules.FRAME, fresh, since, from);
-            if (stop) return false; c.end(); for (EarsRules.Piece p; !stop && (p = c.next()) != null; ) hear(c, p, since, from);
+            rest = Arrays.copyOf(rest, (rest.length + EarsRules.FRAME - 1) / EarsRules.FRAME * EarsRules.FRAME); cut(c, rest, rest.length / EarsRules.FRAME, fresh);
+            if (stop) return false; c.end(); for (EarsRules.Piece p; !stop && (p = c.next()) != null; ) hear(c, p);
             return !stop;
         }
-        private void cut(EarsRules.Cutter c, short[] sound, int frames, boolean fresh, long since, long from) throws IOException {
+        private void cut(EarsRules.Cutter c, short[] sound, int frames, boolean fresh) throws IOException {
             if (frames == 0) return; float[] likely = NativeEars.likely(sound, frames * EarsRules.FRAME, fresh);
             for (int i = 0; i < frames; i++, read += EarsRules.FRAME) text.loud((int) (EarsRules.ms(read) / Transcript.STEP), EarsRules.level(sound, i * EarsRules.FRAME));
-            for (int i = 0; i < likely.length && !stop; i++) { c.feed(sound, i * EarsRules.FRAME, likely[i]); for (EarsRules.Piece p; !stop && (p = c.next()) != null; ) hear(c, p, since, from); }
+            for (int i = 0; i < likely.length && !stop; i++) { c.feed(sound, i * EarsRules.FRAME, likely[i]); for (EarsRules.Piece p; !stop && (p = c.next()) != null; ) hear(c, p); }
         }
-        private void hear(EarsRules.Cutter c, EarsRules.Piece p, long since, long from) throws IOException {
+        /** An answer in the chat goes first. */
+        private void polite() throws IOException {
+            if (guests == 0 || stop) return; long began = SystemClock.elapsedRealtime(); give(app, false); took = false; waits = true; say(HEARS, -1);
+            while (guests > 0 && !stop) SystemClock.sleep(100);
+            waits = false; since += SystemClock.elapsedRealtime() - began; if (!stop) { take(app); took = true; say(HEARS, -1); }
+        }
+        private void hear(EarsRules.Cutter c, EarsRules.Piece p) throws IOException {
+            polite(); if (stop) return;
             final int begins = (int) EarsRules.ms(p.from), ends = (int) EarsRules.ms(p.to()); int until = ends;
             String language = p.sound.length < 4 * EarsRules.RATE ? EarsRules.language(text.text(false)) : "";                     // a very short piece is easier to understand when the language is known
-            List<Transcript.Word> words = EarsRules.placed(NativeEars.words(p.sound, EarsRules.task(false, language), begins, part -> show(begins + (long) (ends - begins) * part / 1000, since, from)), p);
+            List<Transcript.Word> words = EarsRules.placed(NativeEars.words(p.sound, EarsRules.task(false, language), begins, part -> show(begins + (long) (ends - begins) * part / 1000)), p);
             if (p.torn) { int back = EarsRules.whole(words, p); if (back > 0) { words = new ArrayList<>(words.subList(0, back)); int frame = EarsRules.frameAfter(words, p); until = begins + (int) EarsRules.ms((long) frame * EarsRules.FRAME); c.again(p, frame); } }
-            text.keep(file(app, id), MediaKeys::androidKey, words, until); int line = text.add(words, until); show(until, since, from); say(HEARS, line);
+            text.keep(file(app, id), MediaKeys::androidKey, words, until); int line = text.add(words, until); show(until); say(HEARS, line);
         }
         /** Real numbers only: how far she is, and how long the rest takes at the speed she had until now. */
-        private void show(long ms, long since, long from) {
+        private void show(long ms) {
             int before = at; at = (int) Math.max(at, length > 0 ? Math.min(length, ms) : ms); long now = SystemClock.elapsedRealtime(), worked = now - since, heard = at - EarsRules.ms(from);
             left = length > 0 && worked > 4000 && heard > 8000 ? (length - at) * worked / heard : -1;
-            if (at == before || now - told < 250) return; told = now; if (held) WorkService.progress(app, Lang.t("Listening", "Höre zu"), length > 0 ? (int) (1000L * at / length) : -1); say(HEARS, -1);
+            if (at == before || now - told < 250) return; told = now; if (!WorkService.wanted() && now - asked > 5000) { asked = now; MAIN.post(this::hold); } if (held) WorkService.progress(app, Lang.t("Listening", "Höre zu"), length > 0 ? (int) (1000L * at / length) : -1); say(HEARS, -1);
         }
     }
 }
