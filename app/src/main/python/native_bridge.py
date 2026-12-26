@@ -1319,9 +1319,13 @@ def _command(command,payload):
                     elif _request_key(q) in _waiting_notes:result['remembered']=_waiting_notes.pop(_request_key(q))
                     if _request_key(q) in _waiting_rules:result['learned']=_waiting_rules.pop(_request_key(q))
                     return json.dumps(result)
-                if command=='semantic_todo':return json.dumps(semantic.todo(_core,data.get('model'),data.get('limit',16)))
+                if command=='semantic_todo':
+                    # ready: the vectors can be fetched now without waiting for the words of all notes (native_search).
+                    return json.dumps({**semantic.todo(_core,data.get('model'),data.get('limit',16),research.KEY_FACT_HEAD),'ready':finder.index(_core).whole()})
                 if command=='semantic_put':return json.dumps(semantic.put(_core,data.get('model'),data.get('items')))
-                if command=='semantic_vectors':return json.dumps(semantic.vectors(_core,data.get('model'),finder.index(_core).with_head((research.KEY_FACT_HEAD,))))
+                if command=='semantic_vectors':
+                    known=finder.index(_core);facts,own=known.with_head((research.KEY_FACT_HEAD,)),known.of_kind('owner')
+                    return json.dumps(semantic.vectors(_core,data.get('model'),facts,own,data.get('before'),data.get('limit',semantic.MAX_BLOCK)))
                 if command=='semantic_clear':
                     if data.get('confirmed') is not True:raise ValueError('Confirm removing the semantic index.')
                     return json.dumps(semantic.clear(_core,data.get('model')))
