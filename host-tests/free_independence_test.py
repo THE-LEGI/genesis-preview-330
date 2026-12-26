@@ -70,7 +70,7 @@ def sandbox_regressions():
 sandbox_regressions()
 
 with tempfile.TemporaryDirectory() as d:
- b.configure(d);pw='Genesis-free-owner-123456';key='gsk_fixturekey_not_a_real_secret123'
+ b.configure(d);b.set_language('en');pw='Genesis-free-owner-123456';key='gsk_fixturekey_not_a_real_secret123'
  ok(call('create',password=pw,confirm=pw)['unlocked'],'fresh setup remains compatible')
  call('research_online',enabled=True,password=pw,confirmed=True)
  ok('error' in call('free_auto_setting',enabled=True,password=pw,confirmed=True),'protected mode blocks automatic')

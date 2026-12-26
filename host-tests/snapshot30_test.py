@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as d:
  finally:snap.CHUNK=old
 
 with tempfile.TemporaryDirectory() as d:
- root=pathlib.Path(d);b.configure(root);core=b._core;pw='Owner-snapshot-test-3000'
+ root=pathlib.Path(d);b.configure(root);b.set_language('en');core=b._core;pw='Owner-snapshot-test-3000'
  b._first_start_snapshot()
  ok(snap.listing(root)==[] and snap.version_marker(root)==core.VERSION,'fresh install: no copy, version recorded')
  ok(call('pre_update_snapshot',target='30.1.0')=={'skipped':'no data'},'no data: nothing to copy')
