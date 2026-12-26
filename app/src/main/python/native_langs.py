@@ -467,6 +467,23 @@ def plain(text):
     return re.sub(r'\b([Aa])n (?=[b-df-hj-np-tv-zB-DF-HJ-NP-TV-Z])', r'\1 ', text).strip(' ,;:')
 
 
+_MOVE = frozenset('''a an the and as it this that same program tool code script version write make do give show translate convert rewrite port turn change put please now again once more i want would like have me my to into in
+ein eine einen das dies dieses es der die den dem und als gleiche selbe dasselbe programm werkzeug skript schreib schreibe mach mache gib zeig übersetz übersetze übertrage übertrag wandle wandel um bitte jetzt nochmal noch mal einmal neu auch
+ich möchte will hätte gern gerne haben mir mein meine ganze whole'''.split())
+
+
+def moved(wish, spec):
+    """A change that asks for the program in another language: (language, True when it asks for nothing else), or None.
+    "The same in Python, please" keeps every test; "in Python, and sort it" is a similar task."""
+    wish = str(wish or ''); found = _found(wish); old = checked((spec or {}).get('lang'))
+    if not found or not runs(found[0][3]) or found[0][3] == old:
+        return None
+    _, start, end, lang = found[0]
+    if all(x in _MOVE for x in re.findall(r'[^\W\d_]+', plain(wish).casefold())):
+        return lang, True
+    return (lang, False) if (_INTO.search(wish[:start]) or _IN.search(wish[:start])) and not _MAKES.match(wish, end) else None
+
+
 # ---- what she writes -------------------------------------------------------------------------------------------------
 
 _OPENING = {'php': ('<?php', re.compile(r'<\?php(?!\w)'), re.compile(r'\s*<\?php(?!\w)')), 'go': ('package main', re.compile(r'(?m)^[ \t]*package[ \t]+\w+[ \t;]*$'), re.compile(r'(?:\s|//[^\n]*\n|/\*.*?\*/)*package[ \t]+\w+', re.S))}
@@ -489,6 +506,11 @@ def copied(lang, code):
 
 _MODULES = re.compile(r'\b(?:numpy|pandas|scipy|scikit|sklearn|machine learning|deep learning|neural net\w*|neuronale\w*|maschinelle\w* lernen|classif\w+|klassifi\w+|regression\w*|cluster\w*|random forest|decision tree|entscheidungsb\w+|'
                       r'(?:train|trainier)\w*|data ?frames?|matri(?:x|zen|ces)|ai models?|ki-?modell\w*)\b', re.I)
+
+
+def fits(hint, lang):
+    """A sentence from her own development that also helps in this language. Those that name JavaScript itself stay with JavaScript."""
+    return hint if lang == 'js' or not re.search(r'[(){}=;]|\binput\.|\bNumber\b|javascript|\brun\b', str(hint or ''), re.I) else ''
 
 
 def libraries(lang, request=''):

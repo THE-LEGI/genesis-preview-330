@@ -175,6 +175,11 @@ def grammar(lang='js'):
     return out.replace('code ::= [^`]*\n', 'code ::= ([^`] | "`" [^`] | "``" [^`])*\n') if L.ticks else out
 
 
+def tokens(lang='js'):
+    """Room for one answer. Some languages need more words for the same thing; the form ends the answer long before that."""
+    return 800 if lang == 'js' else 1200
+
+
 GRAMMAR_VERDICT = 'root ::= "Reason: " [^\\n]{1,240} "\\nAnswer: " ("A" | "B")\n'
 VERDICTS_MAX = 3
 
@@ -200,7 +205,7 @@ def verdict_parse(answer, swap=False):
 def settle(spec, results, verdicts):
     """After the referee step: tests she judged wrong take the program's output. At least one test must pass as she first wrote it, else nothing is proven.
     verdicts: {test index: 'test'|'program'}. Returns the judge result with 'corrected' (how many tests she corrected)."""
-    results = _came(spec, results); first = judge(spec, results)
+    results = came(spec, results); first = judge(spec, results)
     if not first['failures']:
         first['corrected'] = 0
         return first
@@ -217,7 +222,7 @@ def settle(spec, results, verdicts):
 
 def disputed(spec, results):
     """Indexes of her own tests that ran without an error but returned something else than she expected (at most VERDICTS_MAX)."""
-    out = []; fixed = int(spec.get('fixed') or 0); results = _came(spec, results)
+    out = []; fixed = int(spec.get('fixed') or 0); results = came(spec, results)
     for i, t in enumerate(spec.get('tests') or []):
         r = results[i] if isinstance(results, list) and i < len(results) and isinstance(results[i], list) and len(results[i]) == 3 else None
         if i >= fixed and r and r[1] == 'ok' and not _same(spec, str(r[2]), t['expect']) and str(r[2]).strip():
@@ -289,7 +294,7 @@ def program_html(spec):
             '<script>\n' + code + '\n</script></body></html>')
 
 
-def _came(spec, results):
+def came(spec, results):
     """The rows of the box. In another language the errors get short and name her own line."""
     return langs.results(spec['lang'], spec['code'], results) if spec.get('lang') else results
 
@@ -301,7 +306,7 @@ def _same(spec, got, expect):
 
 def judge(spec, results):
     """Compares what the box returned with what was expected. results: [[input, 'ok'|'error', output], …] in test order."""
-    tests = spec.get('tests') or []; results = _came(spec, results)
+    tests = spec.get('tests') or []; results = came(spec, results)
     rows = []; failures = []
     for i, t in enumerate(tests):
         r = results[i] if isinstance(results, list) and i < len(results) and isinstance(results[i], list) and len(results[i]) == 3 else None

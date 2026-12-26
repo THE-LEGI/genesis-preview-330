@@ -204,10 +204,11 @@ def own(core, lang=''):
 
 
 def find(core, request, lang='js', mine=True):
-    """The best program for a task: {'row', 'score', 'same'} or None. Programs of hers that failed more than they worked are passed over."""
+    """The best program for a task: {'row', 'score', 'same'} or None. Programs of hers that failed more than they worked are passed over.
+    lang: the language it must be in, '' for any."""
     text = ' '.join(str(request).split()); want = meaning(text); best = None
     first = re.split(r'(?<=[a-zäöüß\d][.:!?])\s', text, maxsplit=1)[0]; wants = [(want, 1.0)] + ([(meaning(first), 0.9)] if first != text else [])     # details after the first sentence make it another task, not another subject
-    for row in (own(core, lang) if mine else []) + (starter() if lang == 'js' else []):
+    for row in (own(core, lang) if mine else []) + (starter() if lang in ('js', '') else []):
         if row.get('bad', 0) > row.get('good', 1):
             continue
         for m in row['means']:
