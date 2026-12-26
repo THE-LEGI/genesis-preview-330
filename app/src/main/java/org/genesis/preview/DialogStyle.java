@@ -56,15 +56,23 @@ final class DialogStyle {
             w.getDecorView().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 private boolean placed;
                 @Override public void onViewAttachedToWindow(View v) {
+                    SHOWN.remove(dialog); SHOWN.add(dialog);
                     try { apply(dialog); } catch (RuntimeException ignored) {}
                     try { if (made != null) hold(dialog, made); } catch (RuntimeException ignored) {}
                     if (placed) return; placed = true;
                     try { if (made != null && made.still) w.setWindowAnimations(0); else Origin.grow(w, from, made != null && made.menu(), Math.round(FRAME * v.getResources().getDisplayMetrics().density)); } catch (RuntimeException ignored) {}
                 }
-                @Override public void onViewDetachedFromWindow(View v) {}
+                @Override public void onViewDetachedFromWindow(View v) { SHOWN.remove(dialog); }
             });
         } catch (RuntimeException ignored) {}
         return dialog;
+    }
+    /** Update 78: every window of this style that is on the screen, the newest last. Only used on the main thread. */
+    private static final java.util.LinkedHashSet<AlertDialog> SHOWN = new java.util.LinkedHashSet<>();
+    /** Closes them all, the newest first. Called when Gen locks: also the small windows of the browser, the gallery, the music and the games must not stay above the locked screen. */
+    static void closeOpen() {
+        java.util.List<AlertDialog> all = new java.util.ArrayList<>(SHOWN); SHOWN.clear();
+        for (int i = all.size() - 1; i >= 0; i--) try { all.get(i).dismiss(); } catch (RuntimeException ignored) {}
     }
     /** Transparent frame around the visible card, in dp. */
     private static final float FRAME = 14f;

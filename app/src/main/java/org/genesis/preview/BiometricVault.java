@@ -45,7 +45,7 @@ final class BiometricVault {
     static boolean enrolled(Context c) { return Build.VERSION.SDK_INT >= 30 && prefs(c).getString(DATA, null) != null; }
 
     static void clear(Context c) {
-        prefs(c).edit().remove(DATA).apply();
+        prefs(c).edit().remove(DATA).remove(TROUBLE).apply();
         try { KeyStore ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null); ks.deleteEntry(ALIAS); } catch (Exception ignored) {}
     }
 
@@ -89,6 +89,13 @@ final class BiometricVault {
         });
     }
 
+    private static final String TROUBLE = "trouble";
+    /** Update 78: the key store did not answer (it may be busy right after a restart). Quick unlock stays set up; only when it fails five times in a row is it turned off. */
+    private static void trouble(Activity a, Done done) {
+        int times = prefs(a).getInt(TROUBLE, 0) + 1; prefs(a).edit().putInt(TROUBLE, times).apply();
+        if (times < 5) { done.result(null, Lang.t("The phone's key storage does not answer right now. Use your passphrase; quick unlock stays set up.", "Der Schlüsselspeicher des Telefons antwortet gerade nicht. Nutze deine Passphrase; die Schnell-Entsperrung bleibt eingerichtet.")); return; }
+        clear(a); done.result(null, Lang.t("Quick unlock failed several times and was turned off. Use your passphrase and set it up again.", "Die Schnell-Entsperrung ist mehrmals fehlgeschlagen und wurde ausgeschaltet. Nutze deine Passphrase und richte sie neu ein."));
+    }
     /** Ask for fingerprint, face or PIN and return the stored passphrase. */
     static void unlock(Activity a, Done done) {
         String stored = Build.VERSION.SDK_INT >= 30 ? prefs(a).getString(DATA, null) : null;
@@ -100,22 +107,23 @@ final class BiometricVault {
             if (ivLength < 12 || ivLength > 16 || blob.length < 1 + ivLength + 16) throw new IllegalArgumentException();
             KeyStore ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null);
             SecretKey key = (SecretKey) ks.getKey(ALIAS, null);
-            if (key == null) throw new KeyPermanentlyInvalidatedException();
+            if (key == null && !ks.containsAlias(ALIAS)) throw new KeyPermanentlyInvalidatedException(); if (key == null) throw new IllegalStateException();
             cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, blob, 1, ivLength));
         } catch (KeyPermanentlyInvalidatedException e) {
             clear(a); done.result(null, Lang.t("Fingerprints or the screen lock changed, so quick unlock was turned off for safety. Unlock with your passphrase and set it up again.", "Fingerabdrücke oder Displaysperre wurden geändert, daher wurde die Schnell-Entsperrung sicherheitshalber ausgeschaltet. Mit der Passphrase entsperren und neu einrichten.")); return;
-        } catch (Exception e) {
+        } catch (IllegalArgumentException | IndexOutOfBoundsException e) {      // the stored data itself is broken
             clear(a); done.result(null, Lang.t("Quick unlock data is unreadable and was removed. Use your passphrase.", "Daten der Schnell-Entsperrung waren unlesbar und wurden entfernt. Nutze deine Passphrase.")); return;
-        }
+        } catch (Exception e) { trouble(a, done); return; }
         final byte[] data = blob; final int offset = 1 + (blob[0] & 0xff);
         prompt(a, cipher, Lang.t("Unlock GENESIS", "GENESIS entsperren"), (c, problem) -> {
             if (c == null) { done.result(null, problem); return; }
             try {
                 byte[] plain = c.doFinal(data, offset, data.length - offset);
                 String pass = new String(plain, StandardCharsets.UTF_8); Arrays.fill(plain, (byte) 0);
-                done.result(pass, null);
-            } catch (Exception e) { clear(a); done.result(null, Lang.t("Quick unlock failed and was turned off. Use your passphrase.", "Schnell-Entsperrung fehlgeschlagen und ausgeschaltet. Nutze deine Passphrase.")); }
+                prefs(a).edit().remove(TROUBLE).apply(); done.result(pass, null);
+            } catch (javax.crypto.IllegalBlockSizeException busy) { trouble(a, done); }      // the key store failed, not the data
+            catch (Exception e) { clear(a); done.result(null, Lang.t("Quick unlock failed and was turned off. Use your passphrase.", "Schnell-Entsperrung fehlgeschlagen und ausgeschaltet. Nutze deine Passphrase.")); }
         });
     }
 

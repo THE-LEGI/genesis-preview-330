@@ -21,4 +21,15 @@ ok('static synchronized SecretKey androidKey()' in java('MediaKeys'),'two thread
 # A tap leads to the right place; no other app can use these places
 PLACES=java('Places')
 ok('if (sent == null || !sent.equals(key(a))) return null;' in PLACES and 'new SecureRandom().nextBytes(b)' in PLACES and 'setAction(GO + place)' in PLACES and PLACES.count('PendingIntent.FLAG_IMMUTABLE')==2,'only an intent with the key of this installation opens a place')
+# Locking: every window goes, also the small ones and a game
+STYLE=java('DialogStyle')
+ok('SHOWN.remove(dialog); SHOWN.add(dialog);' in STYLE and 'onViewDetachedFromWindow(View v) { SHOWN.remove(dialog); }' in STYLE and 'static void closeOpen() {' in STYLE,'all windows of the shared style are known while they are on the screen')
+ok('d.show(); Viewer.track(d, true);' in java('Sandbox') and 'Viewer.track(d, false); w.loadUrl("about:blank"); w.destroy();' in java('Sandbox'),'a game is a known window too')
+QUICK=java('BiometricVault');unlock=body(QUICK,'static void unlock(Activity a, Done done) {')
+ok('} catch (Exception e) { trouble(a, done); return; }' in unlock and 'catch (javax.crypto.IllegalBlockSizeException busy) { trouble(a, done); }' in unlock and 'if (times < 5)' in QUICK and 'remove(DATA).remove(TROUBLE)' in QUICK,'a key store that does not answer once does not turn quick unlock off')
+# Nothing that is being saved is swept away; the chat model and a picture model are never loaded together
+ok("if (f.lastModified() < hourAgo) f.delete();" in body(java('MediaVault'),'void cleanup() {'),'only old part files are swept away')
+STUDIO=java('StudioService');pic=body(STUDIO,'private void picture(StudioJobs.Job j, PictureTask t, MediaVault vault)');up=body(STUDIO,'private void upscaleItem(StudioJobs.Job j, UpscaleTask t, MediaVault vault)')
+ok(pic.index('makeRoom(j);')<pic.index('ImageEngine.load(') and up.index('makeRoom(j);')<up.index('upscale(j,') and 'NativeChat.release();' in body(STUDIO,'private void makeRoom(StudioJobs.Job j)'),'the chat model leaves the memory before a picture model comes in')
+ok(pic.count('if (j.cancel.get()) throw new IOException("cancelled");')>=2 and 'if (j.cancel.get()) throw new IOException("cancelled");' in up,'Cancel while sharpening counts')
 print('PASS update78 java',n,'checks')

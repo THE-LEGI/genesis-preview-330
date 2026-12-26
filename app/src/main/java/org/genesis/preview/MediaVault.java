@@ -137,8 +137,8 @@ final class MediaVault {
 
     /** Removes interrupted writes left by a crash. */
     void cleanup() {
-        File[] files = dir().listFiles((d, n) -> n.endsWith(".part") || n.endsWith(".mpart"));
-        if (files != null) for (File f : files) f.delete();
+        File[] files = dir().listFiles((d, n) -> n.endsWith(".part") || n.endsWith(".mpart")); long hourAgo = System.currentTimeMillis() - 3600000L;
+        if (files != null) for (File f : files) if (f.lastModified() < hourAgo) f.delete();      // a younger one may belong to a creation that is being saved right now
     }
 
     private static Item item(JSONObject m) throws IOException {

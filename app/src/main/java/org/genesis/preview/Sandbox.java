@@ -67,10 +67,10 @@ final class Sandbox {
         box.addView(close, lp);
         close.setOnClickListener(v -> d.dismiss());
         d.setContentView(box); Viewer.clear(box);      // Update 71: the close key stays clear of the phone's own bars
-        d.setOnDismissListener(x -> { w.loadUrl("about:blank"); w.destroy(); });
+        d.setOnDismissListener(x -> { Viewer.track(d, false); w.loadUrl("about:blank"); w.destroy(); });
         d.setTitle(title);
         w.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
-        Origin.page(d); d.show();
+        Origin.page(d); d.show(); Viewer.track(d, true);      // Update 78: known like every other window, so it closes when Gen locks
     }
 
     interface ToolResult { void done(List<String[]> results, String problem); }
