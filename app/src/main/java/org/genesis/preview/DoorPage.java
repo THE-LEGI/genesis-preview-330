@@ -27,18 +27,18 @@ final class DoorPage extends LinearLayout {
         /** Nothing else is being done right now. */
         boolean free();
     }
-    private final Motion.Look look; private final Host h; private final FaceView face; private final TextView wrong; private final ProgressButton go; private final EditText one, two; private final String label;
+    private final Motion.Look look; private final Host h; private final FaceView face; private final TextView wrong; private final ProgressButton go; private final EditText one, two; private final String label; private final TextView about; private TextView rule; private int wide, tall; private boolean tight;
 
     /** @param locked she has a memory, it only has to be opened. @param more the phone can open it with a fingerprint, or (without a memory) copies lie on the card. */
     DoorPage(Context c, Motion.Look look, Host host, boolean locked, boolean more) {
-        super(c); this.look = look; h = host; setOrientation(VERTICAL); setGravity(Gravity.CENTER_VERTICAL); setPadding(px(8), px(16), px(8), px(24)); final Rows rows = new Rows(c, look, host::free);
+        super(c); this.look = look; h = host; setOrientation(VERTICAL); setGravity(Gravity.CENTER_VERTICAL); setPadding(px(8), px(16), px(8), px(16)); final Rows rows = new Rows(c, look, host::free);
         face = new FaceView(c, look); face.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); face.state(locked ? FaceView.RESTING : FaceView.READY); LayoutParams f = new LayoutParams(px(104), px(104)); f.gravity = Gravity.CENTER_HORIZONTAL; f.bottomMargin = px(16); addView(face, f);
         add(words(locked ? Lang.ui("Unlock your GENESIS") : Lang.t("Hello, I am Gen.", "Hallo, ich bin Gen."), Cards.TITLE, look.text, true), 0);
-        add(words(locked ? Lang.t("What I know is encrypted on this phone.", "Was ich weiß, liegt verschlüsselt auf diesem Handy.") : Lang.t("I think, learn and remember on this phone. What I know about you stays here.", "Ich denke, lerne und merke mir alles auf diesem Handy. Was ich über dich weiß, bleibt hier."), Cards.READ, look.soft, false), 6);
+        about = words(locked ? Lang.t("What I know is encrypted on this phone.", "Was ich weiß, liegt verschlüsselt auf diesem Handy.") : Lang.t("I think, learn and remember on this phone. What I know about you stays here.", "Ich denke, lerne und merke mir alles auf diesem Handy. Was ich über dich weiß, bleibt hier."), Cards.READ, look.soft, false); add(about, 6);
         if (!locked) {
             PillTabs tongue = new PillTabs(c, look, new String[]{"English", "Deutsch"}, Lang.german() ? 1 : 0, i -> h.language(i == 1 ? Lang.GERMAN : Lang.ENGLISH)); add(tongue, 16);
             if (more) before(rows, true);
-            add(words(Lang.t("Choose a passphrase with at least 12 characters. It protects my memory, and nobody can reset it. Keep it in a safe place.", "Wähle eine Passphrase mit mindestens 12 Zeichen. Sie schützt mein Gedächtnis, und niemand kann sie zurücksetzen. Bewahre sie gut auf."), Cards.DETAIL, look.soft, false), 20);
+            rule = words(Lang.t("Choose a passphrase with at least 12 characters. It protects my memory, and nobody can reset it. Keep it in a safe place.", "Wähle eine Passphrase mit mindestens 12 Zeichen. Sie schützt mein Gedächtnis, und niemand kann sie zurücksetzen. Bewahre sie gut auf."), Cards.DETAIL, look.soft, false); add(rule, 20);
         }
         label = locked ? "Unlock" : "Create new installation";
         one = field(locked ? "Owner passphrase" : "New owner passphrase", locked); two = locked ? null : field("Repeat passphrase", true);
@@ -48,6 +48,20 @@ final class DoorPage extends LinearLayout {
             LinearLayout group = group(20); if (more) group.addView(rows.tap(R.drawable.ic_fingerprint, Lang.t("Unlock with fingerprint or PIN", "Mit Fingerabdruck oder PIN entsperren"), null, h::finger));
             group.addView(rows.tap(R.drawable.ic_clock_counter_clockwise, Lang.t("Copies from before updates", "Kopien von vor den Updates"), () -> Lang.t("If my memory does not open any more", "Falls mein Gedächtnis nicht mehr aufgeht"), h::updates)); Cards.join(group); rows.refresh();
         } else if (!more) before(rows, false);
+    }
+    /** Nobody should have to look for the button. On a small screen she takes less room, so that everything down to the button stands on it; the keyboard does not count. */
+    @Override protected void onMeasure(int w, int h) {
+        if (MeasureSpec.getSize(w) != wide) { wide = MeasureSpec.getSize(w); tall = 0; } int room = MeasureSpec.getSize(h);
+        if (MeasureSpec.getMode(h) != MeasureSpec.EXACTLY && room * 4 > tall * 3) tall = room;                 // much less than before is the keyboard; with an exact height the page only gets what it asked for
+        fit(false); super.onMeasure(w, h); if (tall > 0 && needed() > tall) { fit(true); super.onMeasure(w, h); }
+    }
+    private int needed() {
+        int sum = getPaddingTop() + getPaddingBottom(), last = two == null ? getChildCount() - 1 : indexOfChild((View) go);
+        for (int i = 0; i <= last; i++) { View v = getChildAt(i); if (v.getVisibility() == GONE) continue; LayoutParams p = (LayoutParams) v.getLayoutParams(); sum += v.getMeasuredHeight() + p.topMargin + p.bottomMargin; } return sum;
+    }
+    private void fit(boolean small) {
+        if (tight == small) return; tight = small; LayoutParams f = (LayoutParams) face.getLayoutParams(); f.width = f.height = px(small ? 56 : 104); f.bottomMargin = px(small ? 6 : 16); face.setLayoutParams(f);
+        about.setVisibility(small ? GONE : VISIBLE); setPadding(px(8), px(small ? 4 : 16), px(8), px(small ? 4 : 16)); if (rule != null) ((LayoutParams) rule.getLayoutParams()).topMargin = px(small ? 10 : 20); ((LayoutParams) go.getLayoutParams()).topMargin = px(small ? 8 : 16);
     }
     /** An earlier memory of hers: from the card when copies lie there, and from a file in every case. */
     private void before(Rows rows, boolean card) {
