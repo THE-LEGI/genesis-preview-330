@@ -714,6 +714,18 @@ GERMAN={
     'I could not sum this up. Try again.':'Das konnte ich nicht zusammenfassen. Versuch es noch einmal.',
     'I found nothing in this recording that is worth remembering.':'Ich habe in dieser Aufnahme nichts gefunden, das man sich merken sollte.',
     'Ask in 2–300 characters.':'Frag mit 2–300 Zeichen.',
+    # Update 78: her team of models
+    'This is no model file.':'Das ist keine Modelldatei.',
+    'This model file has a head that cannot be right.':'Der Anfang dieser Modelldatei kann nicht stimmen. Ich benutze sie nicht.',
+    'This model file is not what its page says.':'Diese Modelldatei ist nicht das, was auf ihrer Seite steht. Ich benutze sie nicht.',
+    'The engine of this app does not know this kind of model yet.':'Diese Art von Modell kennt die Engine dieser App noch nicht.',
+    'This model comes in several parts. That does not work here.':'Dieses Modell besteht aus mehreren Teilen. Das geht hier nicht.',
+    'This model cannot hold a conversation.':'Dieses Modell kann kein Gespräch führen.',
+    'The engine of this app does not know how to talk to this model.':'Die Engine dieser App weiß nicht, wie sie mit diesem Modell reden soll.',
+    'This model does not belong to the team.':'Dieses Modell gehört nicht zum Team.',
+    'Unknown exam task.':'Diese Prüfungsaufgabe kenne ich nicht.',
+    'This opinion is not there any more.':'Diese Meinung gibt es nicht mehr.',
+    'The model gave no answer.':'Das Modell hat keine Antwort gegeben.',
 }
 
 def german(message):

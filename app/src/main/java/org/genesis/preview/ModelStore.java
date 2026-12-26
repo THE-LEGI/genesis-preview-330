@@ -7,9 +7,9 @@ import java.util.function.BooleanSupplier;
 /** Fixed private model slot, never runs imported files as executables. */
 final class ModelStore {
     static final long MAX_BYTES=3L*1024*1024*1024, RESERVE=256L*1024*1024, RAM_RESERVE=768L*1024*1024;
-    static final String CHAT="chat", EMBED="embed";
+    static final String CHAT="chat", EMBED="embed", GUEST="guest";
     static File slot(File dir){return new File(dir,"local.gguf");}
-    /** chat: the conversation model; embed: the optional semantic-memory model (Update 30). */
+    /** chat: the conversation model; embed: the optional semantic-memory model (Update 30). Guests (Update 78) are several files with a place of their own: GuestStore. */
     static File slot(File dir,String slot){
         if(CHAT.equals(slot))return slot(dir);
         if(EMBED.equals(slot))return new File(dir,"embed.gguf");
@@ -28,6 +28,18 @@ final class ModelStore {
         ByteBuffer b=ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN);
         int v=b.getInt(4);long tensors=b.getLong(8),kv=b.getLong(16);
         if((v!=2&&v!=3)||tensors<=0||tensors>200000||kv<=0||kv>200000)throw new IOException("Unsupported GGUF header.");
+    }
+    /** The same for a file. */
+    static void checkHeader(File f)throws IOException{
+        byte[] header=new byte[24];
+        try(InputStream in=new FileInputStream(f)){int pos=0;while(pos<24){int n=in.read(header,pos,24-pos);if(n<0)throw new EOFException("Incomplete model header.");pos+=n;}}
+        validateHeader(header);
+    }
+    /** SHA-256 of a whole file. */
+    static String sha256(File f,BooleanSupplier cancelled)throws IOException{
+        MessageDigest digest;try{digest=MessageDigest.getInstance("SHA-256");}catch(java.security.GeneralSecurityException e){throw new IOException("SHA-256 unavailable.");}
+        try(InputStream in=new FileInputStream(f)){byte[] buf=new byte[1<<20];int n;while((n=in.read(buf))!=-1){if(cancelled.getAsBoolean())throw new IOException("Cancelled.");digest.update(buf,0,n);}}
+        return hex(digest.digest());
     }
     static String hex(byte[] bytes){StringBuilder b=new StringBuilder();for(byte v:bytes)b.append(String.format(java.util.Locale.ROOT,"%02x",v&255));return b.toString();}
     interface Validator { void validate(File file)throws Exception; }
@@ -74,9 +86,7 @@ final class ModelStore {
         File target=slot(dir,slotName);
         if(!part.isFile()||!part.getCanonicalFile().getParentFile().equals(dir.getCanonicalFile()))throw new IOException("Download is not in the model folder.");
         if(part.length()<1024||part.length()>MAX_BYTES)throw new IOException("Model size is not supported.");
-        byte[] header=new byte[24];
-        try(InputStream in=new FileInputStream(part)){int pos=0;while(pos<24){int n=in.read(header,pos,24-pos);if(n<0)throw new EOFException("Incomplete model header.");pos+=n;}}
-        validateHeader(header);
+        checkHeader(part);
         if(target.exists()&&(!replace||!target.isFile()))throw new IOException("Existing model cannot be replaced.");
         if(cancelled.getAsBoolean())throw new IOException("Cancelled.");
         validator.validate(part);

@@ -660,6 +660,31 @@ def _numbers_same(x, y):
     return not left or len(few) == 1 and max(few[0][0]) >= 1000 and all(max(n[0]) <= 31 for n in left)        # "1990" for "3 October 1990"
 
 
+def holds(text, answer, question=''):
+    """Does a longer text say this short answer? True, False, or None when that cannot be read from it for sure."""
+    want = form(answer, question); lines = [x for x in re.split(r'(?<=[^\d][.!?])\s+(?=[^a-z])|\n+', _plain_marks(text)) if x.strip()]; near = False; other = False
+    if want['say'] and not want['numbers']:
+        said = [form(x, question)['say'] for x in lines[:2]]; said = next((x for x in said if x), '')
+        return said == want['say'] if said else None
+    for x in lines:
+        got = form(x, question); words = got['words'] + [_bare(w) for w in re.findall(r'[^\W_]+', _plain(x))]
+        other = other or bool(got['numbers'] or got['times']); some = [w for w in want['words'] if any(_word_same(w, y) for y in words)]; near = near or bool(some) and not (want['numbers'] or want['times'])
+        if want['times'] and not all(any(_time_same(p, q) for q in got['times']) for p in want['times']) or want['numbers'] and not all(any(_number_same(p, q) for q in got['numbers']) for p in want['numbers']):
+            continue
+        if (want['numbers'] or want['times']) or want['words'] and len(some) == len(want['words']):
+            return True if want['not'] == got['not'] else None
+    return None if near or (want['numbers'] or want['times']) and not other or not (want['numbers'] or want['times'] or want['words']) else False
+
+
+def _plain_marks(text):
+    return re.sub(r'[*_`#]+', '', str(text or ''))
+
+
+def kind(name):
+    """The kind of a question by its name, without making it."""
+    return KINDS[int(name[1:]) % len(KINDS)]
+
+
 def right(t, answer):
     """Is this the right answer to the question t of this file?"""
     text = str(answer or '').strip()

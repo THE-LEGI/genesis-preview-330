@@ -212,6 +212,10 @@ def _live():
     import native_live
     return native_live
 
+def _team():
+    import native_team
+    return native_team
+
 def _prompt_hint(query=""):
     fresh=''
     try:
@@ -236,7 +240,7 @@ _CONTEXT_START=None   # first turn id of the cached conversation window (see evo
 # Update 78: a prompt that plans a search, judges a page or writes a report is clean. Nothing about the owner travels with it: no
 # profile, no chat, no lessons, no notes, no earlier reports. The words such a prompt brings back are searched on the public web.
 # The app says so with the field "model_prompt". When a caller forgets it, the bridge still knows, because it handed the prompt out itself.
-_LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_heard','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth','programs')   # native_life
+_LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_heard','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth','programs','team','opinion')   # native_life
 _BOOKS=('books_folder','books_list','books_close','book_rows','book_search','book_page','book_link')   # native_books
 _LIVE=('live_ask','live_next','live_place')   # native_live
 _EARS=('ears_summary','ears_ask','ears_remember','ears_keep')   # native_ears
@@ -1048,6 +1052,7 @@ def _command(command,payload):
                 if command in ('model_info','staged_model_info'):
                     folder=(_root/'native-model').resolve()
                     slot=data.get('slot','chat')
+                    if slot=='guest' and command=='staged_model_info':return json.dumps(_team().staged(data.get('path')))   # Update 78: a guest, looked at by plain code before the engine sees it
                     if slot not in ('chat','embed'):raise ValueError('Invalid model slot.')
                     path=folder/('local.gguf' if slot=='chat' else 'embed.gguf')
                     if command=='staged_model_info':
@@ -1064,6 +1069,8 @@ def _command(command,payload):
                     pooling=meta.get('pooling_type')
                     # Chat: tested Qwen2/Qwen3 instruction models only; an embedding model is never used for chat.
                     compatible=meta.get('architecture') in ('qwen2','qwen3') and pooling is None if slot=='chat' else pooling in (1,2,3)
+                    # Update 78: another kind of model may lead only when it was a guest and the owner made this very file the leader.
+                    if slot=='chat' and command=='model_info' and not compatible and pooling is None:compatible=_team().led(_core,meta.get('architecture',''),meta.get('size_bytes',0))
                     result={'installed':True,'slot':slot,'name':meta.get('name',''),'architecture':meta.get('architecture',''),'quantization':meta.get('quantization',''),'size_bytes':meta.get('size_bytes',0),'compatible_candidate':compatible}
                     if slot=='embed':result['prefixes']=semantic.profile(meta)
                     return json.dumps(result)

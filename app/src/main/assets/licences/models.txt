@@ -8,6 +8,10 @@ Language
 Qwen3 0.6B, 1.7B and 4B, Qwen3 4B 2507 (Alibaba Cloud, file of the last one by Unsloth): Apache License 2.0
 Qwen3 Embedding 0.6B, her memory model (Alibaba Cloud): Apache License 2.0
 
+Guests, who answer when she asks them
+Granite 4.2 3B (IBM): Apache License 2.0
+Ministral 3 3B (Mistral AI): Apache License 2.0
+
 Eyes
 Qwen3-VL 2B (Alibaba Cloud): Apache License 2.0
 SmolVLM2 500M (Hugging Face): Apache License 2.0

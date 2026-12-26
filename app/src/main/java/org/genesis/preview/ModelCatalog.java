@@ -46,7 +46,15 @@ final class ModelCatalog {
             "Best quality for strong phones with plenty of RAM; slowest.", "Beste Qualität für starke Telefone mit viel RAM; am langsamsten."),
         new Entry("qwen3-embedding-0.6b-q8", ModelStore.EMBED, "Qwen3 Embedding 0.6B · Q8_0", "Qwen/Qwen3-Embedding-0.6B-GGUF", "370f27d7550e0def9b39c1f16d3fbaa13aa67728",
             "Qwen3-Embedding-0.6B-Q8_0.gguf", 639150592L, "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439", 3000, false, "Apache-2.0",
-            "Memory model: finds notes by meaning, in German and English.", "Gedächtnismodell: findet Notizen nach Bedeutung, auf Deutsch und Englisch."));
+            "Memory model: finds notes by meaning, in German and English.", "Gedächtnismodell: findet Notizen nach Bedeutung, auf Deutsch und Englisch."),
+        // Update 78: guests (GuestStore). They answer when she asks them; none of them becomes the leader without the exam and the owner's tap.
+        // Revision, size and SHA-256 were read from Hugging Face on 26 Dec 2026, and both files were loaded, checked and run with the engine of the app on a computer.
+        new Entry("granite-4.2-3b-q4km", ModelStore.GUEST, "Granite 4.2 3B · Q4_K_M", "ibm-granite/granite-4.2-3b-GGUF", "c40945d71cd90f249a56985e8155551a9188dc30",
+            "granite-4.2-3b-Q4_K_M.gguf", 2244011552L, "e0406663965846ae22a403456eb826ccce5f450840491f71952f18a7cb78e7d5", 7000, true, "Apache-2.0",
+            "By IBM.", "Von IBM."),
+        new Entry("ministral-3-3b-q4km", ModelStore.GUEST, "Ministral 3 3B · Q4_K_M", "mistralai/Ministral-3-3B-Instruct-2512-GGUF", "eb599d408350ea2bb60452cb86be7c7b2fc28227",
+            "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf", 2147023008L, "9ed150d4367e68df0ac8e1540f6ddc65b42d0ee26378329d1ecbca60f93fc5f8", 7000, false, "Apache-2.0",
+            "By Mistral AI.", "Von Mistral AI."));
 
     static List<Entry> forSlot(List<Entry> all, String slot) {
         List<Entry> out = new ArrayList<>();
@@ -61,9 +69,9 @@ final class ModelCatalog {
         return best;
     }
 
-    /** Update 78: does the chat model of this size think before it answers? A model that is not in the list decides by its own template. */
+    /** Update 78: does the chat model or guest of this size think before it answers? A model that is not in the list decides by its own template. */
     static boolean thinks(long size) {
-        for (Entry e : forSlot(ENTRIES, ModelStore.CHAT)) if (e.size == size) return e.thinking;
+        for (Entry e : ENTRIES) if (e.size == size && !e.slot.equals(ModelStore.EMBED)) return e.thinking;
         return true;
     }
 
@@ -77,7 +85,7 @@ final class ModelCatalog {
         java.util.Set<String> ids = new java.util.HashSet<>();
         for (Entry e : all) {
             if (!ids.add(e.id)) throw new IllegalStateException("Duplicate catalog id " + e.id);
-            if (!ModelStore.CHAT.equals(e.slot) && !ModelStore.EMBED.equals(e.slot)) throw new IllegalStateException("Bad slot " + e.id);
+            if (!ModelStore.CHAT.equals(e.slot) && !ModelStore.EMBED.equals(e.slot) && !ModelStore.GUEST.equals(e.slot)) throw new IllegalStateException("Bad slot " + e.id);
             if (!e.repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+") || !e.revision.matches("[0-9a-f]{40}") || !e.file.matches("[A-Za-z0-9_.-]+\\.gguf")) throw new IllegalStateException("Bad location " + e.id);
             if (!e.sha256.matches("[0-9a-f]{64}") || e.size < 1024 || e.size > ModelStore.MAX_BYTES || e.minRamMb < 1024) throw new IllegalStateException("Bad size or checksum " + e.id);
             if (!ModelDownload.allowedStart(e.url())) throw new IllegalStateException("Bad URL " + e.id);
