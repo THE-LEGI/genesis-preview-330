@@ -37,7 +37,7 @@ for owner,page in (('First-owner-4821x','I like tides, old maps and the way smal
     fixed.append(before);shutil.rmtree(d,ignore_errors=True)
 ok(fixed[0]==fixed[1],'and it is the same for every owner: nothing private can be in it')
 ok(len(fixed[0].encode())<16384,'it is short enough to be read once')
-ok('NativeChat.ask(path,modelPrompt,history,context.optString("system"),' in MAIN,'the chat hands that text to the engine unchanged')
+ok(re.search(r'NativeChat\.ask(Form)?\(path,modelPrompt,history,context\.optString\("system"\),',MAIN),'the chat hands that text to the engine unchanged')
 ok(sorted(re.findall(r'"/(start-\w+\.state)"',CPP))==sorted(re.findall(r'"(start-\w+\.state)"',STORE))==['start-both.state','start-keys.state','start-wide.state'],'the model store knows the files of every kind of memory and removes them with the model')
 
 # 3. A model that never thinks
