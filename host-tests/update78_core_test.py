@@ -249,7 +249,7 @@ def her_diary(folder):
  lines=call('diary')['lines'];ok(any('Lernziel: Wie entstehen Polarlichter' in l and 'keine lesbare Seite' in l for l in lines) and any('Lautstärke in der Nacht' in l and 'Bericht geschrieben' in l for l in lines),'the diary keeps the subject after the goal was deleted')
  with core.db() as c:raw=b''.join(bytes(r[0]) for r in (setattr(c,'row_factory',None),c.execute('SELECT body FROM own_work78'))[1])
  ok('Polarlichter'.encode() not in raw and raw.startswith(b'GE1'),'the subjects are sealed like every note')
- D.add(core,'program','Einkaufsliste','fails',rounds=3)
+ ok(call('work_done',kind='program',what='Einkaufsliste',ok=False,rounds=3).get('id') and 'error' in call('work_done',kind='shell',what='x',ok=True) and any('Programm: Einkaufsliste (3 Runden)' in l and 'noch nicht richtig' in l for l in call('diary')['lines']),'the app tells what came of a program')
  facts=call('own_work_facts')
  ok(facts['on'] and len(facts['studies'])==2 and [e['result'] for e in facts['studies']]==['nothing','report'] and facts['facts']['count']==2 and [e['what'] for e in facts['programs']]==['Einkaufsliste'] and {e['kind'] for e in facts['failures']}=={'goal','program'} and all(e['t'] for e in facts['failures']),'own_work_facts gives the real data of today, failures with their times')
  say_=lambda t:call('ask',text=t).get('answer','')
