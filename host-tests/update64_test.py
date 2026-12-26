@@ -15,6 +15,7 @@ ok('score()' not in GAME and 'Not counted' not in GAME,'the score and the clean-
 ok('final TextView tally = label(score()' in SCREEN,'the score stays on the start page')
 ok('"Clean games", "Saubere Partien"' in GUIDE and 'Take back or Hint even once' in GUIDE,'the clean-game rule is a page of the rules')
 ok('lineScroll = new HorizontalScrollView(a)' in SCREEN and 'line.setSingleLine(true)' in SCREEN and 'lineScroll.smoothScrollTo(' in SCREEN,'the moves stand in one line that is moved sideways and follows the game')
+ok('lineScroll.setHorizontalFadingEdgeEnabled(true)' in SCREEN and 'movesScroll.setVerticalFadingEdgeEnabled(true)' in SCREEN,'Update 78: soft edges show that there are more moves or words, instead of cut letters')
 ok('BackgroundColorSpan' in SCREEN and '@Override public void onClick(View v) { stopReplay(); lookBack(to); }' in SCREEN,'the move on the board is marked; after the game a tap on a move shows it')
 ok('static String face(String icon, String word) { return icon + "\\n" + word; }' in SCREEN and 'keys[i].setMaxLines(2)' in SCREEN,'buttons carry the icon above the word')
 for icon,word in (('↩️','Take back'),('💡','Hint'),('🏠','Menu'),('🔄','Rematch'),('🗃️','Last games'),('✅','Solution')):
