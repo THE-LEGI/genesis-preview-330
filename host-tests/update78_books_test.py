@@ -339,6 +339,7 @@ def chat():
     ok(call('book_answer', text='Wie geht es dir?') == {'wanted': False}, 'small talk stays with her')
     ok(call('ask', text='Suche nach dem Eiffelturm').get('needs_model') and '330 m' in call('book_answer', text='Suche nach dem Eiffelturm')['synthesis_prompt'], 'without the web "look it up" goes to the book')
     ok('error' in call('ask', text='Suche im Internet nach dem Eiffelturm') and 'error' in call('ask', text='Google den Eiffelturm'), 'who names the web hears that it is off')
+    ok('error' in call('ask', text='Suche nach dem Zwirbelmotor von Quarlingen'), 'and so does who looks for a thing that is in no book')
     r = call('book_answer', text='Wie hoch ist der Eiffelturm?')
     ok(r['wanted'] and '330 m' in r['synthesis_prompt'] and 'Wie hoch ist der Eiffelturm?' in r['synthesis_prompt'] and len(r['synthesis_prompt']) < 7000, 'the question with the parts of the book')
     ok(r['origin'] == 'GENESIS offline knowledge · Wikipedia, Stand August 2025 · 1 page · without internet', r['origin'])

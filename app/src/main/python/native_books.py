@@ -152,8 +152,8 @@ def has_books(core=None):
 
 
 def instead(core, text):
-    """Whether a book may answer "look up …" while web access is off. Who names the web wants the web."""
-    return not re.search(r'(?i)\b(?:web|internet|interent|online|netz|goog\w+|research\w*|recherch\w*)\b', str(text or '')) and has_books(core) and wanted(text)
+    """Whether a book has the answer to "look up …" while web access is off. Who names the web wants the web, and without a page she says that it is off."""
+    return not re.search(r'(?i)\b(?:web|internet|interent|online|netz|goog\w+|research\w*|recherch\w*)\b', text) and has_books(core) and (wanted(text) or bookwords.asked(text)) and bool(look_up(core, text)['rows'])
 
 
 # ---- when she looks into a book -----------------------------------------------------------------------------------------
