@@ -40,7 +40,7 @@ final class Icons {
     }
 
     /** An ImageView asks a drawing for its own size, and that is 24 dp in every file. This frame answers with the size that was asked for. */
-    private static Drawable sized(Drawable d) { int px = d.getBounds().width(); LayerDrawable l = new LayerDrawable(new Drawable[]{d}); l.setLayerSize(0, px, px); return l; }
+    static Drawable sized(Drawable d) { int px = d.getBounds().width(); LayerDrawable l = new LayerDrawable(new Drawable[]{d}); l.setLayerSize(0, px, px); return l; }
 
     /** A sign beside a word. The word says it already, so TalkBack skips the sign. */
     static ImageView view(Context c, int res, int color, float dp) {
