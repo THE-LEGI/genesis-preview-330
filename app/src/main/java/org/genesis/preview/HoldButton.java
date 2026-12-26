@@ -8,7 +8,6 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.text.TextPaint;
-import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.widget.Button;
 
@@ -86,21 +85,20 @@ final class HoldButton extends Button {
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) { super.onSizeChanged(w, h, ow, oh); fit(); }
     @Override protected void onMeasure(int w, int h) {
         super.onMeasure(w, h);
-        int need = Math.round(getPaint().measureText(getText().toString()) + (icon ? 25 * d : 0)) + getPaddingLeft() + getPaddingRight();
+        int need = (int) Math.ceil(getPaint().measureText(getText().toString()) + (icon ? 25 * d : 0)) + getPaddingLeft() + getPaddingRight();      // up: words with exactly their own room are not made smaller
         // The state tells a row of buttons that this one does not fit, so the row puts its buttons below each other.
         if (MeasureSpec.getMode(w) != MeasureSpec.EXACTLY && getMeasuredWidth() < need) setMeasuredDimension(resolveSizeAndState(need, w, 0), getMeasuredHeight());
     }
     /** Fits both labels into one line: first a little smaller, then shortened. */
     private void fit() {
         if (d == 0f || done == null || getWidth() == 0) return;
-        TextPaint p = getPaint(); float normal = getTextSize(), room = getWidth() - getPaddingLeft() - getPaddingRight() - (icon ? 25 * d : 0);
-        String a = getText().toString(); p.setTextSize(normal); float w = p.measureText(a); size = w > room ? Math.max(0.78f, room / w) * normal : normal;
-        p.setTextSize(size); shown = TextUtils.ellipsize(a, p, Math.max(room, 1), TextUtils.TruncateAt.END).toString();
-        p.setTextSize(normal); w = p.measureText(done); sizeDone = w > room ? Math.max(0.78f, room / w) * normal : normal;
-        p.setTextSize(sizeDone); shownDone = TextUtils.ellipsize(done, p, Math.max(room, 1), TextUtils.TruncateAt.END).toString(); p.setTextSize(normal);
+        TextPaint p = getPaint(); float normal = getTextSize(), room = getWidth() - getPaddingLeft() - getPaddingRight() - (icon ? 25 * d : 0); String a = getText().toString();
+        size = Motion.fit(p, a, normal, room, 0.78f * normal); shown = Motion.cut(p, a, size, room); sizeDone = Motion.fit(p, done, normal, room, 0.78f * normal); shownDone = Motion.cut(p, done, sizeDone, room);
     }
 
-    @Override protected void onDraw(Canvas c) {
+    /** Android moves the content of a button with a single line sideways; what is drawn here stays in its place. */
+    @Override protected void onDraw(Canvas c) { c.save(); c.translate(getScrollX(), getScrollY()); face(c); c.restore(); }
+    private void face(Canvas c) {
         float w = getWidth(), h = getHeight(), half = 0.75f * d, r = Math.min(round * d, h / 2 - frame), seen = isEnabled() ? 1f : 0.4f;
         box.set(frame + half, frame + half, w - frame - half, h - frame - half);
         paint.setStyle(Paint.Style.FILL); paint.setColor(MotionMath.alpha(look.dangerSoft, seen)); c.drawRoundRect(box, r, r, paint);

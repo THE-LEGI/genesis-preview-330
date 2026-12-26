@@ -90,7 +90,7 @@ final class FileList extends LinearLayout {
     private void count(boolean known) {
         String[] labels = new String[names.length]; for (int k = 0; k < names.length; k++) labels[k] = known ? names[k] + " " + files(k) : names[k];
         String now = TextUtils.join("|", labels); if (now.equals(counted)) return; counted = now;
-        tabs = CreateStudio.fit(new PillTabs(a, look, labels, kind, k -> { chosen = true; go(k); })); choices.removeAllViews(); choices.addView(tabs, new FrameLayout.LayoutParams(-1, -2));
+        tabs = new PillTabs(a, look, labels, kind, k -> { chosen = true; go(k); }); choices.removeAllViews(); choices.addView(tabs, new FrameLayout.LayoutParams(-1, -2));
     }
     /** Every kind keeps the place it was scrolled to. */
     private void go(int k) {

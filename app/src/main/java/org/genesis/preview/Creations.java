@@ -59,7 +59,7 @@ final class Creations extends LinearLayout {
         search = new SearchExpand(a, look, Lang.t("Search your creations", "Deine Werke durchsuchen"), Gravity.END, q -> { query = q.toLowerCase(Locale.ROOT); chosen(); });
         search.setVisibility(GONE); search.field.setOnKeyListener((v, code, e) -> { if (code != KeyEvent.KEYCODE_BACK || !search.isOpen()) return false; if (e.getAction() == KeyEvent.ACTION_UP) search.open(false); return true; });
         head.addView(search, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL)); LayoutParams hp = new LayoutParams(-1, -2); hp.topMargin = h.dp(12); addView(head, hp);
-        PillTabs kinds = CreateStudio.fit(new PillTabs(a, look, new String[] {Lang.t("All", "Alle"), Lang.t("Pictures", "Bilder"), Lang.t("Documents", "Dokumente"), Lang.t("Games", "Spiele"), "Videos", Lang.t("Tools", "Werkzeuge")}, 0, i -> { kind = KINDS[i]; chosen(); }));
+        PillTabs kinds = new PillTabs(a, look, new String[] {Lang.t("All", "Alle"), Lang.t("Pictures", "Bilder"), Lang.t("Documents", "Dokumente"), Lang.t("Games", "Spiele"), "Videos", Lang.t("Tools", "Werkzeuge")}, 0, i -> { kind = KINDS[i]; chosen(); });
         kinds.setContentDescription(Lang.t("Filter gallery", "Galerie filtern")); LayoutParams kp = new LayoutParams(-1, -2); kp.setMargins(0, h.dp(4), 0, h.dp(8)); addView(kinds, kp);
         says = h.label("", 13); says.setTextColor(h.secondary()); says.setVisibility(GONE); addView(says);
         grid = new GridLayout(a); grid.setColumnCount(COLUMNS); addView(grid, new LayoutParams(-1, -2));

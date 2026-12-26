@@ -7,6 +7,8 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.os.Build;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.view.Choreographer;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
@@ -70,6 +72,11 @@ final class Motion {
     static void toggleTick(View v, boolean on) { feel(v, on ? HapticFeedbackConstants.TOGGLE_ON : HapticFeedbackConstants.TOGGLE_OFF); }
     static void stepTick(View v) { feel(v, HapticFeedbackConstants.SEGMENT_TICK); }
     private static void feel(View v, int what) { if (!quiet && Build.VERSION.SDK_INT >= 34) try { v.performHapticFeedback(what); } catch (RuntimeException ignored) {} }
+
+    /** The size in which words fit into one line, never below {@code least} (see {@link MotionMath#fit}). The paint keeps its own size. */
+    static float fit(TextPaint p, String words, float normal, float room, float least) { float size = MotionMath.fit(s -> { p.setTextSize(s); return p.measureText(words); }, normal, room, least); p.setTextSize(normal); return size; }
+    /** The words as they are drawn in this size: only what does not fit even then ends in "…". The paint keeps its own size. */
+    static String cut(TextPaint p, String words, float size, float room) { float before = p.getTextSize(); p.setTextSize(size); String s = TextUtils.ellipsize(words, p, Math.max(1f, room), TextUtils.TruncateAt.END).toString(); p.setTextSize(before); return s; }
 
     static Paint paint() { return new Paint(Paint.ANTI_ALIAS_FLAG); }
     static Paint stroke(float width) { Paint p = paint(); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(width); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); return p; }
