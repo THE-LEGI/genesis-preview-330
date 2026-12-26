@@ -48,12 +48,12 @@ public final class ChatFormatTest {
    {"$\\text{Länge}\\times\\text{Breite}$","Länge×Breite"},{"$v = \\frac{\\text{m}}{\\text{s}}$","v = m/s"},{"$20\\,\\text{cm}^3$","20 cm³"}};
   for(String[] c:math)ok(ChatFormat.plainMath(c[0]).equals(c[1]),c[0]+" -> "+ChatFormat.plainMath(c[0]));
   // Interface language
-  Lang.set(Lang.SYSTEM,"de");ok(Lang.ui("How can I help?").equals("Wie kann ich helfen?")&&Lang.ui("Lock").equals("Sperren"),"German labels on German phones");
+  Lang.set(Lang.GERMAN);ok(Lang.ui("How can I help?").equals("Wie kann ich helfen?")&&Lang.ui("Lock").equals("Sperren"),"German labels when German is chosen");
   ok(Lang.ui("Some chat text").equals("Some chat text"),"unknown text unchanged");
   CharSequence[] items=Lang.ui(new CharSequence[]{"Memory & history","Lock"});ok(items[0].equals("Erinnerungen & Verlauf")&&items[1].equals("Sperren"),"menu items translated");
-  Lang.set(Lang.SYSTEM,"en");ok(Lang.ui("How can I help?").equals("How can I help?")&&Lang.ui("Lock & turn protection on").equals("Lock & turn protection on"),"English phones keep the English texts (emulator checks)");
-  Lang.set(Lang.GERMAN,"en");ok(Lang.ui("Password protection").equals("Passwortschutz"),"German chosen in settings");
-  Lang.set(Lang.ENGLISH,"de");ok(Lang.ui("Password protection").equals("Password protection"),"English chosen in settings");
+  Lang.set("system");ok(Lang.ui("How can I help?").equals("How can I help?")&&Lang.ui("Lock & turn protection on").equals("Lock & turn protection on"),"English without a choice, also after the old setting like the phone (emulator checks)");
+  Lang.set(Lang.GERMAN);ok(Lang.ui("Password protection").equals("Passwortschutz"),"German chosen in settings");
+  Lang.set(Lang.ENGLISH);ok(Lang.ui("Password protection").equals("Password protection"),"English chosen in settings");
   for(Map.Entry<String,String> e:UiGerman.TEXT.entrySet())if(e.getValue().isEmpty()||e.getKey().isEmpty())throw new AssertionError("empty translation "+e.getKey());
   ok(UiGerman.TEXT.size()>=140,"German dictionary size ("+UiGerman.TEXT.size()+")");
   try{

@@ -754,7 +754,7 @@ def show(core, model='', german=False):
         if F is Programs and s['solved']:
             lines.append(('%d von %d Übungsaufgaben gelöst.' if german else '%d of %d practice tasks solved.') % (len(s['solved']), len(tasks.practice())))
         kept = [{'text': change_words(F, x['change'], german), 'wins': x['wins'], 'losses': x['losses'], 't': x['t']} for x in f['kept'][::-1]]
-        exams = [{'text': exam_words(F, e, german), 'now': e['now'], 'n': e['n'], 'word': e['word'], 't': e['t']} for e in f['exams'][::-1][:12]]
+        exams = [{'text': exam_words(F, e, german), 'now': e['now'], 'start': e['now'] if e['word'] == 'first' else e['start'], 'n': e['n'], 'word': e['word'], 't': e['t']} for e in f['exams'][::-1][:12]]
         out.append({'key': key, 'name': F.name[k][:1].upper() + F.name[k][1:], 'version': f['v'], 'now': now, 'lines': lines, 'kept': kept, 'exams': exams, 'changed': bool(f['now']), 'tested': sum(a + b for a, b in f['types'].values())})
     return {'on': s['on'], 'stop': ('Mein Test hat einen Fehler, ich habe ihn angehalten.' if german else 'My test has a fault, I stopped it.') if s['stop'] else '', 'families': out}
 

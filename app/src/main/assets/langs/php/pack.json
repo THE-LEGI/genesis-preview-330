@@ -1,0 +1,41 @@
+{
+ "id": "php",
+ "name": "PHP",
+ "engine": "PHP 8.5.2, php-wasm",
+ "about": {
+  "en": "For websites and what works behind them.",
+  "de": "Für Webseiten und das, was dahinter arbeitet."
+ },
+ "licence": "Apache-2.0 · PHP: PHP License 3.01",
+ "home": "https://github.com/seanmorris/php-wasm",
+ "webview": 130,
+ "csp": "default-src 'none'; script-src https://pack.invalid 'wasm-unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",
+ "limit_ms": 10000,
+ "memory_mb": 682,
+ "compile": "^Parse error:",
+ "example": {
+  "input": "apple 3\npear 5\n\napple 4\n",
+  "code": "<?php\n$totals = [];\n$numbers = [];\nwhile (($line = fgets(STDIN)) !== false) {\n    $parts = preg_split('/\\s+/', trim($line));\n    if (count($parts) < 2) {\n        continue;\n    }\n    $name = $parts[0];\n    $amount = (int)$parts[1];\n    $totals[$name] = ($totals[$name] ?? 0) + $amount;\n    $numbers[] = $amount;\n}\nksort($totals);\nforeach ($totals as $name => $total) {\n    echo \"$name $total\\n\";\n}\n$sum = array_sum($numbers);\nprintf(\"total %d, average %.2f\\n\", $sum, $sum / count($numbers));\n",
+  "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
+ },
+ "downloads": [
+  {
+   "url": "https://registry.npmjs.org/php-cli-wasm/-/php-cli-wasm-0.2.0.tgz",
+   "size": 23356763,
+   "sha256": "3f6306545606069be2f29228f0149cc45b48ad797827912c1b935da15e4651e8",
+   "files": [
+    [16323875, "8c346e79b215230b32d0ca61d4d1c2c22aaf8509f6a05ac5fd24b815a1889ed7", "pack/cli/6ce77ff02d12be692055d11c8e45c6824b41877d.wasm", "package/6ce77ff02d12be692055d11c8e45c6824b41877d.wasm"],
+    [919709, "c08d241488e2fc029cd92a364b00dc78fd29c28b057169b39f88699af0392961", "pack/cli/php8.5-cli-web.mjs", "package/php8.5-cli-web.mjs"]
+   ]
+  },
+  {
+   "url": "https://registry.npmjs.org/php-wasm-mbstring/-/php-wasm-mbstring-0.2.0.tgz",
+   "size": 4045220,
+   "sha256": "79a63ab0c8f1e4a418197df802b667d64a0f5149e8ced37eb6e3f04cb5e04145",
+   "files": [
+    [733835, "872c0b9e84748d4fe18967717c06ffbe1c994b382a570b1dfa44fb888c8cf924", "pack/mbstring/libonig.so", "package/libonig.so"],
+    [1416834, "74e5ad615c1e4067b388405b4446880b087d7b52b08526c6509b89c6455d38d3", "pack/mbstring/php8.5-mbstring.so", "package/php8.5-mbstring.so"]
+   ]
+  }
+ ]
+}

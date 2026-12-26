@@ -35,6 +35,7 @@ import native_feedback as feedback
 import native_lessons as lessons
 import native_screen as screen
 import native_record as record
+import native_langs as langs
 _cloud_mode=None
 _cloud_history=[]
 _cloud_last={}
@@ -225,7 +226,7 @@ _CONTEXT_START=None   # first turn id of the cached conversation window (see evo
 # Update 78: a prompt that plans a search, judges a page or writes a report is clean. Nothing about the owner travels with it: no
 # profile, no chat, no lessons, no notes, no earlier reports. The words such a prompt brings back are searched on the public web.
 # The app says so with the field "model_prompt". When a caller forgets it, the bridge still knows, because it handed the prompt out itself.
-_LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth')   # native_life
+_LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth','programs')   # native_life
 _TOOL_KEYS=('"prompt": ','"synthesis_prompt": ')   # how a prompt for the model looks in an answer of this bridge
 _CHAT_COMMANDS=('ask','voice_ask','local_only_ask','free_auto_chat','workspace_chat','workspace_auto_chat')   # a message of the owner begins
 _FRESH_COMMANDS=('record_chat','new_chat','conversation_open','create','restore','unlock','resume','lock','suspend','pre_update_restore')   # nothing is waiting any more
@@ -473,6 +474,9 @@ def _native_history(limit=24,full=False):
             if mode=='chat' and not problem:problem=evolution.math_claim_problem(a) or reasoning.question_problem(q,a)
             items.append({'id':ident,'question':q[:2000],'answer':a if full else a[:6000],'origin':str(provenance)[:200],'created':t,'excerpt':len(q)>2000 or len(a)>6000,'finish':finish,'incomplete':finish!='eos','reason':_FINISH_REASONS[finish],'problem':problem})
             if not q.strip():items[-1]['wrote_first']=conversations.WROTE_FIRST      # Update 78: she wrote without being asked
+            if '```' in a and ('llama.cpp' in provenance or provenance.startswith(('Online','OpenAI'))):      # Update 78: a program she only wrote never ran here, and the answer says so
+                line=langs.unrun(a,native_english.language()=='de')
+                if line:items[-1]['unrun']=line
     try:
         rated=feedback.ratings(_core,[t['id'] for t in items])
         for t in items:
@@ -1111,23 +1115,30 @@ def _command(command,payload):
                     # Update 77: her programming workshop. Only prompts are built and text is checked here; the code runs in the sealed box of the app, never in this process.
                     w=importlib.import_module('native_workshop');op=data.get('op');kind=data.get('kind');lang='de' if data.get('language')=='de' else 'en'
                     if kind not in ('program','app'):raise ValueError('Unknown creation.')
-                    own=w.examples(data.get('examples')) if kind=='program' else []
+                    own=(w.proven(data.get('fixed')) or w.examples(data.get('examples'))) if kind=='program' else []
                     spec=data.get('spec') if isinstance(data.get('spec'),dict) else None
                     page=data.get('html') if isinstance(data.get('html'),str) and len(data.get('html'))<=40000 else ''
                     if spec is not None and (not isinstance(spec.get('code'),str) or len(spec['code'])>12000 or not isinstance(spec.get('tests'),list)):raise ValueError('The tool has no usable code.')
+                    # The language of the program: the one the app names, else the one of the program that is there, else JavaScript. JavaScript answers stay exactly as they were.
+                    speech=langs.checked(data.get('lang') or (spec or {}).get('lang')) if kind=='program' else 'js';also={} if speech=='js' else {'lang':speech}
+                    known=importlib.import_module('native_making').guide(_core,data.get('request'),speech) if also and op in ('start','repair') else None
                     if op=='start':
-                        return json.dumps({'prompt':w.program_prompt(data.get('request'),own,lang) if kind=='program' else w.app_prompt(data.get('request'),lang),'grammar':w.GRAMMAR_PROGRAM if kind=='program' else '','tokens':800 if kind=='program' else 2048,'seconds':900,'rounds':w.ROUNDS,'examples':len(own)})
+                        note=langs.instead(data.get('request'),lang=='de') if kind=='program' and not also else ''
+                        return json.dumps({**({'note':note} if note else {}),'prompt':w.program_prompt(data.get('request'),own,lang,known,lang=speech) if kind=='program' else w.app_prompt(data.get('request'),lang),'grammar':w.grammar(speech) if kind=='program' else '','tokens':w.tokens(speech) if kind=='program' else 2048,'seconds':900,'rounds':w.ROUNDS,'examples':len(own),**also})
                     if op=='change':
                         if kind=='program':
                             if spec is None:raise ValueError('The tool has no usable code.')
-                            return json.dumps({'prompt':w.program_change_prompt(spec,data.get('wish'),lang),'grammar':w.GRAMMAR_PROGRAM,'tokens':800,'seconds':900,'rounds':w.ROUNDS})
+                            # "The same in Python": the app goes on as with a new program, with this request, this language and these tests.
+                            way=importlib.import_module('native_making').translation(str(data.get('request') or data.get('wish') or ''),spec,data.get('wish'))
+                            if way:return json.dumps({'prompt':w.program_prompt(way['request'],way['tests'],lang,way['known'],lang=way['lang']),'grammar':w.grammar(way['lang']),'tokens':w.tokens(way['lang']),'seconds':900,'rounds':w.ROUNDS,'lang':way['lang'],'request':way['request'],'fixed':way['tests']})
+                            return json.dumps({'prompt':w.program_change_prompt(spec,data.get('wish'),lang),'grammar':w.grammar(speech),'tokens':w.tokens(speech),'seconds':900,'rounds':w.ROUNDS,**also})
                         return json.dumps({'prompt':w.app_change_prompt(page,data.get('wish'),lang),'tokens':2048,'seconds':900,'rounds':w.ROUNDS})
                     if op=='build':
                         draft=data.get('draft')
                         if not isinstance(draft,str) or len(draft)>200000:raise ValueError('The draft is empty or too long.')
                         try:
                             if kind=='program':
-                                made=w.program_parse(draft,own,spec);return json.dumps({'ok':True,'spec':made,'html':w.program_html(made),'title':made['name']})
+                                made=w.program_parse(draft,own,spec if langs.checked((spec or {}).get('lang'))==speech else None,speech);return json.dumps({'ok':True,'spec':made,'html':'' if also else w.program_html(made),'title':made['name'],**also})
                             made=w.app_parse(draft,str(data.get('request') or ''));return json.dumps({'ok':True,'html':made['html'],'title':made['title']})
                         except ValueError as e:
                             return json.dumps({'ok':False,'problem':str(e)[:300]})
@@ -1154,11 +1165,16 @@ def _command(command,payload):
                         problem=str(data.get('problem') or '')
                         if kind=='program':
                             fails=[f for f in (data.get('failures') or []) if isinstance(f,dict) and all(isinstance(f.get(k),str) for k in ('input','expect','got'))] if isinstance(data.get('failures'),list) else []
-                            return json.dumps({'prompt':w.program_repair_prompt(data.get('request'),spec,fails,problem,own,lang,bool(data.get('again'))),'grammar':w.GRAMMAR_PROGRAM,'tokens':800,'seconds':900})
+                            return json.dumps({'prompt':w.program_repair_prompt(data.get('request'),spec,fails,problem,own,lang,bool(data.get('again')),known,lang=speech),'grammar':w.grammar(speech),'tokens':w.tokens(speech),'seconds':900,**also})
                         errs=[str(e) for e in data.get('errors')] if isinstance(data.get('errors'),list) else []
                         return json.dumps({'prompt':w.app_repair_prompt(data.get('request'),page,errs,problem,lang),'tokens':2048,'seconds':900})
                     if op=='source':
                         return json.dumps({'text':w.app_source(page)})
+                    raise ValueError('Unknown step.')
+                if command=='langs':
+                    # Update 78: which programming language does a request name, and is there a program in an answer that never ran here?
+                    if data.get('op')=='unrun':return json.dumps({'text':langs.unrun(data.get('answer'),data.get('language')=='de')})
+                    if data.get('op')=='named':return json.dumps({'lang':langs.wanted(data.get('text')),'named':langs.named(data.get('text'))})
                     raise ValueError('Unknown step.')
                 if command=='creation_build':
                     # The model's draft becomes a file here; Java stores it encrypted. Drafts are data, never instructions.

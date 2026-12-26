@@ -175,8 +175,8 @@ public class GenerationPolicyTest {
         check(VoicePolicy.microphone(false,false,false,true).equals("whisper")&&VoicePolicy.microphone(false,false,true,false).equals("none"),"Whisper only when online mode is ready");
         check(!VoicePolicy.voiceAllowed(true,false,"de","de")&&VoicePolicy.voiceAllowed(true,true,false,"de","de")&&!VoicePolicy.voiceAllowed(true,true,true,"de","de")&&!VoicePolicy.voiceAllowed(false,true,false,"en","de"),"online voices only with the owner's choice and never when not installed");
         check(VoicePolicy.languageError(12)&&VoicePolicy.languageError(13)&&!VoicePolicy.languageError(7)&&!VoicePolicy.languageError(9),"only language errors trigger the speech-service fallback");
-        check(Lang.resolve("system","de")&&Lang.resolve("system","fr")&&!Lang.resolve("system","en")&&Lang.resolve("de","en")&&!Lang.resolve("en","de")&&Lang.resolve(null,null),"German first; English on English phones or by choice");
-        Lang.set("en","de");check(Lang.t("Yes","Ja").equals("Yes")&&Lang.code().equals("en"),"English option");Lang.set("system","de");check(Lang.t("Yes","Ja").equals("Ja")&&Lang.code().equals("de"),"German default");
+        check(!Lang.german(),"English before anything is chosen");Lang.set("de");for(String odd:new String[]{"system","en","fr","",null}){Lang.set("de");Lang.set(odd);check(!Lang.german(),"English unless German is chosen: "+odd);}
+        check(Lang.t("Yes","Ja").equals("Yes")&&Lang.code().equals("en"),"English from the start");Lang.set("de");check(Lang.t("Yes","Ja").equals("Ja")&&Lang.code().equals("de"),"German when chosen");Lang.set("en");check(Lang.t("Yes","Ja").equals("Yes"),"back to English");
         check(VoicePolicy.language("Wie geht es dir heute?","en").equals("de")&&VoicePolicy.language("How are you today?","de").equals("en"),"speaking language chosen per message");
         System.out.println(n+" generation policy checks passed");
     }

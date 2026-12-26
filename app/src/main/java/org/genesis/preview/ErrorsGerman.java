@@ -259,6 +259,7 @@ final class ErrorsGerman {
         m.put("Notification not found.", "Benachrichtigung nicht gefunden.");
         m.put("Confirm a new chat.", "Bestätige den neuen Chat.");
         m.put("The draft is empty or too long.", "Der Entwurf ist leer oder zu lang.");
+        m.put("Please write every example with both sides: input => result.", "Bitte schreib jedes Beispiel mit beiden Seiten: Eingabe => Ergebnis.");
         m.put("Unknown creation.", "Unbekannte Erstellung.");
         m.put("Confirm deleting the conversation.", "Bestätige das Löschen der Unterhaltung.");
         m.put("Unrecognized online model.", "Unbekanntes Online-Modell.");
@@ -374,6 +375,7 @@ final class ErrorsGerman {
         m.put("Unknown command.", "Unbekannter Befehl.");
         m.put("Confirm deleting this.", "Bestätige bitte, dass das gelöscht werden soll.");
         m.put("Unknown task.", "Diese Aufgabe kenne ich nicht.");
+        m.put("Unknown program.", "Dieses Programm gibt es nicht mehr.");
         m.put("Unknown learning goal.", "Unbekanntes Lernziel.");
         m.put("Unknown step.", "Unbekannter Schritt.");
         m.put("Invalid text.", "Ungültiger Text.");
@@ -638,5 +640,7 @@ final class ErrorsGerman {
         m.put("Saved NEXUS configuration could not be decrypted. Reconnect.", "Die gespeicherten NEXUS-Einstellungen lassen sich nicht öffnen. Verbinde neu.");
         m.put("There is no job open.", "Es ist kein Auftrag offen.");
         m.put("There is nothing to change.", "Es gibt nichts zu ändern.");
+        m.put("I found no code block. The code must stand between ``` and ```.", "Ich habe keinen Code gefunden. Der Code muss zwischen ``` und ``` stehen.");
+        m.put("The answer repeats the example instead of solving the task.", "Die Antwort wiederholt das Beispiel, statt die Aufgabe zu lösen.");
     }
 }
