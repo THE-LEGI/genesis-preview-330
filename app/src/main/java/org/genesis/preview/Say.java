@@ -72,7 +72,7 @@ final class Say {
         JSONObject waiting = head.ask("work_messages", new JSONObject()); if (waiting.has("error")) return;
         p.edit().remove("say_waits").apply();
         JSONArray all = waiting.optJSONArray("messages"); List<JSONObject> some = new ArrayList<>();
-        for (int i = 0; all != null && i < all.length(); i++) if (all.optJSONObject(i) != null) some.add(all.optJSONObject(i));
+        for (int i = 0; all != null && i < all.length(); i++) { JSONObject m = all.optJSONObject(i); if (m != null && !"shown".equals(m.optString("state"))) some.add(m); }      // her head also names those the owner has seen but not opened
         if (some.isEmpty()) return;
         show(c, some, false);
         for (JSONObject m : some) head.ask("work_told", new JSONObject().put("id", m.optString("id")).put("how", "shown"));

@@ -18,6 +18,8 @@ interface Hands {
     /** What the model wrote. finish: how it ended (eos, length, timeout …). sure: see NativeChat.sureness, or null. */
     final class Answer { String text = "", finish = ""; long millis; int tokens; float[] sure; }
 
+    /** The name of the chat model that is or would be used, the same as in the chat; empty without one. What she learns about herself is kept per model. */
+    default String model() { return ""; }
     /** Which kinds of steps are possible right now: {"ask":…,"web":…,"run":…}. */
     JSONObject can();
     /** One answer of the local model. step: prompt, system, history (question, answer, …, the oldest first), grammar, tokens, seconds, temperature, seed, think. */

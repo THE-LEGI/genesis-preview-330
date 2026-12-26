@@ -29,9 +29,8 @@ import org.json.JSONObject;
 
 /**
  * Update 78: a sealed page without a window, in which she tries out her own programs while Gen is closed. It is sealed like
- * the pages of Sandbox: JavaScript only, no network, no files, no storage, no permissions, no way into Gen. One addition: the
- * web's direct phone-to-phone connections (WebRTC) pass neither the page's own rules nor the request filter, so they are taken
- * out before the first line of a program runs.
+ * the pages of Sandbox: JavaScript only, no network, no files, no storage, no permissions, no way into Gen. The guard below
+ * closes what neither the page's own rules nor the request filter can stop.
  *
  * Every call blocks the thread of her loop and ends soon after stop(). A program that hangs loses its page, not her run.
  */
@@ -39,8 +38,41 @@ final class QuietBox {
     /** In the background Android often gives only the small cores, so a page may take longer than in front of the owner. */
     private static final long LOAD_MS = 20_000L, CALL_MS = 8_000L, LOOK_MS = 1_200L;
     private static final int TEXT = 4000, FAULTS = 8, FAULT = 300;
-    /** Stands before the first script of the page and adds no line, so that the line numbers in her error messages stay right. */
-    static final String GUARD = "<script>['RTCPeerConnection','webkitRTCPeerConnection','WebTransport'].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined})}catch(e){}})</script>";
+    /**
+     * Stands before everything else in the page and adds no line, so that the line numbers in her error messages stay right. The
+     * page's own rules (CSP) and the request filter stop every ordinary request. Three things pass both: direct connections
+     * between phones (WebRTC), loading in advance, and looking up a name. A real browser shows that this guard closes them, also
+     * for a page that fights it, and that games, tools and apps behave the same with it.
+     */
+    static final String GUARD = "<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\"><meta http-equiv=\"Content-Security-Policy\" content=\"require-trusted-types-for 'script'; trusted-types default\"><script>"
+        + "(function(w,d){"
+        + "var O=Object,call=Reflect.apply,s=''.constructor.prototype,low=s.toLowerCase,cut=s.slice,last=s.lastIndexOf,swap=s.replace,R=RegExp.prototype,test=R.test,plain=w.decodeURIComponent,read=JSON.parse,E=Element.prototype,no=O.create(null),rooms=[d];"   // the tools it needs, taken before a page could change them
+        + "function put(o,k,v){try{O.defineProperty(o,k,{value:v,writable:true,configurable:true})}catch(e){}}"   // may be changed as before: a program can have a variable called open; what was there before is out of reach
+        + "function fix(r,f){put(r,Symbol.replace,R[Symbol.replace]);put(r,'exec',R.exec);put(r,'flags',f);put(r,'global',f==='gi');put(r,'unicode',false);return r}"
+        + "var tag=fix(/<(\\/?(?:[^\\s<>\\/:]*:)?)(?=i?frame|object|embed|fencedframe|portal|applet|link)/gi,'gi'),entity=fix(/<!(?=entity)/gi,'gi'),shadow=fix(/shadowrootmode/gi,'gi'),note=fix(/\\/\\/|\\/\\*|<!--|-->/,''),pre=fix(/^pre/,''),kinds=fix(/^(?:image\\/(?!svg)|audio\\/|video\\/|text\\/(?:plain|csv)$|application\\/(?:json|pdf|zip)$)/,'');"
+        + "['iframe','frame','frameset','object','embed','fencedframe','portal','applet','link'].forEach(function(n){no[n]=1});"
+        + "['RTCPeerConnection','webkitRTCPeerConnection','WebTransport'].forEach(function(n){put(w,n,undefined)});"   // no direct connections
+        + "['HTMLIFrameElement','HTMLFrameElement','HTMLFrameSetElement','HTMLObjectElement','HTMLEmbedElement','HTMLFencedFrameElement','HTMLLinkElement','XSLTProcessor'].forEach(function(n){if(w[n])put(w,n,function(){throw new TypeError('Illegal constructor')})});"
+        + "put(w,'open',function(){return null});"   // no second window, no frame: each one would bring a fresh engine with everything that was taken out here
+        + "function bad(n){n=call(low,n,[]);return no[call(cut,n,[call(last,n,[':'])+1])]}"
+        + "function hook(o,k,i){var f=o[k];put(o,k,function(){var a=arguments;if(a.length>i&&a[i]!==null){var n=''+a[i];a[i]=bad(n)?'x-none':n}return call(f,this,a)})}"
+        + "hook(Document.prototype,'createElement',0);hook(Document.prototype,'createElementNS',1);hook(DOMImplementation.prototype,'createDocument',1);"
+        + "function ahead(c){try{var o=read(c),k;for(k in o)if(call(test,pre,[k]))return true}catch(e){}return false}"
+        + "if(w.trustedTypes)trustedTypes.createPolicy('default',{"   // every text that becomes a page or a script passes here, whatever the page calls
+        + "createHTML:function(h,t,k){h=call(swap,call(swap,call(swap,h,[tag,'<$1x-']),[entity,'<!x']),[shadow,'data-x']);if(k==='Document write'||k==='Document writeln'){var a=call(last,h,['<']);if(a>call(last,h,['>']))h=call(cut,h,[0,a])}return h},"
+        + "createScript:function(c,t,k){if(call(cut,''+k,[0,8])!=='Location')return ahead(c)?'0':c;try{return call(test,note,[c])||call(test,note,[plain(c)])?null:c+';void 0'}catch(e){return null}},"
+        + "createScriptURL:function(u){return u}});"
+        + "function part(o,k){return O.getOwnPropertyDescriptor(o,k).get}"   // a page cannot replace itself by one it has made in memory
+        + "var type=part(Blob.prototype,'type'),size=part(Blob.prototype,'size'),slice=Blob.prototype.slice,url=URL.createObjectURL;"
+        + "put(URL,'createObjectURL',function(b){try{if(!call(test,kinds,[call(type,b,[])]))b=call(slice,b,[0,call(size,b,[]),'application/octet-stream'])}catch(e){}return call(url,URL,[b])});"
+        + "var gone=E.remove,name=part(E,'localName'),find=[Document.prototype.querySelectorAll,DocumentFragment.prototype.querySelectorAll],halt=Event.prototype.stopImmediatePropagation,all='iframe,frame,frameset,object,embed,fencedframe,link,script[type=\"speculationrules\" i]';"   // what stood in the text of the page itself goes before the next script runs
+        + "function sweep(){for(var r=0;r<rooms.length;r++)for(var l=call(find[r?1:0],rooms[r],[all]),i=0;i<l.length;i++)call(gone,l[i],[])}"
+        + "var watch=new MutationObserver(sweep),see=watch.observe,all2={childList:true,subtree:true},room=E.attachShadow;"
+        + "function look(r){call(see,watch,[r,all2])}look(d);"
+        + "put(E,'attachShadow',function(){var r=call(room,this,arguments);rooms[rooms.length]=r;look(r);return r});"
+        + "['load','DOMNodeInserted'].forEach(function(t){d.addEventListener(t,function(e){var x=e.target;try{if(bad(call(name,x,[]))){call(halt,e,[]);call(gone,x,[])}}catch(z){}},true)});"
+        + "})(window,document)"
+        + "</script>";
 
     /** A page without a window gets no pictures to draw, so a game would stand still in the test and hide its faults. Its clock gives the beat instead. */
     private static final String STEADY = "<script>window.requestAnimationFrame=function(f){return setTimeout(function(){f(performance.now())},16)};window.cancelAnimationFrame=function(n){clearTimeout(n)}</script>";
@@ -122,7 +154,7 @@ final class QuietBox {
                     w = sealed(c, this);
                     // A page without a window has no size. The one of the phone is what her programs are made for.
                     DisplayMetrics m = c.getResources().getDisplayMetrics(); w.layout(0, 0, Math.max(1, m.widthPixels), Math.max(1, m.heightPixels));
-                    w.loadDataWithBaseURL(null, first(html, GUARD + STEADY), "text/html", "utf-8", null);
+                    w.loadDataWithBaseURL(null, first(plain(html), GUARD + STEADY), "text/html", "utf-8", null);
                 } catch (RuntimeException | LinkageError e) { DiagLog.add("own", "no page engine: " + e.getClass().getSimpleName()); synchronized (bell) { broken = true; bell.notifyAll(); } }
             });
         }
@@ -158,7 +190,9 @@ final class QuietBox {
     static void endEngine(WebView w) { try { if (Build.VERSION.SDK_INT >= 29 && w.getWebViewRenderProcess() != null) w.getWebViewRenderProcess().terminate(); } catch (RuntimeException ignored) {} }
 
     /** Puts the guard before everything a page could run, without a new line. */
-    static String guarded(String html) { return first(html, GUARD); }
+    static String guarded(String html) { return first(plain(html), GUARD); }
+    /** Two things act while the text is still being read, before any script could stop them: a hidden part of the page with its own frames, and links that open connections. */
+    private static String plain(String html) { return html.replaceAll("(?i)shadowrootmode", "data-x").replaceAll("(?i)<link(?=[\\s/>])", "<x-link"); }
     /**
      * Puts a script at the very beginning, where no page can hide it in a comment or a text. Only the type of the document stands
      * before it, because a page without one is laid out in the old way; a page with one keeps that too.

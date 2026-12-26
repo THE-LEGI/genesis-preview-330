@@ -6,6 +6,7 @@ import android.os.SystemClock;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
@@ -39,7 +40,7 @@ class QuietHands implements Hands {
     private volatile boolean owner;             // the owner waits for this step
     private String cut = "";                    // guarded by step: why the watcher ended the model
     private AtomicBoolean reading;              // guarded by step: true ends the pages that are being read
-    private String checked = ""; private boolean usable;
+    private String checked = "", called = ""; private boolean usable;
 
     QuietHands(Context context) { c = context.getApplicationContext(); box = new QuietBox(c); }
 
@@ -49,26 +50,27 @@ class QuietHands implements Hands {
         box.stop();
     }
     @Override public JSONObject can() {
-        try { return new JSONObject().put("ask", model() != null).put("web", SelfWork.web(c)).put("run", android.os.Build.VERSION.SDK_INT < 26 || android.webkit.WebView.getCurrentWebViewPackage() != null); }
+        try { return new JSONObject().put("ask", file() != null).put("web", SelfWork.web(c)).put("run", android.os.Build.VERSION.SDK_INT < 26 || android.webkit.WebView.getCurrentWebViewPackage() != null); }
         catch (JSONException e) { return new JSONObject(); }
     }
 
     // ---- the model ----
 
+    @Override public String model() { return file() == null ? "" : called; }
     /** The installed model, or null. Her head is asked once per file, not before every step. */
-    private File model() {
+    private File file() {
         if (!NativeChat.AVAILABLE) return null;
         File file = ModelStore.slot(new File(new File(c.getFilesDir(), "genesis-preview"), "native-model")); if (!file.isFile()) return null;
         String mark = file.length() + ":" + file.lastModified();
         if (!mark.equals(checked)) try {
             JSONObject m = head.ask("model_info", new JSONObject());
-            usable = !m.has("error") && m.optBoolean("installed") && m.optBoolean("compatible_candidate"); checked = mark;
+            usable = !m.has("error") && m.optBoolean("installed") && m.optBoolean("compatible_candidate"); called = m.optString("name"); if (called.isEmpty()) called = file.getName(); checked = mark;
         } catch (Exception e) { return null; }
         return usable ? file : null;
     }
 
     @Override public Answer ask(JSONObject s) throws Failed {
-        File file = model(); if (file == null) throw new Failed("no_model", "no usable model is installed");
+        File file = file(); if (file == null) throw new Failed("no_model", "no usable model is installed");
         String path = file.getAbsolutePath(); WorkRules.Now now = SelfWork.now(c); boolean quiet = now.screenOn && !owner;
         boolean gentle = quiet || now.heat >= WorkRules.WARM || SelfWork.gentle(c), warm = NativeChat.cached(path);
         if (warm && loadedGently && !gentle) { NativeChat.release(); warm = false; now = SelfWork.now(c); }       // the phone is free now: the fast way is worth loading it again
@@ -101,10 +103,15 @@ class QuietHands implements Hands {
         }
     }
 
-    /** What was said before, in whole pairs of question and answer. The oldest ones go first when it gets too long. */
+    /**
+     * What was said before, in whole pairs of question and answer. The oldest ones go first when it gets too long. A list that
+     * names who speaks (user, text, assistant, text …) is understood too.
+     */
     static String[] history(JSONArray a, boolean tight) {
-        int n = a == null ? 0 : a.length() / 2 * 2, from = Math.max(0, n - 32); String[] h = new String[n - from];
-        for (int i = from; i < n; i++) h[i - from] = a.optString(i);
+        List<String> all = new ArrayList<>(); int size = a == null ? 0 : a.length(); boolean named = size > 1;
+        for (int i = 0; i < size; i += 2) named &= "user".equals(a.optString(i)) || "assistant".equals(a.optString(i));
+        for (int i = named ? 1 : 0; i < size; i += named ? 2 : 1) if (!named || "user".equals(a.optString(i - 1)) == (all.size() % 2 == 0)) all.add(a.optString(i));
+        int n = all.size() / 2 * 2; String[] h = all.subList(Math.max(0, n - 32), n).toArray(new String[0]);
         return GenerationPolicy.trimBytes(h, GenerationPolicy.historyBudget("adaptive", false, false, tight));
     }
 

@@ -317,6 +317,10 @@ final class SelfWork {
 
     static final int OFF = 0, WAITS = 1, WORKS = 2;
     static int state(Context c) { return !on(c) ? OFF : running() ? WORKS : WAITS; }
+    private static volatile String what = "";
+    /** What she is working on, in the owner's words. Only for the window of Gen: it can hold content, so it never goes into a notice, the tile, the widget or a file. */
+    static String what() { return what; }
+    static void doing(String now) { what = now == null ? "" : now; }
     /** What she does right now, without content. */
     static void show(String now) { line = now == null ? "" : now; }
     static String line() { String l = line; return l.isEmpty() ? Lang.t("I am looking for my next step…", "Ich suche meinen nächsten Schritt …") : l; }

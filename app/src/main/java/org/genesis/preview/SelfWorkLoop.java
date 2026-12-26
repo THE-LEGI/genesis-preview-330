@@ -105,7 +105,7 @@ final class SelfWorkLoop {
                     if (!inbox.isEmpty()) continue;
                     settled(); why = Why.IDLE; wish = next.optLong("wait_ms", 30 * WorkRules.MINUTE); detail = next.optString("reason"); break;
                 }
-                events.line(next.optString("line"));
+                SelfWork.doing(next.optString("what")); events.line(next.optString("line"));
                 JSONObject result = step(next); String failed = result.optString("failed");
                 steps++;
                 JSONObject told = head.ask("work_result", result);
@@ -121,7 +121,7 @@ final class SelfWorkLoop {
         } catch (Exception | LinkageError e) {
             why = stop ? Why.STOPPED : Why.ERROR; detail = e.getClass().getSimpleName();
         } finally { synchronized (this) { runs = false; notifyAll(); } }
-        events.line("");
+        SelfWork.doing(""); events.line("");
         return WorkRules.pause(why, heat, wish);
     }
 
@@ -157,7 +157,7 @@ final class SelfWorkLoop {
 
     private JSONObject request(long deadline, String[] mail) throws JSONException {
         WorkRules.Now n = last;
-        JSONObject r = new JSONObject().put("can", hands.can()).put("open", hands.windowOpen()).put("left_ms", Math.max(0, deadline - SystemClock.elapsedRealtime()))
+        JSONObject r = new JSONObject().put("can", hands.can()).put("model", hands.model()).put("open", hands.windowOpen()).put("left_ms", Math.max(0, deadline - SystemClock.elapsedRealtime()))
             .put("battery", n.battery).put("plugged", n.plugged).put("screen_on", n.screenOn).put("free_mb", n.freeMb);
         if (!Float.isNaN(n.celsius)) r.put("celsius", Math.round(n.celsius * 10) / 10.0);
         if (mail != null) r.put("message", new JSONObject().put("id", mail[0]).put("text", mail[1]));
@@ -166,7 +166,7 @@ final class SelfWorkLoop {
 
     /** Does one step. Whatever happens, there is a result her head can save. */
     private JSONObject step(JSONObject next) throws JSONException {
-        JSONObject r = new JSONObject().put("id", next.optString("id"));
+        JSONObject r = new JSONObject().put("id", next.optString("id")).put("model", hands.model());
         synchronized (this) {
             if (stop || answering == 0 && !inbox.isEmpty()) return r.put("failed", "stopped").put("detail", "");      // stopped, or the owner wrote just now
             hands.ready(answering > 0); inStep = true;
