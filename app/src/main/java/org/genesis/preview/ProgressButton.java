@@ -21,7 +21,7 @@ final class ProgressButton extends Button {
     private final MotionMath.Morph move = new MotionMath.Morph();
     private final Motion.Loop loop = new Motion.Loop(this, this::advance);
     private final Paint paint = Motion.paint(); private final RectF box = new RectF(); private final Path clip = new Path();
-    private final Motion.Look look; private final float d; private final boolean full; private String shown = "", note = "", percent = ""; private int percentOf = -1; private float size; private OnClickListener go;
+    private final Motion.Look look; private final float d; private final boolean full; private String shown = "", note = "", percent = ""; private int percentOf = -1; private float size; private OnClickListener go; private boolean over;
 
     /** @param full true when the button takes the whole width, false for a button as wide as its words */
     ProgressButton(Context c, Motion.Look look, String label, boolean full) {
@@ -35,19 +35,24 @@ final class ProgressButton extends Button {
     boolean running() { return move.state == MotionMath.Morph.RUNNING; }
 
     private boolean advance(float s) { boolean more = move.step(s); return more && (isShown() || move.state != MotionMath.Morph.RUNNING); }
-    private void roll() { if (Motion.off(getContext())) { for (int i = 0; i < 400 && move.step(1 / 60f) && !move.endless; i++) { } invalidate(); } else loop.start(); }
+    /** With the phone's animations turned off every change jumps to its end; only the light of an unknown size keeps running, because it says that work goes on. */
+    private void roll() {
+        if (!Motion.off(getContext())) { loop.start(); return; }
+        if (!loop.running()) for (int i = 0; i < 90 && move.step(1 / 60f); i++) { }
+        if (move.endless && running()) loop.start(); else invalidate();
+    }
 
     /** The button turns into a bar. */
-    void start() { if (running()) return; note = ""; percentOf = -1; move.start(); roll(); }
+    void start() { over = false; if (running()) return; note = ""; percentOf = -1; move.start(); roll(); }
     /** @param part 0..1, or below 0 while nobody knows how much there is */
-    void progress(float part) { if (!running()) start(); move.progress(part); roll(); }
+    void progress(float part) { if (over) return; if (!running()) start(); move.progress(part); roll(); }   // a late number after the end changes nothing
     /** A short line under the bar instead of the percent, for example "12 of 40 MB". */
     void note(String text) { note = text == null ? "" : text; invalidate(); }
     /** Done: fills up, then grows back into a button with this label and this action. */
-    void finish(String label, OnClickListener next) { setText(label); go = next; move.finish(); roll(); announceForAccessibility(label); }
+    void finish(String label, OnClickListener next) { over = true; setText(label); go = next; move.finish(); roll(); announceForAccessibility(label); }
     /** Stopped or failed: back to a button at once. */
-    void back(String label) { if (label != null) setText(label); move.cancel(); roll(); }
-    void reset(String label, OnClickListener next) { setText(label); go = next; move.reset(); invalidate(); }
+    void back(String label) { over = true; if (label != null) setText(label); move.cancel(); roll(); }
+    void reset(String label, OnClickListener next) { over = false; setText(label); go = next; move.reset(); invalidate(); }
 
     @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (move.moving()) roll(); }
     @Override protected void onDetachedFromWindow() { loop.stop(); super.onDetachedFromWindow(); }

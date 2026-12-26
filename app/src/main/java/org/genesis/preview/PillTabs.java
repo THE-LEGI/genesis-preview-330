@@ -46,7 +46,7 @@ final class PillTabs extends LinearLayout {
     PillTabs repeat(boolean on) { repeat = on; return this; }
     int selected() { return at; }
 
-    private void tapped(int index) { if (index == at && !repeat) return; select(index); if (pick != null) pick.pick(index); }
+    private void tapped(int index) { if (index == at && !repeat) return; if (index != at) Motion.stepTick(this); select(index); if (pick != null) pick.pick(index); }
     /** Moves the pill without telling anybody. */
     void select(int index) {
         if (index < 0 || index >= getChildCount()) return;

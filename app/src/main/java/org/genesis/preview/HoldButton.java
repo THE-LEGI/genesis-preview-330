@@ -16,7 +16,7 @@ import android.widget.Button;
  * Update 78, animation 2: a button for everything that cannot be undone. Nothing happens on a tap. While it is held,
  * red runs across it; only when it is full does it act. Letting go early runs the red back.
  * The time is counted by the frame clock itself, never by an animator, so a phone with animations turned off still
- * needs the full hold. With TalkBack or a keyboard a normal click is used instead (see {@link #plain}).
+ * needs the full hold. A click from TalkBack or a keyboard asks a plain question first (see {@link #plain} and {@link #asked}).
  */
 @SuppressLint("ViewConstructor")
 final class HoldButton extends Button {
@@ -25,7 +25,7 @@ final class HoldButton extends Button {
     private final Motion.Loop loop = new Motion.Loop(this, this::advance);
     private final Paint paint = Motion.paint(), line; private final RectF box = new RectF(); private final Path path = new Path(), shape = new Path();
     private final Motion.Look look; private final float d; private final String done; private final Done action; private Done plain;
-    private String shown = "", shownDone = ""; private float size, sizeDone, frame, round = 12f; private boolean icon = true, ticked = true, calm;
+    private String shown = "", shownDone = ""; private float size, sizeDone, frame, round = 12f; private boolean icon = true, ticked = true, calm, asked;
 
     /** @param label  what holding does, for example "Hold to delete"
      *  @param done   what stands there afterwards, for example "Deleted"
@@ -37,8 +37,10 @@ final class HoldButton extends Button {
         setMinHeight(Math.round(48 * d)); setMinimumHeight(Math.round(48 * d)); setMinWidth(0); setMinimumWidth(0); setPadding(Math.round(18 * d), 0, Math.round(18 * d), 0);
         setText(label); setWillNotDraw(false);
     }
-    /** What a normal click does (TalkBack, keyboard, switch control). Without it the click acts at once, because such a click is never an accident of the finger. */
+    /** What a normal click does instead (TalkBack, keyboard, switch control). Without it such a click asks "Do you really want this?". */
     HoldButton plain(Done plain) { this.plain = plain; return this; }
+    /** The button stands in a window that already asks the question, so a click from TalkBack or a keyboard acts at once. */
+    HoldButton asked() { asked = true; return this; }
     HoldButton icon(boolean on) { icon = on; fit(); return this; }
     /** Without the tick: for actions that still have to be checked, for example with a passphrase. */
     HoldButton tick(boolean on) { ticked = on; return this; }
@@ -72,9 +74,12 @@ final class HoldButton extends Button {
     @Override public boolean performClick() {
         super.performClick();
         if (!isEnabled() || move.done) return true;
-        if (plain != null) { plain.run(); return true; }
-        move.fill = 1f; move.done = true; if (action != null) action.run(); announce(); invalidate(); return true;
+        if (plain != null) plain.run();
+        else if (asked) act();
+        else DialogStyle.builder(getContext()).tap().setTitle(getText()).setMessage(Lang.t("Do you really want this?", "Willst du das wirklich?")).setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).setPositiveButton(Lang.t("Yes", "Ja"), (d, w) -> act()).show();
+        return true;
     }
+    private void act() { if (move.done) return; move.fill = 1f; move.done = true; if (action != null) action.run(); announce(); invalidate(); }
     @Override protected void onDetachedFromWindow() { loop.stop(); if (move.holding) move.reset(); super.onDetachedFromWindow(); }
 
     @Override protected void onTextChanged(CharSequence t, int a, int b, int c) { super.onTextChanged(t, a, b, c); fit(); }

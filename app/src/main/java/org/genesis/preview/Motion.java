@@ -66,6 +66,11 @@ final class Motion {
     /** A short tick under the finger when something was confirmed. The phone's own touch-feedback setting decides. */
     static void confirmTick(View v) { if (!quiet) try { v.performHapticFeedback(Build.VERSION.SDK_INT >= 30 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.LONG_PRESS); } catch (RuntimeException ignored) {} }
 
+    /** The light ticks Android 14 knows for a switch and for a step to the next choice. Older phones stay silent instead of buzzing. */
+    static void toggleTick(View v, boolean on) { feel(v, on ? HapticFeedbackConstants.TOGGLE_ON : HapticFeedbackConstants.TOGGLE_OFF); }
+    static void stepTick(View v) { feel(v, HapticFeedbackConstants.SEGMENT_TICK); }
+    private static void feel(View v, int what) { if (!quiet && Build.VERSION.SDK_INT >= 34) try { v.performHapticFeedback(what); } catch (RuntimeException ignored) {} }
+
     static Paint paint() { return new Paint(Paint.ANTI_ALIAS_FLAG); }
     static Paint stroke(float width) { Paint p = paint(); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(width); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); return p; }
 

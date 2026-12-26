@@ -67,7 +67,7 @@ final class SearchExpand extends FrameLayout {
     }
     private boolean advance(float s) { boolean more = move.step(s); settle(); return more; }
     private void settle() { float w = getWidth(); if (w > 0) field.setTranslationX(left(w, Math.min(w, MotionMath.mix(SIZE * d, w, Math.max(0f, move.open.at))))); field.setAlpha(move.hint); if (!open && move.hint <= 0f && field.getVisibility() == VISIBLE) field.setVisibility(INVISIBLE); }
-    @Override protected void onDetachedFromWindow() { loop.stop(); move.jump(open); settle(); super.onDetachedFromWindow(); }
+    @Override protected void onDetachedFromWindow() { removeCallbacks(tell); loop.stop(); move.jump(open); settle(); super.onDetachedFromWindow(); }
 
     private float left(float w, float wide) { float free = w - wide; return side == Gravity.START ? 0f : side == Gravity.END ? free : free / 2f; }
     @SuppressLint("ClickableViewAccessibility")
