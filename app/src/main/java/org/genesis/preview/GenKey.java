@@ -34,6 +34,8 @@ final class GenKey extends TextView {
         if (getContentDescription() == null && !rest.isEmpty()) setContentDescription(rest);
         super.setText(alone ? "" : rest, type); room(); invalidate();
     }
+    /** Update 78: Android hands a key its own text once more when it becomes a single line. The symbol has left that text by then, so the sign is kept here. Before this the keys of the gallery were empty circles. */
+    @Override public void setSingleLine(boolean one) { int s = sign; boolean a = alone; super.setSingleLine(one); sign = s; alone = a; }
     /** Keeps room on the left for the sign when a word follows. */
     private void room() { if (sign > 0 && !alone) setCompoundDrawablePadding(0); }
     private float size() { return Math.min(getHeight() * 0.42f, getResources().getDisplayMetrics().density * 22f); }
