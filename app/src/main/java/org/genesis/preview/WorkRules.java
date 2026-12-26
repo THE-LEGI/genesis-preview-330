@@ -89,10 +89,16 @@ final class WorkRules {
             case WARM: return heat >= TOO_HOT ? HOUR : heat == HOT ? 15 * MINUTE : 10 * MINUTE;
             case TIME: case NONE: return heat >= WARM ? pause(Why.WARM, heat, 0) : 0;
             case IDLE: return Math.max(MINUTE, Math.min(6 * HOUR, wish));
-            case MEMORY: case BUSY: case STOPPED: return 15 * MINUTE;
-            case ERROR: case OPEN: return 30 * MINUTE;
+            case MEMORY: case BUSY: case STOPPED: case OPEN: return 15 * MINUTE;
+            case ERROR: return 30 * MINUTE;
             default: return HOUR;
         }
+    }
+
+    /** The next run is planned already. True: it keeps its time, because it waits for its turn. False: it waited for the phone or for the owner, and that is over. */
+    static boolean keepsTime(Why now, Why plannedFor) {
+        if (now != Why.NONE) return true;
+        switch (plannedFor) { case NONE: case TIME: case IDLE: case STOPPED: case ERROR: return true; default: return false; }
     }
 
     /**

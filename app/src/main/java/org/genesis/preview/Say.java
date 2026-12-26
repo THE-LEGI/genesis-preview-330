@@ -227,7 +227,7 @@ final class Say {
     }
     /** The owner tapped the notice; the window of Gen calls this with the number from the intent. */
     static void opened(Context c, String id) { note(c, id, "opened"); }
-    /** Gen is open: her messages stand in the chat now, so the notice and the waiting ones are over. */
+    /** The window of Gen calls this when it has put her messages into the chat: the notice and the waiting ones are over. */
     static void seen(Context c) {
         SelfWork.prefs(c).edit().remove("say_waits").remove("say_since").apply();
         try { NotificationManager nm = c.getSystemService(NotificationManager.class); if (nm != null) nm.cancel(NOTICE); JobScheduler js = c.getSystemService(JobScheduler.class); if (js != null) js.cancel(JOB); } catch (RuntimeException ignored) {}

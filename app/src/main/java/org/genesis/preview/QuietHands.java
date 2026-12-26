@@ -18,6 +18,7 @@ import org.json.JSONObject;
  * because the engine itself says nothing while it loads or reads.
  *
  * While the owner uses the phone she is quiet: two threads that always give way to other apps, and weights that stay in the file.
+ * Only when the owner wrote to her and waits for the reply, she is as fast as in the chat.
  */
 class QuietHands implements Hands {
     private static final long WEB_MS = 5 * WorkRules.MINUTE, LAST_PAGE_MS = 20_000L;
@@ -35,13 +36,14 @@ class QuietHands implements Hands {
     private final QuietBox box;
     private final Object step = new Object();
     private boolean stopped, modelRuns;         // guarded by step
+    private volatile boolean owner;             // the owner waits for this step
     private String cut = "";                    // guarded by step: why the watcher ended the model
     private AtomicBoolean reading;              // guarded by step: true ends the pages that are being read
     private String checked = ""; private boolean usable;
 
     QuietHands(Context context) { c = context.getApplicationContext(); box = new QuietBox(c); }
 
-    @Override public void ready() { synchronized (step) { stopped = false; cut = ""; } box.ready(); }
+    @Override public void ready(boolean forOwner) { synchronized (step) { stopped = false; cut = ""; } owner = forOwner; box.ready(); }
     @Override public void stop() {
         synchronized (step) { stopped = true; if (modelRuns) NativeChat.cancel(); if (reading != null) reading.set(true); step.notifyAll(); }
         box.stop();
@@ -67,25 +69,27 @@ class QuietHands implements Hands {
 
     @Override public Answer ask(JSONObject s) throws Failed {
         File file = model(); if (file == null) throw new Failed("no_model", "no usable model is installed");
-        String path = file.getAbsolutePath(); WorkRules.Now now = SelfWork.now(c);
-        boolean gentle = now.screenOn || now.heat >= WorkRules.WARM || SelfWork.gentle(c), warm = NativeChat.cached(path);
+        String path = file.getAbsolutePath(); WorkRules.Now now = SelfWork.now(c); boolean quiet = now.screenOn && !owner;
+        boolean gentle = quiet || now.heat >= WorkRules.WARM || SelfWork.gentle(c), warm = NativeChat.cached(path);
         if (warm && loadedGently && !gentle) { NativeChat.release(); warm = false; now = SelfWork.now(c); }       // the phone is free now: the fast way is worth loading it again
         if (now.memoryShort || !warm && !WorkRules.roomFor(file.length() / MB, now.freeMb, now.screenOn)) { NativeChat.release(); throw new Failed("memory", now.freeMb + " MB free"); }
-        boolean tight = now.freeMb < 768; int[] threads = GenerationPolicy.threads(SelfWork.allowedCores(), now.screenOn, now.heat >= WorkRules.WARM, tight);
+        boolean tight = now.freeMb < 768; int[] threads = GenerationPolicy.threads(SelfWork.allowedCores(), quiet, now.heat >= WorkRules.WARM, tight);
         GenerationPolicy policy = GenerationPolicy.work(s.optInt("tokens", 400), s.optInt("seconds", 300), (float) s.optDouble("temperature", 0.6), s.optInt("think", 0));
-        int kv = GenerationPolicy.kvBudgetMb(now.freeMb * MB, file.length(), warm, tight);
+        int kv = GenerationPolicy.kvBudgetMb(now.freeMb * MB, file.length(), warm, tight); String[] before = history(s.optJSONArray("history"), tight);
         if (!warm) loadedGently = gentle;
         final int[] last = {3, 0}; long start = SystemClock.elapsedRealtime(); Thread watcher = new Thread(this::watch, "genesis-watch");
         synchronized (step) {
             if (stopped) throw new Failed("stopped", "");
             NativeChat.resetCancel(); modelRuns = true;                                  // from here on stop() and the watcher end the model
         }
-        String mine = name(); int polite = now.screenOn ? POLITE : 0; pace(mine, polite); worker = mine; manner = polite;
+        String mine = name(); int polite = quiet ? POLITE : 0; pace(mine, polite); worker = mine; manner = polite;
         watcher.start();
         try {
             NativeChat.next(s.optInt("seed", 0), gentle);
-            String raw = NativeChat.askForm(path, s.optString("prompt"), s.optString("system", NativeChat.DEFAULT_SYSTEM), threads[0], threads[1], policy, kv, s.optString("grammar"),
-                (bytes, stage, tokens, millis, reused, cached) -> { if (stage >= 2) { last[0] = stage; last[1] = tokens; } });
+            NativeChat.Progress note = (bytes, stage, tokens, millis, reused, cached) -> { if (stage >= 2) { last[0] = stage; last[1] = tokens; } };
+            String prompt = s.optString("prompt"), system = s.optString("system", NativeChat.DEFAULT_SYSTEM);
+            String raw = before.length == 0 ? NativeChat.askForm(path, prompt, system, threads[0], threads[1], policy, kv, s.optString("grammar"), note)
+                : NativeChat.ask(path, prompt, before, system, threads[0], threads[1], policy, kv, note);
             Answer a = new Answer(); a.text = Reasoning.answer(raw).trim(); a.finish = last[0] >= 3 ? GenerationPolicy.finish(last[0]) : ""; a.tokens = last[1];
             a.millis = SystemClock.elapsedRealtime() - start; a.sure = NativeChat.sureness();
             return a;
@@ -97,6 +101,13 @@ class QuietHands implements Hands {
             synchronized (step) { modelRuns = false; NativeChat.resetCancel(); step.notifyAll(); }
             if (manner != 0) pace(mine, 0);
         }
+    }
+
+    /** What was said before, in whole pairs of question and answer. The oldest ones go first when it gets too long. */
+    static String[] history(JSONArray a, boolean tight) {
+        int n = a == null ? 0 : a.length() / 2 * 2, from = Math.max(0, n - 32); String[] h = new String[n - from];
+        for (int i = from; i < n; i++) h[i - from] = a.optString(i);
+        return GenerationPolicy.trimBytes(h, GenerationPolicy.historyBudget("adaptive", false, false, tight));
     }
 
     private volatile String worker = ""; private volatile int manner;
@@ -114,7 +125,7 @@ class QuietHands implements Hands {
                 if (!modelRuns) return;
                 if (!why.isEmpty() && cut.isEmpty()) { cut = why; NativeChat.cancel(); }
                 // The owner took the phone in the middle of a step: she gives way at once and does not lose what she has written.
-                int polite = now.screenOn ? POLITE : 0; if (polite != manner) { manner = polite; pace(worker, polite); }
+                int polite = now.screenOn && !owner ? POLITE : 0; if (polite != manner) { manner = polite; pace(worker, polite); }
             }
         }
     }

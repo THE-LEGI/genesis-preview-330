@@ -144,12 +144,15 @@ final class QuietBox {
         void close(boolean hung) {
             main.post(() -> {
                 if (w == null) return;
-                try { if (hung && Build.VERSION.SDK_INT >= 29 && w.getWebViewRenderProcess() != null) w.getWebViewRenderProcess().terminate(); } catch (RuntimeException ignored) {}
+                if (hung) endEngine(w);
                 try { w.destroy(); } catch (RuntimeException ignored) {}
                 w = null;
             });
         }
     }
+
+    /** Ends the engine behind a page whose script runs without end. Closing the page alone does not stop such a script, and all pages of the app can share one engine. */
+    static void endEngine(WebView w) { try { if (Build.VERSION.SDK_INT >= 29 && w.getWebViewRenderProcess() != null) w.getWebViewRenderProcess().terminate(); } catch (RuntimeException ignored) {} }
 
     /** Puts the guard before everything a page could run, without a new line. */
     static String guarded(String html) {

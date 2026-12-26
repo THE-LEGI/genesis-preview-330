@@ -20,7 +20,7 @@ interface Hands {
 
     /** Which kinds of steps are possible right now: {"ask":…,"web":…,"run":…}. */
     JSONObject can();
-    /** One answer of the local model. step: prompt, system, grammar, tokens, seconds, temperature, seed, think. */
+    /** One answer of the local model. step: prompt, system, history (question, answer, …, the oldest first), grammar, tokens, seconds, temperature, seed, think. */
     Answer ask(JSONObject step) throws Failed;
     /** Searches and reads public pages as text: [{title, url, text, query}, …]. */
     JSONArray web(List<String> queries, int perQuery) throws Failed;
@@ -28,8 +28,8 @@ interface Hands {
     JSONArray run(String html, List<String> inputs) throws Failed;
     /** Opens an app of hers once in a sealed page and returns the faults it showed. */
     JSONArray open(String html) throws Failed;
-    /** Called right before each step: an earlier stop() no longer counts. */
-    void ready();
+    /** Called right before each step: an earlier stop() no longer counts. owner: the owner waits for this one, so it may be as fast as in the chat. */
+    void ready(boolean owner);
     /** Ends the running step soon; it then throws Failed("stopped"). Called from other threads and must not block. */
     void stop();
     /** True when these hands belong to the open window of Gen, false in the background. */

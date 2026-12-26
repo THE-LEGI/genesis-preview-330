@@ -50,7 +50,7 @@ final class SelfWorkLoop {
     private final ConcurrentLinkedQueue<String[]> inbox = new ConcurrentLinkedQueue<>();
     /** The owner waits for a reply: until it came the battery and the switch for her own work do not end the run. */
     private volatile int answering;
-    private boolean inStep;                     // guarded by this
+    private boolean inStep, runs;               // guarded by this
     private long warmSince;
     /** She gave the owner a reply in this run, so another message may follow soon. */
     volatile boolean replied;
@@ -72,6 +72,14 @@ final class SelfWorkLoop {
     /** Ends the run: the current word is the last one, the step is handed back as "stopped" and comes again later. */
     synchronized void stop() { stop = true; hands.stop(); }
     boolean stopped() { return stop; }
+    /**
+     * Ends the run and returns when nothing of hers is running any more, normally after the current word. For the open window:
+     * the engine has one Stop for everyone, so an answer for the owner may only begin after her own step has really ended.
+     */
+    void stopAndWait(long ms) {
+        stop(); long end = SystemClock.elapsedRealtime() + ms;
+        synchronized (this) { while (runs) { long left = end - SystemClock.elapsedRealtime(); if (left <= 0) return; try { wait(left); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; } } }
+    }
     /** The owner answered in a notice. That is the next thing she does; a step of her own makes room at once and comes again later. */
     synchronized void message(String id, String text) { inbox.add(new String[]{id == null ? "" : id, text == null ? "" : text}); if (inStep && answering == 0) hands.stop(); }
     /** An answer of the owner that her head has not seen yet. */
@@ -84,7 +92,7 @@ final class SelfWorkLoop {
      * the next look; why() says the reason. When it returns, nothing of hers is running any more.
      */
     long run(long deadline) {
-        int faults = 0;
+        int faults = 0; synchronized (this) { runs = true; }
         try {
             while ((why = check(deadline)) == Why.NONE) {
                 if (!hands.windowOpen()) Say.flush(c, head);                     // what waited for the morning or for the end of a call
@@ -92,6 +100,7 @@ final class SelfWorkLoop {
                 JSONObject next = head.ask("work_next", request(deadline, mail));
                 if (next.has("error")) { why = Why.ERROR; detail = "her head answered with an error"; break; }
                 if (mail != null) { inbox.poll(); answering = ANSWER_STEPS; }
+                take(next, next.optString("id"));                                // small things her head finished by itself, also a reply that needs no model
                 if ("idle".equals(next.optString("op"))) {
                     if (!inbox.isEmpty()) continue;
                     answering = 0; why = Why.IDLE; wish = next.optLong("wait_ms", 30 * WorkRules.MINUTE); detail = next.optString("reason"); break;
@@ -111,7 +120,7 @@ final class SelfWorkLoop {
             if (why != Why.OPEN && why != Why.ERROR) keepMail();
         } catch (Exception | LinkageError e) {
             why = stop ? Why.STOPPED : Why.ERROR; detail = e.getClass().getSimpleName();
-        }
+        } finally { synchronized (this) { runs = false; notifyAll(); } }
         events.line("");
         return WorkRules.pause(why, heat, wish);
     }
@@ -120,7 +129,7 @@ final class SelfWorkLoop {
     private void keepMail() throws Exception {
         for (String[] mail; (mail = inbox.peek()) != null; ) {
             JSONObject next = head.ask("work_next", request(0, mail)); if (next.has("error")) return;
-            inbox.poll(); answering = 1;
+            inbox.poll(); answering = 1; take(next, next.optString("id"));
             if (!"idle".equals(next.optString("op"))) head.ask("work_result", new JSONObject().put("id", next.optString("id")).put("failed", "stopped").put("detail", ""));
         }
     }
@@ -157,7 +166,7 @@ final class SelfWorkLoop {
         JSONObject r = new JSONObject().put("id", next.optString("id"));
         synchronized (this) {
             if (stop || answering == 0 && !inbox.isEmpty()) return r.put("failed", "stopped").put("detail", "");      // stopped, or the owner wrote just now
-            hands.ready(); inStep = true;
+            hands.ready(answering > 0); inStep = true;
         }
         try {
             switch (next.optString("op")) {
@@ -178,7 +187,7 @@ final class SelfWorkLoop {
         } finally { synchronized (this) { inStep = false; } }
     }
 
-    /** What came out of a step: things to keep, lines for the diary, words for the owner. One of them that fails never takes the others with it. */
+    /** What came out of a step, or what her head finished without one: things to keep, lines for the diary, words for the owner. One of them that fails never takes the others with it. */
     private void take(JSONObject told, String step) throws Exception {
         JSONArray all = told.optJSONArray("events");
         for (int i = 0; all != null && i < all.length(); i++) {

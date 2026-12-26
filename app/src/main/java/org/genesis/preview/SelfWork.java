@@ -96,7 +96,7 @@ final class SelfWork {
     /** The owner opened Gen: what only the window can change is asked anew. */
     static void opened(Context c) {
         prefs(c).edit().remove("halted").remove("sealed").remove("study_off").apply();
-        Say.seen(c); look(c, false); changed(c);
+        look(c, false); changed(c);
     }
 
     // ---- the phone at this moment ----
@@ -164,11 +164,12 @@ final class SelfWork {
         Why w = why(c);
         if (w == Why.NONE && (tapped || unrestricted(c)) && SelfWorkService.start(c)) return;
         JobScheduler js = c.getSystemService(JobScheduler.class); if (js == null) return;
-        // A run that waits for its time is left alone. One that waits for the charger is planned anew, because the battery may be full enough by now.
-        if (!tapped && (waitsForTime(js, WorkRules.JOB_A) || waitsForTime(js, WorkRules.JOB_B))) return;
+        // A run that waits for its turn is left alone. One that waits for the charger is planned anew, because the battery may be full enough by now.
+        if (!tapped && (waitsForTime(js, WorkRules.JOB_A) || waitsForTime(js, WorkRules.JOB_B)) && WorkRules.keepsTime(w, plannedFor(c))) return;
         js.cancel(WorkRules.JOB_B);                                                  // one chain, never two
         plan(c, WorkRules.JOB_A, w, 0);
     }
+    private static Why plannedFor(Context c) { try { return Why.valueOf(prefs(c).getString("next_why", "NONE")); } catch (IllegalArgumentException e) { return Why.NONE; } }
     private static boolean waitsForTime(JobScheduler js, int job) { JobInfo j = js.getPendingJob(job); return j != null && !j.isRequireCharging(); }
     static void cancel(Context c) {
         try { JobScheduler js = c.getSystemService(JobScheduler.class); if (js != null) { js.cancel(WorkRules.JOB_A); js.cancel(WorkRules.JOB_B); } } catch (RuntimeException ignored) {}

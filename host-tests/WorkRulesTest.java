@@ -88,6 +88,12 @@ public final class WorkRulesTest {
         check(WorkRules.pause(Why.IDLE, 0, 1_800_000) == 1_800_000, "nothing to do: as long as her head says");
         check(WorkRules.pause(Why.IDLE, 0, 0) == min && WorkRules.pause(Why.IDLE, 0, -5) == min && WorkRules.pause(Why.IDLE, 0, 99 * hour) == 6 * hour, "but never at once and never for days");
         check(WorkRules.pause(Why.ERROR, 0, 0) == 30 * min, "after a fault half an hour, as agreed with her head");
+        check(WorkRules.pause(Why.OPEN, 0, 0) == 15 * min, "she looks again soon after Gen was closed");
+        check(WorkRules.keepsTime(Why.NONE, Why.IDLE) && WorkRules.keepsTime(Why.NONE, Why.TIME) && WorkRules.keepsTime(Why.NONE, Why.ERROR), "a run that waits for its turn keeps its time");
+        for (Why w : new Why[]{Why.OPEN, Why.BUSY, Why.PAUSED, Why.SAVER, Why.WARM, Why.MEMORY, Why.BATTERY, Why.NO_NOTICE, Why.SEALED, Why.STUDY_OFF, Why.HALTED}) {
+            check(!WorkRules.keepsTime(Why.NONE, w), "what it waited for is over, so it begins: " + w);
+            check(WorkRules.keepsTime(w, w), "still the same reason: it goes on waiting: " + w);
+        }
         for (Why w : Why.values()) if (w != Why.TIME && w != Why.NONE) check(WorkRules.pause(w, WorkRules.COOL, 0) >= min, "every reason has a break: " + w);
         check(WorkRules.next(Why.BATTERY, 0, 0, false)[1] == 1 && WorkRules.next(Why.BATTERY, 0, 0, false)[0] <= min, "an empty battery waits for the charger, which then wakes her at once");
         check(WorkRules.next(Why.BATTERY, 0, 0, true)[1] == 0 && WorkRules.next(Why.BATTERY, 0, 0, true)[0] == hour, "a weak cable: an hour of charging without her");
