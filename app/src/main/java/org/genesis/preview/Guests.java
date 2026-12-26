@@ -48,7 +48,7 @@ final class Guests {
         JSONArray out = new JSONArray(); GuestStore.Guest first = leader(c); for (GuestStore.Guest g : GuestStore.all(dir(c))) if (!g.broken && (first == null || !first.id.equals(g.id)) && find(c, g) != null) out.put(facts(c, g)); return out;
     }
     static JSONObject facts(Context c, GuestStore.Guest g) throws JSONException {
-        return new JSONObject().put("id", g.id).put("label", g.label).put("arch", g.arch).put("family", g.family).put("size", g.size).put("sha", g.sha256).put("thinks", g.thinks).put("load_ms", prefs(c).getLong("load_" + g.id, 0));
+        return new JSONObject().put("id", g.id).put("label", g.label).put("arch", g.arch).put("family", g.family).put("size", g.size).put("sha", g.sha256).put("thinks", g.thinks).put("load_ms", prefs(c).getLong("load_" + g.id, 0)).put("speed", Math.round(prefs(c).getFloat("speed_" + g.id, 0) * 10) / 10.0);
     }
     /** The chat model as one of the team, or null when there is none: an entry of the list, a former guest, or a file of the owner's own. */
     static GuestStore.Guest leader(Context c) {
@@ -59,6 +59,15 @@ final class Guests {
         GuestStore.Guest own = new GuestStore.Guest(); own.id = "own-" + (sha.isEmpty() ? Long.toString(size) : sha.substring(0, 12)); own.size = size; own.sha256 = sha; own.thinks = true; return own;
     }
     static void loaded(Context c, String id, long ms) { prefs(c).edit().putLong("load_" + id, ms).apply(); }
+    /** How fast a model writes on this phone, in words a second, as a slow average: one hot minute does not decide anything. Short answers say little, so they do not count. */
+    static void wrote(Context c, String id, int words, long ms) {
+        if (words < 40 || ms <= 0) return; SharedPreferences p = prefs(c); float now = words * 1000f / ms, old = p.getFloat("speed_" + id, 0); p.edit().putFloat("speed_" + id, old <= 0 ? now : old * 0.8f + now * 0.2f).apply();
+    }
+
+    /** A second opinion for the open window. */
+    static Opinion opinion(Context c, Opinion.Core head, BooleanSupplier stopped, java.util.function.Consumer<String> line) {
+        return new Opinion(head, new QuietHands(c) { @Override public boolean windowOpen() { return true; } }, stopped, line);
+    }
 
     /** The weights of a guest, every byte checked when they lie on the card. Null: they are not what they were. */
     static File ready(Context c, GuestStore.Guest g, File weights, BooleanSupplier stop) throws IOException { return GuestStore.sound(dir(c), g, weights, !onPhone(c, weights), stop) ? weights : null; }
@@ -133,6 +142,6 @@ final class Guests {
     static boolean remove(Context c, String id) {
         GuestStore.Guest first = leader(c); if (first != null && first.id.equals(id) || job != null && job.id.equals(id)) return false;
         if (QuietHands.guest().equals(id) && NativeChat.AVAILABLE) NativeChat.release(); forgetPlaces();
-        boolean gone = GuestStore.remove(dir(c), id, places(c)); prefs(c).edit().remove("load_" + id).apply(); who = why = ""; tell(); return gone;
+        boolean gone = GuestStore.remove(dir(c), id, places(c)); prefs(c).edit().remove("load_" + id).remove("speed_" + id).apply(); who = why = ""; tell(); return gone;
     }
 }

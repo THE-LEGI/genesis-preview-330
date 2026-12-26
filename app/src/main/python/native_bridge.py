@@ -1348,7 +1348,7 @@ def _command(command,payload):
                         except Exception:pass
                         try:
                             unsure=_talk().doubt(_core,q,run.get('sure'),name,de) if meta.get('native_finish','eos')=='eos' and 'answer' not in result78 else None
-                            if unsure:result78['doubt']=unsure
+                            if unsure:result78['doubt']=unsure;_team().unsure(_core,q,a,unsure)   # without the web a guest of her team checks it
                         except Exception:pass
                         try:
                             ms,tokens=run.get('millis'),run.get('tokens');sure=run.get('sure')

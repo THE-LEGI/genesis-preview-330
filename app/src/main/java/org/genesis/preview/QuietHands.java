@@ -97,7 +97,7 @@ class QuietHands implements Hands {
         GenerationPolicy policy = GenerationPolicy.work(s.optInt("tokens", 400), s.optInt("seconds", 300), (float) s.optDouble("temperature", 0.6), s.optInt("think", 0));
         int kv = GenerationPolicy.kvBudgetMb(now.freeMb * MB, file.length(), warm, tight); String[] before = history(s.optJSONArray("history"), tight);
         if (!warm) { loadedGently = gentle; guest = asGuest ? g.id : ""; }
-        final int[] last = {3, 0}; final boolean[] timed = {!fresh}; long start = SystemClock.elapsedRealtime(); Thread watcher = new Thread(this::watch, "genesis-watch");
+        final int[] last = {3, 0}; final boolean[] timed = {!fresh}; final long[] wrote = {0, 0}; long start = SystemClock.elapsedRealtime(); Thread watcher = new Thread(this::watch, "genesis-watch");
         synchronized (step) {
             if (stopped) throw new Failed("stopped", "");
             NativeChat.resetCancel(); modelRuns = true;                                  // from here on stop() and the watcher end the model
@@ -106,10 +106,11 @@ class QuietHands implements Hands {
         watcher.start();
         try {
             NativeChat.next(s.optInt("seed", 0), gentle);
-            NativeChat.Progress note = (bytes, stage, tokens, millis, reused, cached) -> { if (stage >= 1 && !timed[0]) { timed[0] = true; Guests.loaded(c, g.id, SystemClock.elapsedRealtime() - came); } if (stage >= 2) { last[0] = stage; last[1] = tokens; count.accept(tokens); } };
+            NativeChat.Progress note = (bytes, stage, tokens, millis, reused, cached) -> { if (stage >= 1 && !timed[0]) { timed[0] = true; Guests.loaded(c, g.id, SystemClock.elapsedRealtime() - came); } if (stage >= 2) { last[0] = stage; last[1] = tokens; if (wrote[0] == 0) { wrote[0] = SystemClock.elapsedRealtime(); wrote[1] = tokens; } count.accept(tokens); } };
             String raw = NativeChat.askForm(path, s.optString("prompt"), before, s.optString("system", NativeChat.DEFAULT_SYSTEM), threads[0], threads[1], policy, kv, s.optString("grammar"), note);
             Answer a = new Answer(); a.text = Reasoning.answer(raw).trim(); a.finish = last[0] >= 3 ? GenerationPolicy.finish(last[0]) : ""; a.tokens = last[1];
             a.millis = SystemClock.elapsedRealtime() - start; a.sure = NativeChat.sureness();
+            if (!quiet && wrote[0] > 0) { GuestStore.Guest who = asGuest ? g : Guests.leader(c); if (who != null) Guests.wrote(c, who.id, (int) (a.tokens - wrote[1]), SystemClock.elapsedRealtime() - wrote[0]); }      // at the gentle pace it says nothing about the model
             return a;
         } catch (IllegalStateException e) {
             synchronized (step) { if (stopped) throw new Failed("stopped", ""); if (!cut.isEmpty()) { if (cut.equals("memory")) { NativeChat.release(); guest = ""; } throw new Failed(cut, "after " + (SystemClock.elapsedRealtime() - start) / 1000 + " s"); } }
@@ -209,7 +210,7 @@ class QuietHands implements Hands {
     @Override public JSONArray open(String html) throws Failed { room(); return box.open(html); }
     /** The page engine needs memory of its own. When that is short, the model makes room and is loaded again later. */
     private void room() { room(1024); }
-    private void room(int mb) { WorkRules.Now n = SelfWork.now(c); if (n.freeMb < mb && NativeChat.AVAILABLE) NativeChat.release(); }
+    private void room(int mb) { WorkRules.Now n = SelfWork.now(c); if (n.freeMb < mb && NativeChat.AVAILABLE) { NativeChat.release(); guest = ""; } }
 
     /** Languages that are here, and small ones she may load by herself at this moment. */
     private JSONArray languages(boolean web) {

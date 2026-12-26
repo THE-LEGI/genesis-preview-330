@@ -1434,9 +1434,10 @@ def _grows(w):
 
 JOBS['grow'] = {'go': (lambda w, j: growth.go(w, j), lambda w, j, r: growth.went(w, j, r)), 'advice': (lambda w, j: growth.advice_ask(w, j), lambda w, j, r: growth.advice_asked(w, j, r)), 'close': (lambda w, j: growth.close(w, j), None)}
 JOBS['team'] = {'go': (lambda w, j: team.go(w, j), lambda w, j, r: team.went(w, j, r)), 'close': (lambda w, j: team.close(w, j), None)}
-WITHOUT = {'team': lambda w, j, why: team.without(w, j, why), 'reply': lambda w, j, why: team.quiet_without(w, j, why)}      # what a job does when a model of the team cannot answer
+JOBS['opinion'] = {'go': (lambda w, j: team.ask_go(w, j), lambda w, j, r: team.quiet_took(w, j, r))}
+WITHOUT = {'team': lambda w, j, why: team.without(w, j, why), 'opinion': lambda w, j, why: team.ask_without(w, j, why), 'reply': lambda w, j, why: team.quiet_without(w, j, why)}      # what a job does when a model of the team cannot answer
 JOBS['make'] = {'go': (_make_go, _make_went), 'close': (lambda w, j: making.close(w, j), None)}
-ENDS = {'make': lambda w, j, why: making.ends(w, j, why), 'grow': lambda w, j, why: growth.ends(w, j, why), 'team': lambda w, j, why: team.ends(w, j, why), 'goal': _study_ends, 'gap': _study_ends, 'check': _study_ends, 'result': _project_ends, 'reply': _reply_ends}
+ENDS = {'make': lambda w, j, why: making.ends(w, j, why), 'grow': lambda w, j, why: growth.ends(w, j, why), 'team': lambda w, j, why: team.ends(w, j, why), 'opinion': lambda w, j, why: team.ask_ends(w, j, why), 'goal': _study_ends, 'gap': _study_ends, 'check': _study_ends, 'result': _project_ends, 'reply': _reply_ends}
 diary.LIMITED = False           # her work has no daily number any more, so nothing she says speaks of one
 JUDGED = {'goal': 'search', 'gap': 'search', 'check': 'fact', 'project': 'plan', 'result': 'write', 'reply': 'reply', 'grow': 'practice', 'team': 'exam'}
 SOURCES = [_parked, _studies, _plans, _makes, _grows, lambda w: team.offers(w)]

@@ -191,7 +191,7 @@ def opinion_checks():
     r = run_opinion(Models(['Canberra'], ['Canberra', 'Perth', 'Sydney']), text='second opinion'); ok(r['end'] == 'open' and 'gave no clear answer' in r['text'] and 'not settled' in r['text'], 'a guest that says something else every time helps nobody: ' + r['text'])
     r = run_opinion(Models(['Canberra', 'Sydney', 'Perth', 'Melbourne', 'Hobart'], ['Canberra']), text='second opinion'); ok(r['end'] == 'open' and 'do not rely' in r['text'] and 'Canberra (2 of 2 times)' in r['text'], 'she is not steady herself: ' + r['text'])
     # The guest cannot answer.
-    for why, word in (('memory', 'too little free memory'), ('no_model', 'not in order or not here'), ('time', 'took too long'), ('stopped', 'no usable answer')):
+    for why, word in (('memory', 'too little free memory'), ('no_model', 'not in order or not here'), ('time', 'took too long'), ('stopped', 'too warm')):
         r = run_opinion(Models(['Canberra'], ['!' + why]), text='second opinion'); ok(r['end'] in ('alone', 'open') and word in r['text'] and 'only ask myself' in r['text'], 'without the guest she says so (%s): %s' % (why, r['text']))
     r = run_opinion(Models(['Sydney']), text='Are you sure?', can={**CAN, 'guests': []}); ok(r['end'] == 'alone' and 'no second model' in r['text'] and 'Sydney (3 of 3 times)' in r['text'], 'no guest on this phone: ' + r['text'])
     r = run_opinion(Models(['Sydney']), text='Are you sure?', can={**CAN, 'guests': [{**GRANITE, 'family': 'qwen', 'arch': 'qwen35'}]}); ok(r['end'] == 'alone' and not r['sent'], 'a model with the same root has no vote of its own')
@@ -376,6 +376,51 @@ def notice_checks():
     ok(len([x for x in ph.steps if x['op'] == 'ask']) == 1 and ph.messages[0]['text'] == 'The bridge was opened in 1931.', 'without a guest everything is as before')
 
 
+def later_checks():
+    """An opinion nobody waits for: after a doubt of her own in the window, or when a new message of the owner went first."""
+    SKILL = {'': {}, GRANITE['id']: {}}; q = 'In which year was the Glen Alder bridge opened?'; sure = [-3.0, 0, -9.0, 12, 20, -3.0, -9.0, 12]
+    def window(core, question, answer, sure=None):
+        """The window keeps an answer of hers, as the app does it."""
+        r = call('record_chat', text=question, answer=answer, kind='model', model='Qwen3 4B', runtime={'millis': 4000, 'tokens': 20, 'reused': True, 'finish': 'eos', **({'sure': sure} if sure else {})})
+        assert not r.get('error'), r
+        return r
+    def phone(core, says, guests=(GRANITE,)):
+        ph = Phone(core, SKILL, guests=guests, now=int(time.time())); ph.say = says; exam_done(core, ph); ph.step(); return ph          # her work has looked at the phone once, so she knows her guests
+    offline = lambda language='en': (lambda c: (c.put_setting('online', '0'), c)[1])(quiet_core(language))
+    core = offline(); mine = lambda s: [x for x in s.steps if x['op'] == 'ask' and 'second opinion' in x['what']]
+    r = window(core, q, 'The bridge was opened in 1931.', sure); ok(r['doubt'] and 'With web access on' in r['doubt']['line'] and not team.load(core)['waits'], 'without a guest a doubt is said as before: ' + r['doubt']['line'])
+    ph = phone(core, {'': ['1931'], GRANITE['id']: ['1926']})
+    r = window(core, q, 'The bridge was opened in 1931.', sure); ok('I will ask Granite 4.2 3B as well' in r['doubt']['line'] and 'web access' not in r['doubt']['line'], 'with a guest she says what she will do: ' + r['doubt']['line'])
+    ok(ph.live(30, lambda: ph.messages) and 'You asked: ' + q in ph.messages[-1]['text'] and 'We do not agree' in ph.messages[-1]['text'] and '1926' in ph.messages[-1]['text'], 'left alone she asks, and a contradiction is told: ' + ph.messages[-1]['text'].replace('\n', ' / '))
+    ok([x.get('guest', '') for x in mine(ph)] == [''] * 3 + [GRANITE['id']] * 2 and team.shown_log(core)[0]['end'] == 'differ', 'the same way as in the window'); n = len(ph.messages)
+    window(core, 'In which year was the Glen Alder school opened?', 'It was opened in 1931.', sure); ph.say = {'': ['1931'], GRANITE['id']: ['1931']}; ph.live(12); thoughts = json.dumps(mind.log(core, 'thought', 5), ensure_ascii=False)
+    ok(len(ph.messages) == n and team.shown_log(core)[0]['end'] == 'agree' and 'Granite 4.2 3B says so too' in thoughts, 'when all is well she does not disturb the owner; it stands in her thoughts and on the page of the team')
+    window(core, 'In which year was the Glen Alder mill opened?', 'It was opened in 1931.', sure); ph.say = {'': ['1930'], GRANITE['id']: ['1930']}; ok(ph.live(12, lambda: len(ph.messages) > n) and 'I take that answer back' in ph.messages[-1]['text'], 'a wrong answer is taken back: ' + ph.messages[-1]['text'].replace('\n', ' / ')); n = len(ph.messages)
+    window(core, 'In which year was the Glen Alder tower opened?', 'It was opened in 1931.', sure); ph.say = {'': ['1930'], GRANITE['id']: ['1929']}; ph.trouble = lambda step: 'memory' if step.get('guest') else ''; ph.live(9); waiting = work.load(core)['parked']
+    ok(len(ph.messages) == n and any(p['kind'] == 'opinion' and p['needs'] == 'guest:' + GRANITE['id'] for p in waiting), 'no room for the guest: nobody waits, so she keeps it for later'); ph.trouble = lambda step: ''; ph.now += 1000
+    ok(ph.live(30, lambda: len(ph.messages) > n) and 'We do not agree' in ph.messages[-1]['text'] and [x.get('guest', '') for x in mine(ph)][-3:].count(GRANITE['id']) >= 2, 'and ends it when there is room again'); n = len(ph.messages)
+    window(core, 'In which year was the Glen Alder market opened?', 'It was opened in 1931.', sure); ph.now += 13 * 3600; ph.live(3); ok(not team.load(core)['waits'] and len(ph.messages) == n, 'half a day later nobody cares about it any more')
+    window(core, 'And when was it closed?', 'It was closed in 1960.', sure); o = team.load(core)['waits']; ok(not o or o['talk'], 'a question that hangs on the talk is written out first')
+    growth.switch(core, False); core.put_setting('self_study', '0'); s = team.load(core); s['waits'] = {}; team.store(core, s); r = window(core, q, 'The bridge was opened in 1931.', sure); ok('Granite' not in r['doubt']['line'] and not team.load(core)['waits'], 'with her own work switched off she promises nothing')
+    # A new message of the owner goes first.
+    for allowed in (True, False):
+        core = offline('de'); core.put_setting('self_study', '1' if allowed else '0'); frage = 'Wie heißt die Hauptstadt von Australien?'; said(frage, 'Die Hauptstadt von Australien ist Sydney.'); a = call('opinion', op='begin', text='Frag die anderen', can=CAN); a = call('opinion', op='took', id=a['id'], text='Sydney', millis=900, tokens=4); r = call('opinion', op='later', id=a['id'], text='Sydney', millis=900, tokens=4)
+        ok(r['op'] == 'done' and r['later'] is allowed and r['answer'].startswith('Deine neue Nachricht geht vor.') and not team.load(core)['opinion'], r['answer'])
+        if allowed:
+            ph = phone(core, {'': ['Sydney'], GRANITE['id']: ['Canberra']}); ok(ph.live(20, lambda: ph.messages) and 'Granite 4.2 3B sagt: Canberra' in ph.messages[-1]['text'] and ph.messages[-1]['title'] == 'Zweite Meinung' and len([x for x in ph.steps if x['op'] == 'ask' and not x.get('guest')]) == 1, 'she goes on where she was, and the owner hears about it: ' + ph.messages[-1]['text'].replace('\n', ' / '))
+        else:
+            ok(not team.load(core)['waits'], 'nothing happens behind the back of the owner')
+    ok(call('opinion', op='asked', text='Bist du sicher?') == {'wants': 'sure'} and call('opinion', op='asked', text='Wie spät ist es?') == {'wants': ''}, 'a quick look at the words')
+
+
+def exam_done(core, ph):
+    """The exam of the team is out of the way."""
+    s = team.load(core); all_ = [team.known(m) for m in [ph.can['leader']] + ph.can['guests']]; team.notice(s, all_, ph.now)
+    for m in all_:
+        x = team.sheet(s, m); x['got'] = {n: [1, 'x', 0] if n[0] == 't' else [1, 'x'] for n in closed.exam() + team._traps() + team.programs()}; x['talk'] = {k: {o: 'x' for o in team._talks()} for k in ('en', 'de')}; x['over'] = ph.now; x['told'] = LEADER['id']
+    team.store(core, s)
+
+
 # ---- the hands: what the app does ----------------------------------------------------------------------------------
 
 def hands_checks():
@@ -398,7 +443,7 @@ def hands_checks():
 
 
 def main():
-    for part in (head_checks, store_checks, asked_checks, opinion_checks, exam_checks, notice_checks, hands_checks):
+    for part in (head_checks, store_checks, asked_checks, opinion_checks, exam_checks, notice_checks, later_checks, hands_checks):
         part()
     print(n, 'team checks passed')
 

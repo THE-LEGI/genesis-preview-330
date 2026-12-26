@@ -30,7 +30,7 @@ import native_team_tasks as closed
 SETTING = 'team78'
 MEMBERS_MAX = 12
 OWN_TRIES, OWN_ENOUGH, GUEST_TRIES, GUEST_ENOUGH = 5, 3, 3, 2      # she stops when three of her answers are equal, a guest when two are
-STALE = 1500                      # seconds without a step: nobody waits for this opinion any more
+WAITS = 12 * 3600                 # so long an opinion waits for her own work; after that the talk is about something else
 _ID = re.compile(r'[a-z0-9][a-z0-9._-]{1,60}')
 
 
@@ -44,7 +44,7 @@ def load(core):
         s = {}
     if not isinstance(s, dict):
         s = {}
-    for key, empty in (('members', {}), ('exam', {}), ('led', []), ('log', []), ('opinion', {}), ('finds', []), ('scout', {}), ('n', 0)):
+    for key, empty in (('members', {}), ('exam', {}), ('led', []), ('log', []), ('opinion', {}), ('waits', {}), ('finds', []), ('scout', {}), ('n', 0)):
         if type(s.get(key)) is not type(empty):
             s[key] = empty
     return s
@@ -138,15 +138,28 @@ def asked(text):
     return next((name for name, pattern in _ASKS if pattern.fullmatch(k)), ''), ''
 
 
+def _turns(core):
+    """The newest questions and answers of the open conversation, the newest first: (from a tool, question, answer)."""
+    with core.db() as c:
+        rows = c.execute("SELECT h.mode,h.prompt,h.answer FROM history h JOIN chat_turns t ON t.turn_id=h.id WHERE t.conv=? AND h.mode IN ('chat','chat_system') ORDER BY h.id DESC LIMIT 12", (conversations.active(core),)).fetchall()
+    return [(mode == 'chat_system', q.strip(), a.strip()) for mode, q, a in rows if isinstance(q, str) and isinstance(a, str)]
+
+
 def last_turn(core):
     """The newest question and answer of the open conversation that came from her own head, not from a tool and not from her team."""
-    with core.db() as c:
-        rows = c.execute("SELECT h.mode,h.prompt,h.answer FROM history h JOIN chat_turns t ON t.turn_id=h.id WHERE t.conv=? AND h.mode IN ('chat','chat_system') ORDER BY h.id DESC LIMIT 6", (conversations.active(core),)).fetchall()
-    for n, (mode, q, a) in enumerate(rows):
-        if not isinstance(q, str) or not isinstance(a, str) or asked(q)[0]:
-            continue
-        return {'question': q.strip(), 'answer': a.strip(), 'tool': mode == 'chat_system', 'before': [[x[1], x[2]] for x in rows[n + 1:n + 3] if isinstance(x[1], str) and isinstance(x[2], str)][::-1]}
-    return None
+    rows = _turns(core)
+    return next(({'question': q, 'answer': a, 'tool': tool, 'before': _before(rows[n + 1:])} for n, (tool, q, a) in enumerate(rows) if not asked(q)[0]), None)
+
+
+def _before(rows):
+    """The two turns before a question, the older one first. A question that hangs on them has to be written out before anybody else can read it."""
+    return [[q, a] for _, q, a in rows if not asked(q)[0]][:2][::-1]
+
+
+def _talk_before(core, question):
+    """The same for a question the owner picked in the talk; one that is not kept yet stands after all the others."""
+    rows = _turns(core); n = next((i for i, r in enumerate(rows) if r[1] == question.strip()), -1)
+    return _before(rows[n + 1:])
 
 
 # ---- what a guest may be asked --------------------------------------------------------------------------------------
@@ -339,8 +352,8 @@ def take(core, o, data):
             o['q'] = new; o['kind'] = kind_of(new)
         else:
             o['guest'] = None; o['why'] = 'private'                          # what cannot stand alone stays with her
-        if not o['guest'] and o['kind'] == 'open':
-            o['stage'] = 'done'
+        if o['kind'] == 'open' and (not o['guest'] or o['by'] == 'doubt'):
+            o['stage'] = 'done'                                              # she cannot count anything there, and nobody asked for another view
         else:
             o['stage'] = 'guest' if o['kind'] == 'open' else 'mine'
         return
@@ -405,7 +418,7 @@ def _known(core, o, leader, end):
 _FAILED = {'rule': ('I did not ask %s: in my tests it was no help with such questions. Say "ask the others" when you want it all the same.', '%s habe ich nicht gefragt: In meinen Tests war es bei solchen Fragen keine Hilfe. Sag „frag die anderen“, wenn du es trotzdem willst.'),
            'none': ('There is no second model on this phone, so I could only ask myself.', 'Auf diesem Handy ist kein zweites Modell, darum konnte ich nur mich selbst fragen.'), 'private': ('I did not ask another model, because the question cannot be separated from our talk.', 'Ein anderes Modell habe ich nicht gefragt, weil sich die Frage nicht von unserem Gespräch trennen lässt.'),
            'no_model': ('The file of %s is not in order or not here, so I could only ask myself.', 'Die Datei von %s fehlt oder ist nicht in Ordnung, darum konnte ich nur mich selbst fragen.'), 'memory': ('There is too little free memory for %s right now, so I could only ask myself.', 'Für %s ist gerade zu wenig Arbeitsspeicher frei, darum konnte ich nur mich selbst fragen.'),
-           'time': ('%s took too long, so I could only ask myself.', '%s hat zu lange gebraucht, darum konnte ich nur mich selbst fragen.'), 'error': ('%s gave no usable answer, so I could only ask myself.', '%s hat keine brauchbare Antwort gegeben, darum konnte ich nur mich selbst fragen.')}
+           'time': ('%s took too long, so I could only ask myself.', '%s hat zu lange gebraucht, darum konnte ich nur mich selbst fragen.'), 'stopped': ('The phone got too warm for %s, so I could only ask myself.', 'Das Handy wurde für %s zu warm, darum konnte ich nur mich selbst fragen.'), 'error': ('%s gave no usable answer, so I could only ask myself.', '%s hat keine brauchbare Antwort gegeben, darum konnte ich nur mich selbst fragen.')}
 
 
 def outcome(core, o, leader=None, look=False, shown=True):
@@ -599,6 +612,11 @@ def _here(w, ident):
 
 
 def offers(w):
+    """What there is to do with her team: an opinion that waits, and the exam."""
+    return _waiting(w) + _exam(w)
+
+
+def _exam(w):
     """The exam as a thought for her attention. Without a guest there is nobody to be measured against, and then she does not take it either."""
     first = w.s['leader']
     if not first or not w.s['guests'] or not w.able('ask') or w.resting('team:exam') or any(p['kind'] == 'team' for p in w.s['parked']):
@@ -615,7 +633,7 @@ def offers(w):
             todo.append((0 if m['id'] == wanted else 1 if wanted and m is first else 2, -n, m))      # the one the owner wants tested, then her own model, then whoever has done least
     if not todo:
         return []
-    asked_, n, m = min(todo, key=lambda x: x[:2]); me = m is first
+    _, n, m = min(todo, key=lambda x: x[:2]); me = m is first
     return [{'key': 'team:exam', 'en': 'take the exam of my team' if me else 'test ' + m['label'] + ' with the same exam as me', 'de': 'die Prüfung meines Teams machen' if me else m['label'] + ' mit derselben Prüfung testen wie mich',
              'be': ('I want to know who of us is better at what', 'ich will wissen, wer von uns was besser kann'), 'urgency': 0.8 if wanted else 0.2, 'relevance': 0.7, 'drive': 'certainty', 'novelty': 0.6, 'cost': 0.5,
              'data': {'kind': 'team', 'stage': 'go', 'd': {'id': m['id'], 'long': max(SESSION_MS, WORTH * m['load_ms'])}}}]
@@ -779,6 +797,8 @@ def lay(core, text='', question='', answer='', able=(), leader=None, by='owner',
         if last is None or last['tool'] and not _exact(last['question'], True):
             return {'no': True} if wants == 'sure' or last is None else {'said': _say('That answer did not come from my head but from a tool of the app, so there is nothing to vote on.', 'Diese Antwort kam nicht aus meinem Kopf, sondern von einem Werkzeug der App. Da gibt es nichts abzustimmen.')}
         question, answer, before = last['question'], last['answer'], last['before']
+    elif hangs(question):
+        before = _talk_before(core, question)
     why = kept_back(core, question)
     if why:
         return {'no': True} if by != 'owner' or wants == 'sure' else {'said': _say(*BACK[why])}
@@ -798,6 +818,16 @@ def opinion(core, data, model=''):
         if 'o' in r:
             return _out(core, load(core), r['o'])
         return {'op': 'no'} if 'no' in r else {'op': 'done', 'end': 'none', 'text': r['said'], 'answer': r['said'], 'origin': 'Team', 'sent': '', 'look': ''}
+    if op == 'asked':                                         # a look at the words only, before the app asks about guests and the network
+        return {'wants': asked(text_('text', 4000))[0]}
+    if op == 'later':                                         # a new message of the owner goes first: she gets the rest by herself, if she may
+        s = load(core); o = s['opinion']; s['opinion'] = {}; may = core.setting('self_study', '0') == '1' and bool(o)
+        if may and data.get('id') == o.get('id') and str(data.get('text') or '').strip():
+            take(core, o, data)
+        if may:
+            o['t'] = int(time.time()); s['waits'] = o
+        store(core, s); text = _say('Your new message goes first. ', 'Deine neue Nachricht geht vor. ') + (_say('I get the second opinion afterwards by myself and tell you what comes out.', 'Die zweite Meinung hole ich danach allein ein und sage dir, was herauskommt.') if may else _say('So I stopped the second opinion. Say "ask the others" once more if you still want it.', 'Darum habe ich die zweite Meinung abgebrochen. Sag noch einmal „frag die anderen“, wenn du sie noch willst.'))
+        return {'op': 'done', 'end': 'later', 'later': may, 'text': text, 'answer': text, 'origin': 'Team', 'sent': '', 'look': ''}
     if op == 'took':
         s = load(core); o = s['opinion']
         if not o or data.get('id') != o.get('id'):
@@ -808,6 +838,77 @@ def opinion(core, data, model=''):
         s = load(core); s['opinion'] = {}; store(core, s)
         return {}
     raise ValueError('Unknown command.')
+
+
+# ---- in her own work: an opinion the owner does not wait for --------------------------------------------------------
+
+def unsure(core, question, answer, doubt, now=None):
+    """She doubts the answer the owner has just read in the window, and there is no web to look it up. As soon as the owner leaves Gen alone, her own work asks a guest, if that
+    helps with such questions. doubt: what native_talk.doubt says about it; its line then tells that she will do so."""
+    import native_work as work
+    s = work.load(core)
+    if doubt.get('query') or core.setting('self_study', '0') != '1' or not s['guests']:
+        return
+    r = lay(core, question=question, answer=answer, able=s['guests'], leader=s['leader'] or None, by='doubt'); o = r.get('o')
+    if not o or o.get('exact'):
+        return
+    x = load(core); o['t'] = int(now if now is not None else time.time()); x['waits'] = o; store(core, x); de = numbers.is_german(question, native_english.language() == 'de')
+    doubt['line'] = doubt['line'].split(' Mit eingeschaltetem Web')[0].split(' With web access on')[0] + (' Ich frage gleich noch %s, sobald du mich kurz in Ruhe lässt.' if de else ' I will ask %s as well as soon as you leave me alone for a moment.') % o['guest']['label']
+
+
+def _waiting(w):
+    """The opinion that waits, as a thought for her attention."""
+    s = load(w.core); o = s['waits']
+    if not o:
+        return []
+    if not w.now - WAITS < o.get('t', 0) <= w.now + 600:
+        s['waits'] = {}; store(w.core, s)
+        return []
+    if o['guest'] and not o['theirs'] and not w.able('guest:' + o['guest']['id']):
+        return []
+    q = ' '.join(o['q'].split()); q = q if len(q) <= 70 else q[:67] + '…'; mine = o['by'] == 'doubt'
+    return [{'key': 'team:opinion', 'en': 'get a second opinion on "%s"' % q, 'de': 'eine zweite Meinung zu „%s“ holen' % q, 'be': ('I was not sure about my answer', 'ich war mir bei meiner Antwort nicht sicher') if mine else ('you asked me for it', 'du hast mich darum gebeten'),
+             'urgency': 0.9 if mine else 1.0, 'relevance': 1.0, 'drive': 'certainty', 'novelty': 0.5, 'cost': 0.2, 'data': {'kind': 'opinion', 'stage': 'go', 'd': {}}}]
+
+
+def ask_go(w, j):
+    """The next step of it, or its end. She writes to the owner when it was their wish or when something is wrong with what she said; that all is well stands in her thoughts and on the page of the team."""
+    import native_work as work
+    d = j['d']
+    if 'o' not in d:
+        s = load(w.core); d['o'] = s['waits']; s['waits'] = {}; store(w.core, s)
+        if not d['o']:
+            w.finish(j, count=False)
+            return None
+    x = _quiet(w, j)
+    if x:
+        return x
+    o = d['o']; end = outcome(w.core, o, o.get('leader')); keep(w.core, o, end, w.now); q = work._short(o['q'], 120); wrong = end['end'] in ('differ', 'open') or end['holds'] is False
+    if o['by'] != 'doubt' or wrong and end['end'] != 'none':
+        work.tell(w, 'opinion', w.words('Second opinion', 'Zweite Meinung'), w.words('You asked: ', 'Du hast gefragt: ') + q + '\n\n' + end['text'], w.words('You wanted to know what the others say.', 'Du wolltest wissen, was die anderen sagen.') if o['by'] != 'doubt' else w.words('I was not sure about my answer.', 'Ich war mir bei meiner Antwort nicht sicher.'), key='opinion:%d:%s' % (o['t'], work._hash(o['q'])))
+    first = end['text'].split('\n')[0]
+    w.finish(j, en='Second opinion on "%s": %s' % (q, first), de='Zweite Meinung zu „%s“: %s' % (q, first), strong=wrong, count=False)
+    return None
+
+
+def ask_without(w, j, why):
+    """The guest finds no memory: she waits for it, nobody stands beside her. Too slow or gone: she ends without it."""
+    o = j['d'].get('o')
+    if not o or why == 'memory':
+        return False
+    o['why'] = why; o['stage'] = 'done'
+    return True
+
+
+def ask_ends(w, j, why):
+    """Her own model gave nothing again and again. When the owner had asked for it they hear about it."""
+    import native_work as work
+    o = j['d'].get('o') or {}
+    if why != 'nothing':
+        return False
+    if o.get('by') == 'owner':
+        work.tell(w, 'opinion', w.words('Second opinion', 'Zweite Meinung'), w.words('I could not get it for your question: ', 'Ich konnte sie nicht einholen, zu deiner Frage: ') + work._short(o['q'], 200), w.words('You wanted to know what the others say.', 'Du wolltest wissen, was die anderen sagen.'), key='opinion:%d:%s' % (o['t'], work._hash(o['q'])))
+    return True
 
 
 # ---- in the notice: the same opinion as a part of her reply ---------------------------------------------------------
@@ -834,24 +935,32 @@ def doubted(w, j, text):
     return True
 
 
-def quiet(w, j):
-    """The next step of the opinion inside her reply; None when it is over and the owner has the answer."""
-    import native_work as work
-    d = j['d']; o = d['o']
+def _quiet(w, j):
+    """The next question of an opinion in her own work, or None when everybody has answered. A guest that is not here any more is left out."""
+    o = j['d']['o']
     while True:
         x = step(o)
         if x is None:
-            break
+            return None
         guest = x.get('guest', '')
-        if guest and not w.able('guest:' + guest):
+        if guest and not w.able('guest:' + guest) and (j['kind'] == 'reply' or not any(g['id'] == guest for g in w.s['guests'])):
             o['why'] = 'memory' if any(g['id'] == guest for g in w.s['guests']) else 'no_model'; o['stage'] = 'done'
             continue
         return w.ask(j, x['prompt'], x['tokens'], x['line'], system=x['system'], grammar=x['grammar'], temperature=x['temperature'], seed=x['seed'], guest=guest)
-    d.pop('o'); first = d.get('first', ''); end = outcome(w.core, o, o.get('leader'), o.get('look') is True and w.able('web'), shown=not first); keep(w.core, o, end, w.now)
+
+
+def quiet(w, j):
+    """The next step of the opinion inside her reply; None when it is over and the owner has the answer."""
+    import native_work as work
+    x = _quiet(w, j)
+    if x:
+        return x
+    d = j['d']; o = d.pop('o'); first = d.get('first', ''); end = outcome(w.core, o, o.get('leader'), o.get('look') is True and w.able('web'), shown=not first); keep(w.core, o, end, w.now)
     if end['look']:
         d['queries'] = [end['look']]; d['question'] = o['q']; d['first'] = end['text']; j['stage'] = 'read'
         return None
-    text = first + '\n\n' + end['text'] if first and not (end['end'] in ('agree', 'exact') and end['holds'] is False) else end['text']
+    said = w.words('I was not sure about this and could not check it.', 'Ich war mir hier nicht sicher und konnte es nicht prüfen.') if first and end['end'] == 'none' else end['text']
+    text = first + '\n\n' + said if first and not (end['end'] in ('agree', 'exact') and end['holds'] is False) else said
     work._answer(w, j, text, 'model' if first else 'tool', '' if first else 'Team' + (' · ' + o['guest']['label'] if o['guest'] and o['theirs'] else ''))
     return None
 
