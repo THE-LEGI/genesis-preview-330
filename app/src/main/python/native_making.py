@@ -75,6 +75,15 @@ def _like(spec, task, lang, same):
     return {'task': task, 'code': spec['code'], 'lang': langs.checked(lang), 'same': bool(same), 'tests': [{'input': t['input'], 'expect': t['expect']} for t in spec.get('tests', []) if isinstance(t, dict) and 'input' in t and 'expect' in t][:8]}
 
 
+def translation(request, base, wish):
+    """"The same in Python": a new program in the other language, and the old one with its proven tests shows what it has to do. None for every other wish."""
+    move = langs.moved(wish, base)
+    if not move:
+        return None
+    task = langs.plain(request); like = _like(base, task, base.get('lang'), move[1])
+    return {'lang': move[0], 'same': move[1], 'request': task if move[1] else (task + '\n' + langs.plain(wish))[:4000], 'tests': like['tests'] if move[1] else [], 'known': like}
+
+
 # ---- in the window --------------------------------------------------------------------------------------------------
 
 def start(core, kind, request, examples='', language='en', spec=None, html='', wish='', seed=None, now=None, lang=''):
@@ -86,11 +95,10 @@ def start(core, kind, request, examples='', language='en', spec=None, html='', w
         base = spec if kind == 'program' else {'html': html}
         if not isinstance(base, dict) or not (base.get('code') if kind == 'program' else base.get('html')):
             raise ValueError('There is nothing to change.')
-    move = langs.moved(wish, base) if wish and kind == 'program' else None; ident = 0
-    if move:                                                   # "the same in Python": a new program, and the old one with its tests shows what it has to do
-        task = langs.plain(request); like = _like(base, task, base.get('lang'), move[1])
-        v = maker.begin(kind, task if move[1] else (task + '\n' + langs.plain(wish))[:4000], like['tests'] if move[1] else given, language, recipe(core, kind), known=like, seed=seed or now % 100000, lang=move[0])
-        v['moved'] = move[1]
+    way = translation(request, base, wish) if wish and kind == 'program' else None; ident = 0
+    if way:
+        v = maker.begin(kind, way['request'], way['tests'] or given, language, recipe(core, kind), known=way['known'], seed=seed or now % 100000, lang=way['lang'])
+        v['moved'] = way['same']
     else:
         ready, known, ident = _proven(core, request, lang) if kind == 'program' and not wish else (None, None, 0)
         v = maker.begin(kind, request, given, language, recipe(core, kind), base, wish, seed=seed or now % 100000, ready=ready, known=known, lang=lang)
@@ -107,9 +115,14 @@ def _out(s, language):
     return {**step, 'id': s['n'], 'line': step['line'][k], 'round': max(1, v['n'] + (1 if step['op'] == 'ask' and v['stage'] == 'write' else 0)), 'again': v['mode'] in ('fresh', 'repair')}
 
 
+def _instead(v, german):
+    return langs.instead(v['request'], german) if v['kind'] == 'program' and v.get('lang', 'js') == 'js' and not v['wish'] else ''
+
+
 def _done(s, language):
     o = maker.outcome(s['v']); german = language == 'de'
-    out = {'op': 'done', 'end': o['end'], 'rounds': o['rounds'], 'shelf': o['shelf'], 'log': maker.report(s['v'], german), 'title': o.get('title', ''), 'corrected': o['corrected'], 'fixed': len(s['v']['fixed'])}
+    note = _instead(s['v'], german)
+    out = {'op': 'done', 'end': o['end'], 'rounds': o['rounds'], 'shelf': o['shelf'], 'log': (note + '\n' if note else '') + maker.report(s['v'], german), 'title': o.get('title', ''), 'corrected': o['corrected'], 'fixed': len(s['v']['fixed'])}
     if 'spec' in o:
         out['spec'] = o['spec']
     if 'html' in o:
@@ -352,7 +365,8 @@ def close(w, j):
             w.words('In every test it gives the same as the old program.', 'In jedem Test liefert es dasselbe wie das alte Programm.') if v.get('moved') else \
             w.words('Your examples and my own tests pass.', 'Deine Beispiele und meine eigenen Tests bestehen.') if v['fixed'] else \
             w.words('My own tests pass. Please try it once with something of yours; only you know whether it is what you meant.', 'Meine eigenen Tests bestehen. Probier es bitte einmal mit etwas von dir; nur du weißt, ob es das ist, was du meintest.')
-        work.tell(w, 'made', w.words('Finished: ', 'Fertig: ') + ready, w.words('You find it under Create, in your creations. ', 'Du findest es unter Erstellen, bei deinen Werken. ') + how, w.words('You asked me for it.', 'Du hast mich darum gebeten.'), key='made:' + x['id'])
+        note = _instead(v, w.lang == 'de')
+        work.tell(w, 'made', w.words('Finished: ', 'Fertig: ') + ready, w.words('You find it under Create, in your creations. ', 'Du findest es unter Erstellen, bei deinen Werken. ') + how + (' ' + note if note else ''), w.words('You asked me for it.', 'Du hast mich darum gebeten.'), key='made:' + x['id'])
         w.finish(j, *(('',) if o['shelf'] else (v['kind'], True, 'test')), en='I made "' + ready + '". ' + ('It passed every test.' if v['kind'] == 'program' else 'It opens without an error.'), de='Ich habe „' + ready + '“ gemacht. ' + ('Jeder Test hat bestanden.' if v['kind'] == 'program' else 'Es öffnet sich ohne Fehler.'), strong=True, log=v['kind'], result='works')
         return None
     if o['end'] == 'ask':

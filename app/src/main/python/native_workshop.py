@@ -53,6 +53,12 @@ def examples(text):
     return out
 
 
+def proven(tests):
+    """Tests of a program of hers that a new one has to pass as well, exactly as they are."""
+    good = [t for t in tests if isinstance(t, dict) and isinstance(t.get('input'), str) and isinstance(t.get('expect'), str)] if isinstance(tests, list) else []
+    return [{'input': t['input'][:2000], 'expect': t['expect'][:2000]} for t in good[:8]]
+
+
 def _show(text):
     return text.replace('\\', '\\\\').replace('\n', '\\n').replace('\t', '\\t')
 

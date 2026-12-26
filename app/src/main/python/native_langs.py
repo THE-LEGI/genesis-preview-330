@@ -462,6 +462,14 @@ def wanted(text):
     return n['id'] if n and n['run'] else 'js'
 
 
+def instead(text, german=False):
+    """The honest line for the workshop when the owner names a language she can only write. What she builds there has to run, so it is in JavaScript."""
+    n = named(text)
+    if not n or n['run']:
+        return ''
+    return (n['name'] + ' kann ich schreiben, aber hier nicht ausführen. Darum ist dieses Programm in JavaScript.') if german else ('I can write ' + n['name'] + ', but I cannot run it here. So this program is in JavaScript.')
+
+
 def plain(text):
     """The request without the name of its language. "a Python program that counts words" is the same task as "a program that counts words"."""
     text = str(text or ''); found = _found(text)
