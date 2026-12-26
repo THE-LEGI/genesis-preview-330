@@ -34,7 +34,9 @@ class QuietHands implements Hands {
 
     final Context c;
     Head head = Head.PYTHON;                    // only asked which model is installed
-    private final QuietBox box;
+    private final QuietBox box; private final LangBox langs;
+    private volatile LangPacks.Load mine;       // the language she is loading by herself
+    private java.util.function.Consumer<String> tell = text -> {};
     private final Object step = new Object();
     private boolean stopped, modelRuns;         // guarded by step
     private volatile boolean owner;             // the owner waits for this step
@@ -42,16 +44,19 @@ class QuietHands implements Hands {
     private AtomicBoolean reading;              // guarded by step: true ends the pages that are being read
     private String checked = "", called = ""; private boolean usable;
 
-    QuietHands(Context context) { c = context.getApplicationContext(); box = new QuietBox(c); }
+    QuietHands(Context context) { c = context.getApplicationContext(); box = new QuietBox(c); langs = new LangBox(c, box); }
 
     @Override public void ready(boolean forOwner) { synchronized (step) { stopped = false; cut = ""; } owner = forOwner; box.ready(); }
     @Override public void stop() {
         synchronized (step) { stopped = true; if (modelRuns) NativeChat.cancel(); if (reading != null) reading.set(true); step.notifyAll(); }
-        box.stop();
+        box.stop(); LangPacks.Load l = mine; if (l != null) l.stop();
     }
+    @Override public void telling(java.util.function.Consumer<String> to) { tell = to; }
     @Override public JSONObject can() {
-        try { return new JSONObject().put("ask", file() != null).put("web", SelfWork.web(c)).put("run", android.os.Build.VERSION.SDK_INT < 26 || android.webkit.WebView.getCurrentWebViewPackage() != null); }
-        catch (JSONException e) { return new JSONObject(); }
+        try {
+            boolean web = SelfWork.web(c), run = android.os.Build.VERSION.SDK_INT < 26 || android.webkit.WebView.getCurrentWebViewPackage() != null;
+            return new JSONObject().put("ask", file() != null).put("web", web).put("run", run).put("langs", run ? languages(web) : new JSONArray());
+        } catch (JSONException e) { return new JSONObject(); }
     }
 
     // ---- the model ----
@@ -181,5 +186,41 @@ class QuietHands implements Hands {
     @Override public JSONArray run(String html, List<String> inputs) throws Failed { room(); return box.run(html, inputs); }
     @Override public JSONArray open(String html) throws Failed { room(); return box.open(html); }
     /** The page engine needs memory of its own. When that is short, the model makes room and is loaded again later. */
-    private void room() { WorkRules.Now n = SelfWork.now(c); if (n.freeMb < 1024 && NativeChat.AVAILABLE) NativeChat.release(); }
+    private void room() { room(1024); }
+    private void room(int mb) { WorkRules.Now n = SelfWork.now(c); if (n.freeMb < mb && NativeChat.AVAILABLE) NativeChat.release(); }
+
+    /** Languages that are here, and small ones she may load by herself at this moment. */
+    private JSONArray languages(boolean web) {
+        LangPacks packs = LangBox.packs(c); JSONArray out = new JSONArray(); boolean alone = web && place();
+        for (String id : LangPacks.IDS) try { if (LangBox.hindrance(packs.pack(id)).isEmpty() && (packs.installed(id) || alone && packs.need(id) <= LangPacks.ALONE)) out.put(id); } catch (java.io.IOException ignored) {}
+        return out;
+    }
+    /** The owner chose the memory card and it is not there: then she waits instead of filling the phone. */
+    private boolean place() { return !StorageHome.wanted(c) || StorageHome.card(c) != null; }
+
+    @Override public JSONArray runLang(String lang, String code, List<String> inputs) throws Failed {
+        LangPacks packs = LangBox.packs(c); int need;
+        try {
+            LangPacks.Pack p = packs.pack(lang); List<String> modules = packs.missing(lang, code); need = p.memoryMb;
+            if (!packs.installed(lang) || !modules.isEmpty()) bring(packs, p, modules);
+        } catch (java.io.IOException e) { throw new Failed("pack", lang); }
+        room(Math.max(1024, need + 512)); long free = SelfWork.now(c).freeMb; if (free < need) throw new Failed("memory", free + " MB free, " + need + " needed");
+        return langs.run(lang, code, inputs, owner ? 1 : 2);                             // in the background the small cores work: twice the time, as for JavaScript
+    }
+    /** A small language she loads by herself, on Wi-Fi and with a line that says so. */
+    private void bring(LangPacks packs, LangPacks.Pack p, List<String> modules) throws Failed, java.io.IOException {
+        long need = packs.need(p.id, modules); if (need > LangPacks.ALONE || !place() || !SelfWork.web(c)) throw new Failed("pack", p.id);
+        String size = Math.max(1, Math.round(need / 1e6)) + " MB"; tell.accept(Lang.t("Loading " + p.name + " (" + size + ")…", "Lädt " + p.name + " (" + size + ")…"));
+        long[] looked = {0};
+        try {
+            packs.load(p.id, modules, () -> {
+                LangPacks.Load l = LangPacks.loading(); if (l != null && l.id.equals(p.id)) mine = l;
+                long now = SystemClock.elapsedRealtime(); if (now - looked[0] > 2000) { looked[0] = now; if (!SelfWork.web(c)) return true; }      // Wi-Fi went away: she does not go on with mobile data
+                synchronized (step) { return stopped; }
+            });
+        } catch (java.io.IOException e) {
+            synchronized (step) { if (stopped) throw new Failed("stopped", ""); }
+            DiagLog.add("own", "language " + p.id + " could not be loaded: " + e.getMessage()); throw e;
+        } finally { mine = null; tell.accept(""); }
+    }
 }

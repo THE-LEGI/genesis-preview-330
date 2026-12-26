@@ -15,7 +15,7 @@
  "compile": "^main\\.ts\\(\\d+,\\d+\\): error TS1\\d{3}:",
  "example": {
   "input": "apple 3\npear 5\n\napple 4\n",
-  "code": "import { readFileSync } from \"node:fs\";\n\nconst lines: string[] = readFileSync(0, \"utf8\").split(\"\\n\");\nconst totals = new Map<string, number>();\nlet sum = 0;\nlet count = 0;\nfor (const line of lines) {\n  const parts = line.trim().split(/\\s+/);\n  if (parts.length < 2) continue;\n  const name = parts[0];\n  const amount = Number(parts[1]);\n  totals.set(name, (totals.get(name) ?? 0) + amount);\n  sum += amount;\n  count++;\n}\nfor (const name of [...totals.keys()].sort()) {\n  console.log(`${name} ${totals.get(name)}`);\n}\nconsole.log(`total ${sum}, average ${(sum / count).toFixed(2)}`);",
+  "code": "import { readFileSync } from \"node:fs\";\n\nconst lines: string[] = readFileSync(0, \"utf8\").split(\"\\n\");\nconst totals = new Map<string, number>();\nlet sum = 0;\nlet count = 0;\nfor (const line of lines) {\n  const parts = line.trim().split(/\\s+/);\n  if (parts.length < 2) continue;\n  const name = parts[0];\n  const amount = Number(parts[1]);\n  totals.set(name, (totals.get(name) ?? 0) + amount);\n  sum += amount;\n  count++;\n}\nfor (const name of [...totals.keys()].sort()) {\n  console.log(`${name} ${totals.get(name)}`);\n}\nconsole.log(`total ${sum}, average ${(sum / count).toFixed(2)}`);\n",
   "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
  },
  "downloads": [

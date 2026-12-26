@@ -15,7 +15,7 @@
  "compile": "^main\\.cpp:\\d+:\\d+: (?:fatal )?error:",
  "example": {
   "input": "apple 3\npear 5\n\napple 4\n",
-  "code": "#include <iomanip>\n#include <iostream>\n#include <map>\n#include <sstream>\n#include <string>\nusing namespace std;\n\nint main() {\n    map<string, int> totals;\n    int sum = 0, count = 0;\n    string line;\n    while (getline(cin, line)) {\n        istringstream words(line);\n        string name;\n        int amount;\n        if (!(words >> name >> amount)) continue;\n        totals[name] += amount;\n        sum += amount;\n        count++;\n    }\n    for (const auto& item : totals) {\n        cout << item.first << \" \" << item.second << \"\\n\";\n    }\n    cout << fixed << setprecision(2);\n    cout << \"total \" << sum << \", average \" << (double)sum / count << \"\\n\";\n    return 0;\n}",
+  "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    map<string, int> totals;\n    int sum = 0, count = 0;\n    string line;\n    while (getline(cin, line)) {\n        stringstream words(line);\n        string name;\n        int amount;\n        if (!(words >> name >> amount)) continue;\n        totals[name] += amount;\n        sum += amount;\n        count++;\n    }\n    for (const auto& item : totals) {\n        cout << item.first << \" \" << item.second << \"\\n\";\n    }\n    cout << fixed << setprecision(2);\n    cout << \"total \" << sum << \", average \" << (double)sum / count << \"\\n\";\n    return 0;\n}\n",
   "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
  },
  "downloads": [

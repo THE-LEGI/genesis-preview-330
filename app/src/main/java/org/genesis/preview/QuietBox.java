@@ -128,6 +128,9 @@ final class QuietBox {
         try { String raw = new JSONArray("[" + value + "]").optString(0, "null"); return "null".equals(raw) ? null : new JSONObject(raw); } catch (JSONException e) { return null; }
     }
 
+    /** What a page shows, and what its requests get from the app itself. Whatever is not answered here is refused. */
+    interface Source { void open(WebView w); default WebResourceResponse answer(String url) { return null; } }
+
     /** Waits until something is true. False when the time is over. */
     private boolean await(BooleanSupplier done, long ms) throws Hands.Failed {
         long end = SystemClock.elapsedRealtime() + ms;
@@ -140,21 +143,22 @@ final class QuietBox {
             }
         }
     }
-    private void rest(long ms) throws Hands.Failed { await(() -> false, ms); }
+    void rest(long ms) throws Hands.Failed { await(() -> false, ms); }
 
     /** One sealed page. The page itself lives on the main thread, her loop waits on its own. */
-    private final class Page {
+    final class Page {
         private WebView w;                                                              // main thread only
         private boolean loaded, gone, broken; private int asked, answered; private String answer;       // guarded by bell
 
-        Page(String html) {
+        Page(String html) { this(w -> w.loadDataWithBaseURL(null, first(plain(html), GUARD + STEADY), "text/html", "utf-8", null)); }
+        Page(Source source) {
             main.post(() -> {
                 try {
                     synchronized (bell) { if (stopped) return; }
-                    w = sealed(c, this);
+                    w = sealed(c, this, source);
                     // A page without a window has no size. The one of the phone is what her programs are made for.
                     DisplayMetrics m = c.getResources().getDisplayMetrics(); w.layout(0, 0, Math.max(1, m.widthPixels), Math.max(1, m.heightPixels));
-                    w.loadDataWithBaseURL(null, first(plain(html), GUARD + STEADY), "text/html", "utf-8", null);
+                    source.open(w);
                 } catch (RuntimeException | LinkageError e) { DiagLog.add("own", "no page engine: " + e.getClass().getSimpleName()); synchronized (bell) { broken = true; bell.notifyAll(); } }
             });
         }
@@ -175,6 +179,8 @@ final class QuietBox {
             boolean in = await(() -> answered == mine || gone, ms); check();
             synchronized (bell) { return in ? String.valueOf(answer) : null; }
         }
+        /** Says something to the page without waiting for an answer. */
+        void tell(String script) { main.post(() -> { if (w != null) w.evaluateJavascript(script, null); }); }
         /** hung: the program runs without end. Then its engine is ended, because it may be the same one that shows other pages. */
         void close(boolean hung) {
             main.post(() -> {
@@ -205,7 +211,7 @@ final class QuietBox {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private static WebView sealed(Context c, Page page) {
+    private static WebView sealed(Context c, Page page, Source source) {
         WebView w = new WebView(c);
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
@@ -219,6 +225,7 @@ final class QuietBox {
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, false);
         w.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                WebResourceResponse own = source.answer(String.valueOf(r.getUrl())); if (own != null) return own;
                 return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }

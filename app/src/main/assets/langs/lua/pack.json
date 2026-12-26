@@ -15,7 +15,7 @@
  "compile": "",
  "example": {
   "input": "apple 3\npear 5\n\napple 4\n",
-  "code": "local totals, sum, count = {}, 0, 0\nfor line in io.lines() do\n  local name, amount = line:match(\"(%S+)%s+(%d+)\")\n  if name then\n    amount = tonumber(amount)\n    totals[name] = (totals[name] or 0) + amount\n    sum = sum + amount\n    count = count + 1\n  end\nend\n\nlocal names = {}\nfor name in pairs(totals) do names[#names + 1] = name end\ntable.sort(names)\nfor _, name in ipairs(names) do\n  print(name .. \" \" .. totals[name])\nend\nprint(string.format(\"total %d, average %.2f\", sum, sum / count))",
+  "code": "local totals, sum, count = {}, 0, 0\nfor line in io.lines() do\n  local name, amount = line:match(\"(%S+)%s+(%d+)\")\n  if name then\n    amount = tonumber(amount)\n    totals[name] = (totals[name] or 0) + amount\n    sum = sum + amount\n    count = count + 1\n  end\nend\n\nlocal names = {}\nfor name in pairs(totals) do names[#names + 1] = name end\ntable.sort(names)\nfor _, name in ipairs(names) do\n  print(name .. \" \" .. totals[name])\nend\nprint(string.format(\"total %d, average %.2f\", sum, sum / count))\n",
   "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
  },
  "downloads": [

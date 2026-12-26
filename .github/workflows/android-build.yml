@@ -120,6 +120,9 @@ jobs:
           echo '3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  /tmp/json.jar' | sha256sum -c -
           javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-studio-tests app/src/main/java/org/genesis/preview/{ModelStore,ModelDownload,ImageCatalog,Veil,ImagePolicy,ImageStyles,ImageModels,StudioJobs,MediaVault,CreationIntent,Lang,UiGerman}.java host-tests/StudioTest.java
           java -cp /tmp/genesis-studio-tests:/tmp/json.jar org.genesis.preview.StudioTest
+          mkdir -p /tmp/genesis-u78langs-tests
+          javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-u78langs-tests app/src/main/java/org/genesis/preview/{LangPacks,ModelDownload,ModelStore,StorageMove,Lang,UiGerman}.java host-tests/LangPacksTest.java
+          java -cp /tmp/genesis-u78langs-tests:/tmp/json.jar org.genesis.preview.LangPacksTest
       - name: Verify encrypted backup, access mode, routing and context
         run: |
           python3.11 -m pip install cryptography==42.0.8 sympy==1.14.0 mpmath==1.3.0 networkx==3.6.1 packaging==25.0 python-docx==1.2.0 openpyxl==3.1.5 python-pptx==1.0.2 pypdf==7.4.0

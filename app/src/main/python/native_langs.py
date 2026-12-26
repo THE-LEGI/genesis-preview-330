@@ -416,20 +416,26 @@ ONLY_WRITTEN = {'kotlin': 'Kotlin', 'flutter': 'Flutter', 'arduino': 'Arduino', 
                 'matlab': 'MATLAB', 'fortran': 'Fortran', 'cobol': 'COBOL', 'erlang': 'Erlang', 'elixir': 'Elixir', 'clojure': 'Clojure', 'ocaml': 'OCaml', 'delphi': 'Delphi', 'gdscript': 'GDScript', 'solidity': 'Solidity',
                 'assembly': 'Assembler', 'autohotkey': 'AutoHotkey', 'r': 'R', 'swift': 'Swift', 'ruby': 'Ruby', 'scheme': 'Scheme', 'pascal': 'Pascal', 'julia': 'Julia', 'prolog': 'Prolog', 'scala': 'Scala', 'lisp': 'Lisp',
                 'basic': 'BASIC', 'batch': 'Batch', 'zig': 'Zig', 'nim': 'Nim', 'ada': 'Ada', 'scratch': 'Scratch'}
+# The signs beside a name: "C" is a language, but not in "C#", "A.C." or "20 °C". Written out instead of \b, because Python and Java see the letters ä, ö, ü differently there.
 _A, _Z = r'(?<![0-9A-Za-zÄÖÜäöüß_+#./°-])', r'(?![0-9A-Za-zÄÖÜäöüß_+#])'
+_L, _R = r'(?<![0-9A-Za-zÄÖÜäöüß_])', r'(?![0-9A-Za-zÄÖÜäöüß_])'
 _WORK = r'(?:programm?(?:s|e|en)?|s[ck]ripte?(?:s|n)?|(?:quell)?codes?|fun[ck]tion(?:s|en)?|snippets?|routinen?|one-?liner|einzeiler)'
-_END = r'(?=\s*(?:[.,;:!?)]|$)|\s+(?:that|which|to|for|and|please|using|der|die|das|den|dem|welche[rs]?|zum|zur|um|für|und|bitte|schreib\w*|programmier\w*|erstell\w*|bau\w*|geschrieben)\b)'
-_BEFORE_GO = r'(?:\b(?:an?|the|some|any|my|one|small|little|short|simple|new|eine?[nmrs]?|meine?[nmrs]?|kleine[snr]?|kurze[snr]?|einfache[snr]?|neue[snr]?|mir|me|writ(?:e|ing)|schreibe?|create|make|build|erstelle?)\s+)'      # "a Go program", but not "go program something"
-_NAMES = [(k, re.compile(_A + '(?:' + p + r')(?:(?=' + _WORK + r')|' + _Z + ')', re.I)) for k, p in _CLEAR]
-_NAMES += [(k, re.compile((_BEFORE_GO if k == 'go' else _A) + '(' + p + r')(?=[ -]?' + _WORK + _Z + ')', re.I)) for k, p in _ODD]
-_NAMES += [(k, re.compile(r'(?<!from )(?<!not )(?<!nicht )\bin\s+(' + p + ')' + _Z + _END, re.I)) for k, p in _ODD]
-_MAKES = re.compile('[ -]?' + _WORK + _Z, re.I)
-_INTO = re.compile(r'\b(?:into|to|nach)\s+$', re.I)
-_IN = re.compile(r'\b(?:in|using|with|mit|language|sprache)\s+$', re.I)
-_NOT = re.compile(r'\b(?:not|nicht|no|kein|keine|without|ohne|statt|anstatt|instead\s+of|rather\s+than|from|von)\s+(?:in\s+)?$', re.I)
-_DEGREES = re.compile(r'celsius|fahrenheit|kelvin|temperatur|°|\b(?:grad|degrees?|dur|moll|major|minor|chords?|akkorde?|vitamin)\b', re.I)
-_PRESSURE = re.compile(r'\b(?:bar|psi|hpa|atm|torr|druck|pressure)\b', re.I)
-_QUOTED = re.compile(r'"[^"\n]{0,80}"|„[^“”\n]{0,80}[“”]|“[^”\n]{0,80}”|»[^«\n]{0,80}«|\'[^\'\n]{1,40}\'(?!\w)')
+_END = r'(?=\s*(?:[.,;:!?)]|$)|\s+(?:that|which|to|for|and|please|using|der|die|das|den|dem|welche[rs]?|zum|zur|um|für|und|bitte|schreib[a-z]*|programmier[a-z]*|erstell[a-z]*|bau[a-z]*|geschrieben)' + _R + ')'
+_BEFORE_GO = r'(?:' + _L + r'(?:an?|the|some|any|my|one|small|little|short|simple|new|eine?[nmrs]?|meine?[nmrs]?|kleine[snr]?|kurze[snr]?|einfache[snr]?|neue[snr]?|mir|me|writ(?:e|ing)|schreibe?|create|make|build|erstelle?)\s+)'      # "a Go program", but not "go program something"
+_CLEARLY = r'(?:(?=' + _WORK + r')|' + _Z + r')'                                      # after a clear name
+_BESIDE = r'(?=[ -]?' + _WORK + _Z + r')'                                             # after an odd one: "a C program"
+_INSIDE = r'(?<!from )(?<!not )(?<!nicht )' + _L + r'in\s+'                          # before an odd one: "a program in C"
+_OVER = _L + r'(?:translate|convert|port|rewrite|übersetze?|übertrage?|wandle?|konvertiere?|portiere?)' + _R + r'[^.!?\n]{0,60}\s(?:to|into|nach)\s+'      # "translate it to Go", but not "where to go"
+_NAMES = [(k, re.compile(_A + '(' + p + ')' + _CLEARLY, re.I)) for k, p in _CLEAR]
+_NAMES += [(k, re.compile((_BEFORE_GO if k == 'go' else _A) + '(' + p + ')' + _BESIDE, re.I)) for k, p in _ODD]
+_NAMES += [(k, re.compile(front + '(' + p + ')' + _Z + _END, re.I)) for front in (_INSIDE, _OVER) for k, p in _ODD]
+_MAKES = re.compile(r'[ -]?' + _WORK + _Z, re.I)
+_INTO = re.compile(_L + r'(?:into|to|nach)\s+$', re.I)
+_IN = re.compile(_L + r'(?:in|using|with|mit|language|sprache)\s+$', re.I)
+_NOT = re.compile(_L + r'(?:not|nicht|no|kein|keine|without|ohne|statt|anstatt|instead\s+of|rather\s+than|from|von)\s+(?:in\s+)?$', re.I)
+_DEGREES = re.compile(r'celsius|fahrenheit|kelvin|temperatur|°|' + _L + r'(?:grad|degrees?|dur|moll|major|minor|chords?|akkorde?|vitamin)' + _R, re.I)
+_PRESSURE = re.compile(_L + r'(?:bar|psi|hpa|atm|torr|druck|pressure)' + _R, re.I)
+_QUOTED = re.compile(r'"[^"\n]{0,80}"|„[^“”\n]{0,80}[“”]|“[^”\n]{0,80}”|»[^«\n]{0,80}«|\'[^\'\n]{1,40}\'' + _R)
 
 
 def _found(text):
@@ -437,7 +443,7 @@ def _found(text):
     bare = _QUOTED.sub(lambda m: ' ' * len(m.group(0)), str(text or '')[:4000]); out = []                 # "count the word 'python'" names nothing
     for lang, pattern in _NAMES:
         for m in pattern.finditer(bare):
-            start, end = (m.start(1), m.end(1)) if m.re.groups else (m.start(), m.end()); before = bare[:start]
+            start, end = m.span(1); before = bare[:start]
             if _NOT.search(before) or lang == 'c' and _DEGREES.search(bare) or lang == 'pascal' and _PRESSURE.search(bare):
                 continue
             out.append((0 if _INTO.search(before) else 1 if _IN.search(before) or _MAKES.match(bare, end) else 2, start, end, lang))

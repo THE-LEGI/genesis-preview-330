@@ -15,7 +15,7 @@
  "compile": "",
  "example": {
   "input": "apple 3\npear 5\n\napple 4\n",
-  "code": "CREATE TABLE items AS\n  SELECT substr(text, 1, instr(text, ' ') - 1) AS name,\n         CAST(substr(text, instr(text, ' ') + 1) AS INTEGER) AS amount\n  FROM input\n  WHERE text LIKE '% %';\n\nSELECT name || ' ' || sum(amount)\nFROM items\nGROUP BY name\nORDER BY name;\n\nSELECT printf('total %d, average %.2f', sum(amount), avg(amount)) FROM items;",
+  "code": "CREATE TABLE items AS\n  SELECT substr(text, 1, instr(text, ' ') - 1) AS name,\n         CAST(substr(text, instr(text, ' ') + 1) AS INTEGER) AS amount\n  FROM input\n  WHERE text LIKE '% %';\n\nSELECT name || ' ' || sum(amount)\nFROM items\nGROUP BY name\nORDER BY name;\n\nSELECT printf('total %d, average %.2f', sum(amount), avg(amount)) FROM items;\n",
   "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
  },
  "downloads": [

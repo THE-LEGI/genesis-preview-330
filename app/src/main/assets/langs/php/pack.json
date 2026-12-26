@@ -15,7 +15,7 @@
  "compile": "^Parse error:",
  "example": {
   "input": "apple 3\npear 5\n\napple 4\n",
-  "code": "<?php\n$totals = [];\n$numbers = [];\nwhile (($line = fgets(STDIN)) !== false) {\n    $parts = preg_split('/\\s+/', trim($line));\n    if (count($parts) < 2) {\n        continue;\n    }\n    $name = $parts[0];\n    $amount = (int)$parts[1];\n    $totals[$name] = ($totals[$name] ?? 0) + $amount;\n    $numbers[] = $amount;\n}\nksort($totals);\nforeach ($totals as $name => $total) {\n    echo \"$name $total\\n\";\n}\n$sum = array_sum($numbers);\nprintf(\"total %d, average %.2f\\n\", $sum, $sum / count($numbers));",
+  "code": "<?php\n$totals = [];\n$numbers = [];\nwhile (($line = fgets(STDIN)) !== false) {\n    $parts = preg_split('/\\s+/', trim($line));\n    if (count($parts) < 2) {\n        continue;\n    }\n    $name = $parts[0];\n    $amount = (int)$parts[1];\n    $totals[$name] = ($totals[$name] ?? 0) + $amount;\n    $numbers[] = $amount;\n}\nksort($totals);\nforeach ($totals as $name => $total) {\n    echo \"$name $total\\n\";\n}\n$sum = array_sum($numbers);\nprintf(\"total %d, average %.2f\\n\", $sum, $sum / count($numbers));\n",
   "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
  },
  "downloads": [

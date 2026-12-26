@@ -15,7 +15,7 @@
  "compile": "(?m)^error(?:\\[E\\d+\\])?: ",
  "example": {
   "input": "apple 3\npear 5\n\napple 4\n",
-  "code": "use std::collections::BTreeMap;\nuse std::io::{self, BufRead};\n\nfn main() {\n    let mut totals: BTreeMap<String, i64> = BTreeMap::new();\n    let mut sum = 0;\n    let mut count = 0;\n    for line in io::stdin().lock().lines() {\n        let line = line.unwrap();\n        let parts: Vec<&str> = line.split_whitespace().collect();\n        if parts.len() < 2 {\n            continue;\n        }\n        let amount: i64 = parts[1].parse().unwrap();\n        *totals.entry(parts[0].to_string()).or_insert(0) += amount;\n        sum += amount;\n        count += 1;\n    }\n    for (name, total) in &totals {\n        println!(\"{} {}\", name, total);\n    }\n    println!(\"total {}, average {:.2}\", sum, sum as f64 / count as f64);\n}",
+  "code": "use std::collections::BTreeMap;\nuse std::io::{self, Read};\n\nfn main() {\n    let mut text = String::new();\n    io::stdin().read_to_string(&mut text).unwrap();\n    let mut totals: BTreeMap<String, i64> = BTreeMap::new();\n    let mut sum = 0;\n    let mut count = 0;\n    for line in text.lines() {\n        let parts: Vec<&str> = line.split_whitespace().collect();\n        if parts.len() < 2 {\n            continue;\n        }\n        let amount: i64 = parts[1].parse().unwrap();\n        *totals.entry(parts[0].to_string()).or_insert(0) += amount;\n        sum += amount;\n        count += 1;\n    }\n    for (name, total) in &totals {\n        println!(\"{} {}\", name, total);\n    }\n    println!(\"total {}, average {:.2}\", sum, sum as f64 / count as f64);\n}\n",
   "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
  },
  "downloads": [

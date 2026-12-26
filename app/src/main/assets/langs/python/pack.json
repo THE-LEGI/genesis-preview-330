@@ -15,7 +15,7 @@
  "compile": "",
  "example": {
   "input": "apple 3\npear 5\n\napple 4\n",
-  "code": "import sys\n\ntotals = {}\nnumbers = []\nfor line in sys.stdin:\n    parts = line.split()\n    if not parts:\n        continue\n    name, amount = parts[0], int(parts[1])\n    totals[name] = totals.get(name, 0) + amount\n    numbers.append(amount)\n\nfor name in sorted(totals):\n    print(name, totals[name])\nprint(f\"total {sum(numbers)}, average {sum(numbers) / len(numbers):.2f}\")",
+  "code": "import sys\n\ntotals = {}\nnumbers = []\nfor line in sys.stdin:\n    parts = line.split()\n    if not parts:\n        continue\n    name, amount = parts[0], int(parts[1])\n    totals[name] = totals.get(name, 0) + amount\n    numbers.append(amount)\n\nfor name in sorted(totals):\n    print(name, totals[name])\nprint(f\"total {sum(numbers)}, average {sum(numbers) / len(numbers):.2f}\")\n",
   "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
  },
  "downloads": [

@@ -59,6 +59,10 @@ lua | tool | lua | Mach mir ein Lua-Skript, das Zahlen addiert
 sql | tool | sql | Schreib ein SQL-Skript, das die Beträge je Name addiert
 js | tool | js | Schreib eine JavaScript-Funktion, die Wörter zählt
 python | tool | python | Schreib ein Programm in Python (nicht in Java), das Wörter zählt
+python | tool | python | Write a Python program that trains a small model and predicts the next number
+python | tool | python | Schreib ein Python-Programm, das mit linearer Regression den nächsten Preis schätzt
+python | tool | python | Write a Python program that checks e-mail addresses
+python | tool | python | Write a Python program
 
 # No language is named: JavaScript, as always.
 - | tool | js | Bau mir ein Werkzeug das Wörter zählt
@@ -75,7 +79,10 @@ python | tool | python | Schreib ein Programm in Python (nicht in Java), das Wö
 - | tool | js | Schreib ein Programm, das das Wort „Java“ zählt
 - | tool | js | Write a program that needs swift answers
 - | tool | js | Kannst du mir ein Programm schreiben, das Primzahlen ausgibt?
-- | tool | js | Create a tip calculator
+- | tool | js | Create a calculator for tips
+- | tool | js | Bau mir einen Rechner für Trinkgeld
+- | chat | - | Kannst du mir ein Programm empfehlen, das Fotos sortiert?
+- | chat | - | Can you recommend a program that sorts photos?
 - | app | js | Create an app that shows a stopwatch
 
 # Names that only look like a language, and other makers.
@@ -117,6 +124,8 @@ python | chat | - | Schreib ein Python-Programm mit einer grafischen Oberfläche
 python | chat | - | Schreib ein Python-Programm, das alle Dateien in einem Ordner umbenennt
 python | chat | - | Write a Python program that calls a REST API
 python | chat | - | Write a Python script that sends an email
+python | chat | - | Write a Python script that resizes images
+python | chat | - | Can you code something in Python?
 python | chat | - | Write a Discord bot program in Python
 php | chat | - | Write a PHP script that saves a form in MySQL
 java | chat | - | Write an Android app in Java
@@ -137,6 +146,10 @@ sql | chat | - | Schreib eine SQL-Abfrage für alle Kunden aus Berlin
 java | chat | - | What is the difference between Java and JavaScript?
 java | chat | - | Ist Java schwer zu lernen?
 go | chat | - | How do I write a loop in Go?
+go | chat | - | Translate this program to Go, please
+c | chat | - | Übersetze das Programm nach C
+rust | chat | - | Rewrite the function above in Rust
+- | chat | - | I would like to go
 - | chat | - | Let us go to the lake tomorrow
 - | chat | - | Let's go code something
 - | chat | - | I had an A in maths and a C in art

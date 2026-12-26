@@ -330,7 +330,7 @@ public final class StudioTest {
         ok(freed > ImageModels.COMPACT_MIN && !m.compact(ck).exists() && !new File(dir, "test-xl.safetensors.q8.gguf.ok").exists(), "removing the pack removes the 8-bit copy");
     }
 
-    static void intents() {
+    static void intents() throws Exception {
         String[][] yes = {
             {"Mal ein Bild von einer Katze im Regen", "picture", "einer Katze im Regen"},
             {"Male mir bitte ein Bild von einem Sonnenuntergang", "picture", "einem Sonnenuntergang"},
@@ -357,6 +357,16 @@ public final class StudioTest {
                 "Write a short story about cats", "Can you explain photosynthesis?", "Wie spiele ich Schach?", "Das Video gestern war toll", "Bild"})
             ok(CreationIntent.detect(no) == null, "ordinary chat stays chat: " + no);
         ok(CreationIntent.detect("Erstelle eine PDF über Bienen").document() && !CreationIntent.detect("Mach ein Bild").document(), "document kinds");
+        // Update 78: which language is asked for, and what goes to her workshop. native_langs.py reads the same sentences.
+        int n = 0;
+        for (String line : Files.readAllLines(new File("host-tests/langs_requests.txt").toPath())) {
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            String[] c = line.split(" \\| ", 4); CreationIntent i = CreationIntent.detect(c[3]); boolean made = i != null && (i.kind.equals("tool") || i.kind.equals("app")); n++;
+            ok((i == null ? "chat" : i.kind).equals(c[1]) && (made ? i.lang : "-").equals(c[2]) && (i == null || i.lang.equals(made ? c[2] : "js")), "request: " + c[3]);
+            ok(CreationIntent.language(c[3]).equals(c[0].equals("-") || !" js python typescript sql java c cpp csharp go php rust dart lua ".contains(" " + c[0] + " ") ? "js" : c[0]), "language of: " + c[3]);
+        }
+        ok(n > 130, "the list of requests was read");
+        ok(CreationIntent.detect("Write a Python program").subject.isEmpty() && CreationIntent.detect("Schreib ein Python-Programm, das Wörter zählt").subject.equals("Schreib ein Python-Programm, das Wörter zählt"), "her workshop gets the whole request, or asks when nothing is described");
     }
 
     static void jobs() {
