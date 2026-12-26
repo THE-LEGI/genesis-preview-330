@@ -26,6 +26,6 @@ ok('s.setBlockNetworkImage(true);' in VIEW,'also in her browser, research loads 
 # The model
 ok('return 180000;' in POL and 'if(severe)return 0;' in POL and 'if(saving||hot)return 20000;' in POL,'three idle minutes; sooner when the phone is hot, saving power or short of memory')
 ok('if(!closed)scheduleRelease();' in MAIN and 'if(wasChat&&!closed)scheduleRelease();' not in MAIN and 'if(this.busy){scheduleRelease();return;}' in MAIN,'after every job, and never while she works')
-ok('} else if (!chat.ctx) {' in CPP and 'n_ctx = std::clamp(sized, std::min(2048, ceiling), ceiling);' in CPP and 'if (fits) n_ctx = chat.n_ctx;' in CPP,'a fresh context is sized to the job; a running conversation keeps its context')
+ok('if (!had && whole(n_ctx)) {' in CPP and 'n_ctx = std::clamp(sized, std::min(2048, n_ctx), n_ctx);' in CPP and 'whole(chat.n_ctx)) { kind = chat.memory; n_ctx = chat.n_ctx; }' in CPP,'a fresh context is sized to the job; a running conversation keeps its context')
 ok('org.genesis.preview.LightReadTest' in CI and 'scripts/host-tests.sh' in CI,'runs on GitHub')
 print('PASS update75',n,'checks')

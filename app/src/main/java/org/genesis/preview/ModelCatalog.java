@@ -38,6 +38,9 @@ final class ModelCatalog {
         new Entry("qwen3-1.7b-q8", ModelStore.CHAT, "Qwen3 1.7B · Q8_0", "Qwen/Qwen3-1.7B-GGUF", "90862c4b9d2787eaed51d12237eafdfe7c5f6077",
             "Qwen3-1.7B-Q8_0.gguf", 1834426016L, "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a", 5500, true, "Apache-2.0",
             "Balanced: better answers, noticeably slower.", "Ausgewogen: bessere Antworten, spürbar langsamer."),
+        new Entry("qwen3-4b-2507-q4km", ModelStore.CHAT, "Qwen3 4B 2507 · Q4_K_M", "unsloth/Qwen3-4B-Instruct-2507-GGUF", "a06e946bb6b655725eafa393f4a9745d460374c9",
+            "Qwen3-4B-Instruct-2507-Q4_K_M.gguf", 2497281120L, "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597", 7000, false, "Apache-2.0",
+            "Best quality for strong phones with plenty of RAM: best at programs, answers directly without thinking first.", "Beste Qualität für starke Telefone mit viel RAM: am besten beim Programmieren, antwortet direkt, ohne vorher nachzudenken."),
         new Entry("qwen3-4b-q4km", ModelStore.CHAT, "Qwen3 4B · Q4_K_M", "Qwen/Qwen3-4B-GGUF", "bc640142c66e1fdd12af0bd68f40445458f3869b",
             "Qwen3-4B-Q4_K_M.gguf", 2497280256L, "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5", 7000, true, "Apache-2.0",
             "Best quality for strong phones with plenty of RAM; slowest.", "Beste Qualität für starke Telefone mit viel RAM; am langsamsten."),
@@ -56,6 +59,12 @@ final class ModelCatalog {
         Entry best = null;
         for (Entry e : forSlot(all, slot)) if (e.minRamMb <= totalRamMb && (best == null || e.minRamMb > best.minRamMb)) best = e;
         return best;
+    }
+
+    /** Update 78: does the chat model of this size think before it answers? A model that is not in the list decides by its own template. */
+    static boolean thinks(long size) {
+        for (Entry e : forSlot(ENTRIES, ModelStore.CHAT)) if (e.size == size) return e.thinking;
+        return true;
     }
 
     static Entry find(List<Entry> all, String id) {
