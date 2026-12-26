@@ -17,6 +17,7 @@ with tempfile.TemporaryDirectory() as d:
  check(call('create',password=pw,confirm=pw)['unlocked'],'fresh vault')
  expected=re.search(r"(?m)^\s*versionName\s+'([^']+)'",(root/'app/build.gradle').read_text()).group(1)
  check(call('status')['version']==expected,'core and Android version agree')
+ b.set_language('en')     # Update 78: like the app, which always says its language first; built-in answers follow it
  check('Hello' in call('ask',text='hallo')['answer'],'English greeting')
  check(any(w in call('ask',text='show genesis capabilities')['answer'] for w in ('software development jobs','Entwicklungsaufträge')),'self-developed capability command preserved in local fixture')
  check(any(w in call('ask',text='Was kannst du?')['answer'] for w in ('software development jobs','Entwicklungsaufträge')),'capability response')

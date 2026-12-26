@@ -1,0 +1,295 @@
+"""Update 78, the Python core: one check per repaired fault of the audit. Offline, made-up data only."""
+import json,pathlib,sys,tempfile,time
+ROOT=pathlib.Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'app/src/main/python'));sys.dont_write_bytecode=True
+import native_bridge as b
+n=0
+PW='Core-owner-test-7800'
+def ok(value,label):
+ global n
+ assert value,label
+ n+=1;print('PASS '+label,flush=True)
+def call(command,**data):return json.loads(b.dispatch(command,json.dumps(data)))
+def fresh(folder,language='de',web=False,study=False,per_day=None):
+ """A new installation in this process (the app itself binds one folder for its whole life)."""
+ b._root=None;b._core=None;sys.modules.pop('genesis_core',None)
+ pathlib.Path(folder).mkdir(parents=True,exist_ok=True);b.configure(folder);b.set_language(language)
+ assert call('create',password=PW,confirm=PW).get('unlocked')
+ assert 'error' not in call('convenience_mode',password=PW,required=False,confirmed=True)
+ if web:assert call('research_online',enabled=True,confirmed=True).get('research_online')
+ if study:assert 'error' not in call('self_study',enabled=True,confirmed=True,**({'per_day':per_day} if per_day else {}))
+ return b._core
+def say(text,answer='Alles klar.',**more):
+ """A finished chat message with the local model."""
+ r=call('record_chat',text=text,answer=answer,kind='model',model='Qwen3',**more);assert 'error' not in r,r;return r
+def section(title):print('--- '+title,flush=True)
+
+def clean_requests(folder):
+ section('F5: prompts that plan, judge or write carry nothing about the owner')
+ core=fresh(folder,web=True,study=True,per_day=60)
+ say('Ich heiße Klara Beispiel.');say('Meine Schwester zieht nach Bremen und braucht meine Hilfe beim Umzug.')
+ say('Ab jetzt nenne Preise in Schweizer Franken')
+ private=('Klara','Schwester','Bremen','Franken')
+ def context(text,**more):return call('native_context',text=text,budget=6400,recall_owner_notes=False,owner_profile=True,**more)
+ def leaks(result):return [w for w in private if w in json.dumps(result,ensure_ascii=False)]
+ ok('Klara' in context('Wie heiße ich?')['owner_profile'],'an ordinary message still gets the profile')
+ # Her own study: the caller says nothing special, as the app does today.
+ assert 'error' not in call('goal_add',text='Wie findet man eine gute Wohnung in einer Großstadt?',confirmed=True)
+ plan=call('study_next');result=context(plan['goal'])
+ ok(plan['prompt'] and result['clean'] is True and result['messages']==[] and not leaks(result) and set(result)=={'messages','system','hint','clean'},'planning her own search: no profile, no chat, no lessons')
+ ok(result['system']==b._system_context(),'the system text is the same, so the engine keeps its cache')
+ ok(not leaks(context('Selbststudium: Merksatz prüfen')),'a text the bridge does not know is clean too while a prompt is open')
+ # The owner writes in between: that message is an ordinary chat message, the waiting prompt stays clean.
+ r=call('ask',text='Wohin zieht meine Schwester?');chat=context('Wohin zieht meine Schwester?')
+ ok(r.get('needs_model') and 'Bremen' in json.dumps(chat,ensure_ascii=False) and 'Klara' in chat['owner_profile'],'a chat message in between keeps its conversation')
+ ok(not leaks(context(plan['goal'])),'the prompt of her own search stays clean afterwards')
+ # A task of the owner: plan and report.
+ task='Aufgabe: Finde günstige Umzugsfirmen';plan=call('task_plan',text=task)
+ ok(not leaks(context(task)) and not leaks(context(plan['goal'])),'planning a task is clean')
+ page={'title':'Umzugsfirmen im Vergleich','url':'https://umzug.example/vergleich','text':'Umzugsfirmen kosten je nach Entfernung und Umfang zwischen 400 und 1500 Euro. '*8}
+ found=call('web_answer',text=task,topic=plan['goal'],pages=[page],confirmed=True,task=True)
+ ok('synthesis_prompt' in found and not leaks(context(task)),'writing the report is clean')
+ # The clear way for the app, stronger than what the bridge noticed itself.
+ ok(not leaks(context('Wohin zieht meine Schwester?',model_prompt=True)),'the field model_prompt makes a request clean')
+ ok(leaks(context(task,model_prompt=False))!=[],'model_prompt false is an ordinary message')
+ r=call('voice_ask',text='Wo wohnt meine Schwester bald?',language='de')
+ ok('model_prompt' in r and leaks(context('Wo wohnt meine Schwester bald?'))!=[],'a spoken question is an ordinary message although its answer has a model_prompt')
+ started=time.perf_counter()
+ for _ in range(20):context(task)
+ ok((time.perf_counter()-started)/20<0.05,'a clean request does no searching')
+
+def big_jobs(folder):
+ section('F2: a big job keeps its result and survives a closed app')
+ core=fresh(folder,web=True);goal='Finde den besten Weg, eine kleine Wohnung zu dämmen'
+ # Exactly what the app sends: no field "text".
+ reports=[{'n':1,'step':'Welche Dämmstoffe gibt es?','text':'Holzfaser und Mineralwolle sind üblich [1].'},{'n':2,'step':'Was kostet das?','text':'Etwa 40 bis 90 Euro je Quadratmeter [2].'}]
+ asked=call('job_result',goal=goal,reports=reports)
+ ok('Holzfaser' in asked.get('prompt','') and 'Quadratmeter' in asked['prompt'],'the result of a job is written from its step reports')
+ long='Nimm Holzfaser an den Außenwänden.\n'+'Satz mit Beleg. '*900+'\nQuelle: https://daemmung.example/ende'
+ kept=call('job_result',goal=goal,reports=reports,answer=long)
+ ok(kept.get('saved') is True and 'https://daemmung.example/ende' in core.note_detail(kept['note_id'])['text'],'the result is kept as a note, with everything at its end')
+ state=json.dumps({'job':goal,'fixed':True,'next':3,'tasks':[{'text':'Aufgabe %d'%i,'goal':'Ziel %d'%i,'queries':['Wort'],'report':'Bericht mit vielen Worten. '*800,'done':True} for i in range(8)]},ensure_ascii=False)
+ ok(len(state)>90000 and call('job_save',state=state)=={'saved':True} and call('job_state')['state']==state,'eight long reports survive a closed app')
+ ok('Aufgabe 1' not in core.setting('job550',''),'the stored list is sealed')
+ ok(call('job_save',state='')=={'saved':True} and call('job_state')=={'state':''},'an empty list is removed')
+
+def web_after_restore(folder):
+ section('F3: the web works after a backup was restored')
+ core=fresh(folder/'old',web=True);say('Ich heiße Klara.')
+ assert call('export_backup',password=PW,confirmed=True).get('integrity')=='ok'
+ copy=(folder/'old'/'native-backup.gvault').read_bytes()
+ b._root=None;b._core=None;sys.modules.pop('genesis_core');new=folder/'new';new.mkdir();(new/'x.gvault').write_bytes(copy);b.configure(new)
+ r=call('restore',path=str(new/'x.gvault'),password=PW);assert 'error' not in r,r
+ ok(call('resume')['unlocked'] is False and b._core.setting('protection_stopped')=='1','restored data stays stopped until its owner opens it')
+ assert call('unlock',password=PW)['unlocked']
+ b._core.web_guard120();plan=call('task_plan',text='Aufgabe: Finde günstige Umzugsfirmen')
+ ok('prompt' in plan and call('status')['research_online'] is True,'after unlocking she can plan and read pages again')
+ # Somebody who restored with an older version: password protection is off, the app only resumes.
+ b._core.put_setting('protection_stopped','1');assert 'error' not in call('convenience_mode',password=PW,required=False,confirmed=True)
+ b._unlocked=False;assert call('resume')['unlocked']
+ b._core.web_guard120();ok(True,'an installation restored earlier is freed at the next start')
+
+WISHES={  # what the owner says -> what she keeps
+ 'Merke dir: Mein Hund heißt Rex.':'Mein Hund heißt Rex.','Merk dir bitte, dass mein Hund Rex heißt.':'Mein Hund heißt Rex.','Vergiss nicht, dass am Freitag der Monteur kommt.':'Am Freitag kommt der Monteur.',
+ 'Kannst du dir bitte merken, dass ich keinen Kaffee trinke?':'Ich trinke keinen Kaffee.','Der Schlüssel liegt bei Tim. Merk dir das bitte.':'Der Schlüssel liegt bei Tim','Notiz: Reifenwechsel im Oktober':'Reifenwechsel im Oktober',
+ 'Merk dir, dass Berlin 3,7 Millionen Einwohner hat.':'Berlin hat 3,7 Millionen Einwohner.','Merk dir https://example.com/Rezept':'https://example.com/Rezept',
+ 'Remember that my dog is called Rex.':'My dog is called Rex.',"Please remember I am a vegetarian.":'I am a vegetarian.',"Don't forget that the plumber comes on Friday":'The plumber comes on Friday','Remember: the spare key is with Tim':'The spare key is with Tim'}
+NO_WISHES=('Remember the Titans','Do you remember my dog?','Vergiss es','Forget it','Was muss ich mir für die Prüfung merken?','Wie merke ich mir Vokabeln?','Remember to breathe','Erinnerst du dich an Paris?','Merk dir, wie das geht','Denk daran, dass du kurz antwortest')
+FACTS={'Meine Frau heißt Anna.':'partner:name','Ich wohne in Köln.':'home','Unsere Tochter ist 7 Jahre alt':'daughter:age','Ich bin Krankenschwester':'work','My son plays football':'son:about','I am a vegetarian':'diet','Wir haben zwei Katzen':'cat:count','Mein Geburtstag ist am 3. Mai':'birthday','Nein, ich heiße Alex':'name','Ich fahre einen alten Golf':'car'}
+NO_FACTS=('Meine Frau ist heute müde','Ich heiße wen willkommen?','Übersetze: Ich heiße Anna','Schreib eine Geschichte. Ich heiße Tom darin.','I like the way you explain this','Call me an ambulance','Meine Mutter ist krank','Ich mag deine Antwort','Vielleicht wohne ich bald in Bonn','Ich bin gleich wieder da','My password is hunter2')
+
+def her_memory(folder):
+ section('F1: what the owner tells her reaches the local model')
+ phrases=b.phrases
+ ok(all((phrases.wish(t) or {}).get('note')==want for t,want in WISHES.items()),'%d ways to say "remember this", in German and English'%len(WISHES))
+ ok(not any((phrases.wish(t) or {}).get('note') for t in NO_WISHES),'%d sentences that only sound like it'%len(NO_WISHES))
+ ok(all((phrases.facts(t) or [[()]])[0][0][:1]==[slot] for t,slot in FACTS.items()),'%d everyday facts are recognised'%len(FACTS))
+ ok(not any(phrases.facts(t) for t in NO_FACTS),'%d sentences that are no lasting fact'%len(NO_FACTS))
+ core=fresh(folder)
+ def told(text):
+  r=call('ask',text=text);k=call('record_chat',text=text,answer=r['answer'] if not r.get('needs_model') else 'Gern.',kind='model' if r.get('needs_model') else 'tool',tool_origin=r.get('origin',''),model='Qwen3');assert 'error' not in k,k
+  return r,k
+ context=lambda text:call('native_context',text=text,budget=6400,owner_profile=True)     # no recall switch, no passphrase
+ r,k=told('Merk dir bitte, dass der Schlüsseldienst Meier am Markt günstig ist.')
+ ok('Notiz #1' in r['answer'] and 'dass der Schlüsseldienst Meier am Markt günstig ist' in r['answer'] and k['remembered'][0]['id']==1,'a wish is kept at once, named with its number and offered with an undo')
+ r,k=told('Merk dir, dass ich keinen Fisch esse. Was koche ich heute?')
+ ok(r.get('needs_model') and k['remembered'][0]['text']=='Ich esse keinen Fisch.','a wish followed by a question: kept, and the question goes to the model')
+ ok('GENESIS keeps it as a note' in context('Merk dir, dass ich keinen Fisch esse. Was koche ich heute?')['hint'],'the model knows that the note was kept')
+ r,k=told('Der Ersatzschlüssel liegt bei Tim.');r,k=told('Merk dir das.')
+ ok('Der Ersatzschlüssel liegt bei Tim.' in r['answer'],'"remember that" means the message before')
+ ok('Was genau' in told('Merk dir das Rezept')[0]['answer'],'an unclear wish is asked back')
+ ok('error' in call('ask',text='Merk dir, mein Passwort ist hunter2') and not any('hunter2' in core.note_detail(x['id'])['text'] for x in call('owner_notes')['notes']),'secrets are still refused')
+ told('Meine Frau heißt Anna.');told('Ich heiße Klara Beispiel.')
+ for i in range(70):told('Ich mag Kuchen Nummer %d.'%i)
+ profile=context('Hallo')['owner_profile']
+ ok('Anna' in profile and 'Klara' in profile and 'keinen Fisch' in profile and len(profile)<=1320,'70 later facts do not push out name, family and food')
+ told('Ich heiße Klara Neumann.');ok('Klara Neumann' in context('Hallo')['owner_profile'] and 'Beispiel' not in context('Hallo')['owner_profile'],'the newest name counts')
+ notes=json.loads(context('Welcher Schlüsseldienst war gut?')['owner_note_context'])
+ ok('Meier' in notes[0]['excerpt'] and notes[0]['written'][:2]=='20','a written note reaches the model without any switch, with its date')
+ ok('Tim' in context('Wo ist der Ersatzschlüssel?').get('owner_note_context',''),'one uncommon word is enough')
+ ok('owner_note_context' not in context('Erzähl mir einen Witz'),'unrelated messages carry no notes')
+ ok('owner_note_context' not in call('native_context',text='Welcher Schlüsseldienst war gut?') and 'owner_note_context' not in call('native_context',text='Welcher Schlüsseldienst war gut?',recall_owner_notes=True),'without the owner profile the session switch still decides')
+ core.save_memory_text('Der Schlüsseldienst Huber wird auf einer Webseite empfohlen','research')
+ ok('Huber' not in context('Welcher Schlüsseldienst war gut?')['owner_note_context'],'pages from the web are never passed off as the owner\'s words')
+ known=call('ask',text='Was weißt du über mich?')['answer'];ok('Klara Neumann' in known and '#1 ' not in known.split('\n')[1] and 'Vergiss Notiz' in known,'"What do you know about me?" is answered from the stored notes')
+ r=call('ask',text='Vergiss Notiz 1');ok('Vergessen: dass der Schlüsseldienst' in r['answer'] and 'Meier' not in context('Welcher Schlüsseldienst war gut?').get('owner_note_context',''),'a note is forgotten by its number')
+ r=call('ask',text='Vergiss, dass meine Frau Anna heißt');ok('Vergessen' in r['answer'] and 'Anna' not in context('Hallo')['owner_profile'],'or by what it says')
+ page=call('owner_notes',limit=5);ok(page['count']==len(b.remember.owner_notes(core)) and len(page['notes'])==5 and page['more'] and 'Owner said' not in json.dumps(page),'the Memory page can list the owner\'s notes')
+ ident=next(x['id'] for x in b.remember.owner_notes(core) if 'Ersatzschlüssel' in x['text'])
+ ok('error' in call('owner_note_delete',id=ident) and 'error' not in call('owner_note_change',id=ident,text='Der Ersatzschlüssel liegt bei Jana.',confirmed=True) and 'Jana' in context('Wo ist der Ersatzschlüssel?')['owner_note_context'],'correct and delete ask for a confirmation')
+ research=next(i for i in core.note_ids_of('research'));ok('error' in call('owner_note_delete',id=research,confirmed=True),'only the owner\'s own notes can be deleted this way')
+ before=len(b.remember.owner_notes(core));r=call('ask',text='Ja, vergiss alles über mich');ok('schreib' in r['answer'] and len(b.remember.owner_notes(core))==before,'forgetting everything needs the question first')
+ r=call('ask',text='Ja, vergiss alles über mich');ok('Gelöscht' in r['answer'] and b.remember.owner_notes(core)==[] and 'owner_profile' not in context('Hallo') and core.note_ids_of('research')==[research],'and then deletes the owner\'s notes, nothing else')
+ r=say('Remember that my cat is called Mia.');ok(r['remembered'][0]['text']=='My cat is called Mia.','a wish answered without "ask" (spoken, online) is kept with the finished message')
+ b.set_language('en');ok('Note #' in call('ask',text='Remember that the spare key is with Tim')['answer'] and call('ask',text='What do you know about me?')['answer'].startswith('This is what I remember'),'the same in English');b.set_language('de')
+
+def rules_and_corrections(folder):
+ section('F15 and F19: standing rules reach her, remarks are not taken for lessons')
+ L=b.lessons
+ rules=('Always answer in short sentences','Never use the word basically','Ab jetzt keine Emojis mehr','Bitte immer kurz antworten','Du sollst mich duzen','Antworte immer auf Deutsch','You should always answer in German','In Zukunft bitte kürzer antworten','From now on speak German with me')
+ none=('Always wanted to see Paris in spring','In the future there will be robots everywhere','Actually this is a really nice idea of yours','No, I have not eaten yet today','Eigentlich ist das Wetter heute ganz schön','In Zukunft wird alles teurer werden','Never been to Italy in my life','Write a story about a girl who never sleeps','Nein, das ist nicht nötig','From now on I will go running every day','Immer regnet es am Wochenende')
+ ok(all((L.detect(t) or ('',))[0]=='rule' for t in rules),'%d ways to give a standing rule'%len(rules))
+ ok(all(L.detect(t) is None for t in none),'%d remarks that are none'%len(none))
+ ok(L.detect('Nein, die Hauptstadt von Australien ist Canberra')[0]==L.detect("No, that's wrong, the film came out in 1999")[0]=='correction','corrections are still recognised')
+ core=fresh(folder)
+ say('Was machst du?','Möchtest du über deine Arbeit sprechen?');r=say('Nein, das Auto ist kaputt');ok(r['learned']==[],'an answer to her question is no correction')
+ say('Was ist die Hauptstadt von Australien?','Die Hauptstadt ist Sydney.');r=say('Nein, die Hauptstadt ist Canberra');ok(r['learned'][0]['kind']=='correction','a correction of her answer is one')
+ for i in range(12):say('Ab jetzt nenne Sorte %d immer beim Namen'%i)
+ lessons=call('native_context',text='Welche Sorte passt?',owner_profile=True)['lessons']
+ ok(all('Sorte %d '%i in lessons for i in range(12)),'twelve rules reach the model, not only six')
+ for i in range(60):say('Ab jetzt nenne jede Farbe Nummer %d bitte immer mit ihrem vollen Namen'%i)
+ lessons=call('native_context',text='Welche Sorte passt?',owner_profile=True)['lessons']
+ ok(sum('Sorte %d '%i in lessons for i in range(12))==12 and len(lessons)<2200 and 'Nicht alle Regeln passen' in call('lessons')['text'],'when there are too many, the ones that fit come first and the list says so')
+ for i in range(12):say('Nein, die Stadt Nummer %d ist sehr groß geworden'%i,previous='')
+ ok(sum(x['kind']=='rule' for x in call('lessons')['items'])>=70,'a full list gives up corrections before rules')
+ r=call('ask',text='Merk dir, dass du mich duzen sollst');ok('Regel' in r['answer'] and 'Du sollst mich duzen.' in call('native_context',text='Hallo',owner_profile=True)['lessons'],'a wish that is an order to her becomes a rule')
+
+def pages(*rows):return [{'title':t,'url':u,'text':(x+' ')*7} for t,u,x in rows]
+def study(words,answer=None,found=(),**end):
+ """One search of her own, as the app does it: plan, search, then a report, or 'study_failed' with the given fields."""
+ plan=call('study_next')
+ if 'idle' in plan:return plan
+ run=call('study_next',id=plan['id'],kind=plan['kind'],answer=words)
+ if 'idle' in run or answer is None and not end:return run
+ if answer is None:return call('study_failed',**{k:v for k,v in end.items() if k!='nothing'})
+ r=call('web_answer',text=run['text'],topic=run['queries'][0],pages=found,task=True,confirmed=True);assert 'error' not in r,r
+ r=call('research_synthesis',topic=run['queries'][0],text=run['text'],answer=answer,confirmed=True);assert 'error' not in r,r
+ return r
+
+def her_studies(folder):
+ section('F7: a search of hers that is interrupted is not lost, and no point is stuck')
+ import native_research as R,native_drive as D,native_self as S
+ core=fresh(folder,web=True,study=True,per_day=20)
+ words='Gezeiten Entstehung\nGezeiten Mond Sonne'
+ assert 'error' not in call('goal_add',text='Wie entstehen die Gezeiten an der Nordsee?',confirmed=True)
+ run=study(words);goal=run['id'];state=lambda:next(g['state'] for g in R.goal_list(core) if g['id']==goal)
+ ok(run['queries'][0]=='Gezeiten Entstehung' and state()=='open' and run['left']==19,'a goal stays open while she searches; the search counts for the day')
+ call('study_failed',stopped=True)
+ ok(state()=='open' and call('study_next')['id']==goal,'interrupted: the same goal comes again')
+ study(words);b._study.clear()                                                             # the app was closed in the middle
+ ok(call('study_next')['id']==goal and R.study_state(core)['log'][-1]['r']=='stopped','closed in the middle: noticed at the next start, the goal comes again')
+ r=study(words,'Die Gezeiten entstehen durch die Anziehung von Mond und Sonne [1].',pages(('Gezeiten','https://meer.example/a','Die Gezeiten entstehen durch die Anziehung von Mond und Sonne auf das Meer.'),('Mond','https://mond.example/b','Der Mond zieht das Wasser der Meere an und erzeugt zwei Flutberge am Tag.')))
+ ok(r['study'] is True and state()=='done' and R.study_left(core)==17,'with a report the goal is done')
+ st=R.study_state(core);st['checked']+=[f['id'] for f in R.fact_list(core)];R.study_save(core,st)      # only the goals count here
+ assert 'error' not in call('goal_add',text='Wie orientieren sich Zugvögel auf ihrer Reise?',confirmed=True)
+ for _ in range(3):study('Zugvögel Orientierung\nZugvögel Magnetfeld',stopped=True)
+ ok(call('study_next').get('idle')=='nothing open' and [e['r'] for e in R.study_state(core)['log'][-3:]]==['stopped','stopped','nothing'],'three interruptions of the same point: it rests')
+ st=R.study_state(core);st['log'][-1]['t']-=R.AGAIN_AFTER+60;R.study_save(core,st)
+ again=call('study_next');ok('Zugvögel' in again.get('goal',''),'and gets its second chance days later')
+ study('Zugvögel Kompass\nVögel Sonne Sterne Navigation',nothing=1)
+ ok(call('study_next').get('idle')=='nothing open','the second chance is the last one')
+ # Nothing usable for a public search
+ core.save_memory_text(R.GOAL_HEAD+'\nGoal: Was bedeutet meine IBAN DE89 3704 0044 0532 0130 00\nState: open')
+ left=R.study_left(core);r=study('IBAN DE89 3704 0044 0532 0130 00')
+ ok(r['idle']=='not usable as a public search' and R.study_left(core)==left and call('study_next').get('idle')=='nothing open','a private point is refused without using up a search, and never comes back')
+ # Points that Gen77 had marked as done before the search ran
+ report=core.save_memory_text(R.REPORT_HEAD+'\nTask: Wie laut ist eine Wärmepumpe?\n\nEine Wärmepumpe ist leise.\nOffen: Grenzwerte in der Nacht')
+ st=R.study_state(core);st['done'].append(report);st['log'].append({'t':int(time.time())-4000,'k':'gap','id':report,'r':'started'});R.study_save(core,st)
+ ok(call('study_next')['id']==report,'an interrupted point of the old version is open again')
+ # The log is long enough for busy days
+ st=R.study_state(core);st['log']=[{'t':int(time.time())-90000-i,'k':'goal','id':9000+i,'r':'nothing','a':1} for i in range(150,0,-1)]+st['log'];R.study_save(core,st)
+ ok(len(R.study_state(core)['log'])>150,'her log keeps more than sixty entries')
+ # Project steps
+ made=D.project_start(core,'Project: Tides of the oceans\nHow strong are spring tides?\nHow do tidal power plants work?\nWhich coasts have the highest tides?')
+ steps=lambda:[s['state'] for s in D.project_steps(core,D.project_open(core))]
+ ident=D.project_open(core)['steps'][0]['goal_id'];R.study_begin(core,'goal',ident)
+ ok(made and steps()==['running','open','open'],'a running step is shown as running')
+ R.study_end(core,'stopped');ok(steps()==['open','open','open'],'an interrupted step stays open')
+ # Topics of her own
+ core.put_setting(S.SETTING_TOPIC_DAY,'')
+ for _ in range(2):S.topic_mark(core,False)
+ ok(S.topics_today(core)==0,'two unusable topics do not use up a topic of the day');S.topic_mark(core,False);S.topic_mark(core)
+ ok(S.topics_today(core)==2,'three of them count as one, so a bad day of the model ends too')
+
+def her_diary(folder):
+ section('F9, F10 and F20: her own work is hers, and she knows it')
+ import native_research as R,native_diary as D,native_conversations as C
+ core=fresh(folder,web=True,study=True,per_day=20)
+ say('Wie wird das Wetter im Gebirge?','Im Gebirge wechselt das Wetter schnell.')
+ task='Aufgabe: Was kostet eine Wärmepumpe im Altbau?'
+ call('web_answer',text=task,topic='Wärmepumpe Kosten',task=True,confirmed=True,pages=pages(('Kosten','https://energie.example/w','Eine Wärmepumpe im Altbau kostet zwischen 20000 und 35000 Euro mit Einbau.'),('Förderung','https://amt.example/f','Die Förderung beträgt bis zu 70 Prozent der Kosten einer Wärmepumpe.')))
+ r=call('research_synthesis',text=task,topic='Wärmepumpe Kosten',confirmed=True,answer='Eine Wärmepumpe im Altbau kostet zwischen 20000 und 35000 Euro [1].\nOffen: Lautstärke in der Nacht');report=r['note_id']
+ r=study('Wärmepumpe Lautstärke Nacht','Eine Wärmepumpe darf nachts höchstens 35 Dezibel laut sein [1].',pages(('Lärm','https://laerm.example/n','Eine Wärmepumpe darf nachts im Wohngebiet höchstens 35 Dezibel laut sein.'),('Leise','https://leise.example/n','Leise Geräte erreichen in der Nacht etwa 30 Dezibel in drei Metern Abstand.')))
+ ok(b._task['text']==task and b._task['note_id']==report and 'error' not in call('task_followup',text=task),'after her own study the owner can go on with the own task')
+ kept=call('record_chat',text='Selbststudium: Was kostet eine Wärmepumpe im Altbau? — offener Punkt: Lautstärke in der Nacht',answer=r['answer'],kind='tool',tool_origin='Web research · started by herself (self-study, your switch is on)')
+ ok(kept.get('own_work') is True and [t['question'] for t in kept['history']]==['Wie wird das Wetter im Gebirge?'],'her study does not stand in the talk with the owner')
+ # A chat written by an older version still holds such lines.
+ with core.db() as c:c.execute('INSERT INTO history(mode,prompt,answer) VALUES(?,?,?)',('chat_system',core.compact_text('Self-study: tides'),core.compact_text('Tides come from the moon.')))
+ ok(call('native_context',text='Und im Sommer?',owner_profile=True)['messages']==['Wie wird das Wetter im Gebirge?','Im Gebirge wechselt das Wetter schnell.'],'the model reads the talk, not her searches')
+ ok(b._owner_questions()==['Wie wird das Wetter im Gebirge?'],'and her searches are not taken for questions of the owner')
+ # She writes first
+ opened=C.active(core);first=C.write_first(core,'Ich habe herausgefunden, wie laut eine Wärmepumpe sein darf.','de')
+ row=next(c for c in call('conversations_list')['conversations'] if c['from_gen'])
+ ok(C.active(core)==opened and row['title']=='Von Gen' and row['preview'].startswith('Ich habe herausgefunden') and row['id']==first['conversation'],'what she writes first stands in "Von Gen"')
+ call('conversation_open',id=row['id'])
+ ok(call('native_context',text='Wie laut denn?')['messages']==[C.WROTE_FIRST,'Ich habe herausgefunden, wie laut eine Wärmepumpe sein darf.'],'when the owner answers there, the model knows what she wrote');call('conversation_open',id=opened)
+ # Her diary keeps the names of things
+ assert 'error' not in call('goal_add',text='Wie entstehen Polarlichter am Himmel?',confirmed=True)
+ run=study('Polarlichter Entstehung');ok('Polarlichter' in call('ask',text='Woran arbeitest du gerade?')['answer'],'asked what she is doing she names the running search')
+ call('study_failed');core.edit_note(run['id'],'',delete=True)
+ lines=call('diary')['lines'];ok(any('Lernziel: Wie entstehen Polarlichter' in l and 'keine lesbare Seite' in l for l in lines) and any('Lautstärke in der Nacht' in l and 'Bericht geschrieben' in l for l in lines),'the diary keeps the subject after the goal was deleted')
+ with core.db() as c:raw=b''.join(bytes(r[0]) for r in (setattr(c,'row_factory',None),c.execute('SELECT body FROM own_work78'))[1])
+ ok('Polarlichter'.encode() not in raw and raw.startswith(b'GE1'),'the subjects are sealed like every note')
+ ok(call('work_done',kind='program',what='Einkaufsliste',ok=False,rounds=3).get('id') and 'error' in call('work_done',kind='shell',what='x',ok=True) and any('Programm: Einkaufsliste (3 Runden)' in l and 'noch nicht richtig' in l for l in call('diary')['lines']),'the app tells what came of a program')
+ facts=call('own_work_facts')
+ ok(facts['on'] and len(facts['studies'])==2 and [e['result'] for e in facts['studies']]==['nothing','report'] and facts['facts']['count']==2 and [e['what'] for e in facts['programs']]==['Einkaufsliste'] and {e['kind'] for e in facts['failures']}=={'goal','program'} and all(e['t'] for e in facts['failures']),'own_work_facts gives the real data of today, failures with their times')
+ say_=lambda t:call('ask',text=t).get('answer','')
+ ok('Lautstärke in der Nacht' in say_('Was hast du heute gelernt?') and '35 Dezibel' in say_('Was hast du heute gelernt?') and 'Polarlichter' not in say_('Was hast du heute gelernt?'),'what she learned today: only what gave a result')
+ ok('Ich habe gerade kein eigenes Projekt.' in say_('Was sind deine Projekte?') and 'keine offenen Lernziele' in say_('Zeige meine Lernziele'),'no invented projects or goals')
+ gaps=say_('Was fehlt dir noch?');ok(gaps.startswith('Meine ehrlichen Lücken') and 'Ich arbeite nur, wenn' not in gaps and 'eigenen Suchen' in gaps and 'Einkaufsliste' in gaps,'her gaps are true: she does work on her own, and the program that fails is named')
+ ok(say_('Wer bist du?').startswith('Ich bin GENESIS') and say_('Hallo').startswith('Hallo!') and say_('Who are you?').startswith('I am GENESIS'),'in the German app she introduces herself in German')
+ ok(call('voice_ask',text='Was hast du heute gelernt?',language='de').get('answer','').startswith('Heute habe ich mich'),'the same when asked by voice')
+ b.set_language('en');ok('noise' not in say_('What did you learn today?') and say_('What did you learn today?').startswith('Today I looked into one subject on my own:') and say_('What are your projects?').startswith('I have no project of my own') and say_('What are you working on?').startswith('Right now I am talking with you'),'and all of it in English')
+ call('self_study',enabled=False,confirmed=True);ok('switched off' in say_('What can you not do yet?') and 'switched off' in say_('What are your projects?'),'with self-study off she says so');b.set_language('de')
+ old=time.time()-3*86400
+ for i in range(70):D.add(core,'goal','Frage %d'%i,'report',now=int(old)+i)
+ import native_drive;ok(native_drive.observations(core)['studies']==72 and len(call('diary')['lines'])>=70,'seventy searches of the week are counted, not only the last sixty')
+
+def second_round(folder):
+ section('F17 and F21: the second round of a task improves the first, nothing is cut or left behind')
+ import native_research as R
+ core=fresh(folder,web=True);task='Aufgabe: Was kostet eine Wärmepumpe im Altbau?'
+ first=pages(('Kosten','https://energie.example/w','Eine Wärmepumpe im Altbau kostet zwischen 20000 und 35000 Euro mit Einbau.'),('Förderung','https://amt.example/f','Die Förderung beträgt bis zu 70 Prozent der Kosten einer Wärmepumpe.'))
+ long='Eine Wärmepumpe im Altbau kostet zwischen 20000 und 35000 Euro [1]. Die Förderung beträgt bis zu 70 Prozent [2].\n'+'Die Angaben gelten für ein Haus mit guter Dämmung und neuen Heizkörpern [1]. '*160+'\nOffen: Lautstärke in der Nacht'
+ def run(answer,found,**more):
+  r=call('web_answer',text=task,topic='Wärmepumpe',pages=found,task=True,confirmed=True,**more);assert 'error' not in r,r
+  r=call('research_synthesis',text=task,topic='Wärmepumpe',answer=answer,confirmed=True);assert 'error' not in r,r
+  return r
+ r=run(long,first);text=core.note_detail(r['note_id'])['text']
+ ok(len(text)>12000 and 'https://energie.example/w' in text and 'https://amt.example/f' in text and R.open_points(text)=='Lautstärke in der Nacht','a long report is kept whole, with its sources')
+ def notes(head):
+  with core.db() as c:return [i for i,t in c.execute('SELECT id,body FROM notes') if t.startswith(head)]
+ facts,evidence=notes(R.KEY_FACT_HEAD),notes('Task evidence from the web')
+ mine=core.save_memory_text(R.KEY_FACT_HEAD+'\nDie Regel für die Nacht nennt höchstens 35 Dezibel im Wohngebiet.\nFrom the report: Lärm\nSource: Amt — https://amt2.example/x')
+ r2=run('Eine Wärmepumpe im Altbau kostet zwischen 20000 und 35000 Euro [2]. Nachts sind im Wohngebiet höchstens 35 Dezibel erlaubt [1].',pages(('Lärm','https://laerm.example/n','Nachts sind im Wohngebiet höchstens 35 Dezibel erlaubt, sagt die Regel.')),more=True)
+ ok(r2['note_id']==r['note_id'] and '35 Dezibel' in core.note_detail(r['note_id'])['text'],'the second round writes into the same report')
+ now=notes('Task evidence from the web');ok(len(evidence)==len(now)==1 and evidence!=now and 'laerm.example' in core.note_detail(now[0])['text'],'one evidence note per task, the new one')
+ left=[core.note_detail(i)['text'] for i in notes(R.KEY_FACT_HEAD)]
+ ok(len(facts)==3 and len(left)==3 and sum('20000' in t for t in left)==1 and not any('70 Prozent' in t for t in left) and any('35 Dezibel erlaubt' in t for t in left) and mine in notes(R.KEY_FACT_HEAD),'the key facts are those of the finished report, other facts stay')
+
+# ---- run -----------------------------------------------------------------------------------------------------------
+PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections,her_studies,her_diary,second_round]
+with tempfile.TemporaryDirectory() as folder:
+ wanted=sys.argv[1:]
+ for part in PARTS:
+  if not wanted or part.__name__ in wanted:part(pathlib.Path(folder)/part.__name__)
+print(f'{n} checks of the repaired core passed')

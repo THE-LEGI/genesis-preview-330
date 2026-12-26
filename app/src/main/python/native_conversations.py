@@ -64,6 +64,48 @@ def migrate(core, language='de'):
         return True
 
 
+# ---- Update 78: the conversation in which she writes first -------------------------------------------------------
+OWN_TITLE = {'de': 'Von Gen', 'en': 'From Gen'}
+SETTING_OWN = 'from_gen_conversation78'
+WROTE_FIRST = '(You wrote first, without a question.)'      # what the model reads in place of the question of such a turn
+_OWN = re.compile(r'\s*(?:Self-study|Selbststudium)\b\s*[:：]')
+
+
+def own_work(question):
+    """A search of her own that older versions wrote into the open chat of the owner. It is neither the owner's question nor part of their talk."""
+    return isinstance(question, str) and bool(_OWN.match(question))
+
+
+def from_gen(core):
+    """The number of the conversation "From Gen", 0 while there is none."""
+    value = core.setting(SETTING_OWN, '')
+    return int(value) if value.isdigit() else 0
+
+
+def write_first(core, text, language='de', meta=None, question=''):
+    """She says something without being asked. It stands in "From Gen", as a turn without a question; the open conversation stays as it is.
+    Returns {'turn', 'conversation'}. meta: more fields for the turn, for example 'native_label'. question: what the owner had answered in her notice."""
+    text = text.strip() if isinstance(text, str) else ''
+    if not 1 <= len(text) <= 16000:
+        raise ValueError('Invalid conversation record.')
+    with core.db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        opened = c.execute('SELECT id,updated FROM conversations WHERE id=?', (active(core),)).fetchone()
+        turn = c.execute("INSERT INTO history(mode,prompt,answer) VALUES('chat',?,?)", (core.compact_text(str(question or '')[:4000]), core.compact_text(text))).lastrowid
+        core.save_meta210(c, turn, {**core.response_meta210('system'), 'native_label': 'GENESIS wrote first', 'native_finish': 'eos', **(meta or {})})
+        row = c.execute('SELECT value FROM settings WHERE name=?', (SETTING_OWN,)).fetchone()
+        conv = int(row[0]) if row and str(row[0]).isdigit() else 0
+        if not conv or not _exists(c, conv):
+            conv = _create(core, c, OWN_TITLE.get(language, OWN_TITLE['en']))
+            c.execute('INSERT OR REPLACE INTO settings(name,value) VALUES(?,?)', (SETTING_OWN, str(conv)))
+        # A trigger has put the new turn into the open conversation.
+        c.execute('INSERT OR REPLACE INTO chat_turns(turn_id,conv) VALUES(?,?)', (turn, conv))
+        if opened and opened[0] != conv:
+            c.execute('UPDATE conversations SET updated=? WHERE id=?', (opened[1], opened[0]))
+        c.execute('UPDATE conversations SET updated=CURRENT_TIMESTAMP WHERE id=?', (conv,))
+    return {'turn': turn, 'conversation': conv}
+
+
 def new(core):
     """Opens a fresh, empty conversation. An empty open conversation is reused instead of piling up."""
     with core.db() as c:
@@ -81,7 +123,7 @@ def new(core):
 
 def listing(core, limit=200):
     """Conversations with at least one turn (and the open one), pinned first, then most recent."""
-    cur = active(core)
+    cur, hers = active(core), from_gen(core)
     out = []
     with core.db() as c:
         rows = c.execute('SELECT v.id,v.title,v.pinned,v.updated,(SELECT count(*) FROM chat_turns t WHERE t.conv=v.id) FROM conversations v '
@@ -91,10 +133,10 @@ def listing(core, limit=200):
                 continue
             preview = ''
             if turns:
-                last = c.execute('SELECT prompt FROM history WHERE id=(SELECT max(turn_id) FROM chat_turns WHERE conv=?)', (ident,)).fetchone()
-                preview = ' '.join(str(last[0] if last else '').split())[:90]
+                last = c.execute('SELECT prompt,answer FROM history WHERE id=(SELECT max(turn_id) FROM chat_turns WHERE conv=?)', (ident,)).fetchone()
+                preview = ' '.join(str((last[0] or last[1]) if last else '').split())[:90]        # Update 78: what she wrote, when she wrote first
             out.append({'id': ident, 'title': str(title or '')[:MAX_TITLE], 'pinned': bool(pinned), 'updated': updated,
-                        'turns': turns, 'active': ident == cur, 'preview': preview})
+                        'turns': turns, 'active': ident == cur, 'preview': preview, 'from_gen': ident == hers})
     return out
 
 

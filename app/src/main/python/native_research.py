@@ -151,6 +151,28 @@ def cite_check(answer,numbers):
     if not used:problem='The summary cites no source. Rely on the evidence below.'
     return text,sorted(used),problem
 
+# Update 78: a figure in her summary must stand on a page she read (or in the question). Small models invent figures, and those are the worst mistakes.
+_FIGURE=re.compile(r'\d[\d.,]*\d|\d')
+def figures(text):
+    """All numbers of a text, comparable: 1,440 = 1.440 = 1440 and 3,5 = 3.5."""
+    plain=re.sub(r"(?<=\d)[.,\s\u00a0\u202f'](?=\d{3}(?!\d))",'',str(text or ''))
+    return {re.sub(r'\D','.',f) for f in _FIGURE.findall(plain)}
+_PIECE=re.compile(r'(?:(?<=[.!?])|(?<=[.!?]["“”)]))(?:\s*\[[\d,;\s–-]+\])*\s+(?=[^\W\d_a-zäöüß]|["„“(])')
+def proven(summary,rows,question=''):
+    """(her summary without the sentences whose figures stand on none of the pages, how many were left out). Single digits count things and are not checked."""
+    there=figures(question)
+    for r in rows:there|=figures(str(r.get('text',''))+' '+str(r.get('title','')))
+    out=[];gone=0
+    for line in str(summary or '').split('\n'):
+        if _OPEN.match(line) or _ANSWERED.match(line):out.append(line);continue
+        mark=re.match(r'^\s*(?:[-*•]|\d{1,2}[.)])\s+|^\s*',line).group(0);rest=line[len(mark):];ends=[m.end() for m in _PIECE.finditer(rest)]+[len(rest)];kept='';a=0
+        for z in ends:
+            piece=rest[a:z];a=z;said={f for f in figures(_CITATION.sub('',piece)) if len(f)>1}
+            if said-there:gone+=1
+            else:kept+=piece
+        if kept.strip() or not rest.strip():out.append(mark+kept.rstrip())
+    return re.sub(r'\n{3,}','\n\n','\n'.join(out)).strip(),gone
+
 # Update 38: one page the owner sent is summarised as a page, not answered like a search over many sources.
 def page_rows(rows):
     return [x for x in rows if x['kind']!='Metadata only' and len(x['text'])>=80]
@@ -601,6 +623,8 @@ def facts_footer(used,german=False):
 
 STUDY_PER_DAY=3
 STUDY_MAX=60      # Update 76: up to 60 a day, so her own projects and topics have room (Update 73: 27, before: 6)
+STUDY_LOG=600     # Update 78: ten full days (before: 60 entries, one day). Older work stays in her diary (native_diary)
+STUDY_STOPS=3     # so many interruptions of the same point, then it rests like a search that found nothing
 def study_state(core):
     try:state=json.loads(core.setting('self_study_state','') or '{}')
     except ValueError:state={}
@@ -610,7 +634,7 @@ def study_state(core):
     day=state.get('day') if isinstance(state.get('day'),str) else '';count=state.get('count') if type(state.get('count')) is int else 0
     if day!=time.strftime('%Y-%m-%d'):day=time.strftime('%Y-%m-%d');count=0
     checked=[x for x in state.get('checked',[]) if type(x) is int][-400:] if isinstance(state.get('checked'),list) else []
-    log=[e for e in state.get('log',[]) if isinstance(e,dict) and type(e.get('t')) is int and e.get('k') in ('gap','goal','check') and type(e.get('id')) is int and isinstance(e.get('r'),str)][-60:] if isinstance(state.get('log'),list) else []
+    log=[e for e in state.get('log',[]) if isinstance(e,dict) and type(e.get('t')) is int and e.get('k') in ('gap','goal','check') and type(e.get('id')) is int and isinstance(e.get('r'),str)][-STUDY_LOG:] if isinstance(state.get('log'),list) else []
     settled=[x for x in state.get('settled',[]) if type(x) is int][-400:] if isinstance(state.get('settled'),list) else []
     return {'done':done,'own':own,'day':day,'count':max(0,count),'checked':checked,'settled':settled,'log':log}
 
@@ -654,12 +678,76 @@ def host(url):
     return h[4:] if h.startswith('www.') else h
 
 def study_log(core,kind,ident,again=False):
-    state=study_state(core);entry={'t':int(time.time()),'k':kind,'id':ident,'r':'started'}
+    state=study_state(core);t=int(time.time())
+    while any(e['t']==t for e in state['log'][-9:]):t+=1      # Update 78: time and point name an entry, also in her diary
+    entry={'t':t,'k':kind,'id':ident,'r':'started'}
     if again:entry['a']=2
     state['log'].append(entry);study_save(core,state)
 
+def study_subject(kind,text):
+    """What a search of hers is about: (subject, open point), read from the note it belongs to."""
+    if kind=='check':
+        f=fact_parts(text);return (f['fact'][:300] if f else ''),''
+    if kind=='goal':
+        lines=text.split('\n');return (lines[1][6:].strip()[:200] if text.startswith(GOAL_HEAD) and len(lines)>1 else ''),''
+    return (report_title(text) or '')[:200],open_points(text)[:160]
+
+def study_begin(core,kind,ident,again=0,settle=False):
+    """A search of hers starts: it counts for the day and stands in the log. Whether the point is settled is decided by what comes of it (study_end).
+    again: the time of the first try, when this is the second one. Returns how many searches are left today."""
+    if again:again_mark(core,again)
+    state=study_state(core);state['count']+=1;study_save(core,state)
+    study_log(core,kind,ident,bool(again))
+    if settle:
+        state=study_state(core);state['log'][-1]['s']=1;study_save(core,state)
+    return max(0,study_limit(core)-state['count'])
+
+def study_end(core,result,note=None):
+    """What came of the search she started last. A result settles its point. An interrupted one ('stopped') comes back,
+    but not for ever: after a few interruptions it rests and gets its second chance days later, like a search that found nothing."""
+    state=study_state(core)
+    if not state['log'] or state['log'][-1]['r']!='started':return ''
+    e=state['log'][-1]
+    if result=='stopped':
+        if sum(1 for x in state['log'] if x['k']==e['k'] and x['id']==e['id'] and x['r']=='stopped')<STUDY_STOPS-1:
+            study_result(core,'stopped');return 'stopped'
+        result='nothing'
+    study_result(core,result,note);study_settle(core,e['k'],e['id'],bool(e.get('s')))
+    return result
+
+def study_settle(core,kind,ident,settle=False):
+    """This point is through: she does not pick it again by herself."""
+    if kind=='goal':goal_done(core,ident);return
+    state=study_state(core);done=state['done' if kind=='gap' else 'settled' if settle else 'checked']
+    if ident not in done:done.append(ident);study_save(core,state)
+
+def study_refuse(core,kind,ident,again=0,settle=False):
+    """No public search can be made of this point (private words, a link). It ends visibly in the diary and uses up nothing of the day."""
+    if again:again_mark(core,again)
+    study_log(core,kind,ident,bool(again));study_result(core,'unusable');study_settle(core,kind,ident,settle)
+
+def study_sweep(core):
+    """Called before she picks something new: every search that was started and never ended (the app was closed, the phone needed the memory)
+    counts as interrupted, and its point is open again. Before Update 78 such a point was marked as done, so those come back here too."""
+    state=study_state(core);stale=[e for e in state['log'] if e['r']=='started']
+    if not stale:return 0
+    back=[];rest=[]
+    for e in stale:
+        same=[x['r'] for x in state['log'] if x is not e and x['k']==e['k'] and x['id']==e['id']]
+        e['r']='stopped' if same.count('stopped')<STUDY_STOPS-1 else 'nothing'
+        if e['r']=='nothing':rest.append(e)
+        elif not any(r in ('report','confirmed','disagree','notfound') for r in same):back.append(e)
+    ids={k:{e['id'] for e in back if e['k']==k} for k in ('gap','check')}
+    state['done']=[i for i in state['done'] if i not in ids['gap']]
+    for name in ('checked','settled'):state[name]=[i for i in state[name] if i not in ids['check']]
+    study_save(core,state)
+    for e in back:
+        if e['k']=='goal':goal_reopen(core,e['id'])
+    for e in rest:study_settle(core,e['k'],e['id'],bool(e.get('s')))
+    return len(stale)
+
 def study_result(core,result,note=None):
-    """What became of the search she started last: 'report', 'nothing', 'confirmed', 'disagree' or 'notfound'."""
+    """Writes down what became of the search she started last: 'report', 'nothing', 'confirmed', 'disagree', 'notfound', 'stopped' or 'unusable'."""
     state=study_state(core)
     if not state['log'] or state['log'][-1]['r']!='started':return
     state['log'][-1]['r']=result
@@ -837,9 +925,16 @@ def goal_next(core):
         if g['state']=='open':return g
     return None
 
-def goal_done(core,ident):
-    try:core.edit_note(ident,'\n'.join(l if not l.startswith('State: ') else 'State: done' for l in core.note_detail(ident)['text'].split('\n')))
+def goal_state(core,ident,state):
+    try:
+        text=core.note_detail(ident)['text']
+        if text.startswith(GOAL_HEAD):
+            new='\n'.join(l if not l.startswith('State: ') else 'State: '+state for l in text.split('\n'))
+            if new!=text:core.edit_note(ident,new)
     except ValueError:pass
+
+def goal_done(core,ident):goal_state(core,ident,'done')
+def goal_reopen(core,ident):goal_state(core,ident,'open')
 
 AGAIN_AFTER=3*86400
 def study_again(core,state):
@@ -849,8 +944,8 @@ def study_again(core,state):
         try:text=core.note_detail(e['id'])['text']
         except ValueError:continue
         lines=text.split('\n')
-        if e['k']=='gap' and text.startswith(REPORT_HEAD) and open_points(text) and len(lines)>1:
-            return {'kind':'gap','id':e['id'],'task':lines[1][6:].strip()[:400],'open':open_points(text),'again':e['t']}
+        if e['k']=='gap' and report_title(text) and open_points(text):
+            return {'kind':'gap','id':e['id'],'task':report_title(text)[:400],'open':open_points(text),'again':e['t']}
         if e['k']=='goal' and text.startswith(GOAL_HEAD) and len(lines)>1 and lines[1].startswith('Goal: '):
             return {'kind':'goal','id':e['id'],'goal':lines[1][6:].strip()[:200],'again':e['t']}
         if e['k']=='check' and fact_parts(text) and not fact_parts(text)['check']:
@@ -889,18 +984,14 @@ def diary(core,german=False):
         try:return core.note_detail(ident)['text']
         except ValueError:return ''
     for e in reversed(state['log']):
-        when=time.strftime('%Y-%m-%d %H:%M',time.localtime(e['t']));text=note(e['id']);r=e['r']
+        when=time.strftime('%Y-%m-%d %H:%M',time.localtime(e['t']));text=note(e['id']);r=e['r'];subject,still=study_subject(e['k'],text);subject=subject or ('(gelöscht)' if german else '(deleted)')
         if e['k']=='check':
-            f=fact_parts(text);what=('Merksatz geprüft: ' if german else 'Checked a key fact: ')+(f['fact'][:160] if f else ('(gelöscht)' if german else '(deleted)'))
-            res={'confirmed':'bestätigt von einer zweiten Quelle' if german else 'confirmed by a second source','disagree':'eine andere Quelle widerspricht' if german else 'another source disagrees','notfound':'keine zweite Quelle gefunden' if german else 'no second source found','nothing':'keine lesbare Seite gefunden' if german else 'found no readable page'}.get(r,'nicht beendet' if german else 'not finished')
+            what=('Merksatz geprüft: ' if german else 'Checked a key fact: ')+subject[:160]
+            res={'confirmed':'bestätigt von einer zweiten Quelle' if german else 'confirmed by a second source','disagree':'eine andere Quelle widerspricht' if german else 'another source disagrees','notfound':'keine zweite Quelle gefunden' if german else 'no second source found','nothing':'keine lesbare Seite gefunden' if german else 'found no readable page','stopped':'unterbrochen, ich versuche es noch einmal' if german else 'interrupted, I will try it again','unusable':'lässt sich nicht als öffentliche Suche stellen' if german else 'cannot be asked as a public search'}.get(r,'nicht beendet' if german else 'not finished')
         else:
-            if e['k']=='goal':
-                g=text.split('\n')[1][6:] if text.startswith(GOAL_HEAD) and len(text.split('\n'))>1 else ''
-                what=('Lernziel: ' if german else 'Learning goal: ')+(g[:160] or ('(gelöscht)' if german else '(deleted)'))
-            else:
-                t=text.split('\n')[1][6:] if text.startswith(REPORT_HEAD) and len(text.split('\n'))>1 else ''
-                what=('Lücke aus dem Bericht: ' if german else 'Gap of the report: ')+(t[:120] or ('(gelöscht)' if german else '(deleted)'))+((' — '+open_points(text)[:120]) if open_points(text) else '')
-            res={'report':'Bericht geschrieben (unter „Meine Berichte“)' if german else 'report written (under "My reports")','nothing':'keine lesbare Seite gefunden' if german else 'found no readable page'}.get(r,'nicht beendet' if german else 'not finished')
+            if e['k']=='goal':what=('Lernziel: ' if german else 'Learning goal: ')+subject[:160]
+            else:what=('Lücke aus dem Bericht: ' if german else 'Gap of the report: ')+subject[:120]+((' — '+still[:120]) if still else '')
+            res={'report':'Bericht geschrieben (unter „Meine Berichte“)' if german else 'report written (under "My reports")','nothing':'keine lesbare Seite gefunden' if german else 'found no readable page','stopped':'unterbrochen, ich versuche es noch einmal' if german else 'interrupted, I will try it again','unusable':'lässt sich nicht als öffentliche Suche stellen' if german else 'cannot be asked as a public search'}.get(r,'nicht beendet' if german else 'not finished')
         if e.get('a')==2:what=('Zweiter Versuch · ' if german else 'Second try · ')+what
         lines.append(when+' · '+what+' → '+res)
     pick=study_pick(core,state)
