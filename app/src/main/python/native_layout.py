@@ -265,6 +265,9 @@ def _heal(segs):
             if a.y - b.y > 0.3 * a.size:
                 break
             gap = b.x0 - a.x1
+            if b is not a and 0 < gap < 16 * a.size and b.text[:1] == ':' and b.text[1:2] in ' \t' and a.text[-1:].isalpha() and a.x1 - a.x0 < 22 * a.size and not any(c is not a and c is not b and abs(c.y - a.y) < 0.4 * a.size and c.x0 < b.x0 and c.x1 > a.x1 for c in lines[max(0, i - 12):j + 12]):
+                pairs.append((a, b))    # "Name       : value"
+                continue
             if b is a or not -0.2 * a.size < gap < 3.2 * a.size or min(a.size, b.size) < 0.86 * max(a.size, b.size):
                 continue
             if any(c is not a and c is not b and abs(c.y - a.y) < 0.4 * a.size and c.x0 < b.x0 and c.x1 > a.x1 for c in lines[max(0, i - 12):j + 12]):
@@ -437,7 +440,7 @@ def chains(segs):
         had = spacing.get(i)
         if had is not None and not (d < had * 1.22 and d > had * 0.75) or had is None and d > 1.95 * size:
             continue
-        if had is None and len(below[j]) == 1 and d > 1.2 * (t.y - segs[below[j][0]].y) > 0.96 * t.size:
+        if had is None and len(below[j]) == 1 and d > 1.2 * (t.y - segs[below[j][0]].y) > 0.96 * t.size and segs[below[j][0]].size > 0.87 * t.size:
             continue                    # the next line belongs to the ones below it
         over = _over(s, t)
         if not (abs(s.x0 - t.x0) < 3.2 * size or abs(s.x1 - t.x1) < 1.2 * size or abs(s.x0 + s.x1 - t.x0 - t.x1) < 2 * size) or over < 0.35 * min(s.x1 - s.x0, t.x1 - t.x0):
@@ -1423,7 +1426,11 @@ def read(page):
 def _lay(page, bits, turn):
     """Tables, columns and paragraphs of the text of one direction."""
     segs = _dotted(_capitals(_heal(_gutters(segments(bits)))), page.dots if not turn else ())
-    width, height, rules, boxes = page.width, page.height, page.rules, page.boxes
+    width, height, boxes = page.width, page.height, page.boxes
+    # a frame around the whole page is no table, and neither are lines along its edge
+    near, far = 0.01, 0.99
+    rules = [r for r in page.rules if not (r[2] - r[0] > r[3] - r[1] and (r[3] < near * height or r[1] > far * height) or r[2] - r[0] <= r[3] - r[1] and (r[2] < near * width or r[0] > far * width)
+                                           or r[2] - r[0] > 0.96 * width and r[3] - r[1] < 3 and (r[1] < 0.03 * height or r[3] > 0.97 * height) or r[3] - r[1] > 0.96 * height and r[2] - r[0] < 3 and (r[0] < 0.03 * width or r[2] > 0.97 * width))]
     if turn:
         rules, boxes = [_spin(r, turn) for r in rules], [_spin(r, turn) for r in boxes]
     blocks = []

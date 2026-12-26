@@ -59,7 +59,7 @@ class Clock:
 _LIGATURES = {'\ufb00': 'ff', '\ufb01': 'fi', '\ufb02': 'fl', '\ufb03': 'ffi', '\ufb04': 'ffl', '\ufb05': 'st', '\ufb06': 'st', '\u0132': 'IJ', '\u0133': 'ij'}
 _GONE = dict.fromkeys(list(range(0, 32)) + [0x7f, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x2028, 0x2029, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2060, 0xfeff, 0xfffe, 0xffff])
 _WIDE = {0xa0: ' ', 0x2002: ' ', 0x2003: ' ', 0x2004: ' ', 0x2005: ' ', 0x2006: ' ', 0x2007: ' ', 0x2008: ' ', 0x2009: ' ', 0x200a: ' ', 0x202f: ' ', 0x205f: ' ', 0x3000: ' ', 9: ' ', 10: ' ', 13: ' '}
-_TIDY = {**_GONE, **_WIDE, **{ord(k): v for k, v in _LIGATURES.items()}}
+_TIDY = {**_GONE, **_WIDE, **{ord(k): v for k, v in _LIGATURES.items()}, **{ord(k): '☐' for k in '❏❐❑❒▢◻'}}
 # the letters of the picture fonts of Word (Wingdings) and of the Symbol font that stand in letters, lists and forms
 _WINGS = {0x22: '✂', 0x28: '☎', 0x29: '✆', 0x2a: '✉', 0x46: '☞', 0x4a: '☺', 0x4c: '☹', 0x6c: '●', 0x6d: '❍', 0x6e: '■', 0x6f: '☐', 0x70: '☐', 0x71: '☐', 0x72: '☐', 0x73: '◆', 0x74: '◆', 0x75: '◆', 0x76: '❖', 0x77: '◆', 0x9e: '·', 0x9f: '•',
           0xa0: '▪', 0xa1: '○', 0xa2: '○', 0xa3: '○', 0xa4: '◉', 0xa7: '▪', 0xa8: '☐', 0xaa: '✦', 0xab: '★', 0xb2: '✧', 0xd7: '◂', 0xd8: '➢', 0xdf: '←', 0xe0: '→', 0xe8: '➔', 0xf0: '⇨', 0xfb: '✗', 0xfc: '✓', 0xfd: '☒', 0xfe: '☑'}
@@ -603,7 +603,8 @@ class Font:
                 t = base.get(code, '')
             t = self._tidy(t, code, wings, symbol)
             if core:
-                w = core.get(base.get(code) or t, core.get('default', 500))
+                k = base.get(code) or t
+                w = core.get(' ' if k == '\xa0' or t == ' ' else '-' if k == '\xad' else k, core.get('default', 500))
             elif 0 <= code - first < len(wide):
                 w = wide[code - first]
             else:

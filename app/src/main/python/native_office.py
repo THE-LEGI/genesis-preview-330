@@ -118,7 +118,7 @@ class Flow:
                 self.cut = True
                 break
             if p:
-                pages.append([_tidy(q) for q in p])
+                pages.append(_typed([_tidy(q) for q in p]))
         self.pages = pages or [[]]
 
     @property
@@ -820,6 +820,21 @@ class Flow:
 
 
 # ---- small help ------------------------------------------------------------------------------------------------------------------------
+_TYPED = re.compile(r'([•·▪◦–-]|\(?\d{1,3}[.)]|\(?[a-z]\))\s+(\S.*)$', re.S)
+
+
+def _typed(parts):
+    """Lists whose numbers were typed by hand: two such paragraphs one after the other."""
+    got = [_TYPED.match(p['t']) if p['k'] == 'p' else None for p in parts]
+    out = []
+    for i, p in enumerate(parts):
+        m = got[i]
+        if m and any(0 <= j < len(parts) and (got[j] and got[j][1][-1:] == m[1][-1:] or parts[j]['k'] == 'i') for j in (i - 1, i + 1)):
+            p = {'k': 'i', 'm': '•' if m[1] in '•·▪◦–-' else m[1], 'd': 0, 't': m[2]}
+        out.append(p)
+    return out
+
+
 def _tidy(part):
     """Without places where a word could be cut and without signs nobody sees."""
     if 'r' in part:
@@ -1275,7 +1290,8 @@ _RTF_PAGES = {b'ansi': 'cp1252', b'mac': 'mac_roman', b'pc': 'cp437', b'pca': 'c
 def rtf_parts(data):
     page, out, text, rows, row = 'cp1252', [], [], [], []
     stack, skip, count, jump, bold, kept, inside, level, deep, mark = [], False, 1, 0, False, b'', False, 0, 0, 0
-    styles = {int(m[1]): int(m[2]) + 1 for m in re.finditer(rb'\{\\s(\d+)[^{}]{0,2000}?\\outlinelevel(\d)', data[:2_000_000]) if int(m[2]) < 9}
+    styles = {int(m[1]): int(m[2]) for m in re.finditer(rb'\{\\s(\d+)[^{}]{0,2000} (?:heading|Heading|\xdcberschrift|\\\'dcberschrift) (\d);\}', data[:2_000_000])}
+    styles.update({int(m[1]): int(m[2]) + 1 for m in re.finditer(rb'\{\\s(\d+)[^{}]{0,2000}?\\outlinelevel(\d)', data[:2_000_000]) if int(m[2]) < 9})
 
     def flush():
         nonlocal kept
