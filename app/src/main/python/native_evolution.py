@@ -62,7 +62,7 @@ def explicit_note(text):
 
 
 def _pair(t):
-    q=t['question'][:1000].replace('\x00','').strip();a=t['answer'][:1800].replace('\x00','').strip()
+    q=t['question'][:1000].replace('\x00','').strip() or t.get('wrote_first','');a=t['answer'][:1800].replace('\x00','').strip()
     return (q,a) if q and a else None
 
 

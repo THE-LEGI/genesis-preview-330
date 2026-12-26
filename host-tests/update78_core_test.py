@@ -163,8 +163,131 @@ def rules_and_corrections(folder):
  ok(sum(x['kind']=='rule' for x in call('lessons')['items'])>=70,'a full list gives up corrections before rules')
  r=call('ask',text='Merk dir, dass du mich duzen sollst');ok('Regel' in r['answer'] and 'Du sollst mich duzen.' in call('native_context',text='Hallo',owner_profile=True)['lessons'],'a wish that is an order to her becomes a rule')
 
+def pages(*rows):return [{'title':t,'url':u,'text':(x+' ')*7} for t,u,x in rows]
+def study(words,answer=None,found=(),**end):
+ """One search of her own, as the app does it: plan, search, then a report, or 'study_failed' with the given fields."""
+ plan=call('study_next')
+ if 'idle' in plan:return plan
+ run=call('study_next',id=plan['id'],kind=plan['kind'],answer=words)
+ if 'idle' in run or answer is None and not end:return run
+ if answer is None:return call('study_failed',**{k:v for k,v in end.items() if k!='nothing'})
+ r=call('web_answer',text=run['text'],topic=run['queries'][0],pages=found,task=True,confirmed=True);assert 'error' not in r,r
+ r=call('research_synthesis',topic=run['queries'][0],text=run['text'],answer=answer,confirmed=True);assert 'error' not in r,r
+ return r
+
+def her_studies(folder):
+ section('F7: a search of hers that is interrupted is not lost, and no point is stuck')
+ import native_research as R,native_drive as D,native_self as S
+ core=fresh(folder,web=True,study=True,per_day=20)
+ words='Gezeiten Entstehung\nGezeiten Mond Sonne'
+ assert 'error' not in call('goal_add',text='Wie entstehen die Gezeiten an der Nordsee?',confirmed=True)
+ run=study(words);goal=run['id'];state=lambda:next(g['state'] for g in R.goal_list(core) if g['id']==goal)
+ ok(run['queries'][0]=='Gezeiten Entstehung' and state()=='open' and run['left']==19,'a goal stays open while she searches; the search counts for the day')
+ call('study_failed',stopped=True)
+ ok(state()=='open' and call('study_next')['id']==goal,'interrupted: the same goal comes again')
+ study(words);b._study.clear()                                                             # the app was closed in the middle
+ ok(call('study_next')['id']==goal and R.study_state(core)['log'][-1]['r']=='stopped','closed in the middle: noticed at the next start, the goal comes again')
+ r=study(words,'Die Gezeiten entstehen durch die Anziehung von Mond und Sonne [1].',pages(('Gezeiten','https://meer.example/a','Die Gezeiten entstehen durch die Anziehung von Mond und Sonne auf das Meer.'),('Mond','https://mond.example/b','Der Mond zieht das Wasser der Meere an und erzeugt zwei Flutberge am Tag.')))
+ ok(r['study'] is True and state()=='done' and R.study_left(core)==17,'with a report the goal is done')
+ st=R.study_state(core);st['checked']+=[f['id'] for f in R.fact_list(core)];R.study_save(core,st)      # only the goals count here
+ assert 'error' not in call('goal_add',text='Wie orientieren sich Zugvögel auf ihrer Reise?',confirmed=True)
+ for _ in range(3):study('Zugvögel Orientierung\nZugvögel Magnetfeld',stopped=True)
+ ok(call('study_next').get('idle')=='nothing open' and [e['r'] for e in R.study_state(core)['log'][-3:]]==['stopped','stopped','nothing'],'three interruptions of the same point: it rests')
+ st=R.study_state(core);st['log'][-1]['t']-=R.AGAIN_AFTER+60;R.study_save(core,st)
+ again=call('study_next');ok('Zugvögel' in again.get('goal',''),'and gets its second chance days later')
+ study('Zugvögel Kompass\nVögel Sonne Sterne Navigation',nothing=1)
+ ok(call('study_next').get('idle')=='nothing open','the second chance is the last one')
+ # Nothing usable for a public search
+ core.save_memory_text(R.GOAL_HEAD+'\nGoal: Was bedeutet meine IBAN DE89 3704 0044 0532 0130 00\nState: open')
+ left=R.study_left(core);r=study('IBAN DE89 3704 0044 0532 0130 00')
+ ok(r['idle']=='not usable as a public search' and R.study_left(core)==left and call('study_next').get('idle')=='nothing open','a private point is refused without using up a search, and never comes back')
+ # Points that Gen77 had marked as done before the search ran
+ report=core.save_memory_text(R.REPORT_HEAD+'\nTask: Wie laut ist eine Wärmepumpe?\n\nEine Wärmepumpe ist leise.\nOffen: Grenzwerte in der Nacht')
+ st=R.study_state(core);st['done'].append(report);st['log'].append({'t':int(time.time())-4000,'k':'gap','id':report,'r':'started'});R.study_save(core,st)
+ ok(call('study_next')['id']==report,'an interrupted point of the old version is open again')
+ # The log is long enough for busy days
+ st=R.study_state(core);st['log']=[{'t':int(time.time())-90000-i,'k':'goal','id':9000+i,'r':'nothing','a':1} for i in range(150,0,-1)]+st['log'];R.study_save(core,st)
+ ok(len(R.study_state(core)['log'])>150,'her log keeps more than sixty entries')
+ # Project steps
+ made=D.project_start(core,'Project: Tides of the oceans\nHow strong are spring tides?\nHow do tidal power plants work?\nWhich coasts have the highest tides?')
+ steps=lambda:[s['state'] for s in D.project_steps(core,D.project_open(core))]
+ ident=D.project_open(core)['steps'][0]['goal_id'];R.study_begin(core,'goal',ident)
+ ok(made and steps()==['running','open','open'],'a running step is shown as running')
+ R.study_end(core,'stopped');ok(steps()==['open','open','open'],'an interrupted step stays open')
+ # Topics of her own
+ core.put_setting(S.SETTING_TOPIC_DAY,'')
+ for _ in range(2):S.topic_mark(core,False)
+ ok(S.topics_today(core)==0,'two unusable topics do not use up a topic of the day');S.topic_mark(core,False);S.topic_mark(core)
+ ok(S.topics_today(core)==2,'three of them count as one, so a bad day of the model ends too')
+
+def her_diary(folder):
+ section('F9, F10 and F20: her own work is hers, and she knows it')
+ import native_research as R,native_diary as D,native_conversations as C
+ core=fresh(folder,web=True,study=True,per_day=20)
+ say('Wie wird das Wetter im Gebirge?','Im Gebirge wechselt das Wetter schnell.')
+ task='Aufgabe: Was kostet eine Wärmepumpe im Altbau?'
+ call('web_answer',text=task,topic='Wärmepumpe Kosten',task=True,confirmed=True,pages=pages(('Kosten','https://energie.example/w','Eine Wärmepumpe im Altbau kostet zwischen 20000 und 35000 Euro mit Einbau.'),('Förderung','https://amt.example/f','Die Förderung beträgt bis zu 70 Prozent der Kosten einer Wärmepumpe.')))
+ r=call('research_synthesis',text=task,topic='Wärmepumpe Kosten',confirmed=True,answer='Eine Wärmepumpe im Altbau kostet zwischen 20000 und 35000 Euro [1].\nOffen: Lautstärke in der Nacht');report=r['note_id']
+ r=study('Wärmepumpe Lautstärke Nacht','Eine Wärmepumpe darf nachts höchstens 35 Dezibel laut sein [1].',pages(('Lärm','https://laerm.example/n','Eine Wärmepumpe darf nachts im Wohngebiet höchstens 35 Dezibel laut sein.'),('Leise','https://leise.example/n','Leise Geräte erreichen in der Nacht etwa 30 Dezibel in drei Metern Abstand.')))
+ ok(b._task['text']==task and b._task['note_id']==report and 'error' not in call('task_followup',text=task),'after her own study the owner can go on with the own task')
+ kept=call('record_chat',text='Selbststudium: Was kostet eine Wärmepumpe im Altbau? — offener Punkt: Lautstärke in der Nacht',answer=r['answer'],kind='tool',tool_origin='Web research · started by herself (self-study, your switch is on)')
+ ok(kept.get('own_work') is True and [t['question'] for t in kept['history']]==['Wie wird das Wetter im Gebirge?'],'her study does not stand in the talk with the owner')
+ # A chat written by an older version still holds such lines.
+ with core.db() as c:c.execute('INSERT INTO history(mode,prompt,answer) VALUES(?,?,?)',('chat_system',core.compact_text('Self-study: tides'),core.compact_text('Tides come from the moon.')))
+ ok(call('native_context',text='Und im Sommer?',owner_profile=True)['messages']==['Wie wird das Wetter im Gebirge?','Im Gebirge wechselt das Wetter schnell.'],'the model reads the talk, not her searches')
+ ok(b._owner_questions()==['Wie wird das Wetter im Gebirge?'],'and her searches are not taken for questions of the owner')
+ # She writes first
+ opened=C.active(core);first=C.write_first(core,'Ich habe herausgefunden, wie laut eine Wärmepumpe sein darf.','de')
+ row=next(c for c in call('conversations_list')['conversations'] if c['from_gen'])
+ ok(C.active(core)==opened and row['title']=='Von Gen' and row['preview'].startswith('Ich habe herausgefunden') and row['id']==first['conversation'],'what she writes first stands in "Von Gen"')
+ call('conversation_open',id=row['id'])
+ ok(call('native_context',text='Wie laut denn?')['messages']==[C.WROTE_FIRST,'Ich habe herausgefunden, wie laut eine Wärmepumpe sein darf.'],'when the owner answers there, the model knows what she wrote');call('conversation_open',id=opened)
+ # Her diary keeps the names of things
+ assert 'error' not in call('goal_add',text='Wie entstehen Polarlichter am Himmel?',confirmed=True)
+ run=study('Polarlichter Entstehung');ok('Polarlichter' in call('ask',text='Woran arbeitest du gerade?')['answer'],'asked what she is doing she names the running search')
+ call('study_failed');core.edit_note(run['id'],'',delete=True)
+ lines=call('diary')['lines'];ok(any('Lernziel: Wie entstehen Polarlichter' in l and 'keine lesbare Seite' in l for l in lines) and any('Lautstärke in der Nacht' in l and 'Bericht geschrieben' in l for l in lines),'the diary keeps the subject after the goal was deleted')
+ with core.db() as c:raw=b''.join(bytes(r[0]) for r in (setattr(c,'row_factory',None),c.execute('SELECT body FROM own_work78'))[1])
+ ok('Polarlichter'.encode() not in raw and raw.startswith(b'GE1'),'the subjects are sealed like every note')
+ D.add(core,'program','Einkaufsliste','fails',rounds=3)
+ facts=call('own_work_facts')
+ ok(facts['on'] and len(facts['studies'])==2 and [e['result'] for e in facts['studies']]==['nothing','report'] and facts['facts']['count']==2 and [e['what'] for e in facts['programs']]==['Einkaufsliste'] and {e['kind'] for e in facts['failures']}=={'goal','program'} and all(e['t'] for e in facts['failures']),'own_work_facts gives the real data of today, failures with their times')
+ say_=lambda t:call('ask',text=t).get('answer','')
+ ok('Lautstärke in der Nacht' in say_('Was hast du heute gelernt?') and '35 Dezibel' in say_('Was hast du heute gelernt?') and 'Polarlichter' not in say_('Was hast du heute gelernt?'),'what she learned today: only what gave a result')
+ ok('Ich habe gerade kein eigenes Projekt.' in say_('Was sind deine Projekte?') and 'keine offenen Lernziele' in say_('Zeige meine Lernziele'),'no invented projects or goals')
+ gaps=say_('Was fehlt dir noch?');ok(gaps.startswith('Meine ehrlichen Lücken') and 'Ich arbeite nur, wenn' not in gaps and 'eigenen Suchen' in gaps and 'Einkaufsliste' in gaps,'her gaps are true: she does work on her own, and the program that fails is named')
+ ok(say_('Wer bist du?').startswith('Ich bin GENESIS') and say_('Hallo').startswith('Hallo!') and say_('Who are you?').startswith('I am GENESIS'),'in the German app she introduces herself in German')
+ ok(call('voice_ask',text='Was hast du heute gelernt?',language='de').get('answer','').startswith('Heute habe ich mich'),'the same when asked by voice')
+ b.set_language('en');ok('noise' not in say_('What did you learn today?') and say_('What did you learn today?').startswith('Today I looked into one subject on my own:') and say_('What are your projects?').startswith('I have no project of my own') and say_('What are you working on?').startswith('Right now I am talking with you'),'and all of it in English')
+ call('self_study',enabled=False,confirmed=True);ok('switched off' in say_('What can you not do yet?') and 'switched off' in say_('What are your projects?'),'with self-study off she says so');b.set_language('de')
+ old=time.time()-3*86400
+ for i in range(70):D.add(core,'goal','Frage %d'%i,'report',now=int(old)+i)
+ import native_drive;ok(native_drive.observations(core)['studies']==72 and len(call('diary')['lines'])>=70,'seventy searches of the week are counted, not only the last sixty')
+
+def second_round(folder):
+ section('F17 and F21: the second round of a task improves the first, nothing is cut or left behind')
+ import native_research as R
+ core=fresh(folder,web=True);task='Aufgabe: Was kostet eine Wärmepumpe im Altbau?'
+ first=pages(('Kosten','https://energie.example/w','Eine Wärmepumpe im Altbau kostet zwischen 20000 und 35000 Euro mit Einbau.'),('Förderung','https://amt.example/f','Die Förderung beträgt bis zu 70 Prozent der Kosten einer Wärmepumpe.'))
+ long='Eine Wärmepumpe im Altbau kostet zwischen 20000 und 35000 Euro [1]. Die Förderung beträgt bis zu 70 Prozent [2].\n'+'Die Angaben gelten für ein Haus mit guter Dämmung und neuen Heizkörpern [1]. '*160+'\nOffen: Lautstärke in der Nacht'
+ def run(answer,found,**more):
+  r=call('web_answer',text=task,topic='Wärmepumpe',pages=found,task=True,confirmed=True,**more);assert 'error' not in r,r
+  r=call('research_synthesis',text=task,topic='Wärmepumpe',answer=answer,confirmed=True);assert 'error' not in r,r
+  return r
+ r=run(long,first);text=core.note_detail(r['note_id'])['text']
+ ok(len(text)>12000 and 'https://energie.example/w' in text and 'https://amt.example/f' in text and R.open_points(text)=='Lautstärke in der Nacht','a long report is kept whole, with its sources')
+ def notes(head):
+  with core.db() as c:return [i for i,t in c.execute('SELECT id,body FROM notes') if t.startswith(head)]
+ facts,evidence=notes(R.KEY_FACT_HEAD),notes('Task evidence from the web')
+ mine=core.save_memory_text(R.KEY_FACT_HEAD+'\nDie Regel für die Nacht nennt höchstens 35 Dezibel im Wohngebiet.\nFrom the report: Lärm\nSource: Amt — https://amt2.example/x')
+ r2=run('Eine Wärmepumpe im Altbau kostet zwischen 20000 und 35000 Euro [2]. Nachts sind im Wohngebiet höchstens 35 Dezibel erlaubt [1].',pages(('Lärm','https://laerm.example/n','Nachts sind im Wohngebiet höchstens 35 Dezibel erlaubt, sagt die Regel.')),more=True)
+ ok(r2['note_id']==r['note_id'] and '35 Dezibel' in core.note_detail(r['note_id'])['text'],'the second round writes into the same report')
+ now=notes('Task evidence from the web');ok(len(evidence)==len(now)==1 and evidence!=now and 'laerm.example' in core.note_detail(now[0])['text'],'one evidence note per task, the new one')
+ left=[core.note_detail(i)['text'] for i in notes(R.KEY_FACT_HEAD)]
+ ok(len(facts)==3 and len(left)==3 and sum('20000' in t for t in left)==1 and not any('70 Prozent' in t for t in left) and any('35 Dezibel erlaubt' in t for t in left) and mine in notes(R.KEY_FACT_HEAD),'the key facts are those of the finished report, other facts stay')
+
 # ---- run -----------------------------------------------------------------------------------------------------------
-PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections]
+PARTS=[clean_requests,big_jobs,web_after_restore,her_memory,rules_and_corrections,her_studies,her_diary,second_round]
 with tempfile.TemporaryDirectory() as folder:
  wanted=sys.argv[1:]
  for part in PARTS:
