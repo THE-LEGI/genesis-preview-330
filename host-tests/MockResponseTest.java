@@ -100,6 +100,11 @@ public class MockResponseTest {
             Run openDirect=run(open,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);
             check(openDirect.text.equals("OK"),"template-opened reasoning can be switched off");
 
+            // Update 78: her last answer is not read again, also after a direct answer of a model that can think.
+            Run first=run(think,"Hello",new String[0],"S",GenerationPolicy.forText("Hello",false),KV);int held=NativeChat.cachedTokens();
+            Run next=run(think,"Thanks",new String[]{"Hello",first.text},"S",GenerationPolicy.forText("Thanks",false),KV);
+            check(held==first.promptTokens+2&&next.cached==held&&next.text.equals("OK"),"the second turn reads only the new message ("+(next.promptTokens-next.cached)+" of "+next.promptTokens+" words)");
+
             // Finish reasons and failure handling.
             reply(model.get("length-"),4,96,false);
             String decode=model.get("decode-");reply(decode,6,2,false);check(!NativeChat.cached(decode),"decode failure frees suspect weights");

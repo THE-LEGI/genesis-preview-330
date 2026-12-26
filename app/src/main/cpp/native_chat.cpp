@@ -234,9 +234,15 @@ void evaluate(const std::vector<llama_token> &tokens, size_t from, size_t to) {
     }
 }
 
-std::string format_prompt(const char *tmpl, const std::string &system, const std::vector<std::string> &history, size_t skip, const std::string &question) {
+// before: what stands in front of every past answer. A model that can think got an empty reasoning block there when it answered directly;
+// with the same block in its history the words in its memory stay the same, and its last answer is not read again.
+std::string format_prompt(const char *tmpl, const std::string &system, const std::vector<std::string> &history, size_t skip, const std::string &question, const char *before) {
     std::vector<llama_chat_message> msgs = {{"system", system.c_str()}};
-    for (size_t i = skip; i < history.size(); ++i) msgs.push_back({i % 2 ? "assistant" : "user", history[i].c_str()});
+    std::vector<std::string> said; said.reserve(history.size());      // the messages point into it
+    for (size_t i = skip; i < history.size(); ++i) {
+        said.push_back(i % 2 ? before + history[i] : history[i]);
+        msgs.push_back({i % 2 ? "assistant" : "user", said.back().c_str()});
+    }
     msgs.push_back({"user", question.c_str()});
     std::vector<char> buf(16384);
     int n = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, buf.data(), static_cast<int>(buf.size()));
@@ -278,6 +284,7 @@ std::string generate(const std::string &path, const std::string &question, const
     const char *tmpl = llama_model_chat_template(model, nullptr);
     require(vocab && tmpl, "Model has no supported chat template. Use a compatible instruction model.");
     const bool thinking_template = std::strstr(tmpl, "<think>") != nullptr;
+    constexpr const char *direct = "<think>\n\n</think>\n\n";
     const int answer_budget = std::clamp(requested_tokens, 32, 2048);
     const int reasoning_budget = think_budget > 0 ? std::min(think_budget, 4096) : 0;
     int max_new = answer_budget + (thinking_template ? std::max(reasoning_budget, 64) : 0);
@@ -289,11 +296,11 @@ std::string generate(const std::string &path, const std::string &question, const
     auto fit = [&](int n_ctx) -> size_t {   // returns the number of dropped history entries
         max_new = wanted_new;
         for (size_t skip = 0;; skip += 2) {
-            std::string prompt = format_prompt(tmpl, system, history, std::min(skip, history.size()), question);
+            std::string prompt = format_prompt(tmpl, system, history, std::min(skip, history.size()), question, thinking_template ? direct : "");
             const size_t tail = prompt.find_last_not_of(" \t\r\n");
             opens_reasoning = thinking_template && tail != std::string::npos && tail >= 6 && prompt.compare(tail - 6, 7, "<think>") == 0;
             // Qwen3-style templates: an empty reasoning block switches reasoning off for this reply.
-            if (think_budget == 0 && thinking_template) { prompt += opens_reasoning ? "\n</think>\n\n" : "<think>\n\n</think>\n\n"; opens_reasoning = false; }
+            if (think_budget == 0 && thinking_template) { prompt += opens_reasoning ? "\n</think>\n\n" : direct; opens_reasoning = false; }
             tokens = tokenize(vocab, prompt, true);
             const int nt = static_cast<int>(tokens.size());
             if (nt + max_new + 8 <= n_ctx) return skip;
