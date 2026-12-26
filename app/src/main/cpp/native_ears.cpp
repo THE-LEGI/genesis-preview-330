@@ -191,6 +191,7 @@ public:
         begin = static_cast<int>(gguf_get_val_u32(file.head, start)); tiny = gguf_get_val_f32(file.head, eps);
         need(sign.count("<|endoftext|>") == 1, "The hearing model does not fit this version. Download it again.");
         finish = sign["<|endoftext|>"];
+        for (int i = 0; i < VOCABULARY; ++i) if (pieces[static_cast<size_t>(i)] == "," || pieces[static_cast<size_t>(i)] == "." || pieces[static_cast<size_t>(i)] == "?" || pieces[static_cast<size_t>(i)] == "!") marks.push_back(i);
         ggml_init_params room{arena.size(), arena.data(), false};
         work.reset(ggml_init(room));
         need(bool(work), "Not enough memory for the hearing model.");
@@ -217,6 +218,9 @@ public:
             l.heardKeys.assign(kd, kd + ggml_nelements(k)); l.heardValues.assign(vd, vd + ggml_nelements(v));
         }
     }
+
+    /** Goes back to where only so many pieces were written; what stood behind is forgotten. */
+    void back(int count) { used = std::min(used, count); }
 
     /** Goes on by these word pieces and tells how likely each piece of the vocabulary comes next. */
     const float *next(const int32_t *ids, int n) {
@@ -272,6 +276,8 @@ public:
     static constexpr int MOST = 448, FRAMES = 440;
     std::unordered_map<std::string, int> sign;
     std::vector<std::string> pieces;
+    /** The numbers of comma, full stop, question mark and exclamation mark. */
+    std::vector<int> marks;
     /** [layer × head][step]: the attention to the sound at the last call of next(). */
     std::vector<float> look;
     int begin = 0, finish = 0, frames = 0, used = 0;
@@ -388,8 +394,14 @@ std::vector<int> ears_places(const std::vector<float> &table, int rows, int step
     return begin;
 }
 
-/** The heads of the writer that look at the word they are about to write: {layer, head}. Found by measuring with recordings whose word borders are known. */
-constexpr int FOLLOW[][2] = {{1, 0}, {2, 0}, {3, 0}};
+/**
+ * The heads of the writer that look at the word they are about to write: {layer, head}, and how many steps they look behind its beginning.
+ * Found by measuring with 56 recordings whose word borders are known: half of the words begin within 0.1 s of the right moment, 4 of 5 within 0.3 s.
+ */
+constexpr int FOLLOW[][2] = {{2, 2}, {3, 1}, {1, 5}}, BEHIND = 3;
+
+/** How far a comma or a full stop may lie behind the likeliest word piece to be written all the same, when a whole piece has none (see genesis_ears_hear). Between two sentences it was 0 to 6, elsewhere mostly 10 to 30. */
+constexpr float REACH = -6.5f;
 
 /** Adds the row of the next word piece to the table for ears_places(). */
 void ears_look(const Writer &w, std::vector<float> &table) {
@@ -397,7 +409,7 @@ void ears_look(const Writer &w, std::vector<float> &table) {
     table.resize(at + steps, 0.0f);
     for (const auto &h : FOLLOW) {
         const float *look = &w.look[static_cast<size_t>(h[0] * Writer::HEADS + h[1]) * steps];
-        for (size_t i = 0; i < steps; ++i) table[at + i] += look[i];
+        for (size_t i = 0; i < steps; ++i) table[at + i] += std::log(look[i] + 1e-3f);
     }
 }
 
@@ -414,7 +426,7 @@ std::string ears_words(const Writer &w, const std::vector<int> &ids, const std::
         if (piece.size() == 6 && piece.rfind("<0x", 0) == 0) piece.assign(1, static_cast<char>(std::stoi(piece.substr(3, 2), nullptr, 16)));      // a single byte of a rare character
         for (size_t at; (at = piece.find("\xE2\x96\x81")) != std::string::npos;) piece.replace(at, 3, " ");
         for (char &c : piece) if (static_cast<unsigned char>(c) < 32) c = ' ';
-        if (words.empty() || piece[0] == ' ' || ears_wide(piece) || ears_wide(words.back().text)) words.push_back({begin[i], sure[i], piece});
+        if (words.empty() || piece[0] == ' ' || ears_wide(piece) || ears_wide(words.back().text)) words.push_back({std::max(0, begin[i] - BEHIND), sure[i], piece});
         else { words.back().text += piece; words.back().sure = std::min(words.back().sure, sure[i]); }
     }
     std::string out;
@@ -497,12 +509,24 @@ std::string genesis_ears_hear(const float *sound, size_t count, const std::strin
     const int most = std::min(Writer::MOST - static_cast<int>(say.size()) - 1, 24 + steps * 5 / 4);
     const float *next = w.next(say.data(), static_cast<int>(say.size()));
     std::vector<int> ids; std::vector<float> sure, table;
+    int words = 0, place = -1, mark = 0; float near = REACH; bool marked = false, back = false;
     while (true) {
-        const int id = static_cast<int>(std::max_element(next, next + Writer::VOCABULARY) - next);
-        ears_look(w, table);
-        if (id == w.finish || static_cast<int>(ids.size()) >= most) break;
-        double all = 0; for (int i = 0; i < Writer::VOCABULARY; ++i) all += std::exp(static_cast<double>(next[i] - next[id]));
-        ids.push_back(id); sure.push_back(static_cast<float>(1.0 / all));
+        int id = static_cast<int>(std::max_element(next, next + Writer::VOCABULARY) - next);
+        const bool over = id == w.finish || static_cast<int>(ids.size()) >= most;
+        if (over && !marked && !back && words >= 10 && place >= 0) {
+            // Now and then the model writes a whole piece without a single comma or full stop. Then it goes back to where one was likeliest and writes on from there.
+            back = true; id = mark; ids.resize(static_cast<size_t>(place)); sure.resize(ids.size()); w.back(static_cast<int>(say.size()) + place);
+            table.resize((ids.size() + 1) * static_cast<size_t>(steps)); sure.push_back(1.0f);
+        } else {
+            if (!marked && words > 1 && !over) for (const int m : w.marks) if (next[m] - next[id] > near) { near = next[m] - next[id]; place = static_cast<int>(ids.size()); mark = m; }
+            ears_look(w, table);
+            if (over) break;
+            double all = 0; for (int i = 0; i < Writer::VOCABULARY; ++i) all += std::exp(static_cast<double>(next[i] - next[id]));
+            sure.push_back(static_cast<float>(1.0 / all));
+        }
+        ids.push_back(id);
+        marked = marked || std::find(w.marks.begin(), w.marks.end(), id) != w.marks.end();
+        words += w.pieces[static_cast<size_t>(id)].rfind("\xE2\x96\x81", 0) == 0;
         const int32_t one = id; next = w.next(&one, 1);
         if (const int again = ears_circle(ids)) { ids.resize(ids.size() - static_cast<size_t>(again)); sure.resize(ids.size()); break; }
         if (notify) notify(840 + std::min(150, static_cast<int>(ids.size()) * 150 / most));
