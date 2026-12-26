@@ -22,6 +22,31 @@ final class ScreenInbox {
     static final int MAX_FILES = 2000;
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    /** The file itself is broken and can never be read again. Everything else (a locked key store, a full memory) may pass: then the file stays. */
+    private static final class Damaged extends IOException { Damaged() { super("damaged"); } }
+
+    /** Update 78: opens one sealed file. Only {@link Damaged} means that it may be deleted. */
+    private static byte[] open(File f, long limit) throws Exception {
+        if (f.length() > limit || f.length() < MAGIC.length + 1 + 12 + 16) throw new Damaged();
+        byte[] raw = new byte[(int) f.length()];
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(f))) { in.readFully(raw); }
+        int ivLen = raw[MAGIC.length]; if (ivLen < 12 || ivLen > 16) throw new Damaged();
+        for (int i = 0; i < MAGIC.length; i++) if (raw[i] != MAGIC[i]) throw new Damaged();
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, MediaKeys.androidKey(), new GCMParameterSpec(128, raw, MAGIC.length + 1, ivLen));
+        cipher.updateAAD(MAGIC);
+        try { return cipher.doFinal(raw, MAGIC.length + 1 + ivLen, raw.length - MAGIC.length - 1 - ivLen); }
+        catch (javax.crypto.AEADBadTagException broken) { throw new Damaged(); }
+    }
+    private static JSONObject json(byte[] b, int from, int length) throws IOException {
+        try { return new JSONObject(new String(b, from, length, StandardCharsets.UTF_8)); } catch (org.json.JSONException broken) { throw new Damaged(); }
+    }
+    /** The waiting files of one kind, oldest first. */
+    private static File[] files(Context c, String kind) {
+        File[] files = dir(c).listFiles((d, n) -> n.endsWith(kind)); if (files == null) return new File[0];
+        java.util.Arrays.sort(files, (a, b) -> a.getName().compareTo(b.getName())); return files;
+    }
+
     static File dir(Context c) { File d = new File(c.getFilesDir(), StorageHome.SCREEN); if (!d.isDirectory()) d.mkdirs(); return d; }
 
     static int waiting(Context c) { String[] n = dir(c).list((d, x) -> x.endsWith(".gscr")); return n == null ? 0 : n.length; }
@@ -50,33 +75,24 @@ final class ScreenInbox {
         } catch (Exception e) { return false; }
     }
 
-    /** The oldest waiting screen picture, or null. A damaged file is removed. The caller deletes {@code file} when done. */
-    static synchronized Picture nextPicture(Context c) {
-        File[] files = dir(c).listFiles((d, n) -> n.endsWith(".gpic"));
-        if (files == null) return null;
-        java.util.Arrays.sort(files, (a, b) -> a.getName().compareTo(b.getName()));
-        for (File f : files) {
+    /** The oldest waiting screen picture that is not in {@code skip}, or null. A damaged file is removed; one that cannot be opened right now stays
+     *  and is added to {@code skip}, so the caller goes on with the next one. The caller deletes {@code file} when done. */
+    static synchronized Picture nextPicture(Context c, java.util.Set<String> skip) {
+        for (File f : files(c, ".gpic")) {
+            if (skip.contains(f.getName())) continue;
             try {
-                if (f.length() > MAX_PICTURE_BYTES + 4096) throw new IOException();
-                byte[] raw = new byte[(int) f.length()];
-                try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(f))) { in.readFully(raw); }
-                int ivLen = raw.length > MAGIC.length ? raw[MAGIC.length] : 0;
-                if (raw.length < MAGIC.length + 1 + 12 + 16 || ivLen < 12 || ivLen > 16) throw new IOException();
-                for (int i = 0; i < MAGIC.length; i++) if (raw[i] != MAGIC[i]) throw new IOException();
-                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-                cipher.init(Cipher.DECRYPT_MODE, MediaKeys.androidKey(), new GCMParameterSpec(128, raw, MAGIC.length + 1, ivLen));
-                cipher.updateAAD(MAGIC);
-                byte[] plain = cipher.doFinal(raw, MAGIC.length + 1 + ivLen, raw.length - MAGIC.length - 1 - ivLen);
-                int head = ((plain[0] & 255) << 8) | (plain[1] & 255);
-                if (head <= 0 || 2 + head >= plain.length) throw new IOException();
-                JSONObject meta = new JSONObject(new String(plain, 2, head, StandardCharsets.UTF_8));
+                byte[] plain = open(f, MAX_PICTURE_BYTES + 4096); int head = plain.length < 2 ? 0 : ((plain[0] & 255) << 8) | (plain[1] & 255);
+                if (head <= 0 || 2 + head >= plain.length) throw new Damaged();
+                JSONObject meta = json(plain, 2, head);
                 Picture p = new Picture(); p.app = meta.optString("app"); p.time = meta.optLong("time"); p.file = f;
                 p.jpeg = java.util.Arrays.copyOfRange(plain, 2 + head, plain.length);
                 return p;
-            } catch (Exception e) { f.delete(); }
+            } catch (Damaged broken) { f.delete(); }
+            catch (Exception | OutOfMemoryError later) { skip.add(f.getName()); DiagLog.add("screen", "picture not readable now: " + later.getClass().getSimpleName()); }
         }
         return null;
     }
+    static Picture nextPicture(Context c) { return nextPicture(c, new java.util.HashSet<>()); }
 
     static synchronized int clearPictures(Context c) {
         int n = 0; File[] files = dir(c).listFiles((d, x) -> x.endsWith(".gpic"));
@@ -105,27 +121,15 @@ final class ScreenInbox {
         } catch (Exception e) { return false; }
     }
 
-    /** Up to {@code limit} waiting notes, oldest first, with the files they came from. Damaged files are removed. */
+    /** Up to {@code limit} waiting notes, oldest first, with the files they came from. Damaged files are removed; when the key store does not answer, the notes wait for the next time. */
     static synchronized JSONArray read(Context c, int limit, java.util.List<File> used) {
-        JSONArray out = new JSONArray();
-        File[] files = dir(c).listFiles((d, n) -> n.endsWith(".gscr"));
-        if (files == null) return out;
-        java.util.Arrays.sort(files, (a, b) -> a.getName().compareTo(b.getName()));
-        for (File f : files) {
-            if (out.length() >= limit) break;
-            try {
-                if (f.length() > 200000) throw new IOException();
-                byte[] raw = new byte[(int) f.length()];
-                try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(f))) { in.readFully(raw); }
-                int ivLen = raw.length > MAGIC.length ? raw[MAGIC.length] : 0;
-                if (raw.length < MAGIC.length + 1 + 12 + 16 || ivLen < 12 || ivLen > 16) throw new IOException();
-                for (int i = 0; i < MAGIC.length; i++) if (raw[i] != MAGIC[i]) throw new IOException();
-                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-                cipher.init(Cipher.DECRYPT_MODE, MediaKeys.androidKey(), new GCMParameterSpec(128, raw, MAGIC.length + 1, ivLen));
-                cipher.updateAAD(MAGIC);
-                byte[] plain = cipher.doFinal(raw, MAGIC.length + 1 + ivLen, raw.length - MAGIC.length - 1 - ivLen);
-                out.put(new JSONObject(new String(plain, StandardCharsets.UTF_8))); used.add(f);
-            } catch (Exception e) { f.delete(); }
+        JSONArray out = new JSONArray(); int trouble = 0; long hourAgo = System.currentTimeMillis() - 3600000L;
+        for (File half : files(c, ".tmp")) if (half.lastModified() < hourAgo) half.delete();      // left behind when the app was ended while writing
+        for (File f : files(c, ".gscr")) {
+            if (out.length() >= limit || trouble >= 3) break;
+            try { byte[] plain = open(f, 200000); out.put(json(plain, 0, plain.length)); used.add(f); }
+            catch (Damaged broken) { f.delete(); }
+            catch (Exception | OutOfMemoryError later) { trouble++; DiagLog.add("screen", "note not readable now: " + later.getClass().getSimpleName()); }
         }
         return out;
     }
