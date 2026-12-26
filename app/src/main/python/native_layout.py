@@ -67,7 +67,8 @@ def _line_text(bits, size, y):
     for b in bits[1:]:
         gaps.append((b.x0 - end) / (b.size if b.size > 0.6 * size else size))
         end = max(end, b.x1)
-    limit = 0.15
+    room = bits[0].font.space
+    limit = min(0.13, max(0.085, 0.5 * room)) if room else 0.12
     single = sum(1 for b in bits if len(b.text) == 1)
     if single >= 4 and single * 10 >= 6 * len(bits):
         # letters set wide apart: the usual gap stands between letters, only a clearly wider one between words
@@ -150,6 +151,21 @@ def segments(bits):
     return [Seg(s) for s in out]
 
 
+def _even(bits):
+    """The hidden text behind a scanned page often has made-up sizes that change from word to word: then the usual size of the page counts."""
+    hidden = [b for b in bits if b.hidden & 1]
+    if len(hidden) < 20 or len(hidden) < 0.7 * len(bits):
+        return
+    pairs = [min(a.size, b.size) / max(a.size, b.size) for a, b in zip(hidden, hidden[1:]) if abs(a.y - b.y) < 0.25 * a.size]
+    if sum(1 for r in pairs if r < 0.9) < 0.12 * len(pairs):
+        return
+    sizes = sorted(b.size for b in hidden for _ in range(min(6, len(b.text))))
+    usual = sizes[len(sizes) // 2]
+    for b in hidden:
+        if 0.6 * usual < b.size < 1.6 * usual:
+            b.size = usual
+
+
 def _single(bits):
     """Text that is drawn twice on the same place (made-up bold type, shadows) counts once."""
     seen, out = {}, []
@@ -197,22 +213,7 @@ def _gutters(segs):
     ys = [-s.y for s in lines]
     cut = {}
     for y, a, b, s, i, need in gaps:
-        lo, hi = bisect.bisect_left(ys, -y - 9 * s.size), bisect.bisect_right(ys, -y + 9 * s.size)
-        near = lines[lo:hi]
-        count = 0                   # how many lines above and below leave the same place free, without a break
-        for way in (1, -1):
-            rows, last = [], y
-            for t in sorted((t for t in near if (t.y - y) * way > 0.4 * s.size), key=lambda t: way * t.y):
-                if rows and abs(t.y - last) < 0.4 * s.size:
-                    rows[-1].append(t)
-                else:
-                    rows.append([t])
-                    last = t.y
-            for row in rows:
-                if not _leaves_free(row, a, b, s.size):
-                    break
-                count += 1
-        if count >= need:
+        if _breaks(lines, ys, y, a, b, s.size) >= need:
             cut.setdefault(id(s), []).append(i)
     if not cut:
         return segs
@@ -224,6 +225,89 @@ def _gutters(segs):
         at = [0] + sorted(cut[id(s)]) + [len(s.bits)]
         out.extend(Seg(s.bits[a:b]) for a, b in zip(at, at[1:]) if b > a)
     return out
+
+
+def _heal(segs):
+    """Puts a line together again that has one wide space (after a full stop, in spread lines): the lines above and below run on at this place."""
+    if len(segs) < 3:
+        return segs
+    lines = sorted(segs, key=lambda s: (-s.y, s.x0))
+    ys = [-s.y for s in lines]
+    pairs = []
+    for i, a in enumerate(lines):
+        for j in range(bisect.bisect_left(ys, -a.y - 0.3 * a.size), len(lines)):
+            b = lines[j]
+            if a.y - b.y > 0.3 * a.size:
+                break
+            gap = b.x0 - a.x1
+            if b is a or not -0.2 * a.size < gap < 3.2 * a.size or min(a.size, b.size) < 0.86 * max(a.size, b.size):
+                continue
+            if any(c is not a and c is not b and abs(c.y - a.y) < 0.4 * a.size and c.x0 < b.x0 and c.x1 > a.x1 for c in lines[max(0, i - 12):j + 12]):
+                continue
+            if 0 < b.n - a.last <= 1 and gap < 2.6 * a.size and (a.text[-1:] in '.,;:' and b.text[:1].isalpha() or a.bits[-1].hidden & b.bits[0].hidden & 1) and _breaks(lines, ys, a.y, a.x1, b.x0, a.size) < 3:
+                pairs.append((a, b))
+                continue
+            ok, seen = True, 0
+            for way in (1, -1):
+                k = bisect.bisect_left(ys, -a.y - way * 0.45 * a.size) - 1 if way > 0 else bisect.bisect_right(ys, -a.y + 0.45 * a.size)
+                first = None
+                while 0 <= k < len(lines):
+                    t = lines[k]
+                    d = abs(t.y - a.y)
+                    if d > 1.75 * a.size or first is not None and d > first + 0.3 * a.size:
+                        break
+                    if t.x1 > a.x1 - a.size and t.x0 < b.x0 + a.size:
+                        if first is None:
+                            first = d
+                        # it crosses the place without a gap of its own there
+                        free = t.x0 > a.x1 - 0.2 * a.size or t.x1 < b.x0 + 0.2 * a.size
+                        end = t.bits[0].x1
+                        for q in t.bits[1:]:
+                            if min(b.x0, q.x0) - max(a.x1, end) > 0.45 * a.size:
+                                free = True
+                            end = max(end, q.x1)
+                        seen += 1
+                        if free:
+                            ok = False
+                    k -= way
+            if ok and seen >= 2:
+                pairs.append((a, b))
+    if not pairs:
+        return segs
+    after = {}
+    for a, b in pairs:
+        if id(a) not in after or after[id(a)].x0 > b.x0:
+            after[id(a)] = b
+    has = {id(b) for b in after.values()}
+    out = []
+    for s in segs:
+        if id(s) in has:
+            continue
+        bits, t = list(s.bits), s
+        while id(t) in after:
+            t = after.pop(id(t))
+            bits += t.bits
+        out.append(Seg(bits) if t is not s else s)
+    return out
+
+
+def _breaks(lines, ys, y, a, b, size):
+    """How many lines above and below leave the place from a to b free as well, without a break?"""
+    near = lines[bisect.bisect_left(ys, -y - 9 * size):bisect.bisect_right(ys, -y + 9 * size)]
+    count = 0
+    for way in (1, -1):
+        rows, last = [], y
+        for t in sorted((t for t in near if (t.y - y) * way > 0.4 * size), key=lambda t: way * t.y):
+            if rows and abs(t.y - last) < 0.4 * size:
+                rows[-1].append(t)
+            else:
+                rows.append([t])
+                last = t.y
+        for row in rows:
+            if not _leaves_free(row, a, b, size):
+                break
+            count += 1
+    return count
 
 
 def _leaves_free(row, a, b, size):
@@ -514,13 +598,24 @@ def _ruled(grid, segs, level):
             cuts[-1].append(b)
         parts += [Seg(c) for c in cuts] if len(cuts) > 1 else [s]
     nr = len(rows) - 1
-    filled = set()
+    filled = {}
     for s in parts:
         i, j = bisect.bisect_right(rows, s.y + 0.3 * s.size) - 1, bisect.bisect_right(cols, (s.x0 + min(s.x1, s.x0 + 6 * s.size)) / 2) - 1
         at = nr - 1 - i, j
-        filled.add(at if at in cells else next(((r, c) for (r, c), (h, w) in cells.items() if r <= at[0] < r + h and c <= at[1] < c + w), at))
+        filled.setdefault(at if at in cells else next(((r, c) for (r, c), (h, w) in cells.items() if r <= at[0] < r + h and c <= at[1] < c + w), at), []).append(s)
     if len(cells) < 3 or len(filled) < 3 or len(filled) < 0.2 * len(cells):
         return None
+    # cells full of running text: the net alone says what a cell is; a net around the columns of a newspaper is no table
+    prose, letters = {}, {}
+    for at, segs_in in filled.items():
+        letters[at] = sum(len(s.text) for s in segs_in)
+        prose[at] = sum(len(s.text) for c in chains(segs_in) if len(c) >= 4 and _prose(c) for s in c) if len(segs_in) >= 4 else 0
+    total = sum(letters.values())
+    most = max(letters, key=letters.get)
+    if letters[most] > 0.6 * total and prose[most] > 0.4 * letters[most]:
+        return None
+    if sum(prose.values()) > 0.35 * total:
+        return inside, _netted(cells, filled, nr, len(cols) - 1)
     lines = _rows(parts)
     edges = _columns(lines, walls, size)
     if not edges or len(lines) < 2:
@@ -529,6 +624,22 @@ def _ruled(grid, segs, level):
     if len(table) < 2 or sum(1 for r in table for c in r if c[0] and c[2]) < 4:
         return None
     return inside, table
+
+
+def _netted(cells, filled, nr, nc):
+    """The table exactly as the net shows it: [[(text, bold, first), …], …], without empty rows and columns."""
+    table = [[('', False, True)] * nc for _ in range(nr)]
+    for (r, c), (h, w) in cells.items():
+        segs = filled.get((r, c))
+        if not segs:
+            continue
+        text = '\n'.join(_paragraph([s.text for s in b.segs]) for b in ordered([Block(x) for x in chains(_marks(segs))]))
+        for i in range(h):
+            for j in range(w):
+                if r + i < nr and c + j < nc:
+                    table[r + i][c + j] = text, all(s.bold for s in segs), not (i or j)
+    keep = [j for j in range(nc) if any(row[j][0] and row[j][2] for row in table)]
+    return [[row[j] for j in keep] for row in table if any(row[j][0] and row[j][2] for j in keep)]
 
 
 def _wall_at(cells, cols, rows, x, y):
@@ -1141,6 +1252,7 @@ def read(page):
     out = []
     for turn in sorted(count, key=lambda t: (t != 0, -count[t])):
         bits = _single([b for b in page.bits if b.turn == turn])
+        _even(bits)
         if turn == most or count[turn] >= max(150, 0.2 * count[most]):
             out += _lay(page, bits, turn)
         else:                       # stamps, names of authors along the edge, water marks
@@ -1151,7 +1263,7 @@ def read(page):
 
 def _lay(page, bits, turn):
     """Tables, columns and paragraphs of the text of one direction."""
-    segs = _gutters(segments(bits))
+    segs = _heal(_gutters(segments(bits)))
     width, height, rules, boxes = page.width, page.height, page.rules, page.boxes
     if turn:
         rules, boxes = [_spin(r, turn) for r in rules], [_spin(r, turn) for r in boxes]
