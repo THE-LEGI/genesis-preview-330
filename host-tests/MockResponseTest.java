@@ -115,6 +115,16 @@ public class MockResponseTest {
             GenerationPolicy hard=GenerationPolicy.forText("Solve 2+2",false);
             check(hard.thinkBudget==512&&hard.direct().thinkBudget==-1&&hard.direct().tokens==hard.tokens+512&&hard.direct().direct().tokens==hard.tokens+512,"without thinking the answer gets the room of both");
 
+            // Update 78: words that already stand in the question are copied several at a time; the text is the same as word by word.
+            String copy=model.get("copy-"),page="<html><body><h1>One</h1><p class=\"a\">First # part</p><p class=\"a\">Second # part</p><p class=\"b\">Third part</p></body></html>";
+            Run copied=run(copy,"Change it: {"+page+"}",new String[0],"S",GenerationPolicy.creation(1024,300),KV);int[] work=NativeChat.lastWork();
+            check(copied.text.equals(page.replace('#','*')),"a page written again with two changes comes out exactly");
+            check(work[0]>page.length()/2&&work[1]>=work[0],"most of it was copied ("+work[0]+" of "+page.length()+" words, "+work[1]+" tried)");
+            check(NativeChat.cachedTokens()==copied.promptTokens+page.length(),"guesses that did not come true leave no trace in the memory");
+            Run after=run(copy,"{x}",new String[]{"Change it: {"+page+"}",copied.text},"S",GenerationPolicy.creation(1024,300),KV);
+            check(after.cached==copied.promptTokens+page.length(),"so the next message still finds the whole conversation there");
+            check(run(normal,"ABCABCABCABC",new String[0]).text.equals("ABC")&&NativeChat.cachedTokens()==16,"guesses beyond the end of the answer are taken back");
+
             // Finish reasons and failure handling.
             reply(model.get("length-"),4,96,false);
             String decode=model.get("decode-");reply(decode,6,2,false);check(!NativeChat.cached(decode),"decode failure frees suspect weights");

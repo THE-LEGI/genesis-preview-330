@@ -310,6 +310,21 @@ struct Chooser {
     }
 };
 
+// When she writes a program or a page again, most of it already stands in her question. The words that followed the last ones there are then
+// good guesses for the next ones. This looks for the longest earlier place that ends like the text now (`next` is the newest word, not yet in
+// the memory; at least four words must agree) and returns up to `most` words that came after it.
+std::vector<llama_token> copy_guess(const std::vector<llama_token> &seen, llama_token next, size_t most) {
+    const size_t n = seen.size();
+    size_t best = 3, from = n;
+    for (size_t j = n; j-- > 3;) {
+        if (seen[j] != next) continue;
+        size_t same = 1;
+        while (same < 32 && same <= j && seen[j - same] == seen[n - same]) ++same;
+        if (same > best) { best = same; from = j + 1; }
+    }
+    return std::vector<llama_token>(seen.begin() + static_cast<long>(from), seen.begin() + static_cast<long>(std::min(n, from + most)));
+}
+
 // think_budget: < 0 this model never thinks (nothing about it is added to the prompt), 0 suppress reasoning (where the template supports it),
 // > 0 allow up to N reasoning tokens.
 std::string generate(const std::string &path, const std::string &question, const std::vector<std::string> &history,
@@ -332,6 +347,7 @@ std::string generate(const std::string &path, const std::string &question, const
     const char *tmpl = llama_model_chat_template(model, nullptr);
     require(vocab && tmpl, "Model has no supported chat template. Use a compatible instruction model.");
     const bool can_think = think_budget >= 0 && template_thinks(tmpl);
+    const bool can_cut = !llama_model_is_recurrent(model) && !llama_model_is_hybrid(model);     // the others cannot take words back out of their memory
     constexpr const char *direct = "<think>\n\n</think>\n\n";
     const int answer_budget = std::clamp(requested_tokens, 32, 2048);
     const int reasoning_budget = think_budget > 0 ? std::min(think_budget, 4096) : 0;
@@ -430,16 +446,35 @@ std::string generate(const std::string &path, const std::string &question, const
     size_t scan = 0;   // tag search restarts a few bytes before the newest piece
     long last = -1000;
     llama_pos pos = static_cast<llama_pos>(chat.tokens.size());
-    auto feed = [&](const std::vector<llama_token> &extra) -> bool {
-        for (llama_token t : extra) {
-            if (static_cast<int>(pos) + 1 >= n_ctx) return false;
-            llama_batch_ext_clear(chat.batch.get());
-            const int idx = llama_batch_ext_add_token(chat.batch.get(), 0, t);
-            if (idx < 0 || !llama_batch_ext_set_pos(chat.batch.get(), idx, &pos)) return false;
+    // Guesses: words that are calculated together with the newest one because they will probably follow (copy_guess). Every word is still chosen
+    // from its own scores, so a wrong guess costs time and never changes the text. ahead[0..used) came true; the scores of the next choice
+    // stand in the row `row` of the last calculation (-1 = the last row).
+    std::vector<llama_token> ahead; size_t used = 0; int row = -1;
+    // Two guesses at most: up to three words in one step are calculated exactly like a single one, with more the engine takes another way and the last
+    // digits differ, so a text could change. With 16 bits a single word takes another way as well: there nothing is guessed.
+    const bool guessing = can_cut && chat.memory != WIDE; int misses = 0, pause = 0;
+    auto forget = [&] {      // guesses that did not come true leave the memory again
+        if (used < ahead.size()) {
+            if (!llama_memory_seq_rm(llama_get_memory(chat.ctx.get()), 0, pos, -1)) return false;
+            if (used == 0 && ++misses >= 2) pause = std::min(16 << std::min(misses - 2, 4), 256);      // a text that is new: guess less and less often
+        } else if (!ahead.empty()) misses = 0;
+        last_work.copied += static_cast<int>(used); last_work.guessed += static_cast<int>(ahead.size());
+        ahead.clear(); used = 0;
+        return true;
+    };
+    auto advance = [&](llama_token t, bool copy) -> bool {      // puts the chosen word into the memory and calculates the scores for the next one
+        if (used < ahead.size() && ahead[used] == t) { row = static_cast<int>(++used); chat.tokens.push_back(t); ++pos; return true; }
+        if (!forget() || static_cast<int>(pos) + 1 >= n_ctx) return false;
+        if (pause > 0) --pause; else if (copy && guessing) ahead = copy_guess(chat.tokens, t, std::min<size_t>(2, static_cast<size_t>(std::max(0, n_ctx - static_cast<int>(pos) - 3))));
+        llama_batch_ext_clear(chat.batch.get());
+        for (size_t i = 0; i <= ahead.size(); ++i) {
+            const int idx = llama_batch_ext_add_token(chat.batch.get(), 0, i ? ahead[i - 1] : t);
+            const llama_pos at = pos + static_cast<llama_pos>(i);
+            if (idx < 0 || !llama_batch_ext_set_pos(chat.batch.get(), idx, &at)) { ahead.clear(); return false; }
             llama_batch_ext_set_output_logits(chat.batch.get(), idx, true);
-            if (llama_process(chat.ctx.get(), LLAMA_PROCESS_TYPE_DECODE, chat.batch.get()) != 0) return false;
-            chat.tokens.push_back(t); ++pos;
         }
+        if (llama_process(chat.ctx.get(), LLAMA_PROCESS_TYPE_DECODE, chat.batch.get()) != 0) { ahead.clear(); return false; }
+        chat.tokens.push_back(t); ++pos; row = 0;
         return true;
     };
     Sureness sure; size_t answer_from = 0;
@@ -447,7 +482,7 @@ std::string generate(const std::string &path, const std::string &question, const
         soft_require(!cancelled.load(), "Cancelled.");
         if (stopped(&active_deadline)) { finish = 5; break; }
         if (static_cast<int>(pos) + 2 >= n_ctx) { finish = 4; break; }
-        const float *score = llama_get_logits_ith(chat.ctx.get(), -1);
+        const float *score = llama_get_logits_ith(chat.ctx.get(), row);
         require(score != nullptr, "The engine gave no scores.");
         const llama_token token = chooser.choose(score);
         if (llama_vocab_is_eog(vocab, token)) { finish = 3; break; }
@@ -476,18 +511,20 @@ std::string generate(const std::string &path, const std::string &question, const
         if (in_reasoning) ++reasoning_tokens; else ++answer_tokens;
         const long now = elapsed();
         if (now - last >= 200) { notify(out, 2, generated, now, warm, static_cast<int>(reuse)); last = now; }
-        if (!feed({token})) { finish = stopped(&active_deadline) ? 5 : 6; break; }
+        if (!advance(token, !in_reasoning)) { finish = stopped(&active_deadline) ? 5 : 6; break; }
         // Reasoning budget exhausted: close the block so the model answers within its answer budget.
         if (in_reasoning && reasoning_tokens >= std::max(reasoning_budget, 64)) {
             const std::string close = "\n</think>\n\n";
             auto extra = tokenize(vocab, close, false);
             if (static_cast<int>(pos) + static_cast<int>(extra.size()) + 2 >= n_ctx) { finish = 4; break; }
             out += close; in_reasoning = false; sure = {}; answer_from = out.size();
-            if (!feed(extra)) { finish = stopped(&active_deadline) ? 5 : 6; break; }
+            bool closed = true; for (llama_token t : extra) closed = closed && advance(t, false);
+            if (!closed) { finish = stopped(&active_deadline) ? 5 : 6; break; }
         }
         if (!in_reasoning && answer_tokens >= answer_budget) { finish = 4; break; }
     }
     soft_require(!cancelled.load(), "Cancelled.");
+    if (!forget()) finish = 6;
     last_sureness = sure; last_work.filtered = chooser.filtered;
     if (think_budget == 0 && can_think && finish != 6) cut_block(tokenize(vocab, direct, false), tokens.size());
     // The answer is the text after the reasoning block; an unfinished block means there is no answer yet.
