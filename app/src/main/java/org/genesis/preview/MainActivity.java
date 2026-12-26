@@ -378,7 +378,14 @@ public class MainActivity extends Activity {
         }
         return super.dispatchTouchEvent(e);
     }
-    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==GalleryScreen.PERMISSION){GalleryScreen.answered();return;}if(code==MusicScreen.PERMISSION){MusicScreen.answered();return;}if(code==96&&unlocked){if(AutomaticUpdateJob.notificationsAllowed(this)){status.setTextColor(secondary());status.setText("Phone notifications enabled.");}else error("Phone notifications not allowed. Enable them in Android settings; in-app notices still work.");}if(code==600&&voiceReady()){if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)error("Microphone permission denied.");else voiceState("Microphone permission granted. Authorize advanced AI again if needed, then select online Whisper.",false);}if(code==451&&voiceReady()){voiceState(microphoneGranted()?"Microphone allowed. Open Voice → Start voice conversation again.":"Microphone permission denied.",!microphoneGranted());}if(code==450&&voiceReady()){if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)error("Microphone permission denied. Enable it in Android app permissions to use dictation.");else dictation();}}
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==GalleryScreen.PERMISSION){GalleryScreen.answered();return;}if(code==MusicScreen.PERMISSION){MusicScreen.answered();return;}if(code==96&&unlocked){if(AutomaticUpdateJob.notificationsAllowed(this)){status.setTextColor(secondary());status.setText("Phone notifications enabled.");}else error("Phone notifications not allowed. Enable them in Android settings; in-app notices still work.");}if(code==450||code==451||code==600)root.post(()->microphoneAnswered(code));}
+    /** Update 78: runs one step after Android's answer, when the screen is active again. */
+    private void microphoneAnswered(int code){
+        if(!voiceReady())return;final boolean allowed=microphoneGranted();
+        if(code==600){if(!allowed)error("Microphone permission denied.");else voiceState("Microphone permission granted. Authorize advanced AI again if needed, then select online Whisper.",false);}
+        if(code==451)voiceState(allowed?"Microphone allowed. Open Voice → Start voice conversation again.":"Microphone permission denied.",!allowed);
+        if(code==450){if(!allowed)error("Microphone permission denied. Enable it in Android app permissions to use dictation.");else dictation();}
+    }
     private void chooseVoice(String lang){if(!voiceReady()||!voiceMemory())return;stopSpeech();choosingNeural=false;voiceChoiceLanguage=lang;voice.listVoices(lang,"");if(voice.running())voiceStop.setVisibility(View.VISIBLE);}
     private void voiceChoices(java.util.List<android.speech.tts.Voice> voices){
         if(!voiceReady())return;final String lang=voiceChoiceLanguage;
@@ -834,7 +841,7 @@ public class MainActivity extends Activity {
         WORK.execute(()->{JSONObject response; jobRunning=true; try{response=job.run();}catch(Throwable e){if(e instanceof Error&&!(e instanceof LinkageError))DiagLog.crash("job",e);response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
             jobRunning=false;
             final JSONObject r=response;
-            runOnUiThread(()->{final AlertDialog waited=waitingParent;if(waited!=null)root.post(()->{jobResult=false;if(waitingParent==waited){waitingParent=null;if(dialogs.contains(waited)){dialogActed.add(waited);waited.dismiss();}}});jobResult=waited!=null;boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if((backgroundJob||WorkService.wanted())&&(taskList==null||taskPaused)){if(studyStandby&&!resumed&&!closed&&standbyAllowed()){if(!studyHidden)WorkService.done(getApplicationContext());WorkService.note(getApplicationContext(),standbyLine());studySoon();}else{backgroundJob=false;WorkService.end(getApplicationContext());if(!resumed&&!closed)WorkService.done(getApplicationContext());}}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(!closed)scheduleRelease();/* Update 75: after every job, not only after a chat answer, the model leaves memory when she stays idle */if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
+            runOnUiThread(()->{final AlertDialog waited=waitingParent;if(waited!=null)root.post(()->{jobResult=false;if(waitingParent==waited){waitingParent=null;if(dialogs.contains(waited)){dialogActed.add(waited);waited.dismiss();}}});jobResult=waited!=null;boolean wasChat=liveAnswer!=null;endCreatorLocal();busy=false;getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);final String asked=askedText;root.post(this::nextWaiting);status.post(this::refreshStatusCard);if((backgroundJob||WorkService.wanted())&&(taskList==null||taskPaused||closed)){if(studyStandby&&!resumed&&!closed&&standbyAllowed()){if(!studyHidden)WorkService.done(getApplicationContext());WorkService.note(getApplicationContext(),standbyLine());studySoon();}else{backgroundJob=false;WorkService.end(getApplicationContext());if(!resumed&&!closed)WorkService.done(getApplicationContext());}}if(deferredCloudOff){deferredCloudOff=false;if(!resumed)cloudOff();}if(!closed)scheduleRelease();/* Update 75: after every job, not only after a chat answer, the model leaves memory when she stays idle */if(closed)return;stop.setVisibility(View.GONE);if(askedText!=null){if(gen!=generation&&(r.has("error")||r.has("research_action"))){unansweredText=askedText;unansweredWhy=r.has("error")?r.optString("error"):Lang.t("This needs your confirmation for public research. Send it again.","Dafür brauche ich deine Bestätigung zur öffentlichen Recherche. Sende es noch einmal.");}askedText=null;}if(gen!=generation){if(active){if(hostReady)refresh();else if(startupError!=null)error(startupError+" · Tap to retry.");}return;} if(r.has("error")){keepLive();error(r.optString("error"));giveBack(asked);if(unlocked&&body.getChildCount()==0)showWelcome();return;}status.setText("");cb.accept(r);});
         });
     }
     private void refresh(){if(hostReady)submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),this::render);else if(startupError!=null)error(startupError+" · Tap to retry.");}
@@ -973,7 +980,10 @@ public class MainActivity extends Activity {
             if(mime!=null&&mime.startsWith("text/")){
                 CharSequence shared=incoming.getCharSequenceExtra(Intent.EXTRA_TEXT);String text=shared==null?"":shared.toString().trim();
                 if(text.isEmpty()){error(Lang.t("Nothing readable was shared.","Es wurde nichts Lesbares geteilt."));return true;}
-                if(text.length()>2000)text=text.substring(0,2000);
+                // Update 78: a message that is already being typed stays; what was shared is put behind it.
+                final String typed=question.getText().toString().trim();final int room=typed.isEmpty()?2000:1999-typed.length();
+                if(room<20){error(Lang.t("Your message is already full. Send it first, then share again.","Deine Nachricht ist schon voll. Sende sie zuerst und teile dann noch einmal."));return true;}
+                if(text.length()>room)text=text.substring(0,room);if(!typed.isEmpty())text=typed+"\n"+text;
                 showTab(0);question.setText(text);question.setSelection(text.length());status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Shared with me. Add what I should do with it and send.","Mit mir geteilt. Schreib dazu, was ich damit tun soll, und sende."));return true;
             }
             if(!"application/octet-stream".equals(mime)&&!"application/x-gupdate".equals(mime)&&!"application/zip".equals(mime)&&!"*/*".equals(mime)){error("Share the downloaded .gupdate file, not a link or other media.");return true;}
@@ -1279,9 +1289,8 @@ public class MainActivity extends Activity {
     private void languageMenu(){String current=getPreferences(MODE_PRIVATE).getString("ui_language",Lang.SYSTEM);String[] ids={Lang.SYSTEM,Lang.GERMAN,Lang.ENGLISH};int checked=Lang.GERMAN.equals(current)?1:Lang.ENGLISH.equals(current)?2:0;
         new PrivateDialogBuilder(this).setTitle(Lang.t("Language","Sprache")).setSingleChoiceItems(new String[]{Lang.t("Like the phone (German unless the phone is English)","Wie das Telefon (Deutsch, außer das Telefon ist Englisch)"),"Deutsch","English"},checked,(d,i)->{
             getPreferences(MODE_PRIVATE).edit().putString("ui_language",ids[i]).apply();Lang.set(ids[i],java.util.Locale.getDefault().getLanguage());d.dismiss();
-            status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Language saved. Menus change now; the main screen changes the next time GENESIS opens.","Sprache gespeichert. Menüs wechseln sofort, der Hauptbildschirm beim nächsten Öffnen von GENESIS."));
             if(voiceLanguage().equals("auto"))lastVoiceLanguage=Lang.code();
-            submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),this::render);
+            submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),r->{render(r);status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Language saved. Menus change now; the main screen changes the next time GENESIS opens.","Sprache gespeichert. Menüs wechseln sofort, der Hauptbildschirm beim nächsten Öffnen von GENESIS."));});
         }).setNegativeButton("Cancel",null).show();}
     private void appearanceMenu(){String current=getPreferences(MODE_PRIVATE).getString("appearance","dark");String[] ids={"dark","light","system"};int checked="light".equals(current)?1:"system".equals(current)?2:0;
         new PrivateDialogBuilder(this).setTitle("Appearance · applies next app launch").setSingleChoiceItems(new String[]{"Obsidian dark","Pearl light","Follow system at launch"},checked,(d,i)->{getPreferences(MODE_PRIVATE).edit().putString("appearance",ids[i]).apply();d.dismiss();status.setTextColor(secondary());status.setText("Appearance saved. Close and reopen GENESIS when convenient. Your data stays unchanged.");}).setNegativeButton("Cancel",null).show();}
@@ -1528,9 +1537,10 @@ public class MainActivity extends Activity {
     private static final int WAITING_MAX=5;
     private void queueMessage(){
         final String text=question.getText().toString().trim();
-        if(text.isEmpty()||text.length()>2000)return;
+        if(text.isEmpty())return;
+        if(text.length()>2000){android.widget.Toast.makeText(this,Lang.t("This message is too long (at most 2000 characters). It stays in the bar.","Diese Nachricht ist zu lang (höchstens 2000 Zeichen). Sie bleibt in der Leiste."),android.widget.Toast.LENGTH_LONG).show();return;}
         if(waiting.size()>=WAITING_MAX){status.setVisibility(View.VISIBLE);status.setTextColor(problemColor());status.setText(Lang.t("Five messages are already waiting. Please let me finish first.","Es warten schon fünf Nachrichten. Bitte lass mich erst fertig werden."));return;}
-        waiting.add(text);question.setText("");showWaiting();
+        waiting.add(text);question.setText("");keepDraft();showWaiting();
     }
     /** Waiting messages as dim bubbles at the end of the chat; tap one to take it back. */
     private void showWaiting(){
@@ -1545,7 +1555,16 @@ public class MainActivity extends Activity {
         scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
     }
     /** After each finished job: the next waiting message is sent, unless something is open that needs the owner first. */
+    /** Update 78: the file the owner chose, until she can use it. */
+    private Uri chosenFile;private int chosenFor;
+    private void openChosen(){
+        if(chosenFile==null||!unlocked||!resumed||busy||closed||lockQueued||deviceLocked())return;
+        final Uri file=chosenFile;chosenFile=null;if(chosenFor==3501)pictureQuestion(file);else importPictureModel(file);
+    }
     private void nextWaiting(){
+        openChosen();
+        // Update 78: a shared link, a tapped notice or the widget waits here until she is free (onNewIntent comes before onResume and never sees it as "resumed").
+        if(unlocked&&resumed&&!busy&&!closed&&!lockQueued&&!deviceLocked()){creatorSessionReady();if(!handleSharedUpdate())openUpdateNotice();if(busy)return;}
         if(waiting.isEmpty()||busy||closed||!unlocked||!resumed||currentTab!=0||Viewer.showing())return;
         if(!question.getText().toString().trim().isEmpty())return;// a confirmation or an unsent text is in the bar
         question.setText(waiting.poll());showWaiting();sendChat();
@@ -1562,7 +1581,7 @@ public class MainActivity extends Activity {
         if(!voiceAutomatic&&taskChat(text))return;
         // Update 58: "play chess" opens the board. The game runs offline and needs no model.
         if(!voiceAutomatic&&text.matches("(?is)^\\s*(?:(?:let'?s |lets |can we |i want to |please )?play (?:a game of |some )?chess(?: with me| against you)?|chess|schach|schach spielen|(?:lass uns |ich will |ich möchte |bitte )?schach spielen|spiel(?:e|en wir)? schach(?: mit mir)?)\\s*[.!?]*\\s*$")){question.setText("");keepDraft();hideKeyboard();stopSpeech();ChessScreen.open(this);return;}
-        if(!voiceAutomatic&&BODY_ASK.matcher(text).matches()){question.setText("");hideKeyboard();bodyCheck();return;}
+        if(!voiceAutomatic&&BODY_ASK.matcher(text).matches()){question.setText("");keepDraft();hideKeyboard();bodyCheck();return;}
         if(!voiceAutomatic&&phoneChat(text))return;
         if(!voiceAutomatic&&goalChat(text))return;
         if(!voiceAutomatic&&freshChat(text))return;
@@ -1688,6 +1707,11 @@ public class MainActivity extends Activity {
         return call("record_chat",args("text",text).put("stopped",r.optBoolean("stopped")).put("answer",r.optString("answer")).put("kind",r.optBoolean("nexus_model")?"nexus":r.optBoolean("cloud_model")?"cloud":r.optBoolean("native_model")?"model":"tool").put("model",r.optString("model_name")).put("tool_origin",r.optString("origin")).put("runtime",r.optJSONObject("runtime")).put("problem",r.optString("problem")));
     }
     /** A message that could not be sent returns to the empty writing bar, so nothing typed is lost. */
+    /** Update 78: waits in short steps on the worker, so Stop is felt at once. */
+    private void pause(long millis){
+        final long until=android.os.SystemClock.elapsedRealtime()+millis;
+        while(!IMPORT_CANCELLED.get()&&android.os.SystemClock.elapsedRealtime()<until)try{Thread.sleep(150);}catch(InterruptedException stop){Thread.currentThread().interrupt();return;}
+    }
     private void giveBack(String text){if(text!=null&&question.getText().toString().trim().isEmpty()){question.setText(text);question.setSelection(question.getText().length());}}
     private void finishChat(String text,JSONObject r){if(question.getText().toString().trim().equals(text))question.setText("");if(r.has("error"))giveBack(text);clearLive();render(r);offerWebInstead(text,r);offerOpenInstead(text,r);quickReplies(text,r);offerFresh(text,r);lastVoiceLanguage=VoicePolicy.language(text,lastVoiceLanguage);showRemembered(r.optJSONArray("remembered"));showLearned(r.optJSONArray("learned"));semanticIndexSoon();
         org.json.JSONArray history=r.optJSONArray("history");JSONObject latest=history==null||history.length()==0?null:history.optJSONObject(history.length()-1);
@@ -1729,7 +1753,7 @@ public class MainActivity extends Activity {
         boolean investigation="investigation".equals(mode);
         String investigationConsent="";
         if(investigation){org.json.JSONArray qs=route.optJSONArray("research_queries");if(qs==null||qs.length()!=3){error("Invalid investigation plan.");return;}investigationConsent=(route.has("self_research_reason")?"I chose "+topic+" to "+route.optString("self_research_reason")+".\n\n":"")+"Send these public queries to Wikipedia, Crossref and (stage 1) Europe PMC. Completed stages are saved encrypted for resume; no private notes or history are sent.\n\n"+qs.optString(0)+"\n"+qs.optString(1)+"\n"+qs.optString(2);}
-        (webSearch&&text.length()<=1900?new PrivateDialogBuilder(this).setNeutralButton(Lang.t("Without web","Ohne Web"),(d,w)->{question.setText("Local only: "+text);sendChat();}):new PrivateDialogBuilder(this)).setTitle("Confirm public research").setMessage(investigation?investigationConsent:(webSearch?Lang.t("I search the web for this (DuckDuckGo, or Mojeek if that does not answer), open the best results in my browser view and read them. You can watch and stop at any time. Sign-in pages are skipped.","Ich suche das im Web (DuckDuckGo, sonst Mojeek), öffne die besten Treffer in meiner Browseransicht und lese sie. Du kannst zusehen und jederzeit stoppen. Anmeldeseiten überspringe ich."):advanced?"Send only this public topic to Groq browser search (provider may access other public search services). No local history or notes.":read?(PagePictures.afterRead(text)=='p'?"Afterwards I fetch up to 40 pictures of this page and show them numbered. ":PagePictures.afterRead(text)=='m'?"Afterwards I list the videos and sounds of this page. ":"")+(Eyes.ready(this)?"Request this public HTTPS page, up to three of its pictures (and the access rules). The text and what the pictures show are also kept as encrypted notes, so GENESIS can use them later:":"Request this public HTTPS page (and its access rules). Its readable text is also kept as an encrypted note, so GENESIS can use it later:"):dossier?"Send only this public topic to Wikipedia, Crossref, Europe PMC and arXiv (normalized search phrase):":deep?"Send only this public topic to Wikipedia, Crossref and Europe PMC:":"Send only this public topic to Wikipedia and Crossref:")+"\n\n"+topic+"\n\nNo private notes or chat history are sent."+(("learn".equals(mode)||"dossier_learn".equals(mode))?"\nRetrieved evidence will be saved to encrypted memory as unverified material.":"")).setView(password).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Research",(d,w)->{
+        (webSearch&&text.length()<=1900?new PrivateDialogBuilder(this).setNeutralButton(Lang.t("Without web","Ohne Web"),(d,w)->{question.setText("Local only: "+text);sendChat();}):new PrivateDialogBuilder(this)).setTitle("Confirm public research").setMessage(investigation?investigationConsent:(webSearch?Lang.t("I search the web for this (DuckDuckGo; Mojeek or Bing if that does not answer), open the best results in my browser view and read them. You can watch and stop at any time. Sign-in pages are skipped.","Ich suche das im Web (DuckDuckGo; antwortet das nicht, Mojeek oder Bing), öffne die besten Treffer in meiner Browseransicht und lese sie. Du kannst zusehen und jederzeit stoppen. Anmeldeseiten überspringe ich."):advanced?"Send only this public topic to Groq browser search (provider may access other public search services). No local history or notes.":read?(PagePictures.afterRead(text)=='p'?"Afterwards I fetch up to 40 pictures of this page and show them numbered. ":PagePictures.afterRead(text)=='m'?"Afterwards I list the videos and sounds of this page. ":"")+(Eyes.ready(this)?"Request this public HTTPS page, up to three of its pictures (and the access rules). The text and what the pictures show are also kept as encrypted notes, so GENESIS can use them later:":"Request this public HTTPS page (and its access rules). Its readable text is also kept as an encrypted note, so GENESIS can use it later:"):dossier?"Send only this public topic to Wikipedia, Crossref, Europe PMC and arXiv (normalized search phrase):":deep?"Send only this public topic to Wikipedia, Crossref and Europe PMC:":"Send only this public topic to Wikipedia and Crossref:")+"\n\n"+topic+"\n\nNo private notes or chat history are sent."+(("learn".equals(mode)||"dossier_learn".equals(mode))?"\nRetrieved evidence will be saved to encrypted memory as unverified material.":"")).setView(password).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Research",(d,w)->{
             String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
             final Runnable classic=()->{
             if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
@@ -1838,8 +1862,9 @@ public class MainActivity extends Activity {
     }
     private void rateAnswer(JSONObject t,int rating,String reason){
         if(!unlocked)return;final boolean latest=t.optBoolean("latest");
-        submit(()->call("answer_rate",new JSONObject().put("id",t.optInt("id")).put("rating",rating).put("reason",reason)),r->{
-            refresh();
+        // Update 78: rating and redraw are one job, so the words below are not wiped by a second one.
+        submit(()->{JSONObject saved=call("answer_rate",new JSONObject().put("id",t.optInt("id")).put("rating",rating).put("reason",reason));return saved.has("error")?saved:call(deviceLocked()?"status":"resume",new JSONObject());},r->{
+            render(r);status.setVisibility(View.VISIBLE);status.setTextColor(secondary());
             if(rating>0)status.setText(Lang.t("Thanks – GENESIS keeps learning what you like.","Danke – GENESIS lernt, was dir gefällt."));
             else if(rating<0&&"wrong".equals(reason)&&latest){question.setText(Lang.t("Correct last answer: ","Korrigiere letzte Antwort: "));question.setSelection(question.length());question.requestFocus();
                 status.setText(Lang.t("Marked as wrong. Write the right answer after the colon so GENESIS remembers it.","Als falsch markiert. Schreib die richtige Antwort nach dem Doppelpunkt, damit GENESIS sie sich merkt."));}
@@ -2218,9 +2243,10 @@ public class MainActivity extends Activity {
             return out;
         }catch(Exception|LinkageError e){android.util.Log.w("GENESIS_SEMANTIC","query unavailable "+e.getClass().getSimpleName());return null;}
     }
+    private int semanticTrouble;// worker thread only: failures in a row
     private final Runnable semanticStep=()->{
         if(!unlocked||busy||closed||semanticFailed||!semIndexing.compareAndSet(false,true))return;
-        WORK.execute(()->{boolean more=false;try{more=semanticIndexBatch();}catch(Exception|LinkageError e){semanticFailed=true;android.util.Log.w("GENESIS_SEMANTIC","indexing stopped "+e.getClass().getSimpleName());}finally{semIndexing.set(false);}
+        WORK.execute(()->{boolean more=false;try{more=semanticIndexBatch();semanticTrouble=0;}catch(Exception|LinkageError e){semanticFailed=e instanceof LinkageError||++semanticTrouble>=3;more=!semanticFailed;android.util.Log.w("GENESIS_SEMANTIC","indexing stopped "+e.getClass().getSimpleName());}finally{semIndexing.set(false);}
             if(more)runOnUiThread(this::semanticIndexSoon);});
     };
     private void semanticIndexSoon(){if(unlocked&&!closed&&!semanticFailed){sessionHandler.removeCallbacks(semanticStep);sessionHandler.postDelayed(semanticStep,1500);}}
@@ -2351,8 +2377,9 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
         if(request==ChessScreen.PHOTO||request==ChessScreen.IMAGE){ChessScreen.picture(request,result,data);return;}// Update 63: the profile picture for chess
         if(request==3101){if(result==RESULT_OK&&data!=null&&data.getData()!=null)finishExport(data.getData());else pendingExport=null;return;}
-        if(request==3501){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&unlocked)pictureQuestion(data.getData());return;}
-        if(request==3102){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&unlocked)importPictureModel(data.getData());return;}if(request==91){exportPicker=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportMedia(data.getData());else clearMedia();return;}
+        // Update 78: with password protection on, opening the picker locks her; the choice then waits until the owner has unlocked.
+        if(request==3501||request==3102){if(result==RESULT_OK&&data!=null&&data.getData()!=null){chosenFile=data.getData();chosenFor=request;root.post(this::openChosen);}return;}
+        if(request==91){exportPicker=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportMedia(data.getData());else clearMedia();return;}
         if(request==901){boolean authorized=folderAuthorized;folderAuthorized=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&authorized&&!deviceLocked()&&!actionPasswordRequired){
             try{AutomaticUpdateJob.configure(this,data.getData(),data.getFlags());status.setText("Automatic update folder configured.");if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},96);}catch(Exception e){error(e instanceof IOException?e.getMessage():"Folder permission could not be saved.");}
         }return;}
@@ -2404,7 +2431,7 @@ public class MainActivity extends Activity {
         // Update 63: while the camera or the file picker for the chess profile picture is open, the chess window stays. The normal two-minute limit still locks her if the owner does not come back, and a locked phone locks her at once.
         if(ChessScreen.picking()&&!deviceLocked()){sessionGrace.background(android.os.SystemClock.elapsedRealtime());sessionHandler.removeCallbacks(graceExpiry);if(!lockQueued)sessionHandler.postDelayed(graceExpiry,SessionGrace.GRACE_MS);return;}
         active=false;generation++;if(!keepWorking())if(!creatorLocalRunning||!CreatorService.active()||deviceLocked())cancelWork();closeDialogs();hidePrivateUi();sessionGrace.background(android.os.SystemClock.elapsedRealtime());sessionHandler.removeCallbacks(graceExpiry);if(deviceLocked())queueLock();else if(!lockQueued)sessionHandler.postDelayed(graceExpiry,SessionGrace.GRACE_MS);final boolean preserve=exportPicker;if(!preserve)clearMedia();WORK.execute(()->{if(!preserve)cleanMediaCache();});}
-    @Override protected void onDestroy(){present=false;StudioService.JOBS.unlisten(statusJobs);cloudOff();discardCloudRecording();stopSpeech();lifecycle("destroy");sessionHandler.removeCallbacks(studyTick);if(studyStandby){studyStandby=false;if(studyHidden)cancelWork();backgroundJob=false;WorkService.end(getApplicationContext());}if(creatorLocalRunning){cancelWork();endCreatorLocal();}if(isFinishing())CreatorService.closeApp();closed=true;sessionHandler.removeCallbacks(graceExpiry);if(screenReceiverRegistered){unregisterReceiver(screenReceiver);screenReceiverRegistered=false;}queueLock();clearMedia();super.onDestroy();}
+    @Override protected void onDestroy(){present=false;StudioService.JOBS.unlisten(statusJobs);cloudOff();discardCloudRecording();stopSpeech();lifecycle("destroy");sessionHandler.removeCallbacks(studyTick);if(studyStandby){studyStandby=false;if(studyHidden)cancelWork();backgroundJob=false;WorkService.end(getApplicationContext());}if(creatorLocalRunning){cancelWork();endCreatorLocal();}if(isFinishing())CreatorService.closeApp();closed=true;Viewer.closeAll();if(studio!=null)studio.detach();if(!busy&&backgroundJob){backgroundJob=false;WorkService.end(getApplicationContext());}sessionHandler.removeCallbacks(graceExpiry);if(screenReceiverRegistered){unregisterReceiver(screenReceiver);screenReceiverRegistered=false;}queueLock();clearMedia();super.onDestroy();}
     // ============================================================================================ Update 31 shell
     private CreateStudio studio;
     private LinearLayout memoryPage, settingsPage;
@@ -2829,17 +2856,17 @@ public class MainActivity extends Activity {
     /** "Mal ein Bild von …", "Erstelle eine PDF über …": opens the matching creator instead of a chat answer. */
     private boolean creationChat(String text){
         CreationIntent intent=CreationIntent.detect(text);if(intent==null)return false;
-        question.setText("");hideKeyboard();
+        question.setText("");keepDraft();hideKeyboard();
         if(CreationIntent.PICTURE.equals(intent.kind)){
             StudioService.PictureTask t=new StudioService.PictureTask();t.prompt=intent.subject;showTab(1);studio.pictureDialog(intent.subject.isEmpty()?null:t);return true;
         }
-        chatRequest=intent.subject;
+        chatRequest=intent.subject;creationAsked=text;
         switch(intent.kind){
             case "docx":createDocument(0);break;case "pdf":createDocument(1);break;case "xlsx":createDocument(2);break;case "pptx":createDocument(3);break;
             case CreationIntent.GAME:createGame();break;case CreationIntent.VIDEO:createVideo();break;case CreationIntent.TOOL:createTool();break;case CreationIntent.APP:createApp();break;
             default:chatRequest=null;return false;
         }
-        chatRequest=null;return true;
+        chatRequest=null;creationAsked=null;return true;
     }
     // ---- Update 36: every picture of a page she read, numbered; one of them in the best resolution when the owner names its number ----
     private static final class Shot{int index,width,height;String alt="";File small;}
@@ -2870,7 +2897,7 @@ public class MainActivity extends Activity {
     }
     private void fetchGallery(final String text,final String page,final boolean look){
         if(!unlocked||busy)return;
-        if(question.getText().toString().trim().equals(text))question.setText("");hideKeyboard();
+        if(question.getText().toString().trim().equals(text))question.setText("");keepDraft();hideKeyboard();
         final File dir=pictureFolder();final boolean german=Lang.german();
         stopSpeech();IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");NativeVision.resetCancel();beginBackgroundJob();
         submit(()->{
@@ -2949,7 +2976,8 @@ public class MainActivity extends Activity {
     }
     private void givePicture(final String text,final java.util.List<Shot> shots,final int n){
         if(!unlocked||busy||n<1||n>shots.size())return;
-        if(question.getText().toString().trim().equals(text))question.setText("");hideKeyboard();
+        if(question.getText().toString().trim().equals(text))question.setText("");keepDraft();hideKeyboard();
+        galleryFresh=true;// Update 78: also when fetching fails, "4" still means picture 4
         final Shot s=shots.get(n-1);final File dir=pictureFolder();final File[] shown=new File[1];final android.net.Uri[] opened=new android.net.Uri[1];
         stopSpeech();IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");beginBackgroundJob();
         submit(()->{
@@ -3041,7 +3069,7 @@ public class MainActivity extends Activity {
         }catch(RuntimeException e){return false;}
         go.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         final String said=PhoneActions.said(a,app);
-        question.setText("");hideKeyboard();stopSpeech();IMPORT_CANCELLED.set(false);
+        question.setText("");keepDraft();hideKeyboard();stopSpeech();IMPORT_CANCELLED.set(false);
         submit(()->saveChatResult(text,new JSONObject().put("answer",said).put("origin","GENESIS phone action · handed to another app at the owner's request")),r->{
             if(r.has("error")){error(r.optString("error"));return;}
             finishChat(text,r);
@@ -3074,7 +3102,7 @@ public class MainActivity extends Activity {
     }
     private void fetchClips(final String text,final String page){
         if(!unlocked||busy)return;
-        if(question.getText().toString().trim().equals(text))question.setText("");hideKeyboard();
+        if(question.getText().toString().trim().equals(text))question.setText("");keepDraft();hideKeyboard();
         stopSpeech();IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");beginBackgroundJob();
         submit(()->{
             JSONObject listed=call("media",args("text",text).put("topic",page));
@@ -3101,8 +3129,8 @@ public class MainActivity extends Activity {
     }
     private void giveClip(final String text,final java.util.List<Clip> list,final int n){
         if(!unlocked||busy||n<1||n>list.size())return;
-        if(question.getText().toString().trim().equals(text))question.setText("");hideKeyboard();
-        final Clip c=list.get(n-1);stopSpeech();IMPORT_CANCELLED.set(false);
+        if(question.getText().toString().trim().equals(text))question.setText("");keepDraft();hideKeyboard();
+        final Clip c=list.get(n-1);stopSpeech();IMPORT_CANCELLED.set(false);clipsFresh=true;
         if(!c.open){
             // Not offered as a file: it is only opened in the browser or its own app.
             final String said=Lang.t("Entry ","Eintrag ")+n+Lang.t(" is not offered as a file, so I do not download it. I am opening it for you to "," wird nicht als Datei angeboten, deshalb lade ich es nicht herunter. Ich öffne es dir zum ")+("audio".equals(c.kind)?Lang.t("listen.","Anhören."):Lang.t("watch.","Ansehen."));
@@ -3183,10 +3211,18 @@ public class MainActivity extends Activity {
         result.put("answer",answer+add);
     }
     private void pictureQuestion(android.net.Uri uri){
-        if(!unlocked||busy)return;
-        final byte[] file;final android.graphics.Bitmap picture;
-        try{file=Eyes.read(this,uri);picture=Eyes.decode(file);}catch(IOException|RuntimeException|OutOfMemoryError e){error(e instanceof IOException&&e.getMessage()!=null?e.getMessage():Lang.t("The picture could not be opened.","Das Bild konnte nicht geöffnet werden."));return;}
-        if(picture==null){error(Lang.t("This file is not a picture GENESIS can read.","Diese Datei ist kein Bild, das GENESIS lesen kann."));return;}
+        if(!unlocked||stillWorking())return;
+        status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Opening the picture…","Öffne das Bild…"));
+        // Update 78: reading and decoding happen beside the screen; a picture from a cloud app can take a while.
+        new Thread(()->{
+            android.graphics.Bitmap read=null;String problem=null;
+            try{read=Eyes.decode(Eyes.read(getApplicationContext(),uri));if(read==null)problem=Lang.t("This file is not a picture GENESIS can read.","Diese Datei ist kein Bild, das GENESIS lesen kann.");}
+            catch(IOException|RuntimeException|OutOfMemoryError e){problem=e instanceof IOException&&e.getMessage()!=null?e.getMessage():Lang.t("The picture could not be opened.","Das Bild konnte nicht geöffnet werden.");}
+            final android.graphics.Bitmap picture=read;final String why=problem;
+            runOnUiThread(()->{if(closed||!unlocked){if(picture!=null)picture.recycle();return;}if(!busy)status.setText("");if(picture==null)error(why);else askAbout(picture);});
+        },"gen-picture").start();
+    }
+    private void askAbout(final android.graphics.Bitmap picture){
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(16),dp(8),dp(16),0);
         android.widget.ImageView view=new android.widget.ImageView(this);view.setImageBitmap(picture);view.setAdjustViewBounds(true);view.setMaxHeight(dp(220));box.addView(view,new LinearLayout.LayoutParams(-1,-2));
         final EditText ask=input(Lang.t("Your question (empty: describe the picture)","Deine Frage (leer: Bild beschreiben)"),false);ask.setTextColor(textColor());ask.setHintTextColor(secondary());ask.setMaxLines(4);
@@ -3196,15 +3232,15 @@ public class MainActivity extends Activity {
             .setNegativeButton(Lang.t("Cancel","Abbrechen"),(d,w)->picture.recycle()).setPositiveButton(Lang.t("Ask","Fragen"),(d,w)->lookAtPicture(picture,ask.getText().toString().trim())).show();
     }
     private void lookAtPicture(final android.graphics.Bitmap picture,final String asked){
-        if(!unlocked||busy){picture.recycle();return;}
-        if(asked.length()>1900){error("Enter 1–2000 characters.");picture.recycle();return;}
+        if(!unlocked){picture.recycle();return;}if(stillWorking()){giveBack(asked);picture.recycle();return;}
+        if(asked.length()>1900){giveBack(asked);error(Lang.t("Your question is too long (at most 1900 characters).","Deine Frage ist zu lang (höchstens 1900 Zeichen)."));picture.recycle();return;}
         final boolean german=Lang.german();final ImageCatalog.Pack pack=Eyes.installed(this);
         final String text=VisionPolicy.chatLine(asked,german),prompt=VisionPolicy.question(asked,german,pack!=null&&pack.german()),model=Eyes.modelName(this);
         stopSpeech();sessionHandler.removeCallbacks(idleRelease);IMPORT_CANCELLED.set(false);NativeVision.resetCancel();
         if(body.getChildCount()==1&&body.getChildAt(0) instanceof TextView&&Lang.ui("How can I help?").contentEquals(((TextView)body.getChildAt(0)).getText()))body.removeAllViews();
         liveQuestion=label(text,16);liveQuestion.setBackground(shape(bubble(),16));liveQuestion.setPadding(dp(12),dp(10),dp(12),dp(10));LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-2,-2);qp.gravity=android.view.Gravity.END;body.addView(liveQuestion,qp);
         liveAnswer=label("",16);liveAnswer.setLineSpacing(dp(3),1f);body.addView(liveAnswer);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
-        if(question.getText().toString().trim().equals(asked))question.setText("");
+        if(question.getText().toString().trim().equals(asked)){question.setText("");keepDraft();}
         askedText=null;beginBackgroundJob();
         submit(()->{
             String answer;
@@ -3237,7 +3273,7 @@ public class MainActivity extends Activity {
         String page=lastPage!=null?lastPage:knownPage();
         if(page==null||!Viewer.allowed(page)){error(Lang.t("Send me the link first. I then open the page in my browser view, where you can watch it and download what the page offers freely.","Schick mir zuerst den Link. Ich öffne die Seite dann in meiner Browser-Ansicht; dort kannst du sie ansehen und herunterladen, was die Seite frei anbietet."));return true;}
         if(!online){error(Lang.t("Web access is off. Turn it on first.","Der Webzugriff ist aus. Schalte ihn zuerst ein."));return true;}
-        if(question.getText().toString().trim().equals(text))question.setText("");
+        if(question.getText().toString().trim().equals(text)){question.setText("");keepDraft();}
         hideKeyboard();stopSpeech();freeForBrowser();lastPage=page;Viewer.browse(this,page,viewerHost(),kind=='d');
         return true;
     }
@@ -3308,13 +3344,13 @@ public class MainActivity extends Activity {
                 catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
                 // Update 43: the browser view has just given its memory back; a short wait and one more try usually is enough.
                 if(local.optString("error").contains("RAM")&&!IMPORT_CANCELLED.get()){
-                    DiagLog.add("memory","summary: first try had too little memory, trying once more");System.gc();try{Thread.sleep(3500);}catch(InterruptedException stop){Thread.currentThread().interrupt();}
+                    DiagLog.add("memory","summary: first try had too little memory, trying once more");System.gc();pause(3500);
                     try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
                     catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
                 }
                 // Update 74: she reads more pages now, so the browser needs longer to give its memory back: one more try after a longer wait, with the model fully unloaded first.
                 if(local.optString("error").contains("RAM")&&!IMPORT_CANCELLED.get()){
-                    DiagLog.add("memory","summary: second try had too little memory, waiting longer");if(NativeChat.AVAILABLE)NativeChat.release();System.gc();try{Thread.sleep(9000);}catch(InterruptedException stop){Thread.currentThread().interrupt();}
+                    DiagLog.add("memory","summary: second try had too little memory, waiting longer");if(NativeChat.AVAILABLE)NativeChat.release();System.gc();pause(9000);
                     try{local=localAnswer(text,new JSONObject().put("needs_model",true).put("model_prompt",result.getString("synthesis_prompt")),requestGeneration,false,inputLanguage(),false,android.os.SystemClock.elapsedRealtime());}
                     catch(IllegalStateException failed){if(IMPORT_CANCELLED.get())throw failed;local=new JSONObject().put("error",String.valueOf(failed.getMessage()));}
                 }
@@ -3443,7 +3479,7 @@ public class MainActivity extends Activity {
     private void selfStudyMenu(){
         if(!unlocked||busy)return;final boolean next=!selfStudy;final EditText password=actionPassword();
         new PrivateDialogBuilder(this).setTitle(Lang.t("Self-study","Selbststudium"))
-            .setMessage(Lang.t("When on, I work on my own, without asking each time: I look into what my task reports left open, work on learning goals you approved, and check my key facts against other pages. I only begin while Gen is open, unlocked and you have not touched it for about a minute and a half. At most ","Wenn an, arbeite ich selbst, ohne jedes Mal zu fragen: Ich gehe dem nach, was meine Aufgabenberichte offen gelassen haben, bearbeite Lernziele, die du freigegeben hast, und prüfe meine Merksätze an anderen Seiten. Ich beginne nur, solange Gen offen und entsperrt ist und du es etwa anderthalb Minuten nicht berührt hast. Höchstens ")+selfStudyPerDay+Lang.t(" searches a day; \"Per day\" below changes that (1 to 6). Only search words I build from my own reports, key facts and approved goals leave the phone (DuckDuckGo, or Mojeek), never your notes or private data. Each time I say in the chat what I searched and why; the learning diary lists it all. Stop ends it at once, and you can turn this off here at any time. Web access must be on."," Suchen am Tag; „Pro Tag“ unten ändert das (1 bis 6). Das Telefon verlassen nur Suchwörter, die ich aus meinen eigenen Berichten, Merksätzen und freigegebenen Zielen bilde (DuckDuckGo, sonst Mojeek), nie deine Notizen oder privaten Daten. Jedes Mal sage ich im Chat, was ich gesucht habe und warum; das Lerntagebuch führt alles auf. Stopp beendet es sofort, und du kannst das hier jederzeit ausschalten. Der Webzugriff muss an sein."))
+            .setMessage(Lang.t("When on, I work on my own, without asking each time: I look into what my task reports left open, work on learning goals you approved, and check my key facts against other pages. I begin when you have not touched Gen for about a minute and a half, also while Gen is in the background with her notice showing. At most ","Wenn an, arbeite ich selbst, ohne jedes Mal zu fragen: Ich gehe dem nach, was meine Aufgabenberichte offen gelassen haben, bearbeite Lernziele, die du freigegeben hast, und prüfe meine Merksätze an anderen Seiten. Ich beginne, wenn du Gen etwa anderthalb Minuten nicht berührt hast, auch wenn Gen im Hintergrund läuft und ihr Hinweis zu sehen ist. Höchstens ")+selfStudyPerDay+Lang.t(" searches a day; \"Per day\" below changes that (1 to 60). Only search words I build from my own reports, key facts and approved goals leave the phone (DuckDuckGo; Mojeek or Bing if that does not answer), never your notes or private data. Each time I say in the chat what I searched and why; the learning diary lists it all. Stop ends it at once, and you can turn this off here at any time. Web access must be on."," Suchen am Tag; „Pro Tag“ unten ändert das (1 bis 60). Das Telefon verlassen nur Suchwörter, die ich aus meinen eigenen Berichten, Merksätzen und freigegebenen Zielen bilde (DuckDuckGo; antwortet das nicht, Mojeek oder Bing), nie deine Notizen oder privaten Daten. Jedes Mal sage ich im Chat, was ich gesucht habe und warum; das Lerntagebuch führt alles auf. Stopp beendet es sofort, und du kannst das hier jederzeit ausschalten. Der Webzugriff muss an sein."))
             .setNeutralButton(Lang.t("Per day: ","Pro Tag: ")+selfStudyPerDay,(d,w)->{final String pass=password.getText().toString();password.setText("");
                 // Update 50: the owner sets how many searches of her own she may run per day.
                 new PrivateDialogBuilder(this).setTitle(Lang.t("Searches of her own per day","Eigene Suchen pro Tag")).setSingleChoiceItems(studyNumbers(),selfStudyPerDay-1,(d2,pick)->{d2.dismiss();
@@ -4005,7 +4041,7 @@ public class MainActivity extends Activity {
     private void planList(final String text,final java.util.List<String> goals,final String job){
         final int requestGeneration=generation;final String[] jobPlan={"",""};
         final java.util.List<ListTask> planned=new java.util.ArrayList<>();final StringBuilder skipped=new StringBuilder();
-        IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
+        IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();askedText=text;
         submit(()->{
             if(job!=null){
                 JSONObject plan=call("job_plan",args("text",job));
@@ -4045,7 +4081,7 @@ public class MainActivity extends Activity {
             if(skipped.length()>0)shown.append(Lang.t("Left out:","Ausgelassen:")).append('\n').append(skipped).append('\n');
             final EditText password=actionPassword();
             final String lead=job==null?"":Lang.t("Your job: ","Dein Auftrag: ")+jobPlan[0]+"\n\n"+("fixed".equals(jobPlan[1])?Lang.t("I could not write my own plan this time, so I look at your goal from five fixed sides. ","Einen eigenen Plan konnte ich diesmal nicht schreiben, deshalb betrachte ich dein Ziel von fünf festen Seiten. "):Lang.t("I split it into these steps myself. ","Ich habe ihn selbst in diese Schritte geteilt. "))+Lang.t("At the end I write one result from all step reports. If I get closed in between, I keep where I was and ask you before I go on.","Am Ende schreibe ich ein Ergebnis aus allen Schrittberichten. Werde ich zwischendurch geschlossen, merke ich mir die Stelle und frage dich, bevor ich weitermache.")+"\n\n";
-            TextView message=label(lead+Lang.t("I work through these tasks one after another. For each one I run the searches shown (DuckDuckGo, or Mojeek if that does not answer), read the best pages in my browser view and write a report.","Ich arbeite diese Aufgaben nacheinander ab. Für jede starte ich die gezeigten Suchen (DuckDuckGo, sonst Mojeek), lese die besten Seiten in meiner Browser-Ansicht und schreibe einen Bericht.")+"\n\n"+shown+Lang.t("Only these search words are sent, no notes and no chat history. This is your one approval for the whole list. You can stop at any time, here or in the notification. Each report is kept as an encrypted note.","Gesendet werden nur diese Suchwörter, keine Notizen und kein Chatverlauf. Das ist deine eine Freigabe für die ganze Liste. Du kannst jederzeit stoppen, hier oder in der Benachrichtigung. Jeder Bericht wird als verschlüsselte Notiz behalten."),14);
+            TextView message=label(lead+Lang.t("I work through these tasks one after another. For each one I run the searches shown (DuckDuckGo; Mojeek or Bing if that does not answer), read the best pages in my browser view and write a report.","Ich arbeite diese Aufgaben nacheinander ab. Für jede starte ich die gezeigten Suchen (DuckDuckGo; antwortet das nicht, Mojeek oder Bing), lese die besten Seiten in meiner Browser-Ansicht und schreibe einen Bericht.")+"\n\n"+shown+Lang.t("Only these search words are sent, no notes and no chat history. This is your one approval for the whole list. You can stop at any time, here or in the notification. Each report is kept as an encrypted note.","Gesendet werden nur diese Suchwörter, keine Notizen und kein Chatverlauf. Das ist deine eine Freigabe für die ganze Liste. Du kannst jederzeit stoppen, hier oder in der Benachrichtigung. Jeder Bericht wird als verschlüsselte Notiz behalten."),14);
             message.setPadding(dp(20),dp(8),dp(20),dp(8));message.setTextIsSelectable(true);LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.addView(message);box.addView(password);ScrollView reader=new ScrollView(this);reader.addView(box);
             new PrivateDialogBuilder(this).setTitle(job!=null?Lang.t("Work on this job in ","Diesen Auftrag in ")+planned.size()+Lang.t(" steps?"," Schritten bearbeiten?"):Lang.t("Work through ","")+planned.size()+Lang.t(" tasks?"," Aufgaben abarbeiten?")).setView(reader)
                 .setNegativeButton(Lang.t("Cancel","Abbrechen"),(d,w)->{password.setText("");giveBack(text);})
@@ -4225,7 +4261,7 @@ public class MainActivity extends Activity {
     private boolean taskChat(final String text){
         if(!text.matches("(?is)^\\s*(task|aufgabe|auftrag)\\s*[:：].*"))return false;
         if(!online){error(Lang.t("A task needs the web. Web access is off; turn it on first.","Eine Aufgabe braucht das Web. Der Webzugriff ist aus; schalte ihn zuerst ein."));return true;}
-        final int requestGeneration=generation;question.setText("");askedText=text;
+        final int requestGeneration=generation;question.setText("");keepDraft();askedText=text;
         IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");if(NativeChat.AVAILABLE)NativeChat.resetCancel();beginBackgroundJob();
         submit(()->{
             JSONObject plan=call("task_plan",args("text",text));
@@ -4243,7 +4279,7 @@ public class MainActivity extends Activity {
             final java.util.List<String> queries=new java.util.ArrayList<>();StringBuilder shown=new StringBuilder();
             for(int i=0;i<qs.length()&&i<8;i++){queries.add(qs.optString(i));shown.append(i+1).append(". ").append(qs.optString(i)).append('\n');}
             final EditText password=actionPassword();
-            new PrivateDialogBuilder(this).setTitle(Lang.t("Work on this task?","Diese Aufgabe bearbeiten?")).setMessage(goal+"\n\n"+(r.optInt("known")>0?Lang.t("I already know something about this from my own notes (","Dazu weiß ich schon etwas aus meinen eigenen Notizen (")+r.optInt("known")+Lang.t(r.optInt("known")==1?" key fact). I search for what is missing.":" key facts). I search for what is missing.",r.optInt("known")==1?" Merksatz). Ich suche nach dem, was fehlt.":" Merksätze). Ich suche nach dem, was fehlt.")+"\n\n":"")+Lang.t("I run these web searches (DuckDuckGo, or Mojeek if that does not answer) and read the best pages for each in my browser view:","Ich starte diese Websuchen (DuckDuckGo, sonst Mojeek) und lese zu jeder die besten Seiten in meiner Browseransicht:")+"\n\n"+shown+"\n"+Lang.t("Only these search words are sent, no notes and no chat history. You can watch and stop at any time. The report is kept as an encrypted note.","Gesendet werden nur diese Suchwörter, keine Notizen und kein Chatverlauf. Du kannst zusehen und jederzeit stoppen. Der Bericht wird als verschlüsselte Notiz behalten."))
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Work on this task?","Diese Aufgabe bearbeiten?")).setMessage(goal+"\n\n"+(r.optInt("known")>0?Lang.t("I already know something about this from my own notes (","Dazu weiß ich schon etwas aus meinen eigenen Notizen (")+r.optInt("known")+Lang.t(r.optInt("known")==1?" key fact). I search for what is missing.":" key facts). I search for what is missing.",r.optInt("known")==1?" Merksatz). Ich suche nach dem, was fehlt.":" Merksätze). Ich suche nach dem, was fehlt.")+"\n\n":"")+Lang.t("I run these web searches (DuckDuckGo; Mojeek or Bing if that does not answer) and read the best pages for each in my browser view:","Ich starte diese Websuchen (DuckDuckGo; antwortet das nicht, Mojeek oder Bing) und lese zu jeder die besten Seiten in meiner Browseransicht:")+"\n\n"+shown+"\n"+Lang.t("Only these search words are sent, no notes and no chat history. You can watch and stop at any time. The report is kept as an encrypted note.","Gesendet werden nur diese Suchwörter, keine Notizen und kein Chatverlauf. Du kannst zusehen und jederzeit stoppen. Der Bericht wird als verschlüsselte Notiz behalten."))
                 .setView(password).setNegativeButton(Lang.t("Cancel","Abbrechen"),(d,w)->password.setText(""))
                 .setPositiveButton(Lang.t("Start","Starten"),(d,w)->{
                     final String pass=password.getText().toString();password.setText("");if(!active||!unlocked||deviceLocked()||generation!=requestGeneration||busy)return;
@@ -4479,14 +4515,15 @@ public class MainActivity extends Activity {
     private interface Draft{void accept(JSONObject built);}
     /** Request → local model draft → checked result. */
     private void runCreation(String kind,String request,String title,Draft done){
-        if(busy)return;
+        if(stillWorking())return;
         TextView progress=label(Lang.t("Preparing…","Bereite vor…"),13);AlertDialog window=creationWindow(title,progress);IMPORT_CANCELLED.set(false);
+        askedText=creationAsked;creationAsked=null;
         submit(()->{
             JSONObject p=call("creation_prompt",args("kind",kind).put("request",request).put("language",Lang.code()));if(p.has("error"))return p;
             String draft;try{draft=creationText(p.getString("prompt"),p.optInt("tokens",1024),p.optInt("seconds",600),progress);}catch(IllegalStateException e){return new JSONObject().put("error",e.getMessage());}
             runOnUiThread(()->progress.setText(Lang.t("Checking and building…","Prüfe und baue…")));
             return call("creation_build",args("kind",kind).put("draft",draft).put("request",request));
-        },r->{window.dismiss();done.accept(r);});
+        },r->{window.dismiss();keptTitle=keptRequest="";done.accept(r);});
         // submit() reports errors itself; the window must close then too
         sessionHandler.postDelayed(new Runnable(){public void run(){if(!busy){if(window.isShowing())window.dismiss();}else sessionHandler.postDelayed(this,500);}},500);
     }
@@ -4498,16 +4535,26 @@ public class MainActivity extends Activity {
     }
     /** Update 31: a creation request typed in the chat starts directly; otherwise the dialog asks for it. */
     private String chatRequest;
+    /** Update 78: the chat message behind a creation; it returns to the bar when nothing came of it. */
+    private String creationAsked;
+    /** The text typed in a creation window; the same window shows it again when the last try failed or was stopped. */
+    private String keptTitle="",keptRequest="";
+    private static String stillBusy(){return Lang.t("I am still working. Your text stays here; tap Create again when I am done.","Ich arbeite noch. Dein Text bleibt hier; tippe noch einmal auf Erstellen, wenn ich fertig bin.");}
+    /** Says so instead of doing nothing when she cannot start something new. */
+    private boolean stillWorking(){
+        if(!busy)return false;
+        android.widget.Toast.makeText(this,Lang.t("I am still working. Please try again when I am done.","Ich arbeite noch. Versuch es bitte noch einmal, wenn ich fertig bin."),android.widget.Toast.LENGTH_LONG).show();return true;
+    }
     private void requestDialog(String title,String hint,String[] choices,int initial,java.util.function.BiConsumer<String,Integer> go){
         String typed=chatRequest;chatRequest=null;
         if(typed!=null&&!typed.trim().isEmpty()){go.accept(typed.trim(),initial);return;}
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(20),dp(4),dp(20),0);
-        EditText e=input(hint,false);e.setMinLines(3);e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);box.addView(e);
+        EditText e=input(hint,false);e.setMinLines(3);e.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);if(title.equals(keptTitle)){e.setText(keptRequest);e.setSelection(e.length());}box.addView(e);
         final int[] pick={initial};
         if(choices!=null){android.widget.RadioGroup g=new android.widget.RadioGroup(this);for(int i=0;i<choices.length;i++){android.widget.RadioButton rb=new android.widget.RadioButton(this);rb.setText(choices[i]);rb.setTextColor(textColor());rb.setMinHeight(dp(48));rb.setId(1000+i);g.addView(rb);}g.check(1000+initial);g.setOnCheckedChangeListener((gr,id)->pick[0]=id-1000);box.addView(g);}
         TextView problem=label("",13);problem.setTextColor(problemColor());problem.setVisibility(View.GONE);box.addView(problem);
         AlertDialog d=new PrivateDialogBuilder(this).setTitle(title).setView(box).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Create","Erstellen"),null).create();
-        d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String t=e.getText().toString().trim();if(t.isEmpty()||t.length()>4000){problem.setText(Lang.t("Describe it in 1–4000 characters.","Beschreibe es in 1–4000 Zeichen."));problem.setVisibility(View.VISIBLE);return;}d.dismiss();go.accept(t,pick[0]);}));
+        d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String t=e.getText().toString().trim();if(t.isEmpty()||t.length()>4000){problem.setText(Lang.t("Describe it in 1–4000 characters.","Beschreibe es in 1–4000 Zeichen."));problem.setVisibility(View.VISIBLE);return;}if(busy){problem.setText(stillBusy());problem.setVisibility(View.VISIBLE);return;}keptTitle=title;keptRequest=t;d.dismiss();go.accept(t,pick[0]);}));
         d.show();
     }
     private void createDocument(){createDocument(0);}
@@ -4556,35 +4603,35 @@ public class MainActivity extends Activity {
     private void createTool(){workshopAsk("program");}
     private void createApp(){workshopAsk("app");}
     private void workshopAsk(final String kind){
-        if(!unlocked||busy)return;final boolean program=kind.equals("program");
+        if(!unlocked)return;final boolean program=kind.equals("program");
         String typed=chatRequest;chatRequest=null;
         if(typed!=null&&!typed.trim().isEmpty()){workshopRun(kind,typed.trim(),"",null,null,null);return;}
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(20),dp(4),dp(20),0);
         TextView about=label(program?Lang.t("I write a small program, run it in my sealed box, read what failed and fix it myself, up to four rounds. It is saved only when every test passes. It takes a text and gives a text back.","Ich schreibe ein kleines Programm, lasse es in meiner abgeschlossenen Box laufen, lese, was fehlschlug, und repariere es selbst, bis zu vier Runden. Gespeichert wird es nur, wenn jeder Test besteht. Es bekommt einen Text und gibt einen Text zurück.")
             :Lang.t("I write a small app as one page with its own buttons and display. I open it once in my sealed box and fix script errors myself, up to four rounds. It runs offline; it cannot reach the internet or your files.","Ich schreibe eine kleine App als eine Seite mit eigenen Knöpfen und eigener Anzeige. Ich öffne sie einmal in meiner abgeschlossenen Box und repariere Skriptfehler selbst, bis zu vier Runden. Sie läuft offline; ins Internet oder an deine Dateien kommt sie nicht."),13);about.setTextColor(secondary());box.addView(about);
-        final EditText what=input(program?Lang.t("What should it do? e.g. \u201ccount the words\u201d, \u201csort lines by length\u201d","Was soll es tun? z. B. \u201eWörter zählen\u201c, \u201eZeilen nach Länge sortieren\u201c"):Lang.t("What app? e.g. \u201ca tip calculator\u201d, \u201ca stopwatch with laps\u201d","Welche App? z. B. \u201eein Trinkgeldrechner\u201c, \u201eeine Stoppuhr mit Runden\u201c"),false);what.setMinLines(3);what.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);box.addView(what);
+        final EditText what=input(program?Lang.t("What should it do? e.g. \u201ccount the words\u201d, \u201csort lines by length\u201d","Was soll es tun? z. B. \u201eWörter zählen\u201c, \u201eZeilen nach Länge sortieren\u201c"):Lang.t("What app? e.g. \u201ca tip calculator\u201d, \u201ca stopwatch with laps\u201d","Welche App? z. B. \u201eein Trinkgeldrechner\u201c, \u201eeine Stoppuhr mit Runden\u201c"),false);what.setMinLines(3);what.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);if(kind.equals(keptTitle)){what.setText(keptRequest);what.setSelection(what.length());}box.addView(what);
         final EditText ex=input(Lang.t("Your examples (optional), one per line:\ninput => expected output","Deine Beispiele (freiwillig), eins pro Zeile:\nEingabe => erwartete Ausgabe"),false);ex.setMinLines(2);ex.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);if(program)box.addView(ex);
         TextView problem=label("",13);problem.setTextColor(problemColor());problem.setVisibility(View.GONE);box.addView(problem);
         ScrollView sc=new ScrollView(this);sc.addView(box);
         AlertDialog d=new PrivateDialogBuilder(this).setTitle(program?Lang.t("New program","Neues Programm"):Lang.t("New mini app","Neue Mini-App")).setView(sc).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Create","Erstellen"),null).create();
-        d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String t=what.getText().toString().trim();if(t.isEmpty()||t.length()>4000){problem.setText(Lang.t("Describe it in 1–4000 characters.","Beschreibe es in 1–4000 Zeichen."));problem.setVisibility(View.VISIBLE);return;}d.dismiss();workshopRun(kind,t,ex.getText().toString(),null,null,null);}));
+        d.setOnShowListener(x->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String t=what.getText().toString().trim();if(t.isEmpty()||t.length()>4000){problem.setText(Lang.t("Describe it in 1–4000 characters.","Beschreibe es in 1–4000 Zeichen."));problem.setVisibility(View.VISIBLE);return;}if(busy){problem.setText(stillBusy());problem.setVisibility(View.VISIBLE);return;}keptTitle=kind;keptRequest=t;d.dismiss();workshopRun(kind,t,ex.getText().toString(),null,null,null);}));
         d.show();
     }
     /** One build in the workshop: its rounds, the newest code and what happened in each round. */
     private static final class Shop{
-        String kind,request,examples,wish,html,title="";JSONObject spec;int round,rounds=4,corrected;boolean first=true,again;String lastCode="";
+        String kind,request,examples,wish,html,asked,title="";JSONObject spec;int round,rounds=4,corrected;boolean first=true,again;String lastCode="";
         org.json.JSONArray failures=new org.json.JSONArray(),errors=new org.json.JSONArray();String problem="";
         final StringBuilder log=new StringBuilder();AlertDialog window;TextView progress;
     }
     private void workshopRun(String kind,String request,String examples,JSONObject baseSpec,String baseHtml,String wish){
-        if(busy||!unlocked)return;
-        Shop s=new Shop();s.kind=kind;s.request=request;s.examples=examples==null?"":examples;s.wish=wish;s.spec=baseSpec;s.html=baseHtml;
+        if(!unlocked||stillWorking())return;
+        Shop s=new Shop();s.asked=creationAsked;creationAsked=null;s.kind=kind;s.request=request;s.examples=examples==null?"":examples;s.wish=wish;s.spec=baseSpec;s.html=baseHtml;
         s.progress=label(Lang.t("Preparing…","Bereite vor…"),13);s.window=creationWindow(Lang.t("Workshop · round 1","Werkstatt · Runde 1"),s.progress);
         IMPORT_CANCELLED.set(false);if(NativeChat.AVAILABLE)NativeChat.resetCancel();DiagLog.add("workshop","start "+kind+(wish!=null?" (change)":""));
         workshopRound(s);
     }
     private void workshopRound(final Shop s){
-        if(closed||IMPORT_CANCELLED.get()){if(s.window.isShowing())s.window.dismiss();return;}
+        if(closed||IMPORT_CANCELLED.get()){if(s.window.isShowing())s.window.dismiss();giveBack(s.asked);return;}
         if(busy){sessionHandler.postDelayed(()->workshopRound(s),400);return;}
         s.round++;final boolean program=s.kind.equals("program");
         s.window.setTitle(Lang.t("Workshop · round ","Werkstatt · Runde ")+s.round+Lang.t(" of "," von ")+s.rounds);
@@ -4622,7 +4669,7 @@ public class MainActivity extends Activity {
                     s.progress.setText(Lang.t("Checking the results…","Prüfe die Ergebnisse…"));
                     // Update 78: when a test of her own disagrees with a program that ran cleanly, she first decides which of the two is right.
                     final Runnable[] go={null};go[0]=()->{
-                    if(closed||IMPORT_CANCELLED.get()){if(s.window.isShowing())s.window.dismiss();return;}
+                    if(closed||IMPORT_CANCELLED.get()){if(s.window.isShowing())s.window.dismiss();giveBack(s.asked);return;}
                     if(busy){sessionHandler.postDelayed(go[0],400);return;}
                     submit(()->{
                         try{
@@ -4668,6 +4715,7 @@ public class MainActivity extends Activity {
     private void workshopEnd(final Shop s,boolean good,String fatal){
         if(s.window.isShowing())s.window.dismiss();
         status.setTextColor(secondary());status.setText(Lang.t("Ready","Bereit"));
+        if(good)keptTitle=keptRequest="";else giveBack(s.asked);// Update 78: nothing typed is lost
         if(fatal==null&&IMPORT_CANCELLED.get()&&!good)return;// cancelled by the owner
         final boolean program=s.kind.equals("program");final String log=s.log.toString().trim();
         if(good){
@@ -4703,7 +4751,7 @@ public class MainActivity extends Activity {
     }
     /** The owner says what to change; she rewrites it and tests it again. The old version stays; the new one is saved beside it. */
     private void workshopImprove(MediaVault.Item item){
-        if(!unlocked||busy)return;final boolean program=MediaVault.TOOL.equals(item.kind);
+        if(!unlocked||stillWorking())return;final boolean program=MediaVault.TOOL.equals(item.kind);
         final String raw;try{raw=new String(vault().readBytes(item.id,4L*1024*1024),java.nio.charset.StandardCharsets.UTF_8);}catch(Exception e){problemCard(Lang.t("It could not be opened.","Es konnte nicht geöffnet werden."));return;}
         final EditText wish=input(Lang.t("What should I change?","Was soll ich ändern?"),false);wish.setMinLines(3);wish.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         new PrivateDialogBuilder(this).setTitle(Lang.t("Change: ","Ändern: ")+item.title).setMessage(Lang.t("I rewrite it, test it again and save the new version beside the old one.","Ich schreibe es neu, teste es wieder und speichere die neue Fassung neben der alten.")).setView(wish).setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
