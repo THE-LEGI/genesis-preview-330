@@ -87,6 +87,9 @@ final class EarsScreen {
     interface Done { void done(JSONObject result); }
     static Host host;
 
+    /** True for a recording that lies on the phone; she does not listen to addresses in the web. */
+    static boolean can(Uri uri) { return uri != null && ("content".equals(uri.getScheme()) || "file".equals(uri.getScheme())); }
+    /** @param title null = the page looks up what the recording is called */
     static void open(Activity a, Uri uri, String title) { open(a, uri, null, title, null); }
     static void open(Activity a, File file, String title) { open(a, null, file, title, null); }
     /** @param closed runs when nobody needs the file any more: the page is closed and she does not listen to it (for own videos that are unsealed only as long as needed). */
@@ -107,14 +110,14 @@ final class EarsScreen {
 
     static final class Page {
         final Activity a; final Dialog dialog; final Motion.Look k; final int ground; final FrameLayout frame, middle; final Handler ui = new Handler(Looper.getMainLooper());
-        private final Uri uri; private final File file; private final String title; private final Runnable closed;
-        final SearchExpand search; final ListView list; private final Lines lines = new Lines(); private final LinearLayout head, tools, panel, status; private final HorizontalScrollView toolRow; private final TextView detail, says, more, found; private final FrameLayout foot; private final View grows; private final TextView[] tool = new TextView[3];
+        private final Uri uri; private final File file; private String title; private final Runnable closed; private final boolean nameless;
+        final SearchExpand search; final ListView list; private final Lines lines = new Lines(); private final LinearLayout head, tools, panel, status; private final HorizontalScrollView toolRow; private final TextView name, detail, says, more, found; private final FrameLayout foot; private final View grows; private final TextView[] tool = new TextView[3];
         private final TextView act; final EarsWave wave; private final ImageView play, menu; private final TextView clock, speed; private View message, wait;
         String id = ""; Transcript text; Ears.Run run; private boolean gone, known; private String fault = "";
         private List<Transcript.Line> all = new ArrayList<>(); private int[] shown; private Map<Integer, List<Transcript.Hit>> hits = new HashMap<>(); private int hitCount;
 
         Page(Activity a, Dialog dialog, Uri uri, File file, String title, Runnable closed) {
-            this.a = a; this.dialog = dialog; this.uri = uri; this.file = file; this.title = title == null || title.trim().isEmpty() ? Lang.t("Recording", "Aufnahme") : title.trim(); this.closed = closed;
+            this.a = a; this.dialog = dialog; this.uri = uri; this.file = file; nameless = title == null || title.trim().isEmpty(); this.title = nameless ? file != null ? file.getName() : Lang.t("Recording", "Aufnahme") : title.trim(); this.closed = closed;
             k = Motion.Look.of(host != null && host.light()); ground = k.light ? 0xFFF7F6FA : 0xFF000000;
             frame = new FrameLayout(a); frame.setBackgroundColor(ground); LinearLayout page = new LinearLayout(a); page.setOrientation(LinearLayout.VERTICAL); frame.addView(page, new FrameLayout.LayoutParams(-1, -1));
 
@@ -122,7 +125,7 @@ final class EarsScreen {
             FrameLayout top = new FrameLayout(a); page.addView(top, new LinearLayout.LayoutParams(-1, px(64)));
             ImageView back = key(R.drawable.ic_arrow_left, Lang.t("Back", "Zurück"), v -> dialog.dismiss()); top.addView(back, new FrameLayout.LayoutParams(px(48), px(48), Gravity.START | Gravity.CENTER_VERTICAL)); ((FrameLayout.LayoutParams) back.getLayoutParams()).setMarginStart(px(4));
             LinearLayout names = new LinearLayout(a); names.setOrientation(LinearLayout.VERTICAL); names.setGravity(Gravity.CENTER_VERTICAL); FrameLayout.LayoutParams n = new FrameLayout.LayoutParams(-1, -1); n.setMarginStart(px(56)); n.setMarginEnd(px(108)); top.addView(names, n);
-            TextView name = Cards.text(a, this.title, 17, k.text); name.setTypeface(Cards.medium()); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE); if (Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true); names.addView(name);
+            name = Cards.text(a, this.title, 17, k.text); name.setTypeface(Cards.medium()); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.MIDDLE); if (Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true); names.addView(name);
             detail = Cards.text(a, "", 13, k.soft); detail.setSingleLine(true); detail.setEllipsize(TextUtils.TruncateAt.END); names.addView(detail);
             search = new SearchExpand(a, k, Lang.t("Search in the text", "Im Text suchen"), Gravity.END, q -> { find(q); refresh(); }); FrameLayout.LayoutParams s = new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL); s.setMarginStart(px(56)); s.setMarginEnd(px(56)); top.addView(search, s);
             top.getViewTreeObserver().addOnPreDrawListener(() -> { float seen = 1f - search.field.getAlpha(); if (names.getAlpha() != seen) names.setAlpha(seen); return true; });
@@ -178,6 +181,7 @@ final class EarsScreen {
         void begin() {
             StudioService.JOBS.listen(loads);
             new Thread(() -> {
+                final String called = nameless && uri != null ? StorageArchive.displayName(a, uri) : ""; if (!called.isEmpty() && !called.equals("resource")) ui.post(() -> { title = called; name.setText(called); });
                 String found = "", why = ""; Transcript kept = null; try { found = Ears.id(a, uri, file); kept = Ears.kept(a, found); } catch (IOException | RuntimeException e) { why = e instanceof IOException && e.getMessage() != null ? e.getMessage() : Lang.t("The recording could not be opened.", "Die Aufnahme konnte nicht geöffnet werden."); }
                 final String f = found, w = why; final Transcript t = kept; ui.post(() -> { if (!gone) known(f, t, w); });
             }, "genesis-ears-open").start();

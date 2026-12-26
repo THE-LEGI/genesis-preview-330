@@ -78,6 +78,8 @@ final class Ears {
         free();
     }
     static void back() { synchronized (MODEL) { guests = Math.max(0, guests - 1); } }
+    /** The phone runs out of memory: a model that only waits for the next words goes now. Main thread. */
+    static void rest() { MAIN.removeCallbacks(LATER); LATER.run(); }
     private static void free() { synchronized (MODEL) { if (users > 0 || loaded.isEmpty()) return; loaded = ""; NativeEars.release(); } }
     private static long free(Context c) { ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo(); ((ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(m); return m.availMem; }
 

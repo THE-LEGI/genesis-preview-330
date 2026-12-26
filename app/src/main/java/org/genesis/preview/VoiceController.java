@@ -245,7 +245,8 @@ final class VoiceController {
         if(own.start())return;
         own=null;if(otherWay(systemAllowed))listenPhone(token,lang,systemAllowed);else fail(token,Lang.t("I am listening to a recording right now. Stop that first, then speak to me.","Ich höre gerade eine Aufnahme an. Beende das zuerst, dann sprich mit mir."));
     }
-    private boolean otherWay(boolean systemAllowed){return phoneRecognition(activity)||systemAllowed&&systemRecognitionAvailable(activity);}
+    /** The phone's own recogniser is another provider: it takes over only when the owner has agreed to it before. */
+    private boolean otherWay(boolean systemAllowed){return phoneRecognition(activity)&&(systemAllowed||activity.getPreferences(Context.MODE_PRIVATE).getBoolean("microphone-offline-approved",false))||systemAllowed&&systemRecognitionAvailable(activity);}
     private void understood(String text){
         if(text==null||text.trim().isEmpty()){host.state(Lang.t("No words recognized. Try again.","Keine Wörter erkannt. Versuch es noch einmal."),true);return;}
         if(text.length()>VoicePolicy.MAX_DICTATION){host.state(Lang.t("Dictation is longer than the message limit. Speak a shorter message.","Das Diktat ist länger als eine Nachricht sein darf. Sprich eine kürzere Nachricht."),true);return;}
