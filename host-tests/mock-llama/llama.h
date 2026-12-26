@@ -187,6 +187,8 @@ inline void llama_sampler_free(llama_sampler *s) { delete s; }
 inline void llama_sampler_chain_add(llama_sampler *, llama_sampler *s) { delete s; }
 inline llama_sampler *llama_sampler_init_penalties(int32_t n_vocab, int32_t, float repeat, float, float) { if (n_vocab <= 0 || repeat <= 0) std::abort(); return new llama_sampler; }
 inline llama_sampler *llama_sampler_init_top_k(int32_t) { return new llama_sampler; }
+// Update 78: like the real engine, a grammar without a root rule is refused (nullptr).
+inline llama_sampler *llama_sampler_init_grammar(const llama_vocab *, const char *text, const char *root) { if (!text || !root || std::string(text).find("root ::=") == std::string::npos) return nullptr; return new llama_sampler; }
 inline llama_sampler *llama_sampler_init_top_p(float, size_t) { return new llama_sampler; }
 inline llama_sampler *llama_sampler_init_min_p(float, size_t) { return new llama_sampler; }
 inline llama_sampler *llama_sampler_init_temp(float t) { if (!(t >= 0)) std::abort(); return new llama_sampler; }

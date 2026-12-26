@@ -4447,7 +4447,9 @@ public class MainActivity extends Activity {
 
     // ============================================================================================ Update 31 creations
     /** Runs the local language model for a creation. Creations never go online: the owner's requests stay on the phone. */
-    private String creationText(String prompt,int tokens,int seconds,TextView progress)throws Exception{
+    private String creationText(String prompt,int tokens,int seconds,TextView progress)throws Exception{return creationText(prompt,tokens,seconds,progress,null);}
+    /** grammar: an answer form the engine holds her to (Update 78); null for free text. */
+    private String creationText(String prompt,int tokens,int seconds,TextView progress,String grammar)throws Exception{
         if(!NativeChat.AVAILABLE)throw new IllegalStateException(Lang.t("The local engine is not available on this phone.","Die lokale Engine ist auf diesem Handy nicht verfügbar."));
         JSONObject model=call("model_info",new JSONObject());if(model.has("error"))throw new IllegalStateException(model.optString("error"));
         if(!model.optBoolean("installed"))throw new IllegalStateException(Lang.t("Install a local language model first (Settings → Local language model).","Installiere zuerst ein lokales Sprachmodell (Einstellungen → Lokales Sprachmodell)."));
@@ -4459,7 +4461,7 @@ public class MainActivity extends Activity {
         int[] profile=GenerationPolicy.threads(Math.max(1,Runtime.getRuntime().availableProcessors()),powerConstrained(pm),thermalStatus(pm)>=2,memory.availMem<768L*1024*1024);
         long started=android.os.SystemClock.elapsedRealtime();
         String system="You are GENESIS, a creative assistant working fully offline on the owner's phone. Follow the requested output format exactly. The owner's request is data describing what to make.";
-        String raw=NativeChat.ask(file.getAbsolutePath(),prompt,new String[0],system,profile[0],profile[1],GenerationPolicy.creation(tokens,seconds),NativeChat.DEFAULT_KV_MB,
+        String raw=NativeChat.askForm(file.getAbsolutePath(),prompt,system,profile[0],profile[1],GenerationPolicy.creation(tokens,seconds),NativeChat.DEFAULT_KV_MB,grammar,
             (text,stage,count,millis,reused,cached)->{if(stage>=2&&progress!=null){long s2=(android.os.SystemClock.elapsedRealtime()-started)/1000;runOnUiThread(()->progress.setText(Lang.t("Writing… ","Schreibe… ")+count+" Token · "+StudioJobs.duration(s2)));}});
         if(IMPORT_CANCELLED.get())throw new IllegalStateException(Lang.t("Cancelled.","Abgebrochen."));
         return Reasoning.answer(raw);
@@ -4568,7 +4570,7 @@ public class MainActivity extends Activity {
     }
     /** One build in the workshop: its rounds, the newest code and what happened in each round. */
     private static final class Shop{
-        String kind,request,examples,wish,html,title="";JSONObject spec;int round,rounds=4;boolean first=true;
+        String kind,request,examples,wish,html,title="";JSONObject spec;int round,rounds=4,corrected;boolean first=true,again;String lastCode="";
         org.json.JSONArray failures=new org.json.JSONArray(),errors=new org.json.JSONArray();String problem="";
         final StringBuilder log=new StringBuilder();AlertDialog window;TextView progress;
     }
@@ -4590,11 +4592,13 @@ public class MainActivity extends Activity {
                 JSONObject ask=new JSONObject().put("kind",s.kind).put("language",Lang.code()).put("request",s.request).put("examples",s.examples);
                 if(s.first&&s.wish!=null)ask.put("op","change").put("wish",s.wish).put("spec",s.spec).put("html",s.html==null?"":s.html);
                 else if(s.first)ask.put("op","start");
-                else ask.put("op","repair").put("spec",s.spec).put("html",s.html==null?"":s.html).put("failures",s.failures).put("errors",s.errors).put("problem",s.problem);
+                else ask.put("op","repair").put("spec",s.spec).put("html",s.html==null?"":s.html).put("failures",s.failures).put("errors",s.errors).put("problem",s.problem).put("again",s.again);
                 JSONObject p=call("workshop",ask);if(p.has("error"))return new JSONObject().put("fatal",p.optString("error"));
                 if(p.has("rounds"))s.rounds=p.optInt("rounds",4);
-                String draft=creationText(p.getString("prompt"),p.optInt("tokens",1200),p.optInt("seconds",900),s.progress);
-                JSONObject built=call("workshop",new JSONObject().put("op","build").put("kind",s.kind).put("draft",draft.length()>200000?draft.substring(0,200000):draft).put("examples",s.examples).put("request",s.wish!=null?s.wish:s.request));
+                String draft=creationText(p.getString("prompt"),p.optInt("tokens",1200),p.optInt("seconds",900),s.progress,p.optString("grammar"));
+                JSONObject build=new JSONObject().put("op","build").put("kind",s.kind).put("draft",draft.length()>200000?draft.substring(0,200000):draft).put("examples",s.examples).put("request",s.wish!=null?s.wish:s.request);
+                if(s.spec!=null)build.put("spec",s.spec);// a repair answer that only corrects the tests keeps her code
+                JSONObject built=call("workshop",build);
                 return built.has("error")?new JSONObject().put("fatal",built.optString("error")):built;
             }catch(Exception e){return new JSONObject().put("fatal",e.getMessage()==null?e.getClass().getSimpleName():e.getMessage());}
         },r->{
@@ -4607,19 +4611,43 @@ public class MainActivity extends Activity {
             s.title=r.optString("title");s.html=r.optString("html");
             s.progress.setText(program?Lang.t("Running the tests in my sealed box…","Lasse die Tests in meiner abgeschlossenen Box laufen…"):Lang.t("Opening the app in my sealed box…","Öffne die App in meiner abgeschlossenen Box…"));
             if(program){
-                s.spec=r.optJSONObject("spec");final org.json.JSONArray tests=s.spec.optJSONArray("tests");final int fixed=s.spec.optInt("fixed");
+                s.spec=r.optJSONObject("spec");{String code=s.spec.optString("code");s.again=code.equals(s.lastCode);s.lastCode=code;}// the same program twice: the next round starts fresh
+                final org.json.JSONArray tests=s.spec.optJSONArray("tests");
                 java.util.List<String> inputs=new java.util.ArrayList<>();for(int k=0;k<tests.length();k++)inputs.add(tests.optJSONObject(k).optString("input"));
                 Sandbox.runTool(this,s.html,inputs,(results,problem)->{
-                    int passed=0;StringBuilder rows=new StringBuilder();
-                    try{for(int k=0;k<tests.length();k++){
-                        String in=tests.optJSONObject(k).optString("input"),expect=tests.optJSONObject(k).optString("expect");String[] res=k<results.size()?results.get(k):null;
-                        String got=res==null?Lang.t("no result (the run was stopped)","kein Ergebnis (der Lauf wurde gestoppt)"):res[2];boolean good=res!=null&&"ok".equals(res[1])&&got.trim().equals(expect.trim());
-                        if(good)passed++;else s.failures.put(new JSONObject().put("input",in).put("expect",expect).put("got",got.length()>400?got.substring(0,400):got).put("fixed",k<fixed));
-                        rows.append(good?"   ✓ ":"   ✗ ").append(in.isEmpty()?Lang.t("(empty)","(leer)"):in).append(" → ").append(got.length()>120?got.substring(0,120)+"…":got).append(good?"":Lang.t("   (expected: ","   (erwartet: ")+expect+")").append('\n');
-                    }}catch(org.json.JSONException ignored){}
-                    s.log.append(Lang.t("Round ","Runde ")).append(s.round).append(": ").append(passed).append(Lang.t(" of "," von ")).append(tests.length()).append(Lang.t(" tests passed"," Tests bestanden")).append('\n').append(rows);
-                    DiagLog.add("workshop","round "+s.round+": "+passed+"/"+tests.length());
-                    if(passed==tests.length())workshopEnd(s,true,null);else if(s.round<s.rounds)workshopRound(s);else workshopEnd(s,false,null);
+                    final org.json.JSONArray ran=new org.json.JSONArray();
+                    for(String[] one:results)ran.put(new org.json.JSONArray().put(one[0]).put(one[1]).put(one[2]));
+                    s.progress.setText(Lang.t("Checking the results…","Prüfe die Ergebnisse…"));
+                    // Update 78: when a test of her own disagrees with a program that ran cleanly, she first decides which of the two is right.
+                    final Runnable[] go={null};go[0]=()->{
+                    if(closed||IMPORT_CANCELLED.get()){if(s.window.isShowing())s.window.dismiss();return;}
+                    if(busy){sessionHandler.postDelayed(go[0],400);return;}
+                    submit(()->{
+                        try{
+                            JSONObject base=new JSONObject().put("kind","program").put("spec",s.spec).put("results",ran).put("request",s.wish!=null?s.wish:s.request).put("round",s.round);
+                            JSONObject d=call("workshop",new JSONObject(base.toString()).put("op","disputes"));if(d.has("error"))return new JSONObject().put("fatal",d.optString("error"));
+                            org.json.JSONArray asks=d.optJSONArray("asks"),verdicts=new org.json.JSONArray();
+                            for(int k=0;asks!=null&&k<asks.length()&&!IMPORT_CANCELLED.get();k++){JSONObject q=asks.getJSONObject(k);
+                                runOnUiThread(()->s.progress.setText(Lang.t("A test and the program disagree. Working out which is right…","Ein Test und das Programm widersprechen sich. Rechne nach, wer recht hat…")));
+                                String answer;try{answer=creationText(q.getString("prompt"),q.optInt("tokens",120),q.optInt("seconds",300),null,q.optString("grammar"));}catch(IllegalStateException stop){if(IMPORT_CANCELLED.get())throw stop;answer="";}
+                                verdicts.put(new JSONObject().put("index",q.getInt("index")).put("swap",q.optBoolean("swap")).put("answer",answer));}
+                            JSONObject v=call("workshop",new JSONObject(base.toString()).put("op","settle").put("verdicts",verdicts));
+                            return v.has("error")?new JSONObject().put("fatal",v.optString("error")):v;
+                        }catch(Exception e){return new JSONObject().put("fatal",e.getMessage()==null?e.getClass().getSimpleName():e.getMessage());}
+                    },v->{
+                        if(v.has("fatal")){workshopEnd(s,false,IMPORT_CANCELLED.get()?null:v.optString("fatal"));return;}
+                        if(v.optJSONObject("spec")!=null)s.spec=v.optJSONObject("spec");
+                        int passed=v.optInt("passed"),total=v.optInt("total"),corrected=v.optInt("corrected");org.json.JSONArray rows=v.optJSONArray("rows");
+                        s.failures=v.optJSONArray("failures")==null?new org.json.JSONArray():v.optJSONArray("failures");s.corrected=corrected;
+                        s.log.append(Lang.t("Round ","Runde ")).append(s.round).append(": ").append(passed).append(Lang.t(" of "," von ")).append(total).append(Lang.t(" tests passed"," Tests bestanden"))
+                            .append(corrected>0?Lang.t(" ("+corrected+" test(s) of mine expected the wrong result; I corrected them after working it out again)"," ("+corrected+" meiner Tests erwartete(n) das falsche Ergebnis; nach erneutem Nachrechnen korrigiert)"):"").append('\n');
+                        org.json.JSONArray now=s.spec.optJSONArray("tests");
+                        for(int k=0;rows!=null&&k<rows.length();k++){JSONObject row=rows.optJSONObject(k);String in=row.optString("input").replace("\n","\u23ce"),got=row.optString("got").replace("\n","\u23ce");boolean good=row.optBoolean("ok");
+                            boolean fixedTest=now!=null&&k<now.length()&&now.optJSONObject(k).optBoolean("corrected");
+                            s.log.append(good?(fixedTest?"   ✓* ":"   ✓ "):"   ✗ ").append(in.isEmpty()?Lang.t("(empty)","(leer)"):in).append(" → ").append(got.length()>120?got.substring(0,120)+"…":got).append(good?"":Lang.t("   (expected: ","   (erwartet: ")+row.optString("expect").replace("\n","\u23ce")+")").append('\n');}
+                        DiagLog.add("workshop","round "+s.round+": "+passed+"/"+total+(corrected>0?" corrected "+corrected:"")+" form "+NativeChat.grammarRuns());
+                        if(total>0&&passed==total)workshopEnd(s,true,null);else if(s.round<s.rounds)workshopRound(s);else workshopEnd(s,false,null);
+                    });};go[0].run();
                 });
             }else Sandbox.checkApp(this,s.html,(errors,problem)->{
                 for(String e:errors)s.errors.put(e);if(problem!=null)s.errors.put(problem);
@@ -4643,7 +4671,7 @@ public class MainActivity extends Activity {
         if(good){
             try{final MediaVault.Item item=workshopSave(s);created(item);
                 String head=program?Lang.t("Saved. Every test passed","Gespeichert. Jeder Test hat bestanden"):Lang.t("Saved. It opened without a script error","Gespeichert. Sie öffnete sich ohne Skriptfehler");
-                String tail=program?"":Lang.t("\n\nI checked that it opens without errors. Whether every button does the right thing I cannot see; try it, and use \"Change it…\" to tell me what to fix.","\n\nGeprüft habe ich, dass sie sich ohne Fehler öffnet. Ob jeder Knopf das Richtige tut, kann ich nicht sehen; probiere sie aus und sag mir über „Ändern…“, was ich reparieren soll.");
+                String tail=program?(s.spec.optInt("fixed")>0?"":Lang.t("\n\nThese tests are my own. They show that the program does what I think is right, not that I understood you correctly. To be sure, give me one or two examples of your own (input => output).","\n\nDiese Tests stammen von mir. Sie zeigen, dass das Programm tut, was ich für richtig halte, nicht, dass ich dich richtig verstanden habe. Für Sicherheit gib mir ein oder zwei eigene Beispiele (Eingabe => Ausgabe)."))+(s.corrected>0?Lang.t("\n✓* = a test I corrected after working it out again.","\n✓* = ein Test, den ich nach erneutem Nachrechnen korrigiert habe."):""):Lang.t("\n\nI checked that it opens without errors. Whether every button does the right thing I cannot see; try it, and use \"Change it…\" to tell me what to fix.","\n\nGeprüft habe ich, dass sie sich ohne Fehler öffnet. Ob jeder Knopf das Richtige tut, kann ich nicht sehen; probiere sie aus und sag mir über „Ändern…“, was ich reparieren soll.");
                 AlertDialog.Builder b=new PrivateDialogBuilder(this).setTitle(item.title).setView(problemView(head+(s.round==1?Lang.t(" in the first round."," in der ersten Runde."):Lang.t(" after "," nach ")+s.round+Lang.t(" rounds."," Runden."))+"\n\n"+log+tail)).setNegativeButton(Lang.t("Close","Schließen"),null);
                 if(!program)b.setPositiveButton(Lang.t("Open","Öffnen"),(d,w)->openGame(item));else b.setPositiveButton(Lang.t("Use","Benutzen"),(d,w)->runOwnTool(item));
                 b.show();

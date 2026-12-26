@@ -29,6 +29,8 @@
 namespace {
 using Clock = std::chrono::steady_clock;
 std::atomic<bool> cancelled{false};
+// Update 78: an optional answer form (GBNF grammar) for the next generation only. Set by the app right before generate.
+std::mutex grammar_mutex; std::string pending_grammar; thread_local std::string active_grammar; std::atomic<int> grammar_runs{0};
 std::mutex engine_mutex;
 std::once_flag backend;
 struct Deadline { Clock::time_point end; };
@@ -279,7 +281,11 @@ std::string generate(const std::string &path, const std::string &question, const
     SamplerPtr sampler(llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     require(bool(sampler), "Sampler initialization failed.");
     const float temp = std::clamp(std::isfinite(temperature) ? temperature : 0.7f, 0.0f, 1.5f);
-    llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.05f, 0.0f, 0.0f));
+    if (!active_grammar.empty()) {
+        // The grammar stands first: it removes every token that would leave the answer form. An unusable grammar is skipped; the answer is then free text as before.
+        if (llama_sampler *form = llama_sampler_init_grammar(vocab, active_grammar.c_str(), "root")) { llama_sampler_chain_add(sampler.get(), form); grammar_runs.fetch_add(1); }
+    }
+    llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, active_grammar.empty() ? 1.05f : 1.0f, 0.0f, 0.0f));
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(40));
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(temp <= 0.35f ? 0.9f : 0.95f, 1));
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_min_p(0.05f, 1));
@@ -420,6 +426,12 @@ void throw_java(JNIEnv *env, const char *what) {
 
 extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_resetCancel(JNIEnv *, jclass) { cancelled.store(false); }
 extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_cancel(JNIEnv *, jclass) { cancelled.store(true); }
+extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_setGrammar(JNIEnv *env, jclass, jbyteArray value) {
+    std::string text; jsize n = value ? env->GetArrayLength(value) : 0;
+    if (n > 0 && n <= 4096) { text.resize(static_cast<size_t>(n)); env->GetByteArrayRegion(value, 0, n, reinterpret_cast<jbyte*>(&text[0])); }
+    std::lock_guard<std::mutex> g(grammar_mutex); pending_grammar.swap(text);
+}
+extern "C" JNIEXPORT jint JNICALL Java_org_genesis_preview_NativeChat_grammarRuns(JNIEnv *, jclass) { return grammar_runs.load(); }
 extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_release(JNIEnv *, jclass) {
     std::lock_guard<std::mutex> serial(engine_mutex); release_all_locked();
 }
@@ -454,6 +466,8 @@ extern "C" JNIEXPORT jbyteArray JNICALL Java_org_genesis_preview_NativeChat_gene
             env->CallVoidMethod(listener, method, array, static_cast<jint>(stage), static_cast<jint>(tokens), static_cast<jlong>(millis), static_cast<jboolean>(reused), static_cast<jint>(cached));
             env->DeleteLocalRef(array); require(!env->ExceptionCheck(), "Progress callback failed.");
         };
+        { std::lock_guard<std::mutex> g(grammar_mutex); active_grammar.clear(); active_grammar.swap(pending_grammar); }
+        struct Clear { ~Clear() { active_grammar.clear(); } } clear_grammar;
         auto out = generate(bytes(env, path, 4096), bytes(env, prompt, 16384), history, bytes(env, system, 8192), threads, batch_threads,
                             max_tokens, seconds, temperature, think_budget, kv_budget_mb, notify);
         auto a = env->NewByteArray(static_cast<jsize>(out.size()));

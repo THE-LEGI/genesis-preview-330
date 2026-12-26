@@ -887,29 +887,45 @@ def dispatch(command,payload='{}'):
                     page=data.get('html') if isinstance(data.get('html'),str) and len(data.get('html'))<=40000 else ''
                     if spec is not None and (not isinstance(spec.get('code'),str) or len(spec['code'])>12000 or not isinstance(spec.get('tests'),list)):raise ValueError('The tool has no usable code.')
                     if op=='start':
-                        return json.dumps({'prompt':w.program_prompt(data.get('request'),own,lang) if kind=='program' else w.app_prompt(data.get('request'),lang),'tokens':1200 if kind=='program' else 2048,'seconds':900,'rounds':w.ROUNDS,'examples':len(own)})
+                        return json.dumps({'prompt':w.program_prompt(data.get('request'),own,lang) if kind=='program' else w.app_prompt(data.get('request'),lang),'grammar':w.GRAMMAR_PROGRAM if kind=='program' else '','tokens':800 if kind=='program' else 2048,'seconds':900,'rounds':w.ROUNDS,'examples':len(own)})
                     if op=='change':
                         if kind=='program':
                             if spec is None:raise ValueError('The tool has no usable code.')
-                            return json.dumps({'prompt':w.program_change_prompt(spec,data.get('wish'),lang),'tokens':1200,'seconds':900,'rounds':w.ROUNDS})
+                            return json.dumps({'prompt':w.program_change_prompt(spec,data.get('wish'),lang),'grammar':w.GRAMMAR_PROGRAM,'tokens':800,'seconds':900,'rounds':w.ROUNDS})
                         return json.dumps({'prompt':w.app_change_prompt(page,data.get('wish'),lang),'tokens':2048,'seconds':900,'rounds':w.ROUNDS})
                     if op=='build':
                         draft=data.get('draft')
                         if not isinstance(draft,str) or len(draft)>200000:raise ValueError('The draft is empty or too long.')
                         try:
                             if kind=='program':
-                                made=w.program_parse(draft,own);return json.dumps({'ok':True,'spec':made,'html':w.program_html(made),'title':made['name']})
+                                made=w.program_parse(draft,own,spec);return json.dumps({'ok':True,'spec':made,'html':w.program_html(made),'title':made['name']})
                             made=w.app_parse(draft,str(data.get('request') or ''));return json.dumps({'ok':True,'html':made['html'],'title':made['title']})
                         except ValueError as e:
                             return json.dumps({'ok':False,'problem':str(e)[:300]})
                     if op=='judge':
                         if spec is None:raise ValueError('The tool has no usable code.')
                         return json.dumps(w.judge(spec,data.get('results')))
+                    if op=='disputes':
+                        # Update 78: her own tests that disagree with a program that ran without an error. For each one a short referee question.
+                        if spec is None:raise ValueError('The tool has no usable code.')
+                        res=data.get('results');first=w.judge(spec,res);asks=[]
+                        if first['failures'] and first['passed']>=1:
+                            for k,i in enumerate(w.disputed(spec,res)):
+                                swap=(k+int(data.get('round') or 0))%2==1
+                                asks.append({'index':i,'swap':swap,'prompt':w.verdict_prompt(data.get('request'),first['rows'][i],swap),'grammar':w.GRAMMAR_VERDICT,'tokens':120,'seconds':300})
+                        return json.dumps({'asks':asks})
+                    if op=='settle':
+                        if spec is None:raise ValueError('The tool has no usable code.')
+                        verdicts={}
+                        for v in data.get('verdicts') if isinstance(data.get('verdicts'),list) else []:
+                            if isinstance(v,dict) and isinstance(v.get('index'),int):verdicts[v['index']]=w.verdict_parse(v.get('answer'),bool(v.get('swap')))
+                        out=w.settle(spec,data.get('results'),verdicts);out['spec']=spec
+                        return json.dumps(out)
                     if op=='repair':
                         problem=str(data.get('problem') or '')
                         if kind=='program':
                             fails=[f for f in (data.get('failures') or []) if isinstance(f,dict) and all(isinstance(f.get(k),str) for k in ('input','expect','got'))] if isinstance(data.get('failures'),list) else []
-                            return json.dumps({'prompt':w.program_repair_prompt(data.get('request'),spec,fails,problem,own,lang),'tokens':1200,'seconds':900})
+                            return json.dumps({'prompt':w.program_repair_prompt(data.get('request'),spec,fails,problem,own,lang,bool(data.get('again'))),'grammar':w.GRAMMAR_PROGRAM,'tokens':800,'seconds':900})
                         errs=[str(e) for e in data.get('errors')] if isinstance(data.get('errors'),list) else []
                         return json.dumps({'prompt':w.app_repair_prompt(data.get('request'),page,errs,problem,lang),'tokens':2048,'seconds':900})
                     if op=='source':

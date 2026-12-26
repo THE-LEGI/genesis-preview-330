@@ -11,6 +11,16 @@ final class NativeChat {
     interface Progress { void onProgress(byte[] text,int stage,int tokens,long millis,boolean reused,int cachedTokens); }
     static native void resetCancel();
     static native void cancel();
+    /** Update 78: an answer form (GBNF grammar) for the next generate call only; null or empty clears it. */
+    private static native void setGrammar(byte[] grammar);
+    /** How many answers were written inside a grammar since the app started (for tests and the diagnosis log). */
+    static native int grammarRuns();
+    /** Like ask, but the answer must follow the grammar. When the engine cannot use the grammar the answer is free text, as before. */
+    static synchronized String askForm(String path,String prompt,String system,int threads,int batchThreads,GenerationPolicy policy,int kvBudgetMb,String grammar,Progress progress){
+        if(!AVAILABLE)throw new IllegalStateException("Native engine unavailable.");
+        setGrammar(grammar==null||grammar.isEmpty()?null:grammar.getBytes(StandardCharsets.UTF_8));
+        try{return ask(path,prompt,new String[0],system,threads,batchThreads,policy,kvBudgetMb,progress);}finally{setGrammar(null);}
+    }
     static native void release();
     /** Frees only the embedding model; the chat model and its conversation cache stay loaded. */
     static native void releaseEmbedding();

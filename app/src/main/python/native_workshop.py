@@ -16,6 +16,7 @@ import native_creations as creations
 ROUNDS = 4                 # model answers per build: the first draft and up to three repairs
 APP_MAX = 16000
 TESTS_MAX = 12
+OWN_TESTS = 5              # of her own tests the first five different ones count; small models repeat lines without end
 _ARROW = re.compile(r'\s*(?:=>|⇒|→|->)\s*')
 _EMPTY = re.compile(r'^\(?(?:empty|leer|nothing|nichts)\)?$', re.I)
 
@@ -41,28 +42,62 @@ def examples(text):
         parts = _ARROW.split(line, 1)
         if len(parts) != 2 or not parts[1].strip():
             continue
-        given = parts[0].strip()
-        out.append({'input': '' if _EMPTY.match(given) else given[:2000], 'expect': parts[1].strip()[:2000]})
+        given = _side(parts[0])
+        out.append({'input': '' if _EMPTY.match(given.strip()) else given[:2000], 'expect': _side(parts[1])[:2000]})
         if len(out) >= 8:
             break
     return out
 
 
+def _show(text):
+    return text.replace('\\', '\\\\').replace('\n', '\\n').replace('\t', '\\t')
+
+
 def _tests_text(tests):
-    return '\n'.join((t['input'] if t['input'] else '(empty)') + ' => ' + t['expect'] for t in tests)
+    return '\n'.join((_show(t['input']) if t['input'] else '(empty)') + ' => ' + _show(t['expect']) for t in tests)
 
 
-_FORMAT = ('Answer in exactly this form and nothing else:\n'
-           'NAME: a short name\n'
-           'ABOUT: one sentence that says what it does\n'
-           '```js\nfunction run(input) {\n  // input is a string; return a string\n}\n```\n'
+_ESC = re.compile(r'\\(n|t|\\)')
+
+
+def _side(text):
+    """One side of a test line as she meant it: without the quotes small models put around it, and with \\n read as a line break."""
+    t = text.strip().strip('`').strip()
+    if len(t) >= 2 and t[0] == t[-1] and t[0] in '"\'' and t.count(t[0]) == 2:
+        t = t[1:-1]
+    return _ESC.sub(lambda m: {'n': '\n', 't': '\t', '\\': '\\'}[m.group(1)], t)
+
+
+_FUNC = re.compile(r'(?m)^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(')
+_RUN_VAR = re.compile(r'(?m)^\s*(?:const|let|var)\s+run\s*=')
+_VAR_FUNC = re.compile(r'(?m)^\s*(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)')
+
+
+def _entry(code):
+    """Small models often give the function another name. The first function she wrote then becomes run."""
+    if re.search(r'function\s+run\s*\(', code):
+        return code
+    if _RUN_VAR.search(code):
+        return _RUN_VAR.sub(lambda m: m.group(0).replace('run', '__run', 1), code, 1) + '\nfunction run(input) { return __run(input); }'
+    m = _FUNC.search(code) or _VAR_FUNC.search(code)
+    return code + '\nfunction run(input) { return ' + m.group(1) + '(input); }' if m else code
+
+
+# A worked example of another task. With placeholder lines ("first input => …") small models copied the placeholders as tests.
+_FORMAT = ('Answer in exactly this form and nothing else. This is an example for another task ("is the number even? answer yes or no"):\n'
+           'NAME: Even check\n'
+           'ABOUT: Says yes when the number is even, otherwise no.\n'
+           '```js\nfunction run(input) {\n  return Number(input) % 2 === 0 ? "yes" : "no";\n}\n```\n'
            'TESTS:\n'
-           'first input => exact expected output\n'
-           'second input => exact expected output\n'
-           'third input => exact expected output\n')
+           '4 => yes\n'
+           '7 => no\n'
+           '10 => yes\n'
+           'END\n')
 _RULES = ('Rules: plain JavaScript, one function run(input) that takes a string and returns a string. Helper functions are fine. '
+          'Return the words the task asks for (for example yes or no), never true or false unless the task asks for them. '
           'No network, no libraries, no DOM, no timers. Each test is one line: the input, then =>, then the exact text run must return. '
-          'Write at least 3 tests, and work each expected output out by hand, step by step, before you write it down.')
+          'No quotes around the input or the output. Inside a test write \\n for a line break. '
+          'Write exactly 3 different tests, then the word END. Work each expected output out by hand, step by step, before you write it down.')
 
 
 def program_prompt(request, owner_tests=(), language='en'):
@@ -76,24 +111,91 @@ def _code(draft, tag):
     return m.group(1).strip() if m else ''
 
 
-def program_parse(draft, owner_tests=()):
-    """The checked program {name, description, code, tests} or ValueError with a reason she can act on."""
+# Update 78: the answer form as a grammar for the engine. With it she cannot leave the form: the code block, function run and three tests are always there, and the answer ends.
+GRAMMAR_PROGRAM = ('root ::= "NAME: " line "\\nABOUT: " line "\\n```js\\nfunction run(input) {\\n" code "```\\nTESTS:\\n" test test test "END"\n'
+                   'line ::= [^\\n]{1,160}\n'
+                   'code ::= [^`]*\n'
+                   'test ::= tin " => " [^\\n]{1,200} "\\n"\n'
+                   'tin ::= tch{0,200}\n'
+                   'tch ::= [^\\n=] | "=" [^\\n>]\n')
+# Every line has a length limit: without one a small model can write a single line without end.
+GRAMMAR_VERDICT = 'root ::= "Reason: " [^\\n]{1,240} "\\nAnswer: " ("A" | "B")\n'
+VERDICTS_MAX = 3
+
+
+def verdict_prompt(request, failure, swap=False):
+    """A test of her own disagrees with her program, and the program ran without an error. Which of the two outputs is right? A short question is easier for her than a whole new answer."""
+    a, b = (failure['got'], failure['expect']) if swap else (failure['expect'], failure['got'])
+    return ('Task: ' + _request(request) + '\nInput: ' + (_show(failure['input']) or '(empty)')[:400] + '\nTwo outputs were given for this input.\nA: ' + _show(a)[:400] + '\nB: ' + _show(b)[:400] +
+            '\nWork the right output out by hand, step by step, from the task and the input alone. Then say which of the two is exactly right.\n'
+            'Answer in exactly this form:\nReason: one short line\nAnswer: A or B')
+
+
+def verdict_parse(answer, swap=False):
+    """'test' when the test expected the wrong output (the program was right), 'program' when the program is wrong. Unclear answers count against the program."""
+    text = re.sub(r'<think>.*?</think>', '', answer if isinstance(answer, str) else '', flags=re.S)
+    m = re.search(r'(?im)^\s*(?:Answer|Antwort)\s*[:：]\s*\**\s*([AB])\b', text) or re.fullmatch(r'\s*([AB])\s*\.?\s*', text)
+    if not m:
+        return 'program'
+    program_letter = 'A' if swap else 'B'
+    return 'test' if m.group(1).upper() == program_letter else 'program'
+
+
+def settle(spec, results, verdicts):
+    """After the referee step: tests she judged wrong take the program's output. At least one test must pass as she first wrote it, else nothing is proven.
+    verdicts: {test index: 'test'|'program'}. Returns the judge result with 'corrected' (how many tests she corrected)."""
+    first = judge(spec, results)
+    if not first['failures']:
+        first['corrected'] = 0
+        return first
+    fixed = int(spec.get('fixed') or 0); changed = 0
+    if first['passed'] >= 1:
+        for i, row in enumerate(first['rows']):
+            r = results[i] if i < len(results) else None
+            if not row['ok'] and i >= fixed and r and r[1] == 'ok' and verdicts.get(i) == 'test' and str(r[2]).strip():
+                spec['tests'][i]['expect'] = str(r[2])[:2000]; spec['tests'][i]['corrected'] = True; changed += 1
+    out = judge(spec, results)
+    out['corrected'] = changed
+    return out
+
+
+def disputed(spec, results):
+    """Indexes of her own tests that ran without an error but returned something else than she expected (at most VERDICTS_MAX)."""
+    out = []; fixed = int(spec.get('fixed') or 0)
+    for i, t in enumerate(spec.get('tests') or []):
+        r = results[i] if isinstance(results, list) and i < len(results) and isinstance(results[i], list) and len(results[i]) == 3 else None
+        if i >= fixed and r and r[1] == 'ok' and str(r[2]).strip() != t['expect'].strip() and str(r[2]).strip():
+            out.append(i)
+    return out[:VERDICTS_MAX]
+
+
+def program_parse(draft, owner_tests=(), previous=None):
+    """The checked program {name, description, code, tests} or ValueError with a reason she can act on.
+    previous: her last program; a repair answer that only corrects the tests keeps its code."""
     if not isinstance(draft, str) or not draft.strip():
         raise ValueError('The answer was empty.')
     text = re.sub(r'<think>.*?</think>', '', draft[:creations.MAX_TEXT], flags=re.S)
     code = _code(text, 'js|javascript')
     name = ''; about = ''; tests = []
+    kept = False
+    if not code and isinstance(previous, dict) and isinstance(previous.get('code'), str) and re.search(r'(?im)^\s*TESTS?\s*[:：]?\s*$', text):
+        code = previous['code']; kept = True
     if code:
         rest = text.split('```')
-        tail = rest[-1] if len(rest) >= 3 else ''
+        tail = text if kept else rest[-1] if len(rest) >= 3 else ''
         for line in tail.split('\n'):
             line = line.strip()
+            if re.match(r'(?i)^(?:END|ENDE)\b', line):
+                break
             if not line or re.match(r'(?i)^tests?\s*[:：]?$', line):
                 continue
             parts = _ARROW.split(re.sub(r'^(?:[-*•]|\d{1,2}[.)])\s+', '', line), 1)
             if len(parts) == 2 and parts[1].strip():
-                given = parts[0].strip().strip('`')
-                tests.append({'input': '' if _EMPTY.match(given) else given, 'expect': parts[1].strip().strip('`')})
+                given = _side(parts[0])
+                if not any(t['input'] == given for t in tests):
+                    tests.append({'input': '' if _EMPTY.match(given.strip()) else given, 'expect': _side(parts[1])})
+                if len(tests) >= OWN_TESTS:
+                    break
         m = re.search(r'(?im)^\s*NAME\s*[:：]\s*(.+)$', text)
         name = m.group(1).strip() if m else ''
         m = re.search(r'(?im)^\s*(?:ABOUT|DESCRIPTION|BESCHREIBUNG)\s*[:：]\s*(.+)$', text)
@@ -109,7 +211,7 @@ def program_parse(draft, owner_tests=()):
     fixed = [dict(t) for t in owner_tests][:8]
     seen = {t['input'] for t in fixed}
     merged = fixed + [t for t in tests if isinstance(t.get('input'), (str, int, float)) and str(t.get('input')) not in seen]
-    spec = creations.tool_spec({'name': name, 'description': about, 'code': code, 'tests': merged[:TESTS_MAX]})
+    spec = creations.tool_spec({'name': name, 'description': about, 'code': _entry(code) if isinstance(code, str) else code, 'tests': merged[:TESTS_MAX]})
     spec['fixed'] = len(fixed)
     return spec
 
@@ -138,13 +240,19 @@ def judge(spec, results):
     return {'passed': len(tests) - len(failures), 'total': len(tests), 'rows': rows, 'failures': failures}
 
 
-def program_repair_prompt(request, spec, failures=(), problem='', owner_tests=(), language='en'):
+def program_repair_prompt(request, spec, failures=(), problem='', owner_tests=(), language='en', again=False):
     """What failed, with her own code, so the next answer fixes it."""
     lines = []
     for f in list(failures)[:6]:
         lines.append('input: ' + (f['input'] or '(empty)')[:300] + '\n  expected: ' + f['expect'][:300] + '\n  your program returned: ' + f['got'][:300]
                      + ('\n  (this example comes from the person; it must not be changed)' if f.get('fixed') else ''))
     what = ('These tests failed when your program really ran:\n' + '\n'.join(lines)) if lines else ('Your answer could not be used: ' + str(problem)[:400])
+    if again:
+        # She gave the same program twice. Shown her own code she would copy it a third time, so she starts fresh with only the facts.
+        return ('Write a small program. An earlier try was wrong, and repeating it does not help. Use a different way, and choose new simple test inputs that fit the task.\n'
+                + ('What went wrong before:\n' + '\n'.join(lines[:3]) + '\n' if lines else '') + _FORMAT + _RULES
+                + ('\nThe person gave these examples. They must pass exactly; do not change them:\n' + _tests_text(owner_tests) if owner_tests else '')
+                + '\nWrite NAME and ABOUT in ' + _lang(language) + '.\nTask: ' + _request(request))
     code = ('\nYour program so far:\n```js\n' + spec['code'][:9000] + '\n```\n') if spec and spec.get('code') else '\n'
     fixed = ('The person gave these examples. They must pass exactly; do not change them:\n' + _tests_text(owner_tests) + '\n') if owner_tests else ''
     return ('You wrote a program and it was run. It is not right yet.\n' + what + '\n' + code + fixed +

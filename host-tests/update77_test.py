@@ -83,9 +83,9 @@ with tempfile.TemporaryDirectory() as d:
 J=('app','src','main','java','org','genesis','preview')
 MAIN=src(*J,'MainActivity.java');BOX=src(*J,'Sandbox.java');STUDIO=src(*J,'CreateStudio.java');INTENT=src(*J,'CreationIntent.java');BR=src('app','src','main','python','native_bridge.py');CI=src('.github','workflows','android-build.yml')
 ok('private void createTool(){workshopAsk("program");}' in MAIN and 'private void createApp(){workshopAsk("app");}' in MAIN,'programs and apps are built in the workshop')
-ok('if(passed==tests.length())workshopEnd(s,true,null);else if(s.round<s.rounds)workshopRound(s);else workshopEnd(s,false,null);' in MAIN,'a program is saved only when every test passes; otherwise she tries again, up to the round limit')
+ok('if(total>0&&passed==total)workshopEnd(s,true,null);else if(s.round<s.rounds)workshopRound(s);else workshopEnd(s,false,null);' in MAIN,'a program is saved only when every test passes; otherwise she tries again, up to the round limit')
 ok('Sandbox.runTool(this,s.html,inputs,' in MAIN and 'Sandbox.checkApp(this,s.html,' in MAIN,'her code runs only in the sealed box')
-ok('ask.put("op","repair").put("spec",s.spec).put("html",s.html==null?"":s.html).put("failures",s.failures).put("errors",s.errors).put("problem",s.problem);' in MAIN,'what really failed goes back to her')
+ok('ask.put("op","repair").put("spec",s.spec).put("html",s.html==null?"":s.html).put("failures",s.failures).put("errors",s.errors).put("problem",s.problem).put("again",s.again);' in MAIN,'what really failed goes back to her')
 ok('static void checkApp(Activity a, String html, AppResult cb) {' in BOX and 'WebView w = sealed(a);' in BOX.split('static void checkApp')[1] and 'window.__genesisErr||[]' in BOX,'apps are opened once in a sealed page and their errors read')
 seal=BOX[BOX.index('static WebView sealed('):BOX.index('/** Plays a game')]
 ok('s.setBlockNetworkLoads(true)' in seal and 's.setAllowFileAccess(false)' in seal and 'addJavascriptInterface' not in BOX,'the box has no network, no files and no bridge into the app')

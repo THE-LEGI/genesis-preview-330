@@ -109,6 +109,12 @@ public class MockResponseTest {
             check(Arrays.equals(NativeChat.embedding(embed,"Cedar engine",2),a),"memory model reloads after release");
             StringBuilder longText=new StringBuilder();for(int i=0;i<900;i++)longText.append("w ");
             check(NativeChat.embedding(embed,longText.toString(),2).length==8,"long text truncated, not rejected");
+            int forms=NativeChat.grammarRuns();
+            String formed=NativeChat.askForm(normal,"Q",NativeChat.DEFAULT_SYSTEM,2,2,GenerationPolicy.forText("Q",false),NativeChat.DEFAULT_KV_MB,"root ::= \"A\" | \"B\"",null);
+            check(!formed.isEmpty()&&NativeChat.grammarRuns()==forms+1,"Update 78: an answer form (grammar) reaches the sampler");
+            String loose=NativeChat.askForm(normal,"Q2",NativeChat.DEFAULT_SYSTEM,2,2,GenerationPolicy.forText("Q2",false),NativeChat.DEFAULT_KV_MB,"no rules here",null);
+            check(!loose.isEmpty()&&NativeChat.grammarRuns()==forms+1,"an unusable grammar is skipped and the answer still comes");
+            NativeChat.ask(normal,"Q3",2);check(NativeChat.grammarRuns()==forms+1,"a grammar holds for one answer only");
             NativeChat.release();check(!NativeChat.cached(normal)&&NativeChat.cachedTokens()==0&&NativeChat.contextTokens()==0,"explicit release");
             System.out.println(n+" mock JNI checks passed (no real inference)");
         }finally{NativeChat.release();for(Path p:paths)Files.deleteIfExists(p);}
