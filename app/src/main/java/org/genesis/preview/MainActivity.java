@@ -2145,6 +2145,7 @@ public class MainActivity extends Activity {
         GenerationPolicy policy=GenerationPolicy.forProfile(text,tool.optBoolean("continuation"),preference,hot||constrained||savePower);
         // Voice replies must start quickly: no private reasoning phase.
         if(voiceAutomatic&&policy.thinkBudget>0)policy=GenerationPolicy.forProfile(text,tool.optBoolean("continuation"),"compact",true);
+        if(!ModelCatalog.thinks(file.length()))policy=policy.direct();
         final int thinkShown=policy.thinkBudget;
         final int kvMb=GenerationPolicy.kvBudgetMb(memory.availMem,file.length(),warm,constrained||hot||savePower);
         if(IMPORT_CANCELLED.get())return new JSONObject().put("error","Cancelled.");
@@ -2237,7 +2238,7 @@ public class MainActivity extends Activity {
             if(have.length()>=best.size*9/10)return;
             root.postDelayed(()->{if(!unlocked||closed||isFinishing()||busy)return;
                 new PrivateDialogBuilder(this).setTitle(Lang.t("A bigger brain fits this phone","Ein größeres Gehirn passt auf dieses Handy"))
-                    .setMessage(Lang.t("My language model is smaller than what this phone can run. The largest one that fits is ","Mein Sprachmodell ist kleiner, als dieses Handy schafft. Das größte passende ist ")+best.label+" ("+best.sizeText()+")"+Lang.t(". With it my answers get better and I think harder questions through step by step; I answer more slowly. It replaces the current model. You find it later in Settings, in the model menu.",". Damit werden meine Antworten besser und ich denke schwere Fragen Schritt für Schritt durch; ich antworte langsamer. Es ersetzt das jetzige Modell. Später findest du es in den Einstellungen im Modell-Menü."))
+                    .setMessage(Lang.t("My language model is smaller than what this phone can run. The largest one that fits is ","Mein Sprachmodell ist kleiner, als dieses Handy schafft. Das größte passende ist ")+best.label+" ("+best.sizeText()+")"+Lang.t(". With it my answers get better"+(best.thinking?" and I think harder questions through step by step":"")+"; I answer more slowly. It replaces the current model. You find it later in Settings, in the model menu.",". Damit werden meine Antworten besser"+(best.thinking?" und ich denke schwere Fragen Schritt für Schritt durch":"")+"; ich antworte langsamer. Es ersetzt das jetzige Modell. Später findest du es in den Einstellungen im Modell-Menü."))
                     .setNegativeButton(Lang.t("Not now","Nicht jetzt"),null).setPositiveButton(Lang.t("Show the download","Download zeigen"),(d,w)->confirmDownload(best)).show();},1800);
         }catch(RuntimeException ignored){}
     }
@@ -4738,7 +4739,7 @@ public class MainActivity extends Activity {
         int[] profile=GenerationPolicy.threads(Math.max(1,Runtime.getRuntime().availableProcessors()),powerConstrained(pm),thermalStatus(pm)>=2,memory.availMem<768L*1024*1024);
         long started=android.os.SystemClock.elapsedRealtime();
         String system="You are GENESIS, a creative assistant working fully offline on the owner's phone. Follow the requested output format exactly. The owner's request is data describing what to make.";
-        String raw=NativeChat.askForm(file.getAbsolutePath(),prompt,system,profile[0],profile[1],policy,NativeChat.DEFAULT_KV_MB,grammar,
+        String raw=NativeChat.askForm(file.getAbsolutePath(),prompt,system,profile[0],profile[1],policy,Math.max(NativeChat.DEFAULT_KV_MB,GenerationPolicy.kvBudgetMb(memory.availMem,file.length(),warm,false)),grammar,
             (text,stage,count,millis,reused,cached)->{if(stage>=2&&progress!=null){long s2=(android.os.SystemClock.elapsedRealtime()-started)/1000;runOnUiThread(()->progress.setText(Lang.t("Writing… ","Schreibe… ")+count+" Token · "+StudioJobs.duration(s2)));}});
         if(IMPORT_CANCELLED.get())throw new IllegalStateException(Lang.t("Cancelled.","Abgebrochen."));
         return Reasoning.answer(raw);

@@ -73,7 +73,8 @@ import shutil;shutil.rmtree(_d,ignore_errors=True)
 # The app and the engine
 J=('app','src','main','java','org','genesis','preview')
 MAIN=src(*J,'MainActivity.java');NC=src(*J,'NativeChat.java');CPP=src('app','src','main','cpp','native_chat.cpp');MOCK=src('host-tests','mock-llama','llama.h');MT=src('host-tests','MockResponseTest.java');CI=src('.github','workflows','android-build.yml');CAT=src(*J,'ModelCatalog.java')
-ok('llama_sampler_init_grammar(vocab, active_grammar.c_str(), "root")' in CPP and CPP.index('llama_sampler_init_grammar(vocab')<CPP.index('llama_sampler_init_penalties('),'the grammar stands first in the sampler chain')
+_c=CPP[CPP.index('llama_token choose('):];_c=_c[:_c.index('llama_sampler_accept(chain.get(), word);')]
+ok('llama_sampler_init_grammar(vocab, active_grammar.c_str(), "root")' in CPP and _c.index('llama_sampler_apply(form.get(), &alone)')<_c.index('if (one.logit < 0.0f)')<_c.index('llama_sampler_apply(form.get(), &p)')<_c.index('llama_sampler_accept(form.get(), word)'),'every chosen word is checked against the grammar; when it does not fit, all words are filtered before the choice is made again')
 ok('active_grammar.clear(); active_grammar.swap(pending_grammar); active_once = pending_once; pending_once = Once{};' in CPP and 'struct Clear { ~Clear() { active_grammar.clear(); active_once = Once{}; } } clear_grammar;' in CPP,'a grammar, a seed and the gentle mode hold for one answer only, also after an error')
 ok('if (n > 0 && n <= 4096)' in CPP,'an oversized grammar is not taken')
 ok('static synchronized String askForm(' in NC and 'finally{setGrammar(null);}' in NC,'the Java side always clears the grammar again')

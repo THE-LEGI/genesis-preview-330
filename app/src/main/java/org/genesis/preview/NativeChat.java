@@ -33,6 +33,10 @@ final class NativeChat {
      *  lowest word, average lead over the second choice, number of words; then average, lowest word and number of words of the first sentence only.
      *  null without an answer. Read it right after the answer. */
     static native float[] sureness();
+    /** Update 78: what the engine did for its last answer: words copied from the question, words tried for copying, how often the whole vocabulary was
+     *  checked against the answer form, the kind of conversation memory (0 = 16 bits, 1 = keys with 8, 2 = keys and values with 8), words of the fixed
+     *  beginning read from its file. */
+    static native int[] lastWork();
     static native void release();
     /** Frees only the embedding model; the chat model and its conversation cache stay loaded. */
     static native void releaseEmbedding();
@@ -56,6 +60,7 @@ final class NativeChat {
     /** Returns the raw model output, which may contain a leading reasoning block; see Reasoning.answer. */
     static String ask(String path,String prompt,String[] history,String system,int threads,int batchThreads,GenerationPolicy policy,int kvBudgetMb,Progress progress) {
         if(!AVAILABLE)throw new IllegalStateException("Native engine unavailable.");
+        if(!ModelCatalog.thinks(new java.io.File(path).length()))policy=policy.direct();
         byte[][] previous=new byte[history.length][];
         for(int i=0;i<history.length;i++)previous[i]=history[i].getBytes(StandardCharsets.UTF_8);
         return partialText(generate(path.getBytes(StandardCharsets.UTF_8),prompt.getBytes(StandardCharsets.UTF_8),previous,system.getBytes(StandardCharsets.UTF_8),

@@ -40,6 +40,8 @@ final class GenerationPolicy {
     final Task task;
     private GenerationPolicy(int tokens,int seconds,Task task,float temperature,int thinkBudget){this.tokens=tokens;this.seconds=seconds;this.task=task;this.temperature=temperature;this.thinkBudget=thinkBudget;}
     private GenerationPolicy with(int tokens,int seconds,int thinkBudget){return new GenerationPolicy(tokens,seconds,task,temperature,thinkBudget);}
+    /** Update 78: for a model that never thinks before it answers. It writes its way into the answer instead, so the answer gets that room as well. */
+    GenerationPolicy direct(){return thinkBudget<0?this:with(Math.min(2048,tokens+thinkBudget),seconds,-1);}
     static Task classify(String text,boolean continuation){
         if(continuation)return Task.CONTINUATION;
         String key=text.toLowerCase(Locale.ROOT).trim();
@@ -109,10 +111,12 @@ final class GenerationPolicy {
         long mb=free/2/(1024*1024);
         return (int)Math.max(48,Math.min(constrained?192:768,mb));
     }
+    /** Threads for writing and for reading. Update 78: reading with four as well: on a phone with four fast and four slow cores, six are slower
+     *  (each word waits for the slowest core) and warm it up more. */
     static int[] threads(int cpu,boolean powerSave,boolean moderateHeat,boolean lowAvailable){
-        int cores=Math.max(1,cpu),gen=Math.min(cores,4),batch=Math.min(cores,6);
+        int cores=Math.max(1,cpu),gen=Math.min(cores,4),batch=Math.min(cores,4);
         if(powerSave||moderateHeat){gen=Math.min(gen,2);batch=Math.min(batch,2);}
-        else if(lowAvailable){gen=Math.min(gen,3);batch=Math.min(batch,4);}
+        else if(lowAvailable)gen=Math.min(gen,3);
         return new int[]{gen,batch};
     }
     static String[] trimHistory(String[] history,boolean constrained){

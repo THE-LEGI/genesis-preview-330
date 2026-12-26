@@ -84,8 +84,9 @@ public class ModelDownloadTest {
       new ModelCatalog.Entry("emb","embed","Emb","Org/Emb-GGUF",r,"emb.gguf",600L<<20,h,3000,false,"Apache-2.0","",""));
     ModelCatalog.validate(list);
     ModelCatalog.validate(ModelCatalog.ENTRIES);
-    check(ModelCatalog.forSlot(ModelCatalog.ENTRIES,"chat").size()==3&&ModelCatalog.forSlot(ModelCatalog.ENTRIES,"embed").size()==1,"shipped catalog: three chat models and one memory model, all valid");
-    check(ModelCatalog.recommended(ModelCatalog.ENTRIES,"chat",4000).id.equals("qwen3-0.6b-q8")&&ModelCatalog.recommended(ModelCatalog.ENTRIES,"chat",12000).id.equals("qwen3-4b-q4km")&&ModelCatalog.recommended(ModelCatalog.ENTRIES,"chat",2048)==null,"shipped catalog recommends by phone RAM");
+    check(ModelCatalog.forSlot(ModelCatalog.ENTRIES,"chat").size()==4&&ModelCatalog.forSlot(ModelCatalog.ENTRIES,"embed").size()==1,"shipped catalog: four chat models and one memory model, all valid");
+    check(!ModelCatalog.thinks(2497281120L)&&ModelCatalog.thinks(2497280256L)&&ModelCatalog.thinks(12345),"Update 78: the new large model never thinks; the old one and an unknown file decide by their own template");
+    check(ModelCatalog.recommended(ModelCatalog.ENTRIES,"chat",4000).id.equals("qwen3-0.6b-q8")&&ModelCatalog.recommended(ModelCatalog.ENTRIES,"chat",12000).id.equals("qwen3-4b-2507-q4km")&&ModelCatalog.find(ModelCatalog.ENTRIES,"qwen3-4b-q4km")!=null&&ModelCatalog.recommended(ModelCatalog.ENTRIES,"chat",2048)==null,"shipped catalog recommends by phone RAM");
     check(ModelCatalog.recommended(list,"chat",3800).id.equals("small")&&ModelCatalog.recommended(list,"chat",5800).id.equals("mid")&&ModelCatalog.recommended(list,"chat",11500).id.equals("big"),"recommendation follows phone RAM");
     check(ModelCatalog.recommended(list,"chat",2000)==null&&ModelCatalog.recommended(list,"embed",8000).id.equals("emb"),"no recommendation when nothing fits; slots separate");
     check(ModelCatalog.forSlot(list,"chat").size()==3&&ModelCatalog.find(list,"mid").file.equals("mid.gguf")&&ModelCatalog.find(list,"x")==null,"catalog lookup");
