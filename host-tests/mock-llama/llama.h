@@ -1,4 +1,4 @@
-// Host-only fake of the llama.cpp b13000 API subset used by native_chat.cpp.
+// Host-only fake of the llama.cpp b13719 API subset used by native_chat.cpp.
 // Never compiled into the APK. No real inference: the "model" emits a scripted token stream.
 // The fake enforces the rules the real engine relies on: batch capacity, contiguous KV positions,
 // at least one output per decode, n_ctx limits, and the abort callback.
