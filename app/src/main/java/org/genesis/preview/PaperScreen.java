@@ -71,6 +71,13 @@ final class PaperScreen {
     /** What the page needs from the app, the same as the page of a recording. The main window sets it when it opens and takes it away when it is destroyed. */
     static EarsScreen.Host host;
 
+    /** Is this a file for this page? For the ways in: what another app shares, a file of a website, a finished download. Not on the main thread when the file may be far away. */
+    static boolean can(Context c, Uri uri) {
+        if (uri == null || !"content".equals(uri.getScheme()) && !"file".equals(uri.getScheme())) return false; if ("file".equals(uri.getScheme())) return PaperFile.readable(null, uri.getLastPathSegment());
+        try { String type = c.getContentResolver().getType(uri); return PaperFile.readable(type, null) || PaperFile.readable(type, StorageArchive.displayName(c, uri)); } catch (RuntimeException e) { return false; }
+    }
+    /** For the file chooser of the phone: only what she can read, and pictures of paper. */
+    static Intent chooser() { String[] types = java.util.Arrays.copyOf(PaperFile.TYPES, PaperFile.TYPES.length + 1); types[types.length - 1] = "image/*"; return new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_MIME_TYPES, types); }
     /** @param title null = the page looks up what the document is called */
     static void open(Activity a, Uri uri, String title) { open(a, uri, null, title, null); }
     static void open(Activity a, File file, String title) { open(a, null, file, title, null); }

@@ -32,6 +32,19 @@ final class PaperFile {
     }
     private static final int MOST = 20_000;
 
+    // ------------------------------------------------------------------------------------------ which files
+
+    /** The kinds of files the page of a document opens; the core looks into the file itself and says so when it is something else. */
+    static final String[] TYPES = {"application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.openxmlformats-officedocument.presentationml.slideshow", "application/msword", "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.spreadsheet", "application/vnd.oasis.opendocument.presentation",
+        "application/epub+zip", "application/rtf", "text/rtf", "text/html", "application/xhtml+xml", "text/csv", "text/comma-separated-values", "text/tab-separated-values", "text/markdown", "message/rfc822", "multipart/related", "text/plain"};
+    private static final java.util.regex.Pattern ENDING = java.util.regex.Pattern.compile("(?i)\\.(?:pdf|doc[xm]?|dot[xm]|odt|ott|rtf|xls[xm]|xltx|ods|ots|pp[ts]x|pptm|potx|odp|otp|epub|x?html?|mht|mhtml|eml|csv|tsv|md|markdown|txt|text)$");
+    /** May this be a document she can read? By its type, or by its ending when the type says little ("application/octet-stream"). Pictures and sounds have pages of their own. */
+    static boolean readable(String type, String name) {
+        String t = type == null ? "" : type.toLowerCase(java.util.Locale.ROOT).split(";", 2)[0].trim(); for (String known : TYPES) if (known.equals(t)) return true;
+        return !t.startsWith("image/") && !t.startsWith("audio/") && !t.startsWith("video/") && name != null && ENDING.matcher(name.trim()).find();
+    }
+
     // ------------------------------------------------------------------------------------------ pages
 
     /** Takes a page as the core gave it. A page her eyes have read takes the place of the picture. False when it does not belong here. */

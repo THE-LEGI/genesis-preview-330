@@ -21,7 +21,7 @@ public final class PaperTest {
     private static final SecretKey PHONE = new SecretKeySpec(new byte[32], "AES"), OTHER = new SecretKeySpec(new byte[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, "AES");
 
     public static void main(String[] args) throws Exception {
-        rows(); damaged(); pages(); goesOn(); notes(); shown(); search(); names();
+        rows(); damaged(); pages(); goesOn(); notes(); shown(); search(); names(); files();
         System.out.println("PaperTest: " + passed + " checks passed");
     }
     private static File file() throws IOException { File f = File.createTempFile("paper", ".paper"); f.delete(); f.deleteOnExit(); return f; }
@@ -99,5 +99,11 @@ public final class PaperTest {
         String[][] all = {{"page", "Seite 3", "4 Seiten", "Page 3", "4 pages"}, {"slide", "Folie 3", "4 Folien", "Slide 3", "4 slides"}, {"sheet", "Tabelle 3", "4 Tabellen", "Sheet 3", "4 sheets"}, {"chapter", "Kapitel 3", "4 Kapitel", "Chapter 3", "4 chapters"}, {"part", "Abschnitt 3", "4 Abschnitte", "Section 3", "4 sections"}};
         for (String[] w : all) { PaperFile p = new PaperFile("x", about(4).put("unit", w[0])); Lang.set("de"); check(p.name(2).equals(w[1]) && p.size().equals(w[2]), w[1]); Lang.set("en"); check(p.name(2).equals(w[3]) && p.size().equals(w[4]), w[3]); }
         check(new PaperFile("x", about(1)).size().equals("1 page"), "one page"); PaperFile p = new PaperFile("x", about(2).put("unit", "sheet").put("names", new JSONArray("[\"Preise 2026\"]"))); check(p.name(0).equals("Preise 2026") && p.name(1).equals("Sheet 2"), "sheets have names of their own");
+    }
+    private static void files() {
+        for (String t : PaperFile.TYPES) check(PaperFile.readable(t, null), t); check(PaperFile.readable("Application/PDF; charset=binary", null) && PaperFile.readable("text/html;charset=utf-8", "x"), "large letters and what stands behind the type");
+        for (String n : "Rechnung.pdf Vertrag.DOCX brief.doc alt.rtf buch.epub seite.html seite.xhtml mail.eml preise.csv preise.xlsx folien.pptx folien.ppsx notiz.md notiz.txt text.odt tabelle.ods vortrag.odp archiv.mht".split(" ")) check(PaperFile.readable("application/octet-stream", n) && PaperFile.readable(null, n) && PaperFile.readable("", " " + n + " "), n);
+        for (String n : "update.gupdate modell.gguf bild.jpg lied.mp3 film.mp4 app.apk archiv.zip pdf Rechnung.pdf.zip .pdfx".split(" ")) check(!PaperFile.readable("application/octet-stream", n) && !PaperFile.readable(null, n), n);
+        check(!PaperFile.readable("image/png", "Seite.pdf") && !PaperFile.readable("audio/mpeg", "a.txt") && !PaperFile.readable("video/mp4", null) && !PaperFile.readable("application/zip", null) && !PaperFile.readable(null, null), "pictures, sounds and films have pages of their own");
     }
 }
