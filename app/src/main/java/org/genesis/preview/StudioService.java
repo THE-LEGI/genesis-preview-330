@@ -238,6 +238,8 @@ public final class StudioService extends Service {
         JSONObject extra = new JSONObject();
         try {
             if (unsharpened) extra.put("unsharpened", true);
+            // Update 78: what the owner had chosen, so "Same again" and "Change description" can offer all of it again.
+            extra.put("avoid", t.negative).put("format", t.width > 0 ? t.width + "x" + t.height : "").put("sharpen", t.upscale);
             extra.put("pack", p.id).put("mode", mode.id).put("style", style.id).put("seed", r.seed).put("width", pic.width).put("height", pic.height)
                 .put("steps", r.steps).put("hires", r.hiresWidth > 0).put("adult", recipe.adult).put("seconds", (System.currentTimeMillis() - j.startedAt) / 1000);
         } catch (org.json.JSONException ignored) {}
