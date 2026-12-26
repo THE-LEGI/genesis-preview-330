@@ -69,12 +69,6 @@ final class StoreWindows extends Windows {
 
     // ---- shared ----
 
-    /** So many bytes, the way Android's own storage page says it. */
-    static String size(long bytes) {
-        double v = bytes / 1000.0; String unit = " KB"; if (v >= 999.5) { v /= 1000; unit = " MB"; } if (v >= 999.5) { v /= 1000; unit = " GB"; }
-        if (v >= 9.95 || unit.equals(" KB")) return Math.max(bytes > 0 ? 1 : 0, Math.round(v)) + unit;
-        long tenth = Math.round(v * 10); return tenth / 10 + (tenth % 10 == 0 ? "" : Lang.t(".", ",") + tenth % 10) + unit;
-    }
     /** A moment the way people say it: today, 14:05. */
     static String ago(long t) {
         SimpleDateFormat day = new SimpleDateFormat("yyyyMMdd", Locale.ROOT); String then = day.format(new Date(t * 1000)), clock = new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(t * 1000)); long now = System.currentTimeMillis();
@@ -135,7 +129,7 @@ final class StoreWindows extends Windows {
 
         final TextView there = s.add(Cards.group(a, LOOK, Lang.t("On the memory card", "Auf der Speicherkarte"))); s.rows.when(there, () -> copy(s, 0) != null);
         for (int i = 0; i < 3; i++) {
-            final int at = i; Cards.Row r = s.rows.tap(R.drawable.ic_floppy_disk, "", () -> { JSONObject c = copy(s, at); return c == null ? "" : size(c.optLong("bytes")) + " · " + kind(c); }, () -> { final JSONObject c = copy(s, at); if (c != null) h.from(s.dialog, () -> one(c, s.now.optString("folder"), false)); });
+            final int at = i; Cards.Row r = s.rows.tap(R.drawable.ic_floppy_disk, "", () -> { JSONObject c = copy(s, at); return c == null ? "" : Lang.size(c.optLong("bytes")) + " · " + kind(c); }, () -> { final JSONObject c = copy(s, at); if (c != null) h.from(s.dialog, () -> one(c, s.now.optString("folder"), false)); });
             s.rows.name(r, () -> { JSONObject c = copy(s, at); return c == null ? "" : GenPage.capital(ago(c.optLong("created"))); }); s.add(s.rows.when(r, () -> copy(s, at) != null));
         }
         s.add(s.rows.when(s.rows.tap(R.drawable.ic_list, Lang.t("All copies", "Alle Kopien"), () -> copies(list(s.now, "copies").length()), () -> h.from(s.dialog, this::fromCard)), () -> list(s.now, "copies").length() > 3));
@@ -189,7 +183,7 @@ final class StoreWindows extends Windows {
                 try (InputStream in = a.getContentResolver().openInputStream(to)) { if (!written.matches(StoragePolicy.transfer(in, null, written.size, () -> false, () -> true))) throw new IOException(); }
                 return data("bytes", written.size);
             } catch (IOException | RuntimeException e) { return data("error", Lang.t("The copy did not arrive whole there. Delete the file and try another place.", "Die Kopie kam dort nicht vollständig an. Lösche die Datei und nimm einen anderen Ort.")); } finally { clear(out); }
-        }, r -> { saving = false; if (r != null) { saved = Lang.t("Saved and read back: ", "Gesichert und zurückgelesen: ") + size(r.optLong("bytes")); h.tell(saved); } Rows.all(); again(); });
+        }, r -> { saving = false; if (r != null) { saved = Lang.t("Saved and read back: ", "Gesichert und zurückgelesen: ") + Lang.size(r.optLong("bytes")); h.tell(saved); } Rows.all(); again(); });
     }
 
     /** The owner has picked a file. It is brought into the app only for this moment, because her core reads no foreign places. */
@@ -209,7 +203,7 @@ final class StoreWindows extends Windows {
     void fromCard() {
         final ListWindow[] w = new ListWindow[1]; final String folder = folder(a);
         w[0] = ListWindow.open(a, h.window().setNegativeButton(h.empty() ? close() : back(), null), Lang.t("Copies on the memory card", "Kopien auf der Speicherkarte"), Lang.t("There is no copy on the card.", "Auf der Karte liegt keine Kopie."), (item, row) -> h.from(w[0].dialog, () -> one((JSONObject) item.about, folder, false)), window -> h.beside(() -> folder.isEmpty() ? data() : h.core("copies", data("folder", folder)), r -> {
-            List<ListWindow.Item> out = new ArrayList<>(); JSONArray all = list(r, "copies"); for (int i = 0; i < all.length(); i++) { JSONObject c = all.optJSONObject(i); out.add(new ListWindow.Item(R.drawable.ic_floppy_disk, GenPage.capital(ago(c.optLong("created"))), size(c.optLong("bytes")) + " · " + kind(c), false, c)); } window.show(out);
+            List<ListWindow.Item> out = new ArrayList<>(); JSONArray all = list(r, "copies"); for (int i = 0; i < all.length(); i++) { JSONObject c = all.optJSONObject(i); out.add(new ListWindow.Item(R.drawable.ic_floppy_disk, GenPage.capital(ago(c.optLong("created"))), Lang.size(c.optLong("bytes")) + " · " + kind(c), false, c)); } window.show(out);
         }));
     }
 
@@ -218,7 +212,7 @@ final class StoreWindows extends Windows {
         final AlertDialog[] d = new AlertDialog[1]; final boolean portable = c.optBoolean("portable"), usable = portable || c.optBoolean("here"), fresh = h.empty(); final String name = c.optString("name"), by = c.optString("app"); final boolean[] works = {false};
         LinearLayout box = new LinearLayout(a) { @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); if (brought && !works[0]) h.beside(() -> { clear(new File(folder)); return data(); }, null); } };
         box.setOrientation(LinearLayout.VERTICAL); box.setPadding(px(22), px(4), px(22), px(8));
-        box.addView(text(size(c.optLong("bytes")) + (by.isEmpty() ? "" : Lang.t(" · made by Gen", " · gemacht von Gen") + by.replaceAll("\\..*", "")), Cards.DETAIL, LOOK.soft));
+        box.addView(text(Lang.size(c.optLong("bytes")) + (by.isEmpty() ? "" : Lang.t(" · made by Gen", " · gemacht von Gen") + by.replaceAll("\\..*", "")), Cards.DETAIL, LOOK.soft));
         box.addView(text(portable ? Lang.t("It opens with the passphrase that you had when I made it.", "Sie geht mit der Passphrase auf, die du damals hattest.") : usable ? Lang.t("It opens only on this phone.", "Sie geht nur auf diesem Handy auf.") : Lang.t("It was made on another phone or in an earlier installation. Only there it can be opened.", "Sie entstand auf einem anderen Handy oder in einer früheren Installation. Nur dort geht sie auf."), Cards.READ, LOOK.text));
         final EditText pass = portable ? secret(Lang.t("Passphrase of this copy", "Passphrase dieser Kopie")) : null; if (pass != null) box.addView(pass, below(px(8)));
         final TextView found = text("", Cards.DETAIL, LOOK.soft); found.setVisibility(View.GONE); box.addView(found);
@@ -254,7 +248,7 @@ final class StoreWindows extends Windows {
         final ListWindow[] w = new ListWindow[1];
         w[0] = ListWindow.open(a, h.window().setNegativeButton(Lang.t("Close", "Schließen"), null), Lang.t("From before updates", "Von vor den Updates"), Lang.t("None yet. I make a copy before every update and at the first start of a new version.", "Noch keine. Ich mache vor jedem Update und beim ersten Start einer neuen Version eine Kopie."), (item, row) -> h.from(w[0].dialog, () -> update((JSONObject) item.about)), window -> h.beside(() -> h.core("pre_update_list", data()), r -> {
             List<ListWindow.Item> out = new ArrayList<>(); JSONArray all = list(r, "snapshots");
-            for (int i = 0; i < all.length(); i++) { JSONObject x = all.optJSONObject(i); out.add(new ListWindow.Item(R.drawable.ic_floppy_disk, GenPage.capital(ago(x.optLong("created"))), reason(x) + " · " + size(x.optLong("bytes")), false, x)); } window.show(out);
+            for (int i = 0; i < all.length(); i++) { JSONObject x = all.optJSONObject(i); out.add(new ListWindow.Item(R.drawable.ic_floppy_disk, GenPage.capital(ago(x.optLong("created"))), reason(x) + " · " + Lang.size(x.optLong("bytes")), false, x)); } window.show(out);
         }));
     }
     private static String reason(JSONObject x) {
@@ -262,7 +256,7 @@ final class StoreWindows extends Windows {
         return why.equals("update") ? Lang.t("Before the update to Gen", "Vor dem Update auf Gen") + to : why.equals("migration") ? Lang.t("First start of Gen", "Erster Start von Gen") + to : Lang.t("Before another copy came back", "Bevor eine andere Kopie zurückkam");
     }
     private void update(final JSONObject x) {
-        final AlertDialog[] d = new AlertDialog[1]; final boolean locked = h.locked(); LinearLayout box = column(); box.addView(text(reason(x) + " · " + size(x.optLong("bytes")), Cards.DETAIL, LOOK.soft));
+        final AlertDialog[] d = new AlertDialog[1]; final boolean locked = h.locked(); LinearLayout box = column(); box.addView(text(reason(x) + " · " + Lang.size(x.optLong("bytes")), Cards.DETAIL, LOOK.soft));
         box.addView(text(Lang.t("If you bring it back, it takes the place of what I know today. That is not lost: I make a copy of it first.", "Wenn du sie zurückholst, ersetzt sie, was ich heute weiß. Das geht nicht verloren: Ich mache zuerst eine Kopie davon."), Cards.READ, LOOK.text));
         final EditText pass = locked ? secret(Lang.t("Passphrase of that time", "Passphrase von damals")) : null; if (pass != null) box.addView(pass, below(px(8)));
         final HoldButton[] b = new HoldButton[1];
@@ -278,7 +272,7 @@ final class StoreWindows extends Windows {
     private void before() {
         final ListWindow[] w = new ListWindow[1];
         w[0] = ListWindow.open(a, h.window().setNegativeButton(back(), null), Lang.t("My memory from before", "Mein Gedächtnis von vorher"), Lang.t("There is nothing from before.", "Es gibt nichts von vorher."), (item, row) -> h.from(w[0].dialog, () -> earlier(w[0], (JSONObject) item.about)), window -> h.beside(() -> h.core("copies", data()), r -> {
-            List<ListWindow.Item> out = new ArrayList<>(); JSONArray all = list(r, "replaced"); for (int i = 0; i < all.length(); i++) { JSONObject x = all.optJSONObject(i); out.add(new ListWindow.Item(R.drawable.ic_brain, Lang.t("Until ", "Bis ") + ago(x.optLong("since")), size(x.optLong("bytes")), false, x)); } window.show(out);
+            List<ListWindow.Item> out = new ArrayList<>(); JSONArray all = list(r, "replaced"); for (int i = 0; i < all.length(); i++) { JSONObject x = all.optJSONObject(i); out.add(new ListWindow.Item(R.drawable.ic_brain, Lang.t("Until ", "Bis ") + ago(x.optLong("since")), Lang.size(x.optLong("bytes")), false, x)); } window.show(out);
         }));
     }
     private void earlier(final ListWindow from, final JSONObject x) {
@@ -343,7 +337,7 @@ final class StoreWindows extends Windows {
         s.add(s.rows.when(s.rows.flip(R.drawable.ic_sd_card, Lang.t("Keep my files on the card", "Meine Dateien auf der Karte lagern"), () -> Lang.t("Models, languages, pictures, videos, documents and programs", "Modelle, Sprachen, Bilder, Videos, Dokumente und Programme"), () -> moving ? target : StorageHome.wanted(a), on -> { if (!moving) h.move(on); }), card));
         s.add(move); LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) move.getLayoutParams(); p.setMargins(px(16), px(12), px(16), px(4));
         s.rows.also(() -> {
-            long rest = s.now.optLong("rest"); boolean left = card.is() && StorageHome.wanted(a) && rest > 1_000_000; if (!moving && !move.running() && left) { String words = Lang.t("Move ", "") + size(rest) + Lang.t(" to the card", " auf die Karte verschieben"); if (!words.contentEquals(move.getText())) move.reset(words, v -> { if (!moving) h.move(true); }); }
+            long rest = s.now.optLong("rest"); boolean left = card.is() && StorageHome.wanted(a) && rest > 1_000_000; if (!moving && !move.running() && left) { String words = Lang.t("Move ", "") + Lang.size(rest) + Lang.t(" to the card", " auf die Karte verschieben"); if (!words.contentEquals(move.getText())) move.reset(words, v -> { if (!moving) h.move(true); }); }
             int want = moving || shown[0] || move.running() || left ? View.VISIBLE : View.GONE; if (move.getVisibility() != want) move.setVisibility(want);
         });
         shows.run();
@@ -351,7 +345,7 @@ final class StoreWindows extends Windows {
         s.group(Lang.t("What lies where", "Was wo liegt"));
         for (int i = 0; i < PLACES.length; i++) {
             final int at = i; final Rows.Is any = () -> bytes(s, "on", at) + bytes(s, "here", at) > 0;
-            s.add(s.rows.when(s.rows.tell(SIGNS[i], place(i), () -> { long on = bytes(s, "on", at), here = bytes(s, "here", at); String card1 = Lang.t(" on the card", " auf der Karte"), phone = Lang.t(" on the phone", " auf dem Handy"); return on > 0 && here > 0 ? size(on) + card1 + ", " + size(here) + phone : on > 0 ? size(on) + card1 : size(here) + phone; }), any));
+            s.add(s.rows.when(s.rows.tell(SIGNS[i], place(i), () -> { long on = bytes(s, "on", at), here = bytes(s, "here", at); String card1 = Lang.t(" on the card", " auf der Karte"), phone = Lang.t(" on the phone", " auf dem Handy"); return on > 0 && here > 0 ? Lang.size(on) + card1 + ", " + Lang.size(here) + phone : on > 0 ? Lang.size(on) + card1 : Lang.size(here) + phone; }), any));
         }
         s.says(Cards.LABEL, LOOK.soft, () -> Lang.t("My memory and my language model stay on the phone: a card can fail or be taken out, and the model loads faster from the phone. Every day I put a copy of my memory on the card.\n\nIf you take the card out, I go on with what is on the phone. If you uninstall Gen, Android also deletes my folder on the card.", "Mein Gedächtnis und mein Sprachmodell bleiben auf dem Handy: Eine Karte kann kaputtgehen oder fehlen, und vom Handy lädt das Modell schneller. Jeden Tag lege ich eine Kopie meines Gedächtnisses auf die Karte.\n\nNimmst du die Karte heraus, mache ich mit dem weiter, was auf dem Handy ist. Deinstallierst du Gen, löscht Android auch meinen Ordner auf der Karte."));
         s.open(h.window().setTitle(Lang.t("Memory card", "Speicherkarte")).setNegativeButton(close(), null));
@@ -368,8 +362,8 @@ final class StoreWindows extends Windows {
             words = Cards.text(c, "", Cards.LABEL, LOOK.soft); addView(words);
         }
         void show(long mine, long free, long total) {
-            if (total <= 0) return; long other = Math.max(0, total - free - mine); big.setText(size(free) + Lang.t(" of ", " von ") + size(total) + Lang.t(" free", " frei")); bar.show(mine / (float) total, other / (float) total);
-            SpannableStringBuilder s = new SpannableStringBuilder(); dot(s, LOOK.accent); s.append("Gen ").append(size(mine)).append("     "); dot(s, Bar.OTHER); s.append(Lang.t("Other things ", "Anderes ")).append(size(other)); words.setText(s); setContentDescription(big.getText() + ". " + words.getText().toString().replace("●", ""));
+            if (total <= 0) return; long other = Math.max(0, total - free - mine); big.setText(Lang.size(free) + Lang.t(" of ", " von ") + Lang.size(total) + Lang.t(" free", " frei")); bar.show(mine / (float) total, other / (float) total);
+            SpannableStringBuilder s = new SpannableStringBuilder(); dot(s, LOOK.accent); s.append("Gen ").append(Lang.size(mine)).append("     "); dot(s, Bar.OTHER); s.append(Lang.t("Other things ", "Anderes ")).append(Lang.size(other)); words.setText(s); setContentDescription(big.getText() + ". " + words.getText().toString().replace("●", ""));
         }
         private static void dot(SpannableStringBuilder s, int color) { int at = s.length(); s.append("● "); s.setSpan(new ForegroundColorSpan(color), at, at + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); }
     }

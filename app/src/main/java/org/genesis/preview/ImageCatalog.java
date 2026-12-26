@@ -52,7 +52,7 @@ final class ImageCatalog {
         boolean hearing() { return family.equals("hearing"); }
         /** Whether the pack answers well in German (the small one does not). */
         boolean german() { return !id.equals("eyes-quick"); }
-        String sizeText() { return hearing() ? Math.round(totalBytes() / 1048576.0) + " MB" : String.format(java.util.Locale.ROOT, "%.1f GB", totalBytes() / 1073741824.0); }
+        String sizeText() { return Lang.size(totalBytes()); }
     }
 
     private static final String RV = "SG161222/Realistic_Vision_V6.0_B1_noVAE", RV_REV = "9a857a696b9aabbf509073e0aa55ec8200b6ef7d";
@@ -114,8 +114,8 @@ final class ImageCatalog {
         // downloaded, hash-checked and run with the GENESIS 35 engine on a computer (German and English text read correctly
         // by the first one). Speed on a phone was not measured.
         new Pack("eyes-sharp", "Eyes: Qwen3-VL 2B", "vision", 6000, "Apache-2.0",
-            "Lets GENESIS understand pictures: describes them and reads text in them, in German and English. About 1–3 minutes per picture.",
-            "Damit versteht GENESIS Bilder: beschreibt sie und liest Text darin, auf Deutsch und Englisch. Etwa 1–3 Minuten pro Bild.",
+            "I describe a picture and read the text in it, in English and German. About 1–3 minutes per picture.",
+            "Ich beschreibe ein Bild und lese den Text darin, auf Deutsch und Englisch. Etwa 1–3 Minuten pro Bild.",
             List.of(
                 new FileSpec(VISION, "Qwen/Qwen3-VL-2B-Instruct-GGUF", "52d6c8ffea26cc873ac5ad116f8631268d7eb503", "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
                     1107409952L, "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae", "eyes-qwen3vl-2b.gguf"),
@@ -134,8 +134,8 @@ final class ImageCatalog {
         // Speech (Update 78). Sizes and checksums were checked on the downloaded files. Measured on the build computer with 120 German and 120 English
         // recordings of FLEURS: 4.1 and 5.1 of 100 words differ from the written text. Speed on a phone was not measured.
         new Pack("ears", "Ears: Cohere Transcribe 2 Nano", "hearing", 4000, "Apache-2.0 · MIT",
-            "Lets GENESIS understand speech: in sounds and videos and from the microphone, in German, English and twelve more languages. Works without internet.",
-            "Damit versteht GENESIS Sprache: in Tönen und Videos und vom Mikrofon, auf Deutsch, Englisch und in zwölf weiteren Sprachen. Funktioniert ohne Internet.",
+            "I understand speech in sounds and videos and from the microphone, in English, German and twelve more languages.",
+            "Ich verstehe Sprache in Tönen und Videos und vom Mikrofon, auf Deutsch, Englisch und in zwölf weiteren Sprachen.",
             List.of(
                 new FileSpec(LISTENER, "ggml-org/cohere-transcribe-2.0-nano-GGUF", "b136349f147af4160b079e667e00601eda37a4a8", "mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf",
                     383457888L, "8d63b09ac86cea21f190e35a3e7dabd0a1357499590fa9c7984c6e72c51ef90c", "ears-transcribe2-nano-listener.gguf"),

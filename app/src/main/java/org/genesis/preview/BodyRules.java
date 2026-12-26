@@ -49,7 +49,7 @@ final class BodyRules {
         return hours < 1 ? -1 : drop / hours;
     }
 
-    static String one(double v) { return String.valueOf(Math.round(v * 10) / 10.0); }
+    static String one(double v) { String s = String.valueOf(Math.round(v * 10) / 10.0); return Lang.german() ? s.replace('.', ',') : s; }
     static String size(long bytes) {
         if (bytes < 0) return "?";
         double gb = bytes / 1073741824.0; if (gb >= 1) return one(gb) + " GB";
@@ -106,18 +106,18 @@ final class BodyRules {
         // Storage
         long phoneFree = last.optLong("phone_free", -1), phoneTotal = last.optLong("phone_total", 0);
         if (phoneFree >= 0 && phoneTotal > 0) {
-            String line = Lang.t("Phone storage free: ", "Handyspeicher frei: ") + size(phoneFree) + Lang.t(" of ", " von ") + size(phoneTotal);
+            String line = Lang.t("Phone storage free: ", "Handyspeicher frei: ") + Lang.size(phoneFree) + Lang.t(" of ", " von ") + Lang.size(phoneTotal);
             if (phoneFree * 20 < phoneTotal || phoneFree < 1500L * 1048576) out.add(new Finding(SERIOUS, "storage", line + Lang.t(". Nearly full. A full phone gets slow and apps fail.", ". Fast voll. Ein volles Handy wird langsam und Apps versagen.")));
             else if (phoneFree * 10 < phoneTotal) out.add(new Finding(WARN, "storage", line + Lang.t(". Getting full.", ". Wird voll.")));
             else out.add(new Finding(INFO, "storage", line + "."));
             long before = -1;
             for (int i = 0; i < samples.length(); i++) { JSONObject s = samples.optJSONObject(i); if (s != null && s.optLong("t") >= now - DAY && s.optLong("phone_free", -1) >= 0) { before = s.optLong("phone_free"); break; } }
-            if (before - phoneFree > 2L * 1073741824) out.add(new Finding(WARN, "storage_fast", Lang.t("The phone storage lost ", "Der Handyspeicher hat in einem Tag ") + size(before - phoneFree) + Lang.t(" in one day. Something writes a lot.", " verloren. Etwas schreibt viel.")));
+            if (before - phoneFree > 2L * 1073741824) out.add(new Finding(WARN, "storage_fast", Lang.t("The phone storage lost ", "Der Handyspeicher hat in einem Tag ") + Lang.size(before - phoneFree) + Lang.t(" in one day. Something writes a lot.", " verloren. Etwas schreibt viel.")));
         }
         long cardTotal = last.optLong("card_total", 0), cardFree = last.optLong("card_free", -1);
         boolean cardSeen = false; for (int i = 0; i < samples.length(); i++) { JSONObject s = samples.optJSONObject(i); if (s != null && s.optLong("card_total", 0) > 0) { cardSeen = true; break; } }
         if (cardTotal > 0) {
-            String line = Lang.t("Memory card free: ", "Speicherkarte frei: ") + size(cardFree) + Lang.t(" of ", " von ") + size(cardTotal);
+            String line = Lang.t("Memory card free: ", "Speicherkarte frei: ") + Lang.size(cardFree) + Lang.t(" of ", " von ") + Lang.size(cardTotal);
             out.add(new Finding(cardFree * 20 < cardTotal ? WARN : INFO, "card", line + (cardFree * 20 < cardTotal ? Lang.t(". Nearly full.", ". Fast voll.") : ".")));
         } else if (cardSeen) out.add(new Finding(WARN, "card", Lang.t("The memory card is missing. It was there before. My big files and creations are on it.", "Die Speicherkarte fehlt. Vorher war sie da. Meine großen Dateien und Werke liegen darauf.")));
 
@@ -184,7 +184,7 @@ final class BodyRules {
         if (leastRam != Long.MAX_VALUE) out.add("• " + Lang.t("Least free working memory: ", "Wenigster freier Arbeitsspeicher: ") + size(leastRam) + Lang.t("; nearly full in ", "; fast voll in ") + low + Lang.t(" of ", " von ") + count + Lang.t(" measurements.", " Messwerten."));
         if (storageFirst >= 0 && storageLast >= 0) {
             long change = storageLast - storageFirst;
-            out.add("• " + Lang.t("Phone storage: ", "Handyspeicher: ") + size(storageLast) + Lang.t(" free, ", " frei, ") + (Math.abs(change) < 200L * 1048576 ? Lang.t("about the same as at the start", "etwa wie am Anfang") : (change < 0 ? Lang.t("less by ", "weniger um ") : Lang.t("more by ", "mehr um ")) + size(Math.abs(change))) + ".");
+            out.add("• " + Lang.t("Phone storage: ", "Handyspeicher: ") + Lang.size(storageLast) + Lang.t(" free, ", " frei, ") + (Math.abs(change) < 200L * 1048576 ? Lang.t("about the same as at the start", "etwa wie am Anfang") : (change < 0 ? Lang.t("less by ", "weniger um ") : Lang.t("more by ", "mehr um ")) + Lang.size(Math.abs(change))) + ".");
         }
         int lowMemory = 0, crashes = 0, frozen = 0;
         if (exits != null) for (int i = 0; i < exits.length(); i++) { JSONObject e = exits.optJSONObject(i); if (e == null || e.optLong("t") < now - KEEP) continue; String k = e.optString("kind"); if ("low_memory".equals(k)) lowMemory++; else if ("crash".equals(k)) crashes++; else if ("frozen".equals(k)) frozen++; }

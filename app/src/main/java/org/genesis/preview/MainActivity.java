@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
     /** Update 47: the passphrase was typed correctly once since unlocking, so action dialogs stop asking until she is locked. */
     private volatile boolean actionSessionOk;
     /** Update 78: everything she does on her own beside the open window goes through GenSide, the same loop as behind other apps. Only with the owner's switch. */
-    private volatile boolean selfStudy;private boolean leftOver;private GenSide side;private GenWindows windows;private MemoryWindows memories;private LifeWindows life;private StoreWindows store;private GenPage genPage;private android.widget.ScrollView genScroll;
+    private volatile boolean selfStudy;private boolean leftOver;private GenSide side;private GenWindows windows;private MemoryWindows memories;private LifeWindows life;private StoreWindows store;private PluginWindows plug;private GenPage genPage;private android.widget.ScrollView genScroll;
     /** Update 73: the visible notice is up, so she may go on while Gen is in the background (still in the list of open apps). */
     private boolean studyStandby;
     /** Update 73: an unsent text in the chat box does not hold her back. She only waits while the owner is typing right now (last key under a minute ago, Gen on screen), so the keyboard is not taken away mid-word. */
@@ -716,7 +716,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,i)-> { root.setPadding(dp(18), i.getSystemWindowInsetTop()+dp(12), dp(18), i.getSystemWindowInsetBottom()+dp(10)); return i; });
         root.requestApplyInsets();
         status.setOnClickListener(v->{if(!hostReady&&!busy)initialize();});
-        side=new GenSide(this,sideHost());final StoreWindows.Host place=windowsHost();windows=new GenWindows(place);memories=new MemoryWindows(place);life=new LifeWindows(place,memories);store=new StoreWindows(place);
+        side=new GenSide(this,sideHost());final PluginWindows.Host place=windowsHost();windows=new GenWindows(place);memories=new MemoryWindows(place);life=new LifeWindows(place,memories);store=new StoreWindows(place);plug=new PluginWindows(place);
         initialize();
         try{UpdateJob.ensureScheduled(this);PendingBuildJob.ensure(this);AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}
     }
@@ -785,7 +785,7 @@ public class MainActivity extends Activity {
         long left=StorageHome.leftOnPhone(this);
         if(left==0){if(!StorageHome.wanted(this))StorageHome.want(this,true);return;}
         if(runningCreation()!=null){cardChecked=false;return;}
-        if(card.getUsableSpace()<left+(512L<<20)){status.setVisibility(View.VISIBLE);status.setTextColor(problemColor());status.setText(Lang.t("The memory card has too little free space for my big files ("+ImageModels.gb(left)+"). They stay on the phone for now.","Die Speicherkarte hat zu wenig freien Platz für meine großen Dateien ("+ImageModels.gb(left)+"). Sie bleiben vorerst auf dem Handy."));return;}
+        if(card.getUsableSpace()<left+(512L<<20)){status.setVisibility(View.VISIBLE);status.setTextColor(problemColor());status.setText(Lang.t("The memory card has too little free space for my big files ("+Lang.size(left)+"). They stay on the phone for now.","Die Speicherkarte hat zu wenig freien Platz für meine großen Dateien ("+Lang.size(left)+"). Sie bleiben vorerst auf dem Handy."));return;}
         moveStorage(true);
     }
     private void initialize(){
@@ -1533,9 +1533,15 @@ public class MainActivity extends Activity {
                 }
             }else r=voiceAutomatic?ask(text,requestGeneration,true,spokenLanguage):ask(text,requestGeneration);
             if(r.has("error")||r.has("research_action"))return r;
-            if(r.optBoolean("needs_model"))return new JSONObject().put("error",r.optString("answer"));
+            if(r.optBoolean("needs_model"))return new JSONObject().put("no_mind",true);
             return saveChatResult(text,r);
-        },r->{clearLive();if(r.has("research_action")){if(body.getChildCount()==0)showWelcome();confirmChatResearch(text,r);return;}finishChat(text,r);});stop.setVisibility(View.VISIBLE);
+        },r->{clearLive();if(r.optBoolean("no_mind")){withoutMind(text);return;}if(r.has("research_action")){if(body.getChildCount()==0)showWelcome();confirmChatResearch(text,r);return;}finishChat(text,r);});stop.setVisibility(View.VISIBLE);
+    }
+    /** Update 78: nobody here can answer this yet. The message goes back into its field, and the window with the language models opens and says why. */
+    private void withoutMind(String text){
+        clearLive();giveBack(text);if(voiceTurns.active())stopSpeech();if(!unlocked)return;if(body.getChildCount()==0)showWelcome();
+        plug.brain(Loads.now(Loads.Kind.BRAIN)!=null?Lang.t("My language model is still on its way. I can answer when it is here. Your message waits in its field.","Mein Sprachmodell ist noch unterwegs. Ich kann antworten, wenn es da ist. Deine Nachricht wartet in ihrem Feld.")
+            :Lang.t("To answer this I need a language model. Load one here once. Your message waits in its field.","Um darauf zu antworten, brauche ich ein Sprachmodell. Lade hier einmal eines. Deine Nachricht wartet in ihrem Feld."));
     }
     private boolean repositoryChat(String text){
         final String lower=text.toLowerCase(java.util.Locale.ROOT);
@@ -1563,7 +1569,7 @@ public class MainActivity extends Activity {
             IMPORT_CANCELLED.set(false);if(NativeChat.AVAILABLE)NativeChat.resetCancel();
             final int requestGeneration=generation;
             creatorLocalRunning=CreatorService.attachLocal(creatorLocalCancel);
-            submit(()->{JSONObject r=ask(text,requestGeneration,false,"en",true);if(r.optBoolean("needs_model"))return new JSONObject().put("error",r.optString("answer"));return saveChatResult(text,r);},r->finishChat(text,r));stop.setVisibility(View.VISIBLE);return true;
+            submit(()->{JSONObject r=ask(text,requestGeneration,false,"en",true);if(r.optBoolean("needs_model"))return new JSONObject().put("no_mind",true);return saveChatResult(text,r);},r->{if(r.optBoolean("no_mind"))withoutMind(text);else finishChat(text,r);});stop.setVisibility(View.VISIBLE);return true;
         }
         // Explicit offline tools must not reach externally selected chat routes.
         if(LocalMemoryRoute.offline(text)){
@@ -1686,7 +1692,7 @@ public class MainActivity extends Activity {
                 }
                 refusedRead[0]=read&&!advanced&&!result.has("error")&&result.optInt("evidence")==0;
                 if(read&&!advanced&&!result.has("error")){lastReadPage=topic;lastPage=topic;gallery=java.util.Collections.emptyList();clips=java.util.Collections.emptyList();clipsLatest=false;}
-                if(read&&!advanced&&!result.has("error")&&!IMPORT_CANCELLED.get()&&Eyes.ready(getApplicationContext())&&StudioService.JOBS.running()==null)lookAtPagePictures(topic,result);
+                if(read&&!advanced&&!result.has("error")&&!IMPORT_CANCELLED.get()&&Eyes.ready(getApplicationContext())&&StudioService.JOBS.making()==null)lookAtPagePictures(topic,result);
                 result.remove("synthesis_prompt");
                 JSONObject saved=saveChatResult(text,result);
                 if(!saved.has("error"))android.util.Log.i("GENESIS_RESEARCH","completed evidence="+result.optInt("evidence")+" failures="+result.optInt("failures")+" synthesis="+synthesis);
@@ -1900,6 +1906,7 @@ public class MainActivity extends Activity {
             case Places.DISCORD:if(!stillWorking())discordMenu();break;
             case Places.LEARN:if(!stillWorking())screenLearnMenu();break;
             case Places.MUSIC:hideKeyboard();MusicScreen.open(this);break;
+            case Places.PLUGINS:showTab(SETTINGS);plugins();break;
             default:showTab(0);
         }
         return true;
@@ -2165,27 +2172,6 @@ public class MainActivity extends Activity {
 
     private android.content.SharedPreferences modelPrefs(){return getSharedPreferences("genesis_models",MODE_PRIVATE);}
     private long totalRamMb(){ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(m);return m.totalMem/1048576;}
-    private void modelMenu(JSONObject info){
-        String current=info.optBoolean("installed")?info.optString("name","?")+" · "+(info.optLong("size_bytes")/1048576)+" MiB":Lang.t("no model installed","kein Modell installiert");
-        boolean embed=ModelStore.slot(modelDir(),ModelStore.EMBED).isFile();
-        String bench=modelPrefs().getString("benchmark","");
-        String[] items={Lang.t("Download a recommended model","Empfohlenes Modell herunterladen"),Lang.t("Import a model file","Modelldatei importieren"),
-            Lang.t("Memory model (search by meaning) · ","Gedächtnis-Modell (Suche nach Bedeutung) · ")+(embed?Lang.t("installed","installiert"):Lang.t("not installed","nicht installiert")),
-            Lang.t("Speed test","Geschwindigkeitstest")+(bench.isEmpty()?"":" · "+bench),Lang.t("Details & remove","Details & entfernen")};
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Local model: ","Lokales Modell: ")+current).setItems(items,(d,i)->{
-            if(i==0)catalogMenu(ModelStore.CHAT);else if(i==1)chooseModel();else if(i==2)embedMenu();
-            else if(i==3)submit(this::benchmark,r->{String line=r.optString("summary");modelPrefs().edit().putString("benchmark",r.optString("short")).apply();new PrivateDialogBuilder(this).setTitle(Lang.t("Speed test","Geschwindigkeitstest")).setMessage(line).setPositiveButton("OK",null).show();});
-            else modelDetails(info);
-        }).setNegativeButton(Lang.t("Close","Schließen"),null).show();
-    }
-    private void modelDetails(JSONObject info){
-        if(info.optBoolean("installed")){
-            String details=info.optString("name")+"\n"+info.optString("architecture")+" · "+info.optString("quantization")+"\n"+(info.optLong("size_bytes")/1048576)+" MiB\n"+(NativeChat.AVAILABLE?"Engine library loaded; inference not yet verified.":"Native engine unavailable.");
-            new PrivateDialogBuilder(this).setTitle("Local model").setMessage(details).setNegativeButton("Close",null).setNeutralButton("Replace model",(d,w)->chooseModel()).setPositiveButton("Remove copy",(d,w)->new PrivateDialogBuilder(this).setMessage("Remove only the model copied into this preview? Original files are unchanged.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(a,b)->submit(()->{JSONObject auth=call("model_info",new JSONObject());if(auth.has("error"))return auth;if(NativeChat.AVAILABLE)NativeChat.release();if(!ModelStore.remove(modelDir()))return new JSONObject().put("error","Could not remove model copy.");return call("status",new JSONObject());},this::render)).show()).show();
-        }else{
-            new PrivateDialogBuilder(this).setTitle("Import local model").setMessage("Choose a trusted Qwen2 or Qwen3 instruction GGUF, up to 3 GiB. Model files are not included. The original is never moved.").setNegativeButton("Cancel",null).setPositiveButton("Choose file",(d,w)->chooseModel()).show();
-        }
-    }
     /** Update 56: once, when a larger language model than the installed one fits this phone, she says so. Nothing is downloaded without the owner's tap. */
     private void brainHint(){
         final android.content.SharedPreferences p=getSharedPreferences("genesis_brain",MODE_PRIVATE);
@@ -2198,57 +2184,18 @@ public class MainActivity extends Activity {
             if(have.length()>=best.size*9/10)return;
             root.postDelayed(()->{if(!unlocked||closed||isFinishing()||busy)return;
                 new PrivateDialogBuilder(this).setTitle(Lang.t("A bigger brain fits this phone","Ein größeres Gehirn passt auf dieses Handy"))
-                    .setMessage(Lang.t("My language model is smaller than what this phone can run. The largest one that fits is ","Mein Sprachmodell ist kleiner, als dieses Handy schafft. Das größte passende ist ")+best.label+" ("+best.sizeText()+")"+Lang.t(". With it my answers get better"+(best.thinking?" and I think harder questions through step by step":"")+"; I answer more slowly. It replaces the current model. You find it later in Settings, in the model menu.",". Damit werden meine Antworten besser"+(best.thinking?" und ich denke schwere Fragen Schritt für Schritt durch":"")+"; ich antworte langsamer. Es ersetzt das jetzige Modell. Später findest du es in den Einstellungen im Modell-Menü."))
-                    .setNegativeButton(Lang.t("Not now","Nicht jetzt"),null).setPositiveButton(Lang.t("Show the download","Download zeigen"),(d,w)->confirmDownload(best)).show();},1800);
+                    .setMessage(Lang.t("My language model is smaller than what this phone can run. The largest one that fits is ","Mein Sprachmodell ist kleiner, als dieses Handy schafft. Das größte passende ist ")+best.label+" ("+best.sizeText()+")"+Lang.t(". With it my answers get better"+(best.thinking?" and I think harder questions through step by step":"")+". I answer more slowly then. It takes the place of the model I use now. Later you find it under Settings → Plugins → Language model.",". Damit werden meine Antworten besser"+(best.thinking?" und ich denke schwere Fragen Schritt für Schritt durch":"")+". Dafür antworte ich langsamer. Es ersetzt das Modell, das ich jetzt nutze. Später findest du es unter Einstellungen → Plugins → Sprachmodell."))
+                    .setNegativeButton(Lang.t("Not now","Nicht jetzt"),null).setPositiveButton(Lang.t("Show it","Zeigen"),(d,w)->plug.brain("")).show();},1800);
         }catch(RuntimeException ignored){}
     }
-    private void catalogMenu(String slot){
-        java.util.List<ModelCatalog.Entry> list=ModelCatalog.forSlot(ModelCatalog.ENTRIES,slot);
-        if(list.isEmpty()){new PrivateDialogBuilder(this).setTitle(Lang.t("No verified downloads","Keine geprüften Downloads")).setMessage(Lang.t("This version has no verified download for this model type. You can import a GGUF file instead.","Diese Version enthält keinen geprüften Download für diesen Modelltyp. Du kannst stattdessen eine GGUF-Datei importieren.")).setPositiveButton("OK",null).show();return;}
-        long ram=totalRamMb();ModelCatalog.Entry best=ModelCatalog.recommended(ModelCatalog.ENTRIES,slot,ram);
-        String[] names=new String[list.size()];
-        for(int i=0;i<names.length;i++){ModelCatalog.Entry e=list.get(i);names[i]=e.label+" · "+e.sizeText()+(e==best?Lang.t(" · recommended for this phone"," · empfohlen für dieses Telefon"):e.minRamMb>ram?Lang.t(" · needs more RAM"," · braucht mehr RAM"):"");}
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Models for this phone (","Modelle für dieses Telefon (")+(ram/1024+1)+" GB RAM)").setItems(names,(d,i)->confirmDownload(list.get(i))).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).show();
-    }
-    private void confirmDownload(ModelCatalog.Entry e){
-        File part=ModelStore.downloadPart(modelDir(),e.slot);long have=part.isFile()?part.length():0;
-        String msg=Lang.t(e.noteEn,e.noteDe)+"\n\n"+Lang.t("Source: Hugging Face · ","Quelle: Hugging Face · ")+e.repo+"\n"+e.file+"\n"+e.sizeText()+" · "+Lang.t("License: ","Lizenz: ")+e.license+"\nSHA-256 "+e.sha256.substring(0,16)+"…"
-            +"\n\n"+Lang.t("GENESIS checks the exact size and SHA-256 before using the file. Nothing about you is sent. Wi-Fi is recommended. If the download stops, start it again: it continues where it stopped.","GENESIS prüft Größe und SHA-256 genau, bevor die Datei benutzt wird. Es werden keine Daten über dich gesendet. WLAN wird empfohlen. Bricht der Download ab, starte ihn erneut: er macht dort weiter, wo er aufgehört hat.")
-            +(have>0?"\n\n"+Lang.t("Already downloaded: ","Bereits geladen: ")+(have*100/e.size)+" %":"")
-            +(e.minRamMb>totalRamMb()?"\n\n"+Lang.t("Warning: this phone has less RAM than this model needs; it may fail or be slow.","Achtung: Dieses Telefon hat weniger RAM als dieses Modell braucht; es kann fehlschlagen oder langsam sein."):"");
-        EditText password=actionPassword();
-        new PrivateDialogBuilder(this).setTitle(e.label).setMessage(msg).setView(password).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(have>0?Lang.t("Continue download","Download fortsetzen"):Lang.t("Download","Herunterladen"),(d,w)->{String pass=password.getText().toString();password.setText("");IMPORT_CANCELLED.set(false);submit(()->downloadModel(e,pass),r->{render(r);status.setText(Lang.t("Model installed · size and SHA-256 verified.","Modell installiert · Größe und SHA-256 geprüft."));if(ModelStore.EMBED.equals(e.slot))semanticIndexSoon();});stop.setVisibility(View.VISIBLE);}).show();
-    }
-    private JSONObject downloadModel(ModelCatalog.Entry e,String pass)throws Exception{
-        JSONObject auth=call("authorize_local_action",args("password",pass).put("confirmed",true));if(auth.has("error"))return auth;
-        File dir=modelDir();if(!dir.isDirectory()&&!dir.mkdirs())return new JSONObject().put("error","Cannot create model folder.");
-        File part=ModelStore.downloadPart(dir,e.slot);final long[] shown={-1};
-        String sha;
-        try{sha=ModelDownload.fetch(ModelDownload.https(IMPORT_CANCELLED::get),e.url(),part,e.size,e.sha256,IMPORT_CANCELLED::get,(done,total)->{long pct=done*100/total;if(pct==shown[0])return;shown[0]=pct;WorkService.progress(getApplicationContext(),Lang.t("Downloading ","Lade ")+e.label,(int)(done*1000/total));runOnUiThread(()->status.setText(Lang.t("Downloading ","Lade ")+e.label+" · "+(done/1048576)+" / "+(total/1048576)+" MB ("+pct+" %)"));});}
-        catch(IOException x){return new JSONObject().put("error",x.getMessage());}
-        boolean chat=ModelStore.CHAT.equals(e.slot);
-        try{ModelStore.publish(dir,e.slot,part,IMPORT_CANCELLED::get,f->{JSONObject info=call("staged_model_info",new JSONObject().put("path",f.getAbsolutePath()).put("slot",e.slot));if(info.has("error")||!info.optBoolean("compatible_candidate"))throw new IOException("Unsupported model.");if(NativeChat.AVAILABLE){if(chat)NativeChat.release();else NativeChat.releaseEmbedding();}},true);}
-        catch(IOException x){return new JSONObject().put("error",Lang.t("Downloaded file kept but not installed: ","Datei geladen, aber nicht installiert: ")+x.getMessage());}
-        modelPrefs().edit().putString(e.slot+"_sha256",sha).putLong(e.slot+"_size",e.size).putString(e.slot+"_id",e.id).commit();
-        if(!chat){semIndex=null;semanticFailed=false;}
-        android.util.Log.i("GENESIS_MODEL","installed slot="+e.slot+" id="+e.id+" sha="+sha.substring(0,12));
-        return call("status",new JSONObject());
-    }
-    private void embedMenu(){
-        boolean installed=ModelStore.slot(modelDir(),ModelStore.EMBED).isFile();
-        String msg=Lang.t("A small extra model lets GENESIS find notes by meaning, not only by matching words (for example \"Where is the key for downstairs?\" finds \"The cellar key hangs by the door\"). It runs only on this phone. Notes are turned into numbers (vectors) that are stored encrypted in your vault. Keyword search keeps working without it.",
-            "Ein kleines Zusatzmodell lässt GENESIS Notizen nach Bedeutung finden, nicht nur nach gleichen Wörtern (zum Beispiel findet „Wo ist der Schlüssel für unten?“ die Notiz „Der Kellerschlüssel hängt an der Tür“). Es läuft nur auf diesem Telefon. Notizen werden in Zahlen (Vektoren) umgewandelt, die verschlüsselt im Tresor gespeichert werden. Die Wortsuche funktioniert auch ohne.");
-        android.app.AlertDialog.Builder b=new PrivateDialogBuilder(this).setTitle(Lang.t("Memory model","Gedächtnis-Modell")).setMessage(msg).setNegativeButton(Lang.t("Close","Schließen"),null);
-        if(installed)b.setPositiveButton(Lang.t("Remove","Entfernen"),(d,w)->submit(()->{if(NativeChat.AVAILABLE)NativeChat.releaseEmbedding();String id=semanticModelId();JSONObject r=call("semantic_clear",id==null?new JSONObject().put("confirmed",true):new JSONObject().put("model",id).put("confirmed",true));if(r.has("error"))return r;if(!ModelStore.slot(modelDir(),ModelStore.EMBED).delete())return new JSONObject().put("error","Could not remove the memory model.");semIndex=null;modelPrefs().edit().remove("embed_sha256").remove("embed_size").remove("embed_id").apply();return call("status",new JSONObject());},r->{render(r);status.setText(Lang.t("Memory model removed. Keyword search stays available.","Gedächtnis-Modell entfernt. Die Wortsuche bleibt verfügbar."));}));
-        else b.setPositiveButton(Lang.t("Download","Herunterladen"),(d,w)->catalogMenu(ModelStore.EMBED)).setNeutralButton(Lang.t("Import file","Datei importieren"),(d,w)->chooseEmbedModel());
-        b.show();
-    }
+    /** How fast she reads and writes on this phone: always the same short text. {@link PluginWindows} shows and keeps the numbers. */
     private JSONObject benchmark()throws Exception{
-        if(!NativeChat.AVAILABLE)return new JSONObject().put("error","Native engine unavailable.");
+        if(!NativeChat.AVAILABLE)throw new IllegalStateException(Lang.t("The local engine is not available on this phone.","Die lokale Engine ist auf diesem Handy nicht verfügbar."));
         JSONObject info=call("model_info",new JSONObject());if(info.has("error"))return info;
-        if(!info.optBoolean("installed")||!info.optBoolean("compatible_candidate"))return new JSONObject().put("error",Lang.t("Install a compatible chat model first.","Installiere zuerst ein passendes Chat-Modell."));
-        String path=ModelStore.slot(modelDir()).getAbsolutePath();int cpu=Math.max(1,Runtime.getRuntime().availableProcessors());
-        android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);if(thermalStatus(pm)>=3)return new JSONObject().put("error","Phone too hot for a speed test. Let it cool first.");
+        if(!info.optBoolean("installed")||!info.optBoolean("compatible_candidate"))throw new IllegalStateException(Lang.t("I need a language model first.","Ich brauche zuerst ein Sprachmodell."));
+        final File file=ModelStore.slot(modelDir());final ModelCatalog.Entry known=PluginWindows.entry(ModelStore.CHAT,file.length());
+        String path=file.getAbsolutePath();int cpu=Math.max(1,Runtime.getRuntime().availableProcessors());
+        android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);if(thermalStatus(pm)>=3)throw new IllegalStateException(Lang.t("The phone is too hot. Let it cool down, then try again.","Das Handy ist zu heiß. Lass es abkühlen und versuche es dann erneut."));
         int[] t=GenerationPolicy.threads(cpu,powerConstrained(pm),thermalStatus(pm)>=2,false);
         long loadStart=android.os.SystemClock.elapsedRealtime();boolean warm=NativeChat.cached(path);
         if(!warm)NativeChat.ask(path,"Hi",new String[0],NativeChat.DEFAULT_SYSTEM,t[0],t[1],GenerationPolicy.forText("Hi",false),NativeChat.DEFAULT_KV_MB,null);
@@ -2257,11 +2204,9 @@ public class MainActivity extends Activity {
         NativeChat.resetCancel();
         String out=NativeChat.ask(path,GenerationPolicy.BENCHMARK_PROMPT,new String[0],"Speed test "+System.nanoTime()%1000+". "+NativeChat.DEFAULT_SYSTEM,t[0],t[1],GenerationPolicy.benchmark(),NativeChat.DEFAULT_KV_MB,(bytes,stage,tokens,millis,cache,cached)->{if(stage==1){prompt[0]=tokens;prompt[1]=millis;prompt[2]=cached;}else if(stage>=3){gen[0]=tokens;gen[1]=millis;}});
         double pps=prompt[1]>0?(prompt[0]-prompt[2])*1000.0/prompt[1]:0,tps=gen[1]>prompt[1]&&gen[0]>0?gen[0]*1000.0/(gen[1]-prompt[1]):0;
-        String shortText=String.format(java.util.Locale.ROOT,"%.1f tok/s",tps);
-        String summary=String.format(java.util.Locale.ROOT,Lang.t("%s\n\nWriting speed: %.1f tokens/s\nReading speed: %.0f tokens/s (%d tokens)\nModel load: %s\nThreads: %d / %d\n\nMeasured once on this phone now; heat, battery saver and other apps change the result.","%s\n\nSchreibgeschwindigkeit: %.1f Token/s\nLesegeschwindigkeit: %.0f Token/s (%d Token)\nModell laden: %s\nThreads: %d / %d\n\nEinmal jetzt auf diesem Telefon gemessen; Wärme, Energiesparmodus und andere Apps verändern das Ergebnis."),
-            info.optString("name"),tps,pps,prompt[0]-prompt[2],warm?Lang.t("already loaded","war schon geladen"):String.format(java.util.Locale.ROOT,"%.1f s",load/1000.0),t[0],t[1]);
         android.util.Log.i("GENESIS_BENCH",String.format(java.util.Locale.ROOT,"model=%s gen_tps=%.2f prompt_tps=%.1f prompt_tokens=%d gen_tokens=%d load_ms=%d threads=%d/%d chars=%d",info.optString("name").replaceAll("\\s+","_"),tps,pps,prompt[0]-prompt[2],gen[0],load,t[0],t[1],out.length()));
-        return new JSONObject().put("summary",summary).put("short",shortText);
+        if(tps<=0)throw new IllegalStateException(Lang.t("I could not measure it this time. Please try again.","Ich konnte es diesmal nicht messen. Versuch es bitte noch einmal."));
+        return new JSONObject().put("name",known!=null?Loads.name(known,null):info.optString("name")).put("write",tps).put("read",pps).put("load",warm?-1:load/1000.0).put("t",System.currentTimeMillis()/1000);
     }
     // --- Semantic memory (Update 30): vectors from the local embedding model, stored sealed in the vault.
     private volatile SemanticIndex semIndex;private volatile String semIndexModel;private volatile boolean semanticFailed;
@@ -2328,21 +2273,46 @@ public class MainActivity extends Activity {
         android.util.Log.i("GENESIS_SEMANTIC","indexed="+put.length()+" remaining="+todo.optInt("remaining"));
         return more||put.length()<items.length();
     }
-    private void chooseModel(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,80);}
-    private void chooseEmbedModel(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,81);}
+    private void openModelFile(int request){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(i,request);}catch(RuntimeException e){error(Lang.t("File picker unavailable.","Dateiauswahl nicht verfügbar."));}}
+    private String fileName(Uri uri){String name=uri.getLastPathSegment()==null?"":uri.getLastPathSegment();try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))name=c.getString(0);}catch(RuntimeException ignored){}return name;}
+    private long fileSize(Uri uri){try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.SIZE},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))return c.getLong(0);}catch(RuntimeException ignored){}return -1;}
+    /** A language model or a memory model from a file of the owner. It is copied and checked first; only a whole and fitting one takes the place of the model she uses. */
     private void importModel(Uri uri,String slot){
-        EditText password=actionPassword();boolean chat=ModelStore.CHAT.equals(slot);
-        new PrivateDialogBuilder(this).setTitle(chat?"Confirm model import":Lang.t("Import memory model","Gedächtnis-Modell importieren")).setMessage(chat?"A valid replacement is staged before the existing model is replaced. Original selected files remain unchanged.":Lang.t("Choose a GGUF sentence-embedding model (for example Qwen3-Embedding or multilingual-E5). It is checked before use; the original file stays unchanged.","Wähle ein GGUF-Satz-Embedding-Modell (zum Beispiel Qwen3-Embedding oder multilingual-E5). Es wird vor der Nutzung geprüft; die Originaldatei bleibt unverändert.")).setView(password).setNegativeButton("Cancel",null).setPositiveButton("Import",(d,w)->{String pass=password.getText().toString();password.setText("");IMPORT_CANCELLED.set(false);submit(()->{
-            JSONObject auth=call("authorize_local_action",args("password",pass).put("confirmed",true));if(auth.has("error"))return auth;
-            long advertised=-1;
-            try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.SIZE},null,null,null)){if(c!=null&&c.moveToFirst()&&!c.isNull(0))advertised=c.getLong(0);}
-            String digest;
-            try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException();digest=ModelStore.install(modelDir(),slot,in,advertised,IMPORT_CANCELLED::get,f->{JSONObject info=call("staged_model_info",args("path",f.getAbsolutePath()).put("slot",slot));if(info.has("error")||!info.optBoolean("compatible_candidate"))throw new IOException("Unsupported model.");if(NativeChat.AVAILABLE){if(chat)NativeChat.release();else NativeChat.releaseEmbedding();}},true);}
-            catch(IOException e){return new JSONObject().put("error",chat?"Model import failed: invalid file, insufficient storage or cancelled.":Lang.t("Import failed: not a sentence-embedding GGUF, not enough storage, or cancelled.","Import fehlgeschlagen: kein Satz-Embedding-GGUF, zu wenig Speicher oder abgebrochen."));}
-            modelPrefs().edit().putString(slot+"_sha256",digest).putLong(slot+"_size",ModelStore.slot(modelDir(),slot).length()).putString(slot+"_id","imported").commit();
-            if(!chat){semIndex=null;semanticFailed=false;}
-            return call("status",new JSONObject()).put("import_digest",digest);
-        },r->{render(r);status.setText("Model copied · SHA-256 "+r.optString("import_digest").substring(0,12)+"…");if(!chat)semanticIndexSoon();});stop.setVisibility(View.VISIBLE);}).show();
+        final boolean chat=ModelStore.CHAT.equals(slot);final EditText password=actionPassword();final String name=fileName(uri);
+        new PrivateDialogBuilder(this).step().setTitle(chat?Lang.t("Use this file as my language model?","Diese Datei als mein Sprachmodell nutzen?"):Lang.t("Use this file as my memory model?","Diese Datei als mein Gedächtnismodell nutzen?"))
+            .setMessage(name+"\n\n"+Lang.t("I copy it and check it first. If it fits, it takes the place of the model I use now. Your file stays where it is.","Ich kopiere und prüfe sie zuerst. Passt sie, ersetzt sie das Modell, das ich jetzt nutze. Deine Datei bleibt, wo sie ist.")).setView(password)
+            .setNegativeButton(Lang.t("Cancel","Abbrechen"),(d,w)->password.setText("")).setPositiveButton(Lang.t("Use it","Nutzen"),(d,w)->{
+                final String pass=password.getText().toString();password.setText("");if(stillWorking())return;IMPORT_CANCELLED.set(false);
+                final PluginWindows.Copying copy=plug.new Copying(name,()->IMPORT_CANCELLED.set(true));
+                submit(()->{
+                    JSONObject auth=call("authorize_local_action",args("password",pass).put("confirmed",true));if(auth.has("error"))return args("failed",auth.optString("error"));
+                    final long advertised=fileSize(uri);final String digest;
+                    try(InputStream in=getContentResolver().openInputStream(uri)){
+                        if(in==null)throw new IOException();
+                        digest=ModelStore.install(modelDir(),slot,copy.read(in,advertised),advertised,IMPORT_CANCELLED::get,f->{JSONObject info=call("staged_model_info",args("path",f.getAbsolutePath()).put("slot",slot));if(info.has("error")||!info.optBoolean("compatible_candidate"))throw new IOException("Unsupported model.");if(NativeChat.AVAILABLE){if(chat)NativeChat.release();else NativeChat.releaseEmbedding();}},true);
+                    }catch(IOException|RuntimeException e){return args("failed",IMPORT_CANCELLED.get()?"":chat?Lang.t("This file does not work. It must be a Qwen language model as a GGUF file, up to 3 GB, and there must be room for it.","Diese Datei geht nicht. Es muss ein Qwen-Sprachmodell als GGUF-Datei sein, bis 3 GB, und es muss Platz dafür da sein."):Lang.t("This file does not work. It must be a sentence-embedding model as a GGUF file, and there must be room for it.","Diese Datei geht nicht. Es muss ein Satz-Embedding-Modell als GGUF-Datei sein, und es muss Platz dafür da sein."));}
+                    modelPrefs().edit().putString(slot+"_sha256",digest).putLong(slot+"_size",ModelStore.slot(modelDir(),slot).length()).putString(slot+"_id","imported").commit();
+                    return new JSONObject();
+                },r->{
+                    copy.over();if(r.has("failed")){if(!r.optString("failed").isEmpty())error(r.optString("failed"));return;}
+                    if(!chat){semIndex=null;semanticFailed=false;semanticIndexSoon();}
+                    final Loads.Kind kind=chat?Loads.Kind.BRAIN:Loads.Kind.MEANING;refreshStatusCard();Rows.all();plug.came(kind);sayBriefly(Loads.ready(kind));
+                });
+            }).show();
+    }
+    /** Update 78: takes the language model or the memory model away. The reason comes back when it is still there. */
+    private void forgetModel(final Loads.Kind kind,final java.util.function.Consumer<String> done){
+        final String slot=kind==Loads.Kind.BRAIN?ModelStore.CHAT:ModelStore.EMBED;
+        if(busy){done.accept(Lang.t("I am still working. Please try again when I am done.","Ich arbeite noch. Versuch es bitte noch einmal, wenn ich fertig bin."));return;}
+        asOwner(Lang.t("Remove this model","Dieses Modell entfernen"),password->{if(busy)return;submit(()->{
+            JSONObject r=call("authorize_local_action",args("password",password).put("confirmed",true));
+            if(!r.has("error")&&kind==Loads.Kind.MEANING){if(NativeChat.AVAILABLE)NativeChat.releaseEmbedding();final String id=semanticModelId();r=call("semantic_clear",id==null?new JSONObject().put("confirmed",true):args("model",id).put("confirmed",true));}
+            if(r.has("error"))return args("failed",ErrorsGerman.of(r.optString("error")));
+            if(kind==Loads.Kind.BRAIN&&NativeChat.AVAILABLE)NativeChat.release();
+            if(!(kind==Loads.Kind.BRAIN?ModelStore.remove(modelDir()):ModelStore.slot(modelDir(),slot).delete()))return args("failed",Lang.t("Removing did not work.","Das Entfernen hat nicht geklappt."));
+            modelPrefs().edit().remove(slot+"_sha256").remove(slot+"_size").remove(slot+"_id").commit();if(kind==Loads.Kind.MEANING)semIndex=null;
+            return new JSONObject();
+        },r->{refreshStatusCard();Rows.all();done.accept(r.optString("failed"));});});
     }
     private void toolMenu(JSONObject data){
         org.json.JSONArray tools=data.optJSONArray("tools");if(tools==null){error("Tool list unavailable.");return;}
@@ -2538,8 +2508,16 @@ public class MainActivity extends Activity {
     // ============================================================================================ Update 34
     private StatusCard statusCard; private TextView statusTitle, statusSummary; private FaceView gen;
     private boolean housekeeping;
-    private final StudioJobs.Listener statusJobs=j->runOnUiThread(this::refreshStatusCard);
-    private StudioJobs.Job runningCreation(){for(StudioJobs.Job j:StudioService.JOBS.snapshot())if(!j.finished())return j;return null;}
+    private final StudioJobs.Listener statusJobs=j->runOnUiThread(()->{refreshStatusCard();if(j.loads()&&j.finished())loaded(j);});
+    /** Something she loaded beside everything else is there, or it was stopped. */
+    private void loaded(StudioJobs.Job j){
+        if(closed)return;if(j.state==StudioJobs.State.DONE&&Loads.kind(Loads.id(j))==Loads.Kind.MEANING){semIndex=null;semanticFailed=false;if(unlocked)semanticIndexSoon();}
+        Rows.all();
+    }
+    /** What the studio does right now: a creation before a load. */
+    private StudioJobs.Job runningCreation(){StudioJobs.Job load=null;for(StudioJobs.Job j:StudioService.JOBS.snapshot())if(!j.finished()){if(!j.loads())return j;if(load==null)load=j;}return load;}
+    /** A creation needs the memory that looking at a picture needs too. True (and the owner knows why) while something is being made. */
+    private boolean creating(){if(StudioService.JOBS.making()==null)return false;error(Lang.t("I am creating something right now. Both together need too much memory. Please try again when it is finished.","Ich erstelle gerade etwas. Beides zusammen braucht zu viel Speicher. Versuch es bitte noch einmal, wenn es fertig ist."));return true;}
     private String storagePlace(){return !StorageHome.wanted(this)?Lang.t("phone","Handy"):StorageHome.card(this)!=null?Lang.t("memory card","Speicherkarte"):Lang.t("memory card (missing!)","Speicherkarte (fehlt!)");}
     private String screenState(){android.content.SharedPreferences p=ScreenLearnService.prefs(this);return !p.getBoolean(ScreenLearnService.ON,false)?Lang.t("off","aus"):!ScreenLearnService.connected()?Lang.t("waiting for Android permission","wartet auf Android-Freigabe"):p.getBoolean(ScreenLearnService.PAUSED,false)?Lang.t("paused","pausiert"):Lang.t("on","an");}
     /** What her face shows now: the clear signals first, then what she does, then how she is. */
@@ -2577,7 +2555,7 @@ public class MainActivity extends Activity {
         else if(problem)title=Lang.t("Needs your attention","Braucht deine Aufmerksamkeit");
         else if(updating)title=Lang.t("Updating","Aktualisiert");
         else if(busy)title=Lang.t("Occupied","Beschäftigt")+(waiting.isEmpty()?"":" · "+waiting.size()+Lang.t(" waiting"," warten"))+(backgroundJob?Lang.t(" · continues when you leave"," · läuft weiter, wenn du gehst"):"");
-        else if(job!=null)title=StudioService.kindLabel(job.kind)+(job.progress>0?" · "+Math.round(job.progress*100)+" %":"");
+        else if(job!=null)title=StudioService.label(job)+(job.progress>0?" · "+Math.round(job.progress*100)+" %":"");
         else if(!unlocked)title=Lang.t("Locked","Gesperrt");
         else title=(mine?Lang.t("My own work","Meine eigene Arbeit"):Lang.t("Ready","Bereit"))+(mood.optString("word").isEmpty()||"calm".equals(mood.optString("key"))?"":" · "+mood.optString("word"));
         int now=faceNow(failed,problem,updating,job);gen.state(now);gen.progress(job!=null&&job.progress>0&&!busy?job.progress:-1f);
@@ -2605,7 +2583,7 @@ public class MainActivity extends Activity {
         m.append("• ").append(Lang.t("Internet research: ","Internet-Recherche: ")).append(online?Lang.t("allowed, asks before each request","erlaubt, fragt vor jeder Anfrage"):Lang.t("switched off","ausgeschaltet")).append('\n');
         m.append("• ").append(Lang.t("Background: answers and research continue when you leave the app.","Hintergrund: Antworten und Recherchen laufen weiter, wenn du die App verlässt.")).append('\n');
         m.append('\n').append(Lang.t("Creating","Erstellen")).append('\n');
-        int open=0;for(StudioJobs.Job j:StudioService.JOBS.snapshot())if(!j.finished()){open++;m.append("• ").append(StudioService.kindLabel(j.kind)).append(j.title.isEmpty()?"":" · "+j.title).append(j.state==StudioJobs.State.RUNNING?(j.progress>0?" · "+Math.round(j.progress*100)+" %":" · "+Lang.t("running","läuft")):" · "+Lang.t("waiting","wartet")).append('\n');}
+        int open=0;for(StudioJobs.Job j:StudioService.JOBS.snapshot())if(!j.finished()){open++;m.append("• ").append(StudioService.label(j)).append(j.title.isEmpty()?"":" · "+j.title).append(j.state==StudioJobs.State.RUNNING?(j.progress>0?" · "+Math.round(j.progress*100)+" %":" · "+Lang.t("running","läuft")):" · "+Lang.t("waiting","wartet")).append('\n');}
         if(open==0)m.append("• ").append(Lang.t("Nothing is being created.","Gerade wird nichts erstellt.")).append('\n');
         m.append('\n').append(Lang.t("Learning","Lernen")).append('\n');
         m.append("• ").append(Lang.t("Learning from the screen: ","Vom Bildschirm lernen: ")).append(screenState());
@@ -2613,9 +2591,9 @@ public class MainActivity extends Activity {
         m.append('\n').append("• ").append(Lang.t("Automatic remembering in chat: ","Automatisch merken im Chat: ")).append(autoRemember?Lang.t("on","an"):Lang.t("off","aus")).append('\n');
         m.append('\n').append(Lang.t("Storage","Speicher")).append('\n');
         m.append("• ").append(Lang.t("Models and creations are kept on: ","Modelle und Erstelltes liegen auf: ")).append(storagePlace()).append('\n');
-        m.append("• ").append(Lang.t("Free on the phone: ","Frei auf dem Handy: ")).append(ImageModels.gb(getFilesDir().getUsableSpace())).append('\n');
+        m.append("• ").append(Lang.t("Free on the phone: ","Frei auf dem Handy: ")).append(Lang.size(getFilesDir().getUsableSpace())).append('\n');
         File card=StorageHome.card(this);
-        m.append("• ").append(Lang.t("Memory card: ","Speicherkarte: ")).append(card==null?Lang.t("not found","nicht gefunden"):ImageModels.gb(card.getUsableSpace())+Lang.t(" free"," frei")).append('\n');
+        m.append("• ").append(Lang.t("Memory card: ","Speicherkarte: ")).append(card==null?Lang.t("not found","nicht gefunden"):Lang.size(card.getUsableSpace())+Lang.t(" free"," frei")).append('\n');
         long copied=getPreferences(MODE_PRIVATE).getLong("card-copy-time",0);
         if(StorageHome.wanted(this))m.append("• ").append(Lang.t("Last memory copy on the card: ","Letzte Gedächtnis-Kopie auf der Karte: ")).append(copied==0?Lang.t("none yet","noch keine"):java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(copied))).append('\n');
         m.append('\n').append(Lang.t("Safety","Sicherheit")).append('\n');
@@ -2656,7 +2634,7 @@ public class MainActivity extends Activity {
                 return new JSONObject().put("moved",moved);
             }catch(IOException e){return new JSONObject().put("error",String.valueOf(e.getMessage()));}
             finally{final boolean good=done;runOnUiThread(()->{if(!closed)store.over(good);});}
-        },r->{vault=null;if(studio!=null&&currentTab==1)studio.attach(vault());status.setTextColor(secondary());final String moved=StoreWindows.size(r.optLong("moved"));status.setText(toCard?Lang.t("Done. Models and creations are now on the memory card ("+moved+" moved).","Fertig. Modelle und Erstelltes liegen jetzt auf der Speicherkarte ("+moved+" verschoben)."):Lang.t("Done. Everything is back on the phone.","Fertig. Alles liegt wieder auf dem Handy."));if(currentTab==MEMORY)showTab(MEMORY);});
+        },r->{vault=null;if(studio!=null&&currentTab==1)studio.attach(vault());status.setTextColor(secondary());final String moved=Lang.size(r.optLong("moved"));status.setText(toCard?Lang.t("Done. Models and creations are now on the memory card ("+moved+" moved).","Fertig. Modelle und Erstelltes liegen jetzt auf der Speicherkarte ("+moved+" verschoben)."):Lang.t("Done. Everything is back on the phone.","Fertig. Alles liegt wieder auf dem Handy."));if(currentTab==MEMORY)showTab(MEMORY);});
         stop.setVisibility(View.VISIBLE);
     }
     private void screenLearnMenu(){
@@ -2702,7 +2680,7 @@ public class MainActivity extends Activity {
     private void lookAtScreenPictures(){
         if(!unlocked||busy)return;
         if(!Eyes.ready(this)){askAboutPicture();return;}
-        if(StudioService.JOBS.running()!=null){error(Lang.t("A creation is running. Try again when it has finished.","Gerade läuft eine Erstellung. Versuche es erneut, wenn sie fertig ist."));return;}
+        if(creating())return;
         final int total=ScreenInbox.waitingPictures(this);if(total==0)return;
         IMPORT_CANCELLED.set(false);NativeVision.resetCancel();askedText=null;beginBackgroundJob();
         submit(()->{
@@ -2749,7 +2727,7 @@ public class MainActivity extends Activity {
             @Override public boolean is(int key){
                 switch(key){
                     case MemoryPage.REMEMBER:return kept.optBoolean("remember",autoRemember);case MemoryPage.RECALL:return kept.optBoolean("recall",true);case MemoryPage.LESSONS:return kept.optBoolean("learning",true);
-                    case MemoryPage.SCREEN:return ScreenLearnService.prefs(MainActivity.this).getBoolean(ScreenLearnService.ON,false);
+                    case MemoryPage.SCREEN:return ScreenLearnService.prefs(MainActivity.this).getBoolean(ScreenLearnService.ON,false);case MemoryPage.BOOKS:return books()>0;
                     default:return false;
                 }
             }
@@ -2762,9 +2740,9 @@ public class MainActivity extends Activity {
             }
             @Override public CharSequence says(int key){
                 switch(key){
-                    case MemoryPage.BOOKS:{final int n=books();return n==0?Lang.t("Wikipedia and other books, for answers without the internet","Wikipedia und andere Bücher, für Antworten ohne Internet"):n==1?Lang.t("One book on this phone","Ein Buch auf diesem Handy"):n+Lang.t(" books on this phone"," Bücher auf diesem Handy");}
+                    case MemoryPage.BOOKS:{final int n=books();return n==1?Lang.t("One book on this phone","Ein Buch auf diesem Handy"):n+Lang.t(" books on this phone"," Bücher auf diesem Handy");}
                     case MemoryPage.SCREEN:return GenPage.capital(screenState())+(is(MemoryPage.SCREEN)?"":Lang.t(" · I would read text in other apps, never passwords"," · ich würde Text in anderen Apps lesen, nie Passwörter"));
-                    case MemoryPage.CARD:{final File card=StorageHome.card(MainActivity.this);return card==null?StorageHome.wanted(MainActivity.this)?Lang.t("The card is missing","Die Karte fehlt"):Lang.t("There is no card in the phone","Im Handy ist keine Karte"):(StorageHome.wanted(MainActivity.this)?Lang.t("In use · ","In Benutzung · "):Lang.t("Not used · ","Nicht benutzt · "))+StoreWindows.size(card.getUsableSpace())+Lang.t(" free"," frei");}
+                    case MemoryPage.CARD:{final File card=StorageHome.card(MainActivity.this);return card==null?StorageHome.wanted(MainActivity.this)?Lang.t("The card is missing","Die Karte fehlt"):Lang.t("There is no card in the phone","Im Handy ist keine Karte"):(StorageHome.wanted(MainActivity.this)?Lang.t("In use · ","In Benutzung · "):Lang.t("Not used · ","Nicht benutzt · "))+Lang.size(card.getUsableSpace())+Lang.t(" free"," frei");}
                     case MemoryPage.STORAGE:return StoreWindows.brief(MainActivity.this,getPreferences(MODE_PRIVATE));
                     default:return "";
                 }
@@ -2772,7 +2750,7 @@ public class MainActivity extends Activity {
             @Override public void open(int key){
                 switch(key){
                     case MemoryPage.SAVE:memories.save();return;case MemoryPage.TOLD:memories.told();return;case MemoryPage.CHATS:conversations();return;case MemoryPage.LEARNED:myFacts();return;case MemoryPage.REPORTS:myReports();return;case MemoryPage.PAGES:researchLibrary();return;
-                    case MemoryPage.BOOKS:BookScreen.open(MainActivity.this,look(),bg(),online,null);return;case MemoryPage.REMEMBER:autoRememberMenu();return;case MemoryPage.LESSONS:lessonsMenu();return;case MemoryPage.RATINGS:feedbackMenu();return;case MemoryPage.CARD:store.card();return;case MemoryPage.STORAGE:store.copies();return;
+                    case MemoryPage.BOOKS:BookScreen.open(MainActivity.this,look(),bg(),online,Rows::all);return;case MemoryPage.REMEMBER:autoRememberMenu();return;case MemoryPage.LESSONS:lessonsMenu();return;case MemoryPage.RATINGS:feedbackMenu();return;case MemoryPage.CARD:store.card();return;case MemoryPage.STORAGE:store.copies();return;
                     default:
                 }
                 if(stillWorking())return;
@@ -2866,7 +2844,7 @@ public class MainActivity extends Activity {
         LiveScreen.open(this,look(),bg(),this::call,online,q->{if(busy||!question.getText().toString().trim().isEmpty()){error(Lang.t("Finish or empty the message in the bar first.","Schick oder leere zuerst die Nachricht in der Leiste."));return;}showTab(CHAT);question.setText(q);sendChat();});
     }
     /** Everything she can load to do more, in one window. */
-    private void plugins(){if(!stillWorking())submit(()->call("model_info",new JSONObject()),this::modelMenu);}
+    private void plugins(){if(unlocked&&hostReady&&!closed)plug.open();}
     private void lockNow(){CreatorService.stopAll();creatorSessionRequested=true;FreeWorker.disable(this);AutomaticUpdateJob.disable(this);cloudOff();discardCloudRecording();stopSpeech();releaseModel();submit(()->call("lock",new JSONObject()),this::render);}
 
     // ---- Update 78: language and look change at once ----
@@ -2983,7 +2961,7 @@ public class MainActivity extends Activity {
             error(Lang.t("Send me the link of the page first. When I have read it, I can show you all its pictures.","Schick mir zuerst den Link der Seite. Wenn ich sie gelesen habe, kann ich dir alle ihre Bilder zeigen."));return true;
         }
         if(look&&!Eyes.ready(this)){askAboutPicture();return true;}
-        if(look&&StudioService.JOBS.running()!=null){error(Lang.t("A creation is running. Ask again when it has finished; both together need too much memory.","Gerade läuft eine Erstellung. Frag noch einmal, wenn sie fertig ist; beides zusammen braucht zu viel Speicher."));return true;}
+        if(look&&creating())return true;
         final String page=knownPage();
         new PrivateDialogBuilder(this).setTitle(Lang.t("Pictures of this page","Bilder dieser Seite")).setMessage((look
             ?Lang.t("Fetch up to 40 pictures of this public page and look at each one with the vision model on this phone? That takes about 1–3 minutes per picture; you can stop at any time and keep what she has seen. What the pictures show is kept as an encrypted note.","Bis zu 40 Bilder dieser öffentlichen Seite holen und jedes mit dem Sehmodell auf diesem Handy ansehen? Das dauert etwa 1–3 Minuten pro Bild; du kannst jederzeit stoppen und behältst, was sie gesehen hat. Was die Bilder zeigen, wird als verschlüsselte Notiz behalten.")
@@ -3276,14 +3254,8 @@ public class MainActivity extends Activity {
     // ---- Update 35: picture understanding (a vision model on the phone looks at a picture the owner chose) ----
     private void askAboutPicture(){
         if(!unlocked||busy)return;
-        if(!Eyes.ready(this)){
-            new PrivateDialogBuilder(this).setTitle(Lang.t("Picture understanding","Bildverständnis")).setMessage(Lang.t(
-                "To understand pictures, GENESIS needs a vision model. It is downloaded once (about 1.5 GB for the recommended one, 0.5 GB for the small one) and then works without internet. Nothing you show her leaves the phone.",
-                "Um Bilder zu verstehen, braucht GENESIS ein Sehmodell. Es wird einmal geladen (etwa 1,5 GB für das empfohlene, 0,5 GB für das kleine) und arbeitet danach ohne Internet. Nichts, was du ihr zeigst, verlässt das Handy."))
-                .setNegativeButton(Lang.t("Later","Später"),null).setPositiveButton(Lang.t("Show models","Modelle zeigen"),(d,w)->{showTab(1);studio.modelsDialog();}).show();
-            return;
-        }
-        if(StudioService.JOBS.running()!=null){error(Lang.t("A creation is running. Ask about a picture when it has finished; both together need too much memory.","Gerade läuft eine Erstellung. Frage nach einem Bild, wenn sie fertig ist; beides zusammen braucht zu viel Speicher."));return;}
+        if(!Eyes.ready(this)){plug.eyes(Lang.t("To look at a picture I need my eyes. Load them here once.","Um ein Bild anzusehen, brauche ich meine Augen. Lade sie hier einmal."));return;}
+        if(creating())return;
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("image/*");i.addCategory(Intent.CATEGORY_OPENABLE);
         try{startActivityForResult(i,3501);}catch(RuntimeException e){error(Lang.t("File picker unavailable.","Dateiauswahl nicht verfügbar."));}
     }
@@ -3614,8 +3586,8 @@ public class MainActivity extends Activity {
         @Override public void stop(){GenSide.stop();}
     };
     /** Update 78: what the windows behind the pages Gen and Memory need from the app. */
-    private StoreWindows.Host windowsHost(){
-        return new StoreWindows.Host(){
+    private PluginWindows.Host windowsHost(){
+        return new PluginWindows.Host(){
             @Override public android.app.Activity activity(){return MainActivity.this;}
             @Override public AlertDialog.Builder window(){return new PrivateDialogBuilder(MainActivity.this);}
             @Override public AlertDialog.Builder step(){return new PrivateDialogBuilder(MainActivity.this).step();}
@@ -3656,6 +3628,20 @@ public class MainActivity extends Activity {
             @Override public boolean busy(){return busy;}
             @Override public android.content.SharedPreferences prefs(){return getPreferences(MODE_PRIVATE);}
             @Override public boolean developer(){return developerMode();}
+            // what she can load to do more
+            @Override public long ram(){return totalRamMb();}
+            @Override public void own(Loads.Kind kind){if(!stillWorking())openModelFile(kind==Loads.Kind.BRAIN?80:kind==Loads.Kind.MEANING?81:3102);}
+            @Override public void forget(Loads.Kind kind,java.util.function.Consumer<String> done){forgetModel(kind,done);}
+            @Override public void measure(GenWindows.Then done){
+                if(stillWorking()){done.then(null);return;}
+                submit(()->{try{final JSONObject r=benchmark();return r.has("error")?args("failed",r.optString("error")):r;}catch(Exception|LinkageError e){return args("failed",e instanceof IllegalStateException&&e.getMessage()!=null?e.getMessage():"Operation failed ("+e.getClass().getSimpleName()+").");}},
+                    r->{if(r.has("failed")){error(r.optString("failed"));done.then(null);}else done.then(r);});
+            }
+            @Override public void paint(String pack){closeDialogs();showTab(CREATE);studio.paint(pack);}
+            @Override public void see(){if(stillWorking())return;closeDialogs();askAboutPicture();}
+            @Override public void hear(){pickRecording();}
+            @Override public void books(){BookScreen.open(MainActivity.this,Motion.Look.of(lightTheme),bg(),online,Rows::all);}
+            @Override public void languages(){LangScreen.open(MainActivity.this,Rows::all);}
         };
     }
     /** Update 78: work with files that may take a while (copies, sizes). It runs beside everything else and never holds up an answer. */
@@ -4464,7 +4450,7 @@ public class MainActivity extends Activity {
     private void askAboutThis(android.net.Uri picture){
         if(!unlocked||busy||picture==null)return;
         if(!Eyes.ready(this)){askAboutPicture();return;}// this explains the vision model that is needed first
-        if(StudioService.JOBS.running()!=null){error(Lang.t("A creation is running. Ask about a picture when it has finished; both together need too much memory.","Gerade läuft eine Erstellung. Frage nach einem Bild, wenn sie fertig ist; beides zusammen braucht zu viel Speicher."));return;}
+        if(creating())return;
         pictureQuestion(picture);
     }
     /** Update 67: the menu line for YouTube with its red play sign drawn in front of the name. */
@@ -4530,8 +4516,7 @@ public class MainActivity extends Activity {
             public void problem(String m){problemCard(m);}
             public void createDocument(){self.createDocument();} public void createGame(){self.createGame();} public void createVideo(){self.createVideo();} public void createApp(){self.createApp();} public void improve(MediaVault.Item item){workshop().change(item);} public void showCode(MediaVault.Item item){workshop().code(item);} public void createTool(){self.createTool();}
             public void export(MediaVault.Item item){exportCreation(item);} public void openGame(MediaVault.Item item){self.openGame(item);} public void runTool(MediaVault.Item item){workshop().use(item);}
-            public void importPictureModel(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(i,3102);}catch(RuntimeException e){problemCard(Lang.t("File picker unavailable.","Dateiauswahl nicht verfügbar."));}}
-            public long totalRamMb(){return self.totalRamMb();}
+            public void models(String why){plug.painters(why);}
         };
     }
     /** Purple explanation card for problems, shown on the current page. */
@@ -4558,13 +4543,13 @@ public class MainActivity extends Activity {
             }catch(IOException|org.json.JSONException|RuntimeException e){problem=Lang.t("Saving failed.","Speichern fehlgeschlagen.");}
             final String p2=problem;runOnUiThread(()->{if(p2!=null)problemCard(p2);else{status.setTextColor(secondary());status.setText(Lang.t("Saved.","Gespeichert."));}});});
     }
+    /** A picture model from a file of the owner. */
     private void importPictureModel(Uri uri){
-        String name=uri.getLastPathSegment()==null?"":uri.getLastPathSegment();
-        try(android.database.Cursor c=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst())name=c.getString(0);}catch(RuntimeException ignored){}
-        final String label=name;IMPORT_CANCELLED.set(false);stop.setVisibility(View.VISIBLE);
-        submit(()->{try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("closed");ImageModels.Custom c=new ImageModels(StudioService.modelDir(this)).importCheckpoint(in,label,IMPORT_CANCELLED::get);return new JSONObject().put("label",c.label).put("family",c.family);}
-            catch(IOException e){return new JSONObject().put("error",e.getMessage()==null?Lang.t("Import failed.","Import fehlgeschlagen."):e.getMessage());}},
-            r->{showTab(1);status.setText("");new PrivateDialogBuilder(this).setTitle(Lang.t("Model imported","Modell importiert")).setMessage(r.optString("label")+" · "+("sdxl".equals(r.optString("family"))?"SDXL":"SD 1.5")+Lang.t("\nIt appears in the model list of new pictures once the matching built-in pack is installed.","\nEs erscheint in der Modellauswahl für neue Bilder, sobald das passende eingebaute Paket installiert ist.")).setPositiveButton("OK",null).show();});
+        if(stillWorking())return;final String name=fileName(uri);IMPORT_CANCELLED.set(false);final PluginWindows.Copying copy=plug.new Copying(name,()->IMPORT_CANCELLED.set(true));
+        submit(()->{
+            try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException();new ImageModels(StudioService.modelDir(this)).importCheckpoint(copy.read(in,fileSize(uri)),name,IMPORT_CANCELLED::get);return new JSONObject();}
+            catch(IOException|RuntimeException e){return args("failed",IMPORT_CANCELLED.get()?"":e instanceof IOException&&e.getMessage()!=null?e.getMessage():Lang.t("The file could not be read.","Die Datei ließ sich nicht lesen."));}
+        },r->{copy.over();if(r.has("failed")){if(!r.optString("failed").isEmpty())error(r.optString("failed"));return;}Rows.all();plug.came(Loads.Kind.PAINTER);sayBriefly(Loads.ready(Loads.Kind.PAINTER));});
     }
 
     // ============================================================================================ Update 31 creations
@@ -4577,7 +4562,7 @@ public class MainActivity extends Activity {
     private String creationTextNow(String prompt,GenerationPolicy policy,TextView progress,String grammar)throws Exception{
         if(!NativeChat.AVAILABLE)throw new IllegalStateException(Lang.t("The local engine is not available on this phone.","Die lokale Engine ist auf diesem Handy nicht verfügbar."));
         JSONObject model=call("model_info",new JSONObject());if(model.has("error"))throw new IllegalStateException(model.optString("error"));
-        if(!model.optBoolean("installed"))throw new IllegalStateException(Lang.t("Install a local language model first (Settings → Local language model).","Installiere zuerst ein lokales Sprachmodell (Einstellungen → Lokales Sprachmodell)."));
+        if(!model.optBoolean("installed"))throw new IllegalStateException(Lang.t("I need a language model for this. You can load one under Settings → Plugins → Language model.","Dafür brauche ich ein Sprachmodell. Du kannst eines unter Einstellungen → Plugins → Sprachmodell laden."));
         ActivityManager.MemoryInfo memory=new ActivityManager.MemoryInfo();((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(memory);
         File file=ModelStore.slot(modelDir());boolean warm=NativeChat.cached(file.getAbsolutePath());
         if(memory.lowMemory||(warm?memory.availMem<512L*1024*1024:!ModelStore.fitsRam(file.length(),memory.availMem))){NativeChat.release();throw new IllegalStateException(Lang.t("Not enough free memory for the language model. Close other apps and try again.","Zu wenig freier Speicher für das Sprachmodell. Schließe andere Apps und versuche es erneut."));}

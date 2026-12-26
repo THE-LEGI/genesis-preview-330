@@ -22,7 +22,7 @@ public final class StudioTest {
         ok(ImageCatalog.PACKS.size() == 8 && ImageCatalog.eyes().size() == 2, "five picture packs, two vision packs and one hearing pack");
         ImageCatalog.Pack ears = ImageCatalog.ears(); long bytes = 0; for (ImageCatalog.FileSpec f : ears.files) bytes += f.size;
         ok(ears.hearing() && !ears.vision() && !ImageCatalog.generators().contains(ears) && !ImageCatalog.eyes().contains(ears), "the ears are neither eyes nor a picture model");
-        ok(ears.files.size() == 3 && bytes == 474263488L && ears.sizeText().equals("452 MB") && ears.minRamMb == 4000, "two halves of the hearing model and the finder of pauses");
+        ok(ears.files.size() == 3 && bytes == 474263488L && ears.sizeText().equals("474 MB") && ears.minRamMb == 4000, "two halves of the hearing model and the finder of pauses");
         ok(ImageCatalog.recommended(8L * 1024 - 400, true).id.equals("anime-sdxl"), "8 GB phone can use the anime pack");
         ok(ImageCatalog.recommended(6L * 1024, true) == null, "anime pack needs 8 GB");
         ok(ImageCatalog.find("anime-sdxl").anime() && !ImageCatalog.find("realistic-sdxl").anime(), "anime flag");
@@ -317,7 +317,7 @@ public final class StudioTest {
         try (RandomAccessFile r = new RandomAccessFile(out, "rw")) { r.setLength(ImageModels.COMPACT_MIN + 5); }
         ok(!m.compactReady(ck) && !m.installed(tp), "changed 8-bit copy no longer trusted");
         try { m.compactFor(tp, true, fake); ok(false, "needs original"); }
-        catch (IOException e) { ok(e.getMessage().contains("Download"), "without original: asks to download again"); }
+        catch (IOException e) { ok(e.getMessage().contains("Load it under Settings → Plugins"), "without original: asks to load it again"); }
         // Own model: no download note; original kept.
         ImageCatalog.FileSpec own = new ImageCatalog.FileSpec(ImageCatalog.CHECKPOINT, "local/own", z, "own-0123456789ab.safetensors", 2048, "ef".repeat(32), "own-0123456789ab.safetensors");
         ImageCatalog.Pack op = new ImageCatalog.Pack("own-0123456789ab", "Own", "sdxl", 7500, "", "", "", List.of(own, vs), List.of(mode));
@@ -380,8 +380,8 @@ public final class StudioTest {
         int[] events = {0}; q.listen(j -> events[0]++);
         StudioJobs.Job a = q.add(StudioJobs.PICTURE, "a", null, 1000), b = q.add(StudioJobs.PICTURE, "b", null, 1001);
         ok(a != null && b != null && q.waiting() == 2 && events[0] == 2, "jobs queued with events");
-        ok(q.start(2000) == a && a.state == StudioJobs.State.RUNNING, "first job starts");
-        ok(q.start(2001) == null, "only one job runs at a time");
+        ok(q.start(2000, false) == a && a.state == StudioJobs.State.RUNNING, "first job starts");
+        ok(q.start(2001, false) == null && q.start(2001, true) == null, "only one creation runs at a time, and a creation never starts in the lane of the loads");
         q.progress(a, "step", 0.5f);
         ok(a.etaSeconds(12000) == 10, "remaining time estimated from progress");
         ok(q.cancel(b.id, 3000) && b.state == StudioJobs.State.CANCELLED, "waiting job cancelled at once");
@@ -389,18 +389,28 @@ public final class StudioTest {
         q.fail(a, "", 4000);
         ok(a.state == StudioJobs.State.CANCELLED, "stopped job ends as cancelled, not failed");
         ok(!q.cancel(a.id, 5000), "finished job cannot be cancelled");
-        ok(q.start(5000) == null && !q.busy(), "queue empty afterwards");
+        ok(q.start(5000, false) == null && !q.busy(), "queue empty afterwards");
         // Update 78: a download that goes on at 60 % has not taken "no time" for those 60 %
-        StudioJobs.Job on = q.add(StudioJobs.DOWNLOAD, "on", null, 5000); q.start(5000); q.progress(on, "checking", 0.6f); q.progressFrom(on, "loading", 0.6f, 35000);
+        StudioJobs.Job on = q.add(StudioJobs.DOWNLOAD, "on", null, 5000); q.start(5000, true); q.progress(on, "checking", 0.6f); q.progressFrom(on, "loading", 0.6f, 35000);
         ok(on.etaSeconds(36000) == -1, "no guess before anything was loaded"); q.progress(on, "loading", 0.7f); ok(on.etaSeconds(45000) == 30, "10 % took ten seconds, so 30 % take thirty: " + on.etaSeconds(45000)); q.done(on, "", 46000); q.clearFinished();
         ImageCatalog.Pack three = new ImageCatalog.Pack("t", "T", "sd15", 1, "", "", "", java.util.List.of(part("a", 600), part("b", 300), part("c", 100)), java.util.List.of()); java.util.Set<String> whole = java.util.Set.of("c");
         ok(near(ImageModels.share(three, whole, 1, 0), 0.1f) && near(ImageModels.share(three, whole, 1, 600), 0.7f) && near(ImageModels.share(three, whole, 2, 0), 0.7f) && near(ImageModels.share(three, whole, 2, 150), 0.85f) && near(ImageModels.share(three, whole, 2, 300), 1f), "a finished file and a part of an earlier download count, no file counts twice");
         for (int i = 0; i < StudioJobs.MAX_WAITING; i++) ok(q.add(StudioJobs.DOWNLOAD, "d", null, 6000) != null, "queue accepts job " + i);
         ok(q.add(StudioJobs.DOWNLOAD, "x", null, 6000) == null, "full queue refuses more");
-        StudioJobs.Job c = q.start(7000); q.done(c, "picture-1", 8000);
+        StudioJobs.Job c = q.start(7000, true); q.done(c, "picture-1", 8000);
         ok(c.state == StudioJobs.State.DONE && c.progress == 1f && c.resultId.equals("picture-1"), "done job keeps result");
         q.preview(c, new byte[12], 2, 2); ok(c.previewRgb == null, "no preview after finish");
         q.clearFinished(); ok(q.find(c.id) == null && q.waiting() == StudioJobs.MAX_WAITING - 1, "finished jobs cleared");
+        // Update 78: a load runs beside a creation; only what the creations need comes before them
+        StudioJobs two = new StudioJobs(); StudioJobs.Job mind = two.add(StudioJobs.DOWNLOAD, "mind", null, 1), paint = two.add(StudioJobs.PICTURE, "paint", null, 2), ears = two.add(StudioJobs.DOWNLOAD, "ears", null, 3);
+        ok(two.start(4, true) == mind && two.start(4, false) == paint, "a picture is painted while her language model is on its way");
+        ok(two.making() == paint && two.loading() == mind && two.running() == paint && mind.loads() && !paint.loads(), "what is being made and what is on its way are two things, and the notice speaks about the creation");
+        ok(two.start(5, true) == null && two.held(ears) && !two.held(mind), "the second load waits for the first");
+        two.done(mind, "", 6); ok(!two.held(ears) && two.start(7, true) == ears && two.running() == paint, "then it goes on"); two.done(paint, "", 8); ok(two.making() == null && two.running() == ears, "without a creation the notice speaks about the load");
+        StudioJobs.Job before = two.add(StudioJobs.VIDEO, "before", null, 9), sharp = two.add(StudioJobs.DOWNLOAD, "sharp", null, 10, true), after = two.add(StudioJobs.UPSCALE, "after", null, 11);
+        ok(!two.held(before) && two.start(12, false) == before, "what was asked for before the sharpener does not wait for it"); two.done(before, "", 13);
+        ok(two.held(after) && two.start(14, false) == null, "what was asked for after it waits, even while the sharpener itself still waits for her ears");
+        two.done(ears, "", 15); ok(two.start(16, true) == sharp && two.start(16, false) == null, "and while it is loaded"); two.fail(sharp, "no way", 17); ok(!two.held(after) && two.start(18, false) == after, "a sharpener that could not be loaded holds nobody up");
         Lang.set(Lang.ENGLISH);
         ok(StudioJobs.duration(42).equals("42 s") && StudioJobs.duration(200).equals("3 min 20 s"), "durations readable");
     }

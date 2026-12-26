@@ -76,6 +76,7 @@ ok('onConfigurationChanged' in java('GenApp') or 'Locale.getDefault()' not in ne
 # Every notice leads to the place it speaks about: none opens the plain start screen
 LEAD={'AutomaticUpdateJob':'Places.update(','UpdateJob':'Places.update(','BodyJob':'Places.BODY','CreatorService':'creator','ScreenLearnService':'Places.LEARN','StudioService':'Places.CREATE','WorkService':'Places.CHAT','SelfWorkNotice':'Places.STUDY','GenTile':'Places.STUDY','MusicService':'Places.MUSIC'}
 for name,place in LEAD.items():ok(place in java(name),name+' leads to '+place)
+ok(java('StudioService').count('.loads() ? Places.PLUGINS : Places.CREATE')==2 and 'case Places.PLUGINS:showTab(SETTINGS);plugins();break;' in java('MainActivity'),'a load leads to the plugins, a creation to the studio')
 for name in LEAD:
     if name not in ('CreatorService',):ok('new Intent(this, MainActivity.class)' not in java(name) and 'new Intent(this,MainActivity.class)' not in java(name) and 'new Intent(c,MainActivity.class)' not in java(name),name+' has no plain start screen')
 WIDGET=java('GenesisWidget');ok(all('Places.'+x in WIDGET for x in ('ASK','SPEAK','CREATE')),'the widget opens what its keys say')

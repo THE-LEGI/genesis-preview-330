@@ -153,6 +153,7 @@ final class ErrorsGerman {
         m.put("Download paused. Start it again to continue.", "Download pausiert. Starte ihn noch einmal, um fortzusetzen.");
         m.put("Server sent more data than expected.", "Der Server hat mehr Daten geschickt als erwartet.");
         m.put("Download incomplete. Start it again to continue.", "Download unvollständig. Starte ihn noch einmal, um fortzusetzen.");
+        m.put("The connection broke off. Start it again to continue.", "Die Verbindung ist abgebrochen. Starte den Download noch einmal, um fortzusetzen.");
         m.put("No connection to Hugging Face. Check the internet connection.", "Keine Verbindung zu Hugging Face. Prüfe die Internetverbindung.");
         m.put("Checksum mismatch: the file was discarded.", "Die geladene Datei war beschädigt und wurde verworfen. Lade sie noch einmal.");
         m.put("Unexpected download location.", "Der Download führte an eine unerwartete Adresse und wurde beendet.");

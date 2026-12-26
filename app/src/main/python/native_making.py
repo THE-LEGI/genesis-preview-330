@@ -305,7 +305,7 @@ def _speaks(w, x):
         return True
     if x['src'] == 'owner':
         name = langs.shown(lang)
-        work.tell(w, 'help', w.words('I need ' + name + ' for this', 'Dafür brauche ich ' + name), w.words('You want the program "%s" in %s. This language is not on your phone yet. Please load it under Settings → Programming languages. After that I go on by myself.', 'Du möchtest das Programm „%s“ in %s. Diese Sprache ist noch nicht auf deinem Handy. Lade sie bitte unter Einstellungen → Programmiersprachen. Danach mache ich von selbst weiter.')
+        work.tell(w, 'help', w.words('I need ' + name + ' for this', 'Dafür brauche ich ' + name), w.words('You want the program "%s" in %s. This language is not on your phone yet. Please load it under Settings → Plugins → Programming languages. After that I go on by myself.', 'Du möchtest das Programm „%s“ in %s. Diese Sprache ist noch nicht auf deinem Handy. Lade sie bitte unter Einstellungen → Plugins → Programmiersprachen. Danach mache ich von selbst weiter.')
                   % (work._short(x.get('title') or x['request'], 60), name), w.words('You asked me for it.', 'Du hast mich darum gebeten.'), key='pack:' + lang)
     return False
 

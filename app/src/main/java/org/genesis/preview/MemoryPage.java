@@ -65,7 +65,8 @@ final class MemoryPage extends LinearLayout {
         tap(LEARNED, R.drawable.ic_graduation_cap, Lang.t("What I learned", "Was ich gelernt habe"), () -> many("facts", Lang.t("key fact with its source", "Merksatz mit Quelle"), Lang.t("key facts, each with its source", "Merksätze, jeder mit Quelle")));
         tap(REPORTS, R.drawable.ic_file_text, Lang.t("My reports", "Meine Berichte"), () -> many("reports", Lang.t("report", "Bericht"), Lang.t("reports", "Berichte")));
         tap(PAGES, R.drawable.ic_globe_simple, Lang.t("Pages I have read", "Seiten, die ich gelesen habe"), () -> many("pages", Lang.t("page", "Seite"), Lang.t("pages", "Seiten")));
-        tap(BOOKS, R.drawable.ic_books, Lang.t("Offline knowledge", "Offline-Wissen"), () -> host.says(BOOKS));
+        // a place to read appears when there is something to read; books are loaded in the window "Plugins"
+        Cards.Row books = rows.tap(R.drawable.ic_books, Lang.t("Offline knowledge", "Offline-Wissen"), () -> host.says(BOOKS), () -> host.open(BOOKS)); add(rows.when(books, () -> host.is(BOOKS)));
 
         group(Lang.t("How I learn", "Wie ich lerne"));
         flip(REMEMBER, R.drawable.ic_note_pencil, Lang.t("Remember by myself", "Mir selbst etwas merken"), () -> host.is(REMEMBER) ? Lang.t("On · facts about you that you say in a chat", "An · Angaben über dich, die du im Chat machst") : off(), true);

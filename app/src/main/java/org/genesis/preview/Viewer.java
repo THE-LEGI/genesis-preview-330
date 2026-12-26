@@ -1101,7 +1101,7 @@ final class Viewer {
             pack = module(); if (pack == null) { w.close(); return; }
             data = got; size = width + "×" + height + " → " + width * factor + "×" + height * factor; ImageModels models = new ImageModels(StudioService.modelDir(a));
             if (models.installed(pack)) { start(false); return; }
-            w.state(size); w.ask(pack.label, Lang.t("To sharpen pictures I need this module once (", "Zum Schärfen brauche ich einmal dieses Modul (") + ImageModels.gb(models.missingBytes(pack)) + Lang.t("). It is saved with the other picture models. Download it now and sharpen this picture afterwards?", "). Es wird bei den anderen Bildmodellen gespeichert. Jetzt laden und danach dieses Bild schärfen?"),
+            w.state(size); w.ask(pack.label, Lang.t("To sharpen pictures I need this module once (", "Zum Schärfen brauche ich einmal dieses Modul (") + Lang.size(models.missingBytes(pack)) + Lang.t("). It is saved with the other picture models. Download it now and sharpen this picture afterwards?", "). Es wird bei den anderen Bildmodellen gespeichert. Jetzt laden und danach dieses Bild schärfen?"),
                 Lang.t("Download", "Laden"), () -> start(true));
         }
         private ImageCatalog.Pack module() { return ImageCatalog.find(factor == 4 ? "upscaler-x4" : "upscaler-x2"); }
@@ -1110,8 +1110,7 @@ final class Viewer {
         private void start(boolean module) {
             load = null;
             if (module) {
-                for (StudioJobs.Job j : StudioService.JOBS.snapshot()) if (!j.finished() && !j.cancel.get() && j.payload instanceof StudioService.DownloadTask && pack.id.equals(((StudioService.DownloadTask) j.payload).packId)) load = j;
-                if (load == null) { StudioService.DownloadTask dl = new StudioService.DownloadTask(); dl.packId = pack.id; load = StudioService.submit(a, StudioJobs.DOWNLOAD, pack.label, dl); }
+                load = Loads.begin(a, pack.id, true);                            // small, and the picture waits for it
             }
             StudioService.UpscaleTask t = new StudioService.UpscaleTask(); t.factor = factor; t.data = data; t.name = name; t.from = url;
             job = module && load == null ? null : StudioService.submit(a, StudioJobs.UPSCALE, t.name, t);
@@ -1132,7 +1131,7 @@ final class Viewer {
                 if (first) w.second(Lang.t("Stop", "Stoppen"), null, this::stop); else w.second(Lang.t("Hold to cancel", "Zum Abbrechen halten"), Lang.t("Stopping…", "Stoppe…"), this::stop);
             }
             boolean ends = j.cancel.get(), waits = j.state == StudioJobs.State.QUEUED; float part = waits || ends || !first && j.progress <= 0f ? -1f : j.progress;       // the sharpener can say how far it is once its first square is done
-            w.progress(part, part >= 0 ? Math.round(part * 100) + " %" : "", ends ? Lang.t("Stopping…", "Stoppe…") : waits ? (StudioService.JOBS.running() == null ? Lang.t("Starting…", "Startet…") : Lang.t("Waiting for the job before it…", "Wartet auf den Auftrag davor…")) : first ? j.stage : !size.isEmpty() ? size : j.stage.isEmpty() ? site : j.stage);
+            w.progress(part, part >= 0 ? Math.round(part * 100) + " %" : "", ends ? Lang.t("Stopping…", "Stoppe…") : waits ? (StudioService.JOBS.held(j) ? Lang.t("Waiting for the job before it…", "Wartet auf den Auftrag davor…") : Lang.t("Starting…", "Startet…")) : first ? j.stage : !size.isEmpty() ? size : j.stage.isEmpty() ? site : j.stage);
         }
         private void stop() { if (load != null) StudioService.cancel(load.id); if (job != null) StudioService.cancel(job.id); }
         private void ended(StudioJobs.Job j, boolean module) {

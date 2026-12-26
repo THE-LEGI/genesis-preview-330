@@ -29,9 +29,7 @@ final class UiGerman {
         put("Answer details", "Antwortdetails");
         put("Read aloud", "Vorlesen");
         put("Continue answer", "Antwort fortsetzen");
-        put("New chat?", "Neuer Chat?");
         put("New chat", "Neuer Chat");
-        put("Older conversations stay saved.", "Ältere Gespräche bleiben gespeichert.");
         put("Original model response · review required", "Ursprüngliche Modellantwort · Prüfung nötig");
         // Common buttons
         put("Cancel", "Abbrechen");
@@ -42,8 +40,6 @@ final class UiGerman {
         put("Search", "Suchen");
         put("Remove", "Entfernen");
         put("Install", "Installieren");
-        put("Import", "Importieren");
-        put("Export", "Exportieren");
         put("Enable", "Einschalten");
         put("Turn on", "Einschalten");
         put("Turn off", "Ausschalten");
@@ -68,48 +64,27 @@ final class UiGerman {
         put("Mark resolved", "Als erledigt markieren");
         // Main menu
         put("GENESIS", "GENESIS");
-        put("Memory & history", "Erinnerungen & Verlauf");
         put("Research & learning", "Recherche & Lernen");
-        put("Local model", "Lokales Modell");
-        put("Voice & communication", "Sprache & Stimme");
-        put("Creator", "Creator");
-        put("Storage & backups", "Speicher & Sicherungen");
-        put("More tools", "Weitere Werkzeuge");
-        put("Settings & control", "Einstellungen");
-        put("Updates & version", "Updates & Version");
         put("Password protection", "Passwortschutz");
-        put("Lock", "Sperren");
-        put("Lock & turn protection on", "Sperren & Schutz einschalten");
         put("Package tools", "Paket-Werkzeuge");
         put("Advanced workspace", "Erweiterter Arbeitsbereich");
-        put("Personal memory recall", "Persönlicher Gedächtnisabruf");
         put("Intelligence & capabilities", "Intelligenz & Fähigkeiten");
-        put("NEXUS · Connected intelligence", "NEXUS · Verbundene Intelligenz");
         put("System diagnostics", "Systemdiagnose");
         put("Development charter", "Entwicklungs-Charta");
         put("Release readiness", "Release-Bereitschaft");
-        put("Intelligent storage & recovery", "Speicher & Wiederherstellung");
-        put("Library & knowledge", "Bibliothek & Wissen");
         // Settings
         put("Appearance", "Darstellung");
-        put("Appearance · applies next app launch", "Darstellung · gilt ab dem nächsten Start");
-        put("Obsidian dark", "Obsidian dunkel");
-        put("Pearl light", "Perle hell");
-        put("Follow system at launch", "Wie das System (beim Start)");
         // Memory
         put("Search memory", "Erinnerungen durchsuchen");
         put("Search past chats", "Frühere Chats durchsuchen");
         put("Save note", "Notiz speichern");
         put("Review knowledge & connections", "Wissen & Verbindungen prüfen");
-        put("Unified memory overview", "Gedächtnisübersicht");
         put("Recall unified memory", "Gedächtnis abrufen");
         // Research
         put("Research", "Recherche");
-        put("Research a public topic", "Öffentliches Thema recherchieren");
         put("Deep research (3 source families)", "Tiefe Recherche (3 Quellenarten)");
         put("Learn from a public topic", "Aus einem öffentlichen Thema lernen");
         put("Learn from extended public evidence", "Aus erweiterten öffentlichen Belegen lernen");
-        put("Read a public HTTPS page", "Öffentliche HTTPS-Seite lesen");
         put("Research results", "Rechercheergebnisse");
         put("Research notifications", "Recherche-Benachrichtigungen");
         put("Turn internet off", "Internet ausschalten");
@@ -117,15 +92,11 @@ final class UiGerman {
         put("Confirm public research", "Öffentliche Recherche bestätigen");
         put("Smart routing & online context", "Intelligente Weiterleitung & Online-Kontext");
         // Model
-        put("Import local model", "Lokales Modell importieren");
-        put("Replace model", "Modell ersetzen");
         put("Release loaded model", "Geladenes Modell freigeben");
         put("Local generation speed settings", "Geschwindigkeit der lokalen Antworten");
         put("Generation preferences", "Antwort-Einstellungen");
         // Voice
-        put("Voice", "Stimme");
         put("Voice settings", "Spracheinstellungen");
-        put("Microphone", "Mikrofon");
         put("Dictation", "Diktat");
         put("Speech language", "Sprache für Sprechen & Hören");
         put("Stop speech", "Sprechen stoppen");
@@ -139,15 +110,6 @@ final class UiGerman {
         put("Send recording", "Aufnahme senden");
         put("Finish recording", "Aufnahme beenden");
         // Storage and updates
-        put("Storage capacity & status", "Speicherplatz & Status");
-        put("Choose dedicated SD-card folder", "Eigenen SD-Karten-Ordner wählen");
-        put("Create verified encrypted vault backup", "Geprüfte verschlüsselte Sicherung erstellen");
-        put("Archive a public resource / model file", "Öffentliche Ressource / Modelldatei archivieren");
-        put("Export encrypted backup to another provider", "Verschlüsselte Sicherung exportieren");
-        put("Verify an encrypted backup", "Verschlüsselte Sicherung prüfen");
-        put("Disconnect SD folder (keep files)", "SD-Ordner trennen (Dateien bleiben)");
-        put("Inspect archive inventory", "Archivinhalt ansehen");
-        put("Backup passphrase", "Sicherungs-Passphrase");
         put("Export encrypted backup", "Verschlüsselte Sicherung exportieren");
         put("Native Update Center", "Update-Center");
         put("Install downloaded update", "Heruntergeladenes Update installieren");

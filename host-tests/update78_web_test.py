@@ -43,7 +43,7 @@ ok('new HoldButton(' in remove and remove.index('v.delete(it.id)')<remove.index(
 ok('.put("avoid", t.negative)' in SERVICE and '.put("sharpen", t.upscale)' in SERVICE and '.put("format",' in SERVICE,'a picture remembers what the owner had chosen')
 again=body(STUDIO,'private void again(')
 ok('t.negative = x.optString("avoid")' in again and 't.upscale = x.optInt("sharpen")' in again and 'x.optString("format")' in again,'"Same again" brings all of it back')
-ok('if (!downloading(p)) download(p); then.run();' in STUDIO,'after fetching the sharpener the picture is enlarged by itself')
+ok('sharpener(factor); StudioService.UpscaleTask t = new StudioService.UpscaleTask();' in STUDIO and 'boolean needed = ' in SERVICE and 'if (!loads && x.needed && !x.finished()) return null;' in src('StudioJobs.java'),'a sharpener that is missing loads by itself, and the picture that was asked for waits for it')
 ok('Viewer.play(a, viewer(), Uri.fromFile(copy), it.mime, it.title, null, null, copy::delete)' in STUDIO,'her videos play inside Gen, and the readable copy goes when the player closes')
 ok('ImageStyles.recipe(p, style[0], prompt.getText().toString(), avoid.getText().toString(), false)' in STUDIO and 'if (!r.allowed()) { problem.setText(r.refusal);' in STUDIO,'the rules for pictures are asked as before')
 # her web window, the lists and the downloads
