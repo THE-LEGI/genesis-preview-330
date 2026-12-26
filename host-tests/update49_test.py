@@ -101,8 +101,13 @@ ok("result['own_report_context']" in BRIDGE and 'own_report_context' in JAVA and
 
 # bridge and app wiring
 m=re.search(r"if command=='study_next':(.*?)if command=='study_failed':",BRIDGE,re.S).group(1)
-ok('research.study_pick(_core,state)' in m and "data.get('kind')!=kind" in m and m.index("state['count']+=1")<m.index('research.check_queries'),'one pick per run, counted before it runs')
-ok("state['settled' if settle else 'checked'].append(pick['id'])" in m and 'research.goal_done(_core,pick[\'id\'])' in m,'a fact or goal is tried once')
+ok('research.study_pick(_core,state)' in m and "data.get('kind')!=kind" in m and m.index('research.check_queries')<m.index("left=research.study_begin(_core,kind,pick['id']")<m.index("'queries':research.with_links"),'one pick per run, counted before it runs')
+# Update 78: a point is through when something came of it, or when it found nothing (then once more days later); an interrupted search leaves it open, but not for ever.
+def tried(kind,result):
+    c=Core();g=c.save_memory_text(R.GOAL_HEAD+'\nGoal: how tides work\nState: open') if kind=='goal' else c.save_memory_text(R.KEY_FACT_HEAD+'\nTides come twice a day at most coasts of the world.\nFrom the report: tides\nSource: a — https://a.example/x')
+    first=R.study_pick(c);assert first and first['kind']==kind,first
+    R.study_begin(c,kind,g,0,False);R.study_end(c,result);return R.study_pick(c) is None and R.study_state(c)['count']==1
+ok(all(tried('goal',r) for r in ('report','nothing')) and all(tried('check',r) for r in ('confirmed','disagree','notfound','nothing')) and not tried('goal','stopped') and not tried('check','stopped'),'a fact or goal is tried once')
 m=re.search(r"if command=='fact_check':(.*?)if command=='goals':",BRIDGE,re.S).group(1)
 ok('_action_owner_auth(data)' in m and "_study.get('kind')!='check'" in m and 'web_url120' in m and 'research.check_rows' in m,'fact check only for her running check, pages validated')
 ok('private void factCheck' in JAVA and 'this::learningGoals' in JAVA and 'this::studyDiary' in JAVA and 'private void proposeGoals' in JAVA,'pages in the app')

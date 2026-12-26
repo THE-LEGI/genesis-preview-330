@@ -5,7 +5,7 @@ sys.path.insert(0,os.path.join(os.path.dirname(__file__),'..','app','src','main'
 import native_research as R
 ROOT=os.path.join(os.path.dirname(__file__),'..')
 def src(*p):return open(os.path.join(ROOT,*p),encoding='utf-8').read()
-JAVA=src('app','src','main','java','org','genesis','preview','MainActivity.java');BRIDGE=src('app','src','main','python','native_bridge.py');CI=src('.github','workflows','android-build.yml')
+JAVA=src('app','src','main','java','org','genesis','preview','MainActivity.java');BRIDGE=src('app','src','main','python','native_bridge.py');RES=src('app','src','main','python','native_research.py');CI=src('.github','workflows','android-build.yml')
 n=0
 def ok(cond,name):
     global n
@@ -71,7 +71,7 @@ R.apply_check(core,fid,line);ok(R.fact_parts(core.notes[fid])['check'].startswit
 R.apply_check(core,fid,R.check_line('disagree',bad));st=R.study_state(core);st['settled'].append(fid);R.study_save(core,st)
 ok(R.check_next(core) is None and R.study_state(core)['settled']==[fid],'one third search per fact')
 m=re.search(r"if command=='fact_check':(.*?)if command=='goals':",BRIDGE,re.S).group(1)
-ok("if not (fact.get('settle') and verdict=='notfound')" in m and "state['settled' if settle else 'checked'].append(pick['id'])" in BRIDGE,'no result keeps the disputed mark')
+ok("if not (fact.get('settle') and verdict=='notfound')" in m and "study_settle(core,e['k'],e['id'],bool(e.get('s')))" in RES and "state['done' if kind=='gap' else 'settled' if settle else 'checked']" in RES,'no result keeps the disputed mark')
 
 # 4. one second chance for a failed search
 rid=core.save_memory_text(R.REPORT_HEAD+'\nTask: heat pump noise\n\nReport.\nOpen: decibel limits at night')
@@ -90,7 +90,7 @@ ok(len(R.again_queries(core,'heat pump noise decibel limits at night',''))==1,'f
 gone={'t':1,'k':'goal','id':999,'r':'nothing'};st=R.study_state(core);st['log'].append(gone);R.study_save(core,st)
 ok(R.study_pick(core) is None,'a deleted note is skipped')
 m=re.search(r"if command=='study_next':(.*?)if command=='study_failed':",BRIDGE,re.S).group(1)
-ok("if again:research.again_mark(_core,pick['again'])" in m and "research.study_log(_core,kind,pick['id'],again)" in m and 'research.retry_prompt(_study_subject(pick)' in m and m.index("state['count']+=1")<m.index('research.again_queries'),'second chance is counted and marked before it runs')
+ok("left=research.study_begin(_core,kind,pick['id'],pick.get('again') or 0,settle)" in m and 'if again:again_mark(core,again)' in RES and 'study_log(core,kind,ident,bool(again))' in RES and 'research.retry_prompt(_study_subject(pick)' in m and m.index('research.again_queries')<m.index('research.study_begin(')<m.index("'queries':research.with_links"),'second chance is counted and marked before it runs')
 ok('r.optBoolean("again")' in JAVA and 'r.optBoolean("settle")' in JAVA,'she says in the chat that it is a second try or a third page')
 
 # build robustness

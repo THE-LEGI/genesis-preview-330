@@ -211,6 +211,8 @@ def score(m, thought, now):
     base = sum(w[k] * min(1.0, max(0.0, float(value[k] or 0.0))) for k in PARTS) / sum(w.values())
     if thought.get('must'):
         return max(base, 0.99), value
+    # A long piece of work costs strength. The more she needs energy, the more a short one draws her; a full battery makes no difference.
+    base *= 1 - 0.6 * min(1.0, max(0.0, float(thought.get('cost') or 0.0))) * max((m.get('needs') or {}).get('energy', 0.0), (m.get('needs') or {}).get('coolness', 0.0))
     last = m['seen'].get(thought['key'])
     if isinstance(last, (int, float)) and now >= last:
         base *= 1 - 0.6 * math.exp(-(now - last) / TIRED_OF)
@@ -223,7 +225,7 @@ WHY = {'urgency': ('it cannot wait', 'es drängt'), 'relevance': ('it matters fo
 
 def choose(core, m, thoughts, now=None, least=IGNITION):
     """One tick of her attention: the strongest thought becomes her focus, the others are kept as what she did not follow. None when nothing is strong enough.
-    A thought: {'key','en','de','urgency','relevance','surprise','drive' (name of a need),'novelty','must','until'}, numbers from 0 to 1."""
+    A thought: {'key','en','de','urgency','relevance','surprise','drive' (name of a need),'novelty','cost' (1: a quarter of an hour of work),'must','until'}, numbers from 0 to 1."""
     now = int(now if now is not None else time.time())
     ranked = []
     for t in thoughts:

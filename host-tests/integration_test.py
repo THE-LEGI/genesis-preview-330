@@ -11,6 +11,7 @@ def ok(x,label):
  assert x,label
  n+=1;print('PASS',label,flush=True)
 with tempfile.TemporaryDirectory() as d:
+ b.set_language('en')  # like the app, which always sends its language first: since Update 78 the built-in answers follow it
  b.configure(d);pw='Integration-Owner-123456';topic='quantum computing';question='Search the internet for information about quantum computing and provide your sources.'
  ok('error' in call('ask',text=question),'locked research blocked')
  ok('error' in call('ask',text='Solve 2x+3=7'),'locked exact reasoning blocked')
