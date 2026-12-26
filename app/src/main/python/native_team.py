@@ -1026,6 +1026,7 @@ def _card(s, m, first, language):
 
 def show(core, data, now=None):
     """Everything for the page "My team". Every number was counted on this phone; where nothing was counted yet there is none."""
+    import native_scout as scout
     import native_work as work
     can = data.get('can') if isinstance(data.get('can'), dict) else {}; first = known(can.get('leader')); able = [g for g in guests(can.get('guests')) if not first or g['id'] != first['id']]; now = int(now if now is not None else time.time())
     s = load(core); lang = native_english.language(); de = lang == 'de'; all_ = ([first] if first else []) + able; notice(s, all_, now); cards = [_card(s, m, first, lang) for m in all_]; kinds = []
@@ -1036,7 +1037,7 @@ def show(core, data, now=None):
     led_ = next((x for x in reversed(s['led']) if first and x.get('id') == first['id']), None); job = work.load(core)['job'] or {}
     trial = {'since': led_['t'], 'until': led_['t'] + TRIAL, 'on': now < led_['t'] + TRIAL, 'from': led_['from'], 'name': next((g['label'] for g in able if g['id'] == led_['from']), led_.get('name', ''))} if led_ and led_.get('from') in [g['id'] for g in able] else None
     return {'leader': cards[0] if first else None, 'guests': cards[1:] if first else cards, 'kinds': kinds, 'trial': trial, 'log': shown_log(core), 'testing': job['d'].get('id', '') if job.get('kind') == 'team' else '', 'wanted': s['scout'].get('test') or '',
-            'on': core.setting('self_study', '0') == '1', 'asks': [_name(k, de) for k in closed.KINDS if RULES[k]]}
+            'on': core.setting('self_study', '0') == '1', 'asks': [_name(k, de) for k in closed.KINDS if RULES[k]], 'finds': scout.shown(s, de), 'looked': s['scout'].get('looked') or 0, 'newer': s['scout'].get('newer') or []}
 
 
 _TEAM = re.compile(r"(?i)^\W*(?:(?:hey|hi|gen|genesis|and|und|so)\W+)*(?:who(?:['’]s| is| are)?(?: there| all)? (?:in|on) your team|what (?:other )?(?:ai )?models do you (?:have|use|lead)|(?:show|tell) me (?:about )?your team|who are your guests|do you have a team|which (?:of your )?(?:ai )?models? is (?:better|best)(?: at what)?|who (?:of you )?is (?:better|best) at what"
@@ -1088,6 +1089,10 @@ def run(core, data, model=''):
             raise ValueError('This model does not belong to the team.')
         s['scout']['test'] = m['id'] if m else ''; store(core, s)
         return {'test': s['scout']['test']}
+    if op == 'leave':                                         # a find the owner does not want
+        import native_scout as scout
+        scout.leave(core, str(data.get('id') or ''))
+        return show(core, data)
     if op == 'right':
         return settle(core, data.get('n'), data.get('who'), str((known(data.get('leader')) or {}).get('id') or model))
     raise ValueError('Unknown command.')

@@ -142,6 +142,8 @@ jobs:
           java -cp /tmp/genesis-u78langs-tests:/tmp/json.jar org.genesis.preview.LangPageTest
           javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-u78langs-tests app/src/main/java/org/genesis/preview/{Opinion,Hands,DiagLog,Lang,UiGerman}.java host-tests/OpinionTest.java
           java -cp /tmp/genesis-u78langs-tests:/tmp/json.jar org.genesis.preview.OpinionTest
+          javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-u78langs-tests app/src/main/java/org/genesis/preview/{Hub,GuestStore,ModelStore,ModelDownload,ModelCatalog,Lang,UiGerman}.java host-tests/HubTest.java
+          java -cp /tmp/genesis-u78langs-tests:/tmp/json.jar org.genesis.preview.HubTest
           mkdir -p /tmp/genesis-ears-tests
           javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-ears-tests app/src/main/java/org/genesis/preview/{EarsRules,Transcript}.java host-tests/EarsTest.java
           java -cp /tmp/genesis-ears-tests:/tmp/json.jar org.genesis.preview.EarsTest

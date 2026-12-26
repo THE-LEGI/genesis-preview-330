@@ -85,21 +85,43 @@ class _Reader:
         return count
 
 
-def head(data):
-    """The entries of a head: {'version', 'tensors', 'keys': {name: value}, 'bytes'}. Long lists stand there only with their length. More: give a longer piece."""
-    r = _Reader(data)
+def _start(r):
     if r.take(4) != b'GGUF':
         raise ValueError('This is no model file.')
     version = struct.unpack('<I', r.take(4))[0]; tensors = r.long(); entries = r.long()
     if version != 3 or not 0 < tensors <= TENSORS or not 0 < entries <= ENTRIES:
         raise ValueError('This model file has a head that cannot be right.')
-    keys = {}
+    return version, tensors, entries
+
+
+def _entry(r, keys):
+    name = r.text(256).decode('utf-8', 'replace'); kind = struct.unpack('<I', r.take(4))[0]
+    if name in keys:
+        raise ValueError('This model file has a head that cannot be right.')
+    keys[name] = r.value(kind, TEMPLATE if name.startswith('tokenizer.chat_template') else TEXT)
+
+
+def head(data):
+    """The entries of a head: {'version', 'tensors', 'keys': {name: value}, 'bytes'}. Long lists stand there only with their length. More: give a longer piece."""
+    r = _Reader(data); version, tensors, entries = _start(r); keys = {}
     for _ in range(entries):
-        name = r.text(256).decode('utf-8', 'replace'); kind = struct.unpack('<I', r.take(4))[0]
-        if name in keys:
-            raise ValueError('This model file has a head that cannot be right.')
-        keys[name] = r.value(kind, TEMPLATE if name.startswith('tokenizer.chat_template') else TEXT)
+        _entry(r, keys)
     return {'version': version, 'tensors': tensors, 'keys': keys, 'bytes': r.at}
+
+
+def begin(data, architecture):
+    """The first bytes of a file that is not here yet: its entries as far as they go, by the same rules. The vocabulary makes the whole head up to 16 MB long; the rest is looked at when the file is here."""
+    r = _Reader(data); keys = {}
+    try:
+        for _ in range(_start(r)[2]):
+            _entry(r, keys)
+    except More:
+        pass
+    if keys.get('general.architecture') != architecture:
+        raise ValueError('This model file is not what its page says.')
+    if type(keys.get('split.count')) is int and keys['split.count'] > 1:
+        raise ValueError('This model comes in several parts. That does not work here.')
+    return keys
 
 
 def of_file(path):

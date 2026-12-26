@@ -180,7 +180,9 @@ final class SelfWorkLoop {
                     JSONArray sure = numbers(a.sure); if (sure != null) r.put("sure", sure);
                     return r;
                 }
-                case "web": return r.put("pages", hands.web(list(next.optJSONArray("queries")), Math.max(1, next.optInt("per_query", 3))));
+                case "web": {                                                              // "hub": calls to the model library instead of a search, see Hub
+                    JSONArray hub = next.optJSONArray("hub"); return r.put("pages", hub != null ? hands.web(list(hub), 0) : hands.web(list(next.optJSONArray("queries")), Math.max(1, next.optInt("per_query", 3))));
+                }
                 case "run": {
                     String lang = next.optString("lang"); List<String> inputs = list(next.optJSONArray("inputs"));
                     return r.put("outputs", lang.isEmpty() || lang.equals("js") ? hands.run(next.optString("html"), inputs) : hands.runLang(lang, next.optString("code"), inputs));

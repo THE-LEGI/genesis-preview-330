@@ -65,7 +65,7 @@ final class TeamScreen {
     private static final class State {
         JSONObject said = new JSONObject(), leader; GuestStore.Guest first; boolean card; long ram;
         /** Every guest the owner has added, also one whose file is missing or damaged; those of the list that are not here; and what her head says about each. */
-        final List<GuestStore.Guest> guests = new ArrayList<>(), offers = new ArrayList<>(); final Map<String, JSONObject> cards = new HashMap<>(); final Set<String> away = new HashSet<>();
+        final List<GuestStore.Guest> guests = new ArrayList<>(), offers = new ArrayList<>(), finds = new ArrayList<>(); final Map<String, JSONObject> cards = new HashMap<>(); final Set<String> away = new HashSet<>();
         JSONObject card(String id) { JSONObject o = cards.get(id); return o == null ? new JSONObject() : o; }
         GuestStore.Guest guest(String id) { for (GuestStore.Guest g : guests) if (g.id.equals(id)) return g; return null; }
         JSONObject trial() { return said.optJSONObject("trial"); }
@@ -78,6 +78,7 @@ final class TeamScreen {
         s.first = Guests.leader(c); s.card = StorageHome.card(c) != null; ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo(); ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE); if (am != null) am.getMemoryInfo(m); s.ram = m.totalMem >> 20;
         for (GuestStore.Guest g : GuestStore.all(Guests.dir(c))) if (s.first == null || !s.first.id.equals(g.id)) { s.guests.add(g); if (Guests.find(c, g) == null) s.away.add(g.id); }
         for (ModelCatalog.Entry e : ModelCatalog.forSlot(ModelCatalog.ENTRIES, ModelStore.GUEST)) if (s.guest(e.id) == null && (s.first == null || !s.first.id.equals(e.id))) s.offers.add(GuestStore.of(e));
+        JSONArray found = Windows.list(s.said, "finds"); for (int i = 0; i < found.length(); i++) { GuestStore.Guest g = Hub.guest(found.optJSONObject(i)); if (g != null && s.guest(g.id) == null && (s.first == null || !s.first.id.equals(g.id))) { s.finds.add(g); s.cards.put(g.id, found.optJSONObject(i)); } }
         return s;
     }
 
@@ -211,13 +212,13 @@ final class TeamScreen {
     // ---- the page ----
 
     static final class Team extends Live {
-        private final TextView intro, honest; private final LinearLayout lead, guests, good, apart, more; private final Map<String, Cards.Row> rows = new LinkedHashMap<>(); private State now;
+        private final TextView intro, honest, looks; private final LinearLayout lead, guests, found, good, apart, more; private final Map<String, Cards.Row> rows = new LinkedHashMap<>(); private State now;
 
         Team(Activity a, Host host, Callable<JSONObject> can) {
             super(a, Lang.t("My team", "Mein Team"), host, can); intro = soft(""); page.addView(intro);
-            lead = part(); guests = part(); good = part(); apart = part(); more = part();
+            lead = part(); guests = part(); found = part(); good = part(); apart = part(); more = part();
             honest = small(Lang.t("A guest reads only the text of a task: no names, no notes, nothing of our talk. It cannot go online and cannot change anything here.", "Ein Gast liest nur den Text einer Aufgabe: keine Namen, keine Notizen, nichts aus unserem Gespräch. Er kann nicht ins Internet und hier nichts verändern."));
-            honest.setPadding(px(Cards.SIDE), px(Cards.GROUP), px(Cards.SIDE), 0); page.addView(honest);
+            honest.setPadding(px(Cards.SIDE), px(Cards.GROUP), px(Cards.SIDE), 0); page.addView(honest); looks = small(""); looks.setPadding(px(Cards.SIDE), px(Cards.SMALL), px(Cards.SIDE), 0); page.addView(looks);
         }
         private LinearLayout part() { LinearLayout l = LangScreen.column(a); page.addView(l, new LinearLayout.LayoutParams(-1, -2)); return l; }
 
@@ -225,7 +226,7 @@ final class TeamScreen {
             now = s; boolean alone = s.guests.isEmpty();
             intro.setText(alone ? Lang.t("So far I work alone. With a second model from another maker I can have my answers checked when I am not sure.", "Bisher arbeite ich allein. Mit einem zweiten Modell von einem anderen Hersteller kann ich meine Antworten prüfen lassen, wenn ich mir nicht sicher bin.")
                 : Lang.t("I lead the models you have put on this phone. None sees the answer of another one first, all take the same exam, and only you add or remove one.", "Ich führe die Modelle, die du auf dieses Handy geholt hast. Keines sieht vorher die Antwort eines anderen, alle machen dieselbe Prüfung, und nur du holst eines dazu oder entfernst es."));
-            leads(s); members(s); scores(s); disagreed(s); offers(s, alone); LangScreen.show(honest, !alone);
+            leads(s); members(s); found(s); scores(s); disagreed(s); offers(s, alone); LangScreen.show(honest, !alone); looks(s);
         }
 
         private void leads(State s) {
@@ -287,10 +288,25 @@ final class TeamScreen {
             if (!alone) more.addView(Cards.group(a, k, Lang.t("Another guest", "Noch ein Gast")));
             for (GuestStore.Guest g : s.offers) { LinearLayout b = box(); offer(b, s, g); more.addView(b, LangScreen.wide(px(alone && more.getChildCount() == 0 ? Cards.GROUP : more.getChildCount() < 2 && !alone ? 0 : Cards.GAP))); }
         }
+        /** What she found in the model library. The owner loads it, or says no and does not see it again. */
+        private void found(State s) {
+            StringBuilder key = new StringBuilder(); for (GuestStore.Guest g : s.finds) key.append(g.id).append(' '); key.append(s.card).append(s.first != null); if (!fresh(found, key.toString()) || s.finds.isEmpty() || s.first == null) return;
+            found.addView(Cards.group(a, k, Lang.t("What I found", "Was ich gefunden habe")));
+            for (GuestStore.Guest g : s.finds) {
+                LinearLayout b = box(); offer(b, s, g); b.addView(LangScreen.quiet(a, k, Lang.t("No, thanks", "Nein, danke"), v -> { v.setEnabled(false); try { tell(new JSONObject().put("op", "leave").put("id", g.id), null); } catch (JSONException ignored) {} }), new LinearLayout.LayoutParams(-1, -2));
+                found.addView(b, LangScreen.wide(px(found.getChildCount() < 2 ? 0 : Cards.GAP)));
+            }
+        }
+        /** Where and when she looks for better models. Nothing stands there while she never did. */
+        private void looks(State s) {
+            long t = s.said.optLong("looked"); StringBuilder b = new StringBuilder(); if (t > 0) b.append(Lang.t("Once a week I look for better open models on huggingface.co, the last time on ", "Einmal in der Woche schaue ich auf huggingface.co nach besseren offenen Modellen, zuletzt am ")).append(day(t)).append('.');
+            JSONArray newer = Windows.list(s.said, "newer"); if (t > 0 && newer.length() > 0) { b.append(Lang.t(" For these the app needs an update first: ", " Für diese braucht die App erst ein Update: ")); for (int i = 0; i < newer.length(); i++) b.append(i == 0 ? "" : ", ").append(newer.optString(i)); b.append('.'); }
+            if (!TextUtils.equals(looks.getText(), b)) looks.setText(b); LangScreen.show(looks, b.length() > 0);
+        }
         private void offer(LinearLayout b, State s, GuestStore.Guest g) {
-            ModelCatalog.Entry e = ModelCatalog.find(ModelCatalog.ENTRIES, g.id); TextView name = Cards.text(a, g.name(), Cards.READ, k.text); name.setTypeface(Cards.medium()); b.addView(name);
-            TextView about = soft((e == null ? "" : Lang.t(e.noteEn, e.noteDe) + " ") + g.license + (s.card ? Lang.t(". It will lie on the memory card.", ". Es kommt auf die Speicherkarte.") : Lang.t(". It will lie on the phone.", ". Es kommt auf das Handy."))); b.addView(about, LangScreen.wide(px(2)));
-            if (e != null && e.minRamMb > s.ram + 600) { b.addView(soft(Lang.t("This phone has too little memory for it.", "Dieses Handy hat dafür zu wenig Arbeitsspeicher.")), LangScreen.wide(px(Cards.GAP))); return; }
+            ModelCatalog.Entry e = ModelCatalog.find(ModelCatalog.ENTRIES, g.id); JSONObject f = s.card(g.id); TextView name = Cards.text(a, g.name(), Cards.READ, k.text); name.setTypeface(Cards.medium()); b.addView(name);
+            TextView about = soft((e == null ? Lang.t("By ", "Von ") + f.optString("maker") + Lang.t(", published on ", ", veröffentlicht am ") + f.optString("made") + ". " : Lang.t(e.noteEn, e.noteDe) + " ") + g.license + (s.card ? Lang.t(". It will lie on the memory card.", ". Es kommt auf die Speicherkarte.") : Lang.t(". It will lie on the phone.", ". Es kommt auf das Handy."))); b.addView(about, LangScreen.wide(px(2)));
+            if ((e != null ? e.minRamMb : g.size > 2_000_000_000L ? 7000 : 5500) > s.ram + 600) { b.addView(soft(Lang.t("This phone has too little memory for it.", "Dieses Handy hat dafür zu wenig Arbeitsspeicher.")), LangScreen.wide(px(Cards.GAP))); return; }
             b.addView(new Get(a, k, g.id, Lang.t("Get it · ", "Laden · ") + size(g), () -> load(a, host, g)), LangScreen.wide(px(Cards.SMALL)));
         }
     }

@@ -201,8 +201,8 @@ class QuietHands implements Hands {
         if (pages[0].length() == 0 && !SelfWork.web(c)) throw new Failed("network", "");
         return pages[0];
     }
-    /** Pages as text. The network is looked at before every page: when Wi-Fi goes away she does not go on with mobile data on her own. */
-    JSONArray pages(List<String> queries, int perQuery, AtomicBoolean end) { return Viewer.lightResearch(c, queries, perQuery, () -> end.get() || !SelfWork.web(c)); }
+    /** Pages as text. The network is looked at before every page: when Wi-Fi goes away she does not go on with mobile data on her own. No page per question: these are calls to the model library. */
+    JSONArray pages(List<String> queries, int perQuery, AtomicBoolean end) { if (perQuery == 0) return Hub.read(Hub::web, queries, () -> end.get() || !SelfWork.web(c)); return Viewer.lightResearch(c, queries, perQuery, () -> end.get() || !SelfWork.web(c)); }
 
     // ---- her own programs ----
 

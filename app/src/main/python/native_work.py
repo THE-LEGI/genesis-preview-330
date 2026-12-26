@@ -1220,6 +1220,8 @@ def agreed(w, message, text):
         return ''
     if not do or not message.get('question'):
         return ''
+    if do.get('do') == 'find' and (_YES.match(text) or _NO.match(text)):
+        return scout.answered(w, do, not _NO.match(text))
     if _NO.match(text) and not (do.get('do') == 'choice' and text.strip().casefold() in [str(o).strip().casefold() for o in (do.get('options') or {}).values()]):
         if do.get('do') in ('choice', 'example'):
             w.s['wishes'] = [x for x in w.s['wishes'] if x['id'] != do.get('id')]
@@ -1435,13 +1437,15 @@ def _grows(w):
 JOBS['grow'] = {'go': (lambda w, j: growth.go(w, j), lambda w, j, r: growth.went(w, j, r)), 'advice': (lambda w, j: growth.advice_ask(w, j), lambda w, j, r: growth.advice_asked(w, j, r)), 'close': (lambda w, j: growth.close(w, j), None)}
 JOBS['team'] = {'go': (lambda w, j: team.go(w, j), lambda w, j, r: team.went(w, j, r)), 'close': (lambda w, j: team.close(w, j), None)}
 JOBS['opinion'] = {'go': (lambda w, j: team.ask_go(w, j), lambda w, j, r: team.quiet_took(w, j, r))}
+JOBS['scout'] = {'go': (lambda w, j: scout.go(w, j), lambda w, j, r: scout.went(w, j, r)), 'close': (lambda w, j: scout.close(w, j), None)}
 WITHOUT = {'team': lambda w, j, why: team.without(w, j, why), 'opinion': lambda w, j, why: team.ask_without(w, j, why), 'reply': lambda w, j, why: team.quiet_without(w, j, why)}      # what a job does when a model of the team cannot answer
 JOBS['make'] = {'go': (_make_go, _make_went), 'close': (lambda w, j: making.close(w, j), None)}
 ENDS = {'make': lambda w, j, why: making.ends(w, j, why), 'grow': lambda w, j, why: growth.ends(w, j, why), 'team': lambda w, j, why: team.ends(w, j, why), 'opinion': lambda w, j, why: team.ask_ends(w, j, why), 'goal': _study_ends, 'gap': _study_ends, 'check': _study_ends, 'result': _project_ends, 'reply': _reply_ends}
 diary.LIMITED = False           # her work has no daily number any more, so nothing she says speaks of one
 JUDGED = {'goal': 'search', 'gap': 'search', 'check': 'fact', 'project': 'plan', 'result': 'write', 'reply': 'reply', 'grow': 'practice', 'team': 'exam'}
-SOURCES = [_parked, _studies, _plans, _makes, _grows, lambda w: team.offers(w)]
+SOURCES = [_parked, _studies, _plans, _makes, _grows, lambda w: team.offers(w), lambda w: scout.offers(w)]
 
 import native_making as making  # noqa: E402  (at the end: all three build on everything above)
 import native_growth as growth  # noqa: E402
 import native_team as team  # noqa: E402
+import native_scout as scout  # noqa: E402

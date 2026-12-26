@@ -7,7 +7,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]; PY = ROOT / 'app/src/main/py
 sys.path.insert(0, str(PY)); sys.dont_write_bytecode = True
 os.environ['TZ'] = 'Europe/Berlin'; time.tzset()
 import native_bridge as b
-import native_diary as diary, native_drive as drive, native_english, native_gguf as gguf, native_growth as growth, native_mind as mind, native_record as record, native_self as selfpage, native_tasks as tasks, native_team as team, native_team_tasks as closed, native_work as work
+import native_diary as diary, native_drive as drive, native_english, native_gguf as gguf, native_growth as growth, native_mind as mind, native_record as record, native_scout as scout, native_self as selfpage, native_tasks as tasks, native_team as team, native_team_tasks as closed, native_work as work
 SHOW = '-v' in sys.argv; PW = 'Team-owner-test-7800'; n = 0
 java = lambda name: (JAVA / (name + '.java')).read_text(encoding='utf-8')
 
@@ -233,7 +233,7 @@ class Phone:
 
     def __init__(self, core, skill, guests=(GRANITE,), leader=LEADER, now=1790000000):
         self.core = core; self.skill = skill; self.now = now; self.can = {'ask': True, 'web': False, 'run': True, 'guests': [dict(g) for g in guests], 'leader': dict(leader) if leader else None}
-        self.steps = []; self.events = []; self.messages = []; self.trouble = lambda step: ''; self.owner = None; self.plugged = True; self.say = {}; self.sure = None
+        self.steps = []; self.events = []; self.messages = []; self.trouble = lambda step: ''; self.owner = None; self.plugged = True; self.say = {}; self.sure = None; self.library = lambda call: {'query': call, 'status': 0}
 
     def take(self, answer):
         for e in answer.get('events', []):
@@ -269,6 +269,8 @@ class Phone:
         self.steps.append(a); why = self.trouble(a); out = {'id': a['id'], 'millis': 20000}
         if why:
             out['failed'] = why
+        elif a['op'] == 'web':
+            out['pages'] = [self.library(c) for c in a.get('hub') or []]
         elif a['op'] == 'ask':
             out.update(text=self.answer(a), tokens=60, finish='eos', **({'sure': self.sure} if self.sure else {}))
         else:
@@ -403,7 +405,7 @@ def page_checks():
     # The page reads only what her head really says: a name that is written differently on the two sides would show an empty place.
     def names(x):
         return set().union(*[{k} | names(v) for k, v in x.items()]) if isinstance(x, dict) else set().union(*[names(v) for v in x]) if isinstance(x, list) else set()
-    s = team.load(core); s['log'].append({'n': 1, 't': 5, 'q': 'q', 'kind': 'fact', 'end': 'differ', 'hers': 'a', 'guest': 'b', 'name': 'G', 'id': GRANITE['id'], 'sent': 'q', 'right': ''}); team.store(core, s)
+    s = team.load(core); s['log'].append({'n': 1, 't': 5, 'q': 'q', 'kind': 'fact', 'end': 'differ', 'hers': 'a', 'guest': 'b', 'name': 'G', 'id': GRANITE['id'], 'sent': 'q', 'right': ''}); s['finds'].append({k: 'x' for k in ('id', 'label', 'repo', 'rev', 'file', 'size', 'sha', 'maker', 'license', 'family')} | {'made': 5}); team.store(core, s)
     page = java('TeamScreen'); used = set(re.findall(r'\.(?:opt\w*|has)\("(\w+)"', page)) | set(re.findall(r'Windows\.list\(\w[\w.]*, "(\w+)"\)', page))
     known = names([d, call('team', op='show', can={**can, 'leader': GRANITE, 'guests': [LEADER]}), P, b_, {'pairs': 0, 'blind': 0, 'error': 0, 'op': 0}]); ok(len(used) > 30 and not used - known, 'the page asks for nothing her head does not say: %d names %s' % (len(used), sorted(used - known)))
     for t in ('Who is in your team?', 'Welche Modelle hast du?', 'Wer von euch ist am besten?', 'Show me your team', 'Welches Modell ist besser?'):
@@ -457,6 +459,91 @@ def exam_done(core, ph):
     team.store(core, s)
 
 
+# ---- looking for better models --------------------------------------------------------------------------------------
+
+class Library:
+    """A made-up model library that answers in the form of the real one (looked at on 26 Dec 2026). No weight is anywhere."""
+
+    def __init__(self, now):
+        self.now = now; self.models = {}; self.asked = []; self.numbers = {m: x[0] for m, x in scout.PUBLISHERS.items()}; self.pause = 0; self.off = False; self.issues = []; self.lie = ''; self.first = None
+
+    def add(self, repo, days=20, weights=2500000000, arch='granite', licence='apache-2.0', kind='text-generation', gated=False, template=CHATML, files=(('Q4_K_M', 0.63), ('Q8_0', 1.07), ('F16', 2.0))):
+        base = repo.split('/')[1].replace('-GGUF', ''); sha = lambda t: __import__('hashlib').sha256(t.encode()).hexdigest(); when = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(self.now - days * 86400))
+        self.models[repo] = {'id': repo, 'sha': sha(repo)[:40], 'createdAt': when, 'gated': gated, 'pipeline_tag': kind, 'cardData': {'license': licence}, 'gguf': {'total': weights, 'architecture': arch, 'chat_template': template, 'context_length': 32768},
+                             'files': [{'type': 'file', 'path': '%s-%s.gguf' % (base, f), 'size': int(b * weights), 'lfs': {'oid': sha(repo + f)}} for f, b in files] + [{'type': 'file', 'path': 'README.md', 'size': 900}, {'type': 'file', 'path': 'mmproj-%s-Q8_0.gguf' % base, 'size': int(0.6 * weights), 'lfs': {'oid': sha(repo + 'm')}}]}
+
+    def __call__(self, call):
+        self.asked.append(call); r = {'query': call, 'status': 0, 'text': ''}
+        if self.off:
+            return r
+        if self.pause:
+            return {**r, 'status': 429, 'wait': self.pause}
+        answer = lambda x: {**r, 'status': 200, 'text': json.dumps(x)}; org = re.search(r'organizations/([^/]+)/|author=([^&]+)&', call)
+        if org:
+            m = org[1] or org[2]; return answer({'_id': self.numbers[m], 'name': m} if org[1] else [{k: v for k, v in x.items() if k != 'files'} for x in self.models.values() if x['id'].split('/')[0] == m])
+        repo = re.search(r'/([\w.-]+/[\w.-]+)/(?:tree|scan|resolve)', call)[1].replace('api/models/', ''); x = self.models[repo]
+        if '/tree/' in call:
+            return answer(x['files'])
+        if call.endswith('/scan'):
+            return answer({'scansDone': True, 'filesWithIssues': self.issues})
+        f = next(f for f in x['files'] if call.endswith('/' + f['path']))
+        if call.startswith('head '):
+            return {**r, 'status': 302, 'size': f['size'] + (self.lie == 'size'), 'sha': f['lfs']['oid'] if self.lie != 'sha' else 'f' * 64, 'commit': x['sha'] if self.lie != 'commit' else '0' * 40}
+        data = self.first if self.first is not None else model(arch=x['gguf']['architecture'], words=tuple('word%d' % i for i in range(9000)))[:65536]
+        return {**r, 'status': 206, 'text': data.hex()}
+
+
+def scout_checks():
+    now = 1790000000; lib = Library(now); lib.add('ibm-granite/granite-9.1-3b-GGUF'); x = lib.models['ibm-granite/granite-9.1-3b-GGUF']; odd = lambda **k: scout.unfit({**x, **k}, now - scout.FIRST)
+    ok(odd() == '', 'a small open model to talk to is worth a look')
+    ok([odd(createdAt='2025-01-01T00:00:00.000Z'), odd(gated='auto'), odd(cardData={'license': 'other'}), odd(cardData={}), odd(pipeline_tag='text-to-speech'), odd(gguf={**x['gguf'], 'total': 9000000000}), odd(gguf={**x['gguf'], 'total': 270000000}), odd(gguf={**x['gguf'], 'architecture': 'k2-horizon'}),
+        odd(gguf={**x['gguf'], 'chat_template': ''}), odd(id='../../x'), odd(sha='main'), odd(id='ibm-granite/granite-4.2-3b-GGUF')] == ['old', 'licence', 'licence', 'licence', 'kind', 'size', 'size', 'engine', 'talk', 'odd', 'odd', 'listed'], 'every rule of the filter says no to what it is made for')
+    no = ('ggml-org/Mage-VL-Cowork-GGUF', 'openbmb/MiniCPM-V-9.9-1B-gguf', 'openbmb/MiniCPM-OCR-Jev-gguf', 'openbmb/MiniCPM9-2B-DSpark-GGUF', 'ibm-granite/granite-vision-9.0-4b-GGUF', 'tencent/Wemm-Embedding-2B-GGUF', 'mistralai/Ministral-9-3B-Reasoning-GGUF', 'mistralai/Ministral-9-3B-Base-GGUF', 'tencent/Wemm-Ecom-2B-GGUF')
+    yes = ('openbmb/MiniCPM9-2B-GGUF', 'mistralai/Ministral-9-3B-Instruct-2712-GGUF', 'Qwen/Qwen9-4B-GGUF', 'Qwen/Qwen9-Coder-3B-GGUF', 'ibm-granite/granite-9.1-3b-v2-GGUF')
+    ok([odd(id=i) for i in no] == ['kind'] * len(no) and not any(odd(id=i) for i in yes), 'names of helpers and of models for pictures, speech, search or one trade are left out, others not')
+    ok([scout.name(r) for r in ('ibm-granite/granite-9.1-3b-GGUF', 'mistralai/Ministral-9-3B-Instruct-2712-GGUF', 'openbmb/MiniCPM9-2B-gguf', 'Qwen/Qwen9_1.7B')] == ['Granite 9.1 3B', 'Ministral 9 3B 2712', 'MiniCPM9 2B', 'Qwen9 1.7B'], 'names one can read')
+    f = lambda *a: [{'path': p, 'size': s, 'lfs': {'oid': 'a' * 64}} for p, s in a]; pick = lambda files, n: (scout.pick(files, n) or {}).get('file')
+    ok(pick(f(('M-Q4_K_M.gguf', 900000000), ('M-Q8_0.gguf', 1500000000)), 1400000000) == 'M-Q8_0.gguf' and pick(f(('M-Q4_K_M.gguf', 1600000000), ('M-Q8_0.gguf', 2700000000)), 2500000000) == 'M-Q4_K_M.gguf', 'the better form of the numbers when it fits, else the smaller one')
+    ok([pick(x_, 4200000000) for x_ in (f(('M-Q4_K_M.gguf', 3032091584)), f(('mmproj-M-Q8_0.gguf', 1950000000)), f(('mtp-M-Q8_0.gguf', 1950000000)), f(('M-Q8_0.gguf', 500000000)), f(('M-Q4_K_M-00001-of-00002.gguf', 2000000000)), f(('../M-Q4_K_M.gguf', 2600000000)), f(('M Q4_K_M.gguf', 2600000000)), None)] == [None] * 8, 'too large, a helper, a part, or a name that is no name: no file')
+    # The calls: the app lets only these kinds through, and nothing else stands in them.
+    hub = java('Hub'); word = dict(re.findall(r'(\w+) = ("(?:[^"\\]|\\.)*"(?: \+ "[^"]*" \+ \w+| \+ \w+)*)', hub[hub.index('private static final String NAME'):hub.index('private static final Pattern API')])); word = {'NAME': '[A-Za-z0-9][A-Za-z0-9._-]{0,95}', 'SHA': '[0-9a-f]{40}'}; word['REPO'] = word['NAME'] + '/' + word['NAME']
+    ok('NAME = "%s", REPO = NAME + "/" + NAME, SHA = "%s"' % (word['NAME'], word['SHA']) in hub, 'the parts of the fence'); regex = lambda t: ''.join(word[b_] if b_ else a.replace('\\\\', '\\') for a, b_ in re.findall(r'"((?:[^"\\]|\\.)*)"|\b(NAME|REPO|SHA)\b', t))
+    api, file = (re.compile(regex(hub[hub.index('Pattern %s = ' % k):].split(');\n')[0])) for k in ('API', 'FILE')); fence = lambda c: bool(api.fullmatch(c) or file.fullmatch(c))
+    ok(not any(map(fence, ('/api/whoami-v2', '/api/models/a/b', '/api/models?search=my+name', '/login', 'head /a/b/resolve/main/x.gguf', 'first /a/b/resolve/%s/../x.gguf' % ('a' * 40), 'first https://evil.example/x.gguf', '/api/models/a/b/tree/%s?recursive=true&x=1' % ('a' * 40), '/api/datasets?author=x'))), 'everything else stays outside')
+    # A whole round.
+    core = quiet_core(); core.put_setting('online', '1'); SKILL = {'': {k: 0.7 for k in ALL}}; ph = Phone(core, SKILL, guests=(), now=now); lib = ph.library = Library(now)
+    lib.add('ibm-granite/granite-9.1-3b-GGUF', weights=2900000000); lib.add('openbmb/MiniCPM9-2B-GGUF', weights=2500000000, arch='llama'); lib.add('ggml-org/MiniCPM9-2B-GGUF', weights=2500000000, arch='llama'); lib.add('IFM/K9-3B-GGUF', arch='k2-horizon'); lib.add('google/gemma-9-2b-GGUF', gated='manual')
+    ph.live(3); ok(not lib.asked and not ph.steps, 'without web access she does not look'); ph.can['web'] = True; ph.now += 4000
+    ok(ph.live(12, lambda: ph.messages), 'with web access she looks'); m = ph.messages[0]; job = [s for s in ph.steps if s['op'] == 'web']
+    ok(m['question'] and m['title'] == 'I found a model: Granite 9.1 3B' and 'by IBM, published on' in m['text'] and 'Apache-2.0' in m['text'] and 'It needs 1.7 GB. May I test it?' in m['text'] and 'Only you can load it' in m['text'] and 'Until then I know nothing about how good it is.' in m['text'], 'one find, one question: ' + m['text'].replace('\n', ' '))
+    ok(len(job) == 5 and len(lib.asked) == 22 and all(map(fence, lib.asked)) and all(s['queries'] == [] for s in job) and not work.load(core)['web'], '%d calls in %d short steps, all of them of the allowed kinds, and none counts as a search' % (len(lib.asked), len(job)))
+    known = set(scout.PUBLISHERS) | {x_.split('/')[1] for x_ in lib.models}; ok(not any('Alex' in c or 'Gen' in c for c in lib.asked) and all(any(k in c for k in known) for c in lib.asked), 'nothing about the owner or about her stands in a call')
+    d = call('team', op='show', can=ph.can); f1 = d['finds'][0]; ok(len(d['finds']) == 1 and f1['repo'] == 'ibm-granite/granite-9.1-3b-GGUF' and f1['file'].endswith('Q4_K_M.gguf') and re.fullmatch('[0-9a-f]{64}', f1['sha']) and f1['family'] == 'granite' and d['looked'] >= now and d['newer'] == ['K9 3B'] and team._ID.fullmatch(f1['id']), 'the page shows it with everything the download needs, and says what needs an update of the app: ' + f1['id'])
+    ok(not any(k in json.dumps(s) for s in ph.steps for k in ('resolve/main', 'install', 'download')) and not [s for s in ph.steps if s['op'] not in ('web',)], 'nothing was loaded')
+    n1 = len(lib.asked); ph.now += 5 * 86400; ph.live(6); ok(len(lib.asked) == n1, 'not again in the same week')
+    lib.add('Qwen/Qwen9-0.6B-GGUF', days=-4, weights=600000000, arch='qwen3'); ph.now += 3 * 86400; ok(ph.live(14, lambda: len(ph.messages) > 1) and 'MiniCPM9 2B by OpenBMB' in ph.messages[1]['text'], 'a week later the next one of the old list has its turn, and of two places the maker\'s own')
+    n1 = len(lib.asked); ph.now += 8 * 86400; ph.live(6); ok(len(lib.asked) == n1 and len(call('team', op='show', can=ph.can)['finds']) == 2, 'two questions are open: she waits for the owner')
+    # The owner's word.
+    ph.owner = 'No'; core_id = team.load(core)['finds'][1]['id']; next_ = work.next_step(core, {'can': ph.can, 'message': {'id': ph.messages[1]['id'], 'text': 'no thanks'}}, ph.now, 'Qwen3 4B'); ph.owner = None; ph.take(next_)
+    ok(ph.messages[-1]['text'] == 'All right, I leave it.' and team.load(core)['finds'][1]['state'] == 'no' and [f_['id'] for f_ in call('team', op='show', can=ph.can)['finds']] == [f1['id']], 'no: it is gone from the page')
+    next_ = work.next_step(core, {'can': ph.can, 'message': {'id': ph.messages[0]['id'], 'text': 'Yes please'}}, ph.now, 'Qwen3 4B'); ph.take(next_); ok('only you can load a model' in ph.messages[-1]['text'] and not team.load(core)['finds'][0]['state'], 'yes: she says where the key is, and loads nothing by herself: ' + ph.messages[-1]['text'])
+    ph.now += 8 * 86400; ok(ph.live(14, lambda: 'Qwen9 0.6B' in ph.messages[-1]['text']) and all('MiniCPM9' not in x_['text'] for x_ in ph.messages[2:]), 'then she looks on, and what the owner did not want never comes back')
+    ph.can['guests'] = [{**GRANITE, 'id': f1['id'], 'label': 'Granite 9.1 3B', 'sha': f1['sha']}]; ok(f1['id'] not in [f_['id'] for f_ in call('team', op='show', can=ph.can)['finds']], 'a find that is here now is a guest and no find any more'); r = call('team', op='leave', id='nobody'); ok(r.get('error') == 'This model does not belong to the team.', 'an unknown find is refused')
+    # What goes wrong.
+    def round_(change=lambda l: None, steps=14, language='de'):
+        core = quiet_core(language); core.put_setting('online', '1'); ph = Phone(core, SKILL, guests=(), now=now); ph.can['web'] = True; lib = ph.library = Library(now); lib.add('ibm-granite/granite-9.1-3b-GGUF'); change(lib); ph.live(steps, lambda: ph.messages or team.load(core)['scout'].get('looked')); return core, ph, lib
+    core, ph, lib = round_(); t = ph.messages[0]['text']; ok(ph.messages[0]['title'] == 'Ich habe ein Modell gefunden: Granite 9.1 3B' and 'Es braucht 1,5 GB. Darf ich es testen?' in t and 'Bis dahin weiß ich nicht, wie gut es ist.' in t, 'in German: ' + t.replace('\n', ' '))
+    for what, change in (('another number behind the name of the maker', lambda l: l.numbers.update({'ibm-granite': 'f' * 24})), ('the scanner of the library objects', lambda l: l.issues.append({'path': 'granite-9.1-3b-Q4_K_M.gguf', 'level': 'unsafe'})), ('another size', lambda l: setattr(l, 'lie', 'size')), ('another SHA-256', lambda l: setattr(l, 'lie', 'sha')),
+                         ('another version', lambda l: setattr(l, 'lie', 'commit')), ('no model file', lambda l: setattr(l, 'first', b'<html>' * 100)), ('another kind of model', lambda l: setattr(l, 'first', model(arch='llama')[:65536])), ('a head with impossible lengths', lambda l: setattr(l, 'first', b'GGUF' + struct.pack('<IQQ', 3, 5, 1 << 40)))):
+        core, ph, lib = round_(change); ok(not ph.messages and team.load(core)['scout'].get('looked') and not team.load(core)['finds'], what + ': no find, and the round ends quietly')
+    core, ph, lib = round_(lambda l: setattr(l, 'pause', 47), 1); a = ph.next(); ok(len(lib.asked) == 6 and a['op'] == 'idle' and a['wait_ms'] == 60000 and not team.load(core)['scout'].get('looked'), 'the library wants a pause: she stops at once'); lib.pause = 0; t0 = ph.now; ok(ph.live(20, lambda: ph.messages) and ph.now - t0 < 3 * 3600, 'and goes on later where she was')
+    core, ph, lib = round_(lambda l: setattr(l, 'off', True), 1); a = ph.next(); ok(len(lib.asked) == 6 and a['op'] == 'idle' and a['wait_ms'] >= 800000, 'no network: she waits'); lib.off = False; ok(ph.live(20, lambda: ph.messages), 'and goes on later')
+    core, ph, lib = round_(lambda l: l.models.clear()); ok(not ph.messages and team.load(core)['scout']['looked'] and call('team', op='show', can=ph.can)['looked'], 'nothing new is no reason for a message')
+    core = quiet_core(); core.put_setting('online', '1'); ph = Phone(core, SKILL, guests=(), leader=None, now=now); ph.can['web'] = True; lib = ph.library = Library(now); ph.live(4); ok(not lib.asked, 'without a model of her own there is nothing to compare with')
+    listed = {p[0]: p[1] for p in re.findall(r'new Entry\("[\w.-]+", ModelStore\.(\w+), "[^"]+", "([\w.-]+/[\w.-]+)"', java('ModelCatalog')) if p[0] == 'GUEST'}; repos = set(re.findall(r'ModelStore\.GUEST, "[^"]+", "([\w.-]+/[\w.-]+)"', java('ModelCatalog'))); ok(repos == set(scout.LISTED) and listed, 'what the app offers by itself is no find: ' + ', '.join(sorted(repos)))
+    ok('MODEL = 2_700_000_000L' in hub and max(most for _, most in scout.FILES) == 2700000000 and 'hub != null ? hands.web(list(hub), 0)' in java('SelfWorkLoop') and 'if (perQuery == 0) return Hub.read(Hub::web, queries,' in java('QuietHands'), 'the app and her head have the same limits, and the calls go through the one fence')
+
+
 # ---- the hands: what the app does ----------------------------------------------------------------------------------
 
 def hands_checks():
@@ -474,12 +561,12 @@ def hands_checks():
     ok(pins and len(pins) == c.count('ModelStore.GUEST, "') and all(int(p[5]) < 2.7e9 for p in pins), 'every guest of the list is pinned by version, size and SHA-256: ' + ', '.join(p[1] for p in pins))
     licences = (ROOT / 'app/src/main/assets/licences/models.txt').read_text(encoding='utf-8'); ok(all(p[1].split(' · ')[0] in licences for p in pins), 'and stands on the page with the licences')
     ok('GUEST="guest"' in m and 'Unknown model slot.' in m, 'guests have a place of their own')
-    for name in ('native_team.py', 'native_gguf.py'):
+    for name in ('native_team.py', 'native_gguf.py', 'native_scout.py'):
         source = (PY / name).read_text(encoding='utf-8'); ok(not re.search(r'\b(?:urllib|socket|requests|subprocess|os\.remove|unlink|rmtree)\b', source), name + ' opens no connection, starts nothing and deletes nothing')
 
 
 def main():
-    for part in (head_checks, store_checks, asked_checks, opinion_checks, exam_checks, page_checks, notice_checks, later_checks, hands_checks):
+    for part in (head_checks, store_checks, asked_checks, opinion_checks, exam_checks, page_checks, notice_checks, later_checks, scout_checks, hands_checks):
         part()
     print(n, 'team checks passed')
 
