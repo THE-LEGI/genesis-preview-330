@@ -41,7 +41,8 @@ public final class WorkRulesTest {
         n = good(); n.battery = 5; n.heat = WorkRules.HOT; n.open = true; n.notices = false; n.sealed = true; n.studyOff = true; n.pausedUntil = 2000; n.on = false;
         check(WorkRules.why(n) == Why.OFF, "the switch comes first");
         n.on = true; check(WorkRules.why(n) == Why.PAUSED, "then the pause");
-        n.clock = 2000; check(WorkRules.why(n) == Why.NO_NOTICE, "the pause is over at its time; then the notices");
+        n.clock = 2000; n.halted = true; check(WorkRules.why(n) == Why.HALTED, "the pause is over at its time; then a stop in the phone's settings");
+        n.halted = false; check(WorkRules.why(n) == Why.NO_NOTICE, "then the notices");
         n.notices = true; check(WorkRules.why(n) == Why.SEALED, "then password protection");
         n.sealed = false; check(WorkRules.why(n) == Why.STUDY_OFF, "then self-study");
         n.studyOff = false; check(WorkRules.why(n) == Why.OPEN, "then the open app");
@@ -50,7 +51,8 @@ public final class WorkRulesTest {
 
         n = good(); n.heat = WorkRules.WARM; check(WorkRules.why(n) == Why.WARM, "she does not begin on a warm phone");
         n.working = true; check(WorkRules.why(n) == Why.NONE, "in the middle of a run warm only means fewer threads");
-        n.heat = WorkRules.HOT; check(WorkRules.why(n) == Why.WARM, "hot ends the run");
+        n.warmMs = WorkRules.WARM_MS; check(WorkRules.why(n) == Why.WARM, "a phone that stays warm gets its break");
+        n.warmMs = 0; n.heat = WorkRules.HOT; check(WorkRules.why(n) == Why.WARM, "hot ends the run");
     }
 
     private static void heat() {
@@ -87,7 +89,9 @@ public final class WorkRulesTest {
         check(WorkRules.pause(Why.IDLE, 0, 0) == min && WorkRules.pause(Why.IDLE, 0, -5) == min && WorkRules.pause(Why.IDLE, 0, 99 * hour) == 6 * hour, "but never at once and never for days");
         check(WorkRules.pause(Why.ERROR, 0, 0) == 30 * min, "after a fault half an hour, as agreed with her head");
         for (Why w : Why.values()) if (w != Why.TIME && w != Why.NONE) check(WorkRules.pause(w, WorkRules.COOL, 0) >= min, "every reason has a break: " + w);
-        check(WorkRules.waitsForCable(Why.BATTERY) && !WorkRules.waitsForCable(Why.WARM) && !WorkRules.waitsForCable(Why.TIME), "only an empty battery waits for the charger");
+        check(WorkRules.next(Why.BATTERY, 0, 0, false)[1] == 1 && WorkRules.next(Why.BATTERY, 0, 0, false)[0] <= min, "an empty battery waits for the charger, which then wakes her at once");
+        check(WorkRules.next(Why.BATTERY, 0, 0, true)[1] == 0 && WorkRules.next(Why.BATTERY, 0, 0, true)[0] == hour, "a weak cable: an hour of charging without her");
+        for (Why w : Why.values()) if (w != Why.BATTERY) for (int plug = 0; plug < 2; plug++) check(WorkRules.next(w, WorkRules.COOL, 5 * min, plug == 1)[1] == 0 && WorkRules.next(w, WorkRules.COOL, 5 * min, plug == 1)[0] == WorkRules.pause(w, WorkRules.COOL, 5 * min), "everything else waits for time: " + w);
         check(WorkRules.pieceMs(35) == 25 * min && WorkRules.pieceMs(31) == 25 * min && WorkRules.pieceMs(30) == 8 * min, "a piece fits into the time Android gives a job");
 
         TimeZone berlin = TimeZone.getTimeZone("Europe/Berlin"); Calendar c = Calendar.getInstance(berlin); c.clear();
@@ -113,6 +117,8 @@ public final class WorkRulesTest {
         check(!WorkRules.web(false, true, false, true), "no network, no pages");
         check(!WorkRules.memoryShort(false, 600, false) && WorkRules.memoryShort(false, 600, true), "she gives way earlier while the owner uses the phone");
         check(WorkRules.memoryShort(true, 5000, false) && WorkRules.memoryShort(false, 511, false) && !WorkRules.memoryShort(false, 900, true), "limits of free memory");
+        check(WorkRules.roomFor(2400, 3200, false) && !WorkRules.roomFor(2400, 3200, true) && WorkRules.roomFor(2400, 3600, true) && !WorkRules.roomFor(2400, 3100, false), "room for the model");
+        for (long free = 0; free < 8000; free += 50) for (int on = 0; on < 2; on++) if (WorkRules.roomFor(2400, free, on == 1)) check(!WorkRules.memoryShort(false, free - 2400, on == 1), "after loading there is still enough");
         check(WorkRules.cores("0-3,6", 8) == 5 && WorkRules.cores("0-7", 1) == 8 && WorkRules.cores("4", 1) == 1 && WorkRules.cores(" 0-1 , 4-5 ", 1) == 4, "lists of cores");
         check(WorkRules.cores("", 8) == 8 && WorkRules.cores("ff", 6) == 6 && WorkRules.cores("7-3", 4) == 4, "a list that makes no sense");
     }

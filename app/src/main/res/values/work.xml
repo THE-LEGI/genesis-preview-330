@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Update 78: the few names Android itself shows. Everything else is written in the app with Lang.t. -->
+<resources>
+    <string name="work_tile">Gen works</string>
+    <string name="work_ask">Ask Gen</string>
+</resources>

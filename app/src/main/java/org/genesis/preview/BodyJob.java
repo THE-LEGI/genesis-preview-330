@@ -28,7 +28,7 @@ public final class BodyJob extends JobService {
     static void ensure(Context c) {
         try {
             JobScheduler js = c.getSystemService(JobScheduler.class); if (js == null) return;
-            if (!Body.watching(c)) { js.cancel(ID); return; }
+            if (!Body.watching(c) && !SelfWork.on(c)) { js.cancel(ID); return; }
             if (js.getPendingJob(ID) != null) return;
             js.schedule(new JobInfo.Builder(ID, new ComponentName(c, BodyJob.class)).setPeriodic(60 * 60000L).setPersisted(true).build());
         } catch (RuntimeException ignored) {}
@@ -38,6 +38,7 @@ public final class BodyJob extends JobService {
         final Context c = getApplicationContext();
         new Thread(() -> {
             try {
+                SelfWork.look(c, false);                             // Update 78: can she go on with her own work?
                 if (Body.watching(c)) {
                     Lang.set(c.getSharedPreferences("MainActivity", MODE_PRIVATE).getString("ui_language", Lang.SYSTEM), java.util.Locale.getDefault().getLanguage());
                     List<BodyRules.Finding> serious = Body.serious(c);

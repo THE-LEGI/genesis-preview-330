@@ -15,14 +15,16 @@ final class WorkRules {
     /** Without the charger she works down to this level. */
     static final int FLOOR = 20;
     static final long MINUTE = 60_000L, HOUR = 60 * MINUTE;
+    /** So long she goes on with half the threads on a phone that stays warm. Then it gets its break. */
+    static final long WARM_MS = 25 * MINUTE;
 
     /** Why she does not work now, or why a run ended. The order is the order in which the reasons are looked at. */
-    enum Why { NONE, OFF, PAUSED, NO_NOTICE, SEALED, STUDY_OFF, OPEN, BUSY, BATTERY, SAVER, WARM, MEMORY, STOPPED, TIME, IDLE, ERROR }
+    enum Why { NONE, OFF, PAUSED, HALTED, NO_NOTICE, SEALED, STUDY_OFF, OPEN, BUSY, BATTERY, SAVER, WARM, MEMORY, STOPPED, TIME, IDLE, ERROR }
 
     /** What the phone looks like at this moment. */
     static final class Now {
-        /** The owner's side: switch, notices, pause, password protection, self-study. */
-        boolean on = true, notices = true, sealed, studyOff;
+        /** The owner's side: switch, notices, pause, ended in the phone's settings, password protection, self-study. */
+        boolean on = true, notices = true, halted, sealed, studyOff;
         long clock, pausedUntil;
         /** Gen is open, or another part of her is busy for the owner. */
         boolean open, busy;
@@ -31,14 +33,16 @@ final class WorkRules {
         int battery = -1, lost, heat;
         float celsius = Float.NaN;
         long freeMb;
-        /** She is in the middle of a run. A warm phone then means fewer threads; only a hot one ends the run. */
+        /** She is in the middle of a run. A warm phone then means half the threads; a hot one ends the run, and so does one that has been warm for long. */
         boolean working;
+        long warmMs;
     }
 
     /** The first reason against working now, or NONE. */
     static Why why(Now n) {
         if (!n.on) return Why.OFF;
         if (n.clock < n.pausedUntil) return Why.PAUSED;
+        if (n.halted) return Why.HALTED;
         if (!n.notices) return Why.NO_NOTICE;
         if (n.sealed) return Why.SEALED;
         if (n.studyOff) return Why.STUDY_OFF;
@@ -52,7 +56,7 @@ final class WorkRules {
         // A weak cable can give less than she uses. Then the battery falls although it is plugged in, and the floor counts again.
         if (n.battery < FLOOR && (!n.plugged || n.lost >= 3)) return Why.BATTERY;
         if (n.saver) return Why.SAVER;
-        if (n.heat >= (n.working ? HOT : WARM)) return Why.WARM;
+        if (n.heat >= (n.working && n.warmMs < WARM_MS ? HOT : WARM)) return Why.WARM;
         if (n.memoryShort) return Why.MEMORY;
         return Why.NONE;
     }
@@ -91,8 +95,14 @@ final class WorkRules {
         }
     }
 
-    /** Only an empty battery waits for the charger. Everything else waits for time. */
-    static boolean waitsForCable(Why why) { return why == Why.BATTERY; }
+    /**
+     * How the next look is planned: {wait in milliseconds, 1 = only on the charger}. With an empty battery the charger itself
+     * wakes her; with a weak cable, where the battery falls although it is plugged in, only time helps.
+     */
+    static long[] next(Why why, int heat, long wish, boolean plugged) {
+        if (why == Why.BATTERY && !plugged) return new long[]{MINUTE, 1};
+        return new long[]{pause(why, heat, wish), 0};
+    }
 
     /** Longest run inside one job. Android 12 and newer give a job 30 minutes, older ones 10; the rest is for ending cleanly. */
     static long pieceMs(int api) { return (api >= 31 ? 25 : 8) * MINUTE; }
@@ -118,6 +128,8 @@ final class WorkRules {
 
     /** Free memory is short: the owner's own apps come first, so while the screen is on she gives way earlier. */
     static boolean memoryShort(boolean systemLow, long freeMb, boolean screenOn) { return systemLow || freeMb < (screenOn ? 900 : 512); }
+    /** The model is not in memory yet. It is loaded only when enough stays free afterwards; otherwise she would have to let go of it again at once. */
+    static boolean roomFor(long modelMb, long freeMb, boolean screenOn) { return freeMb - modelMb >= (screenOn ? 1200 : 768); }
 
     /** Number of cores in a list such as "0-3,6", or fallback when the list makes no sense. */
     static int cores(String list, int fallback) {
