@@ -314,6 +314,11 @@ def cff_glyphs(data):
                     for c in range(first, first + more + 1):
                         codes[c] = names.get(gid, '')
                         gid += 1
+                count *= 2
+            if kind & 128:          # letters with a second code
+                at += count
+                for k in range(data[at]):
+                    codes[data[at + 1 + 3 * k]] = name(_u16(data, at + 2 + 3 * k))
         elif at == 0:
             back = {v: k for k, v in names.items()}
             for c, t in enumerate(_codec().charset_encoding['/StandardEncoding']):
@@ -388,13 +393,16 @@ class CMap:
         return raw.decode('utf-16-be', 'ignore')
 
     def _read(self, data, clock):
-        rows, mode, last_name, last = [], b'', '', b''
+        rows, mode, last_name, named = [], b'', '', False
         n = 0
         for m in _CMAP.finditer(data):
             n += 1
             if clock and not n & 1023:
                 clock.look()
             k = m.lastindex
+            if k == 6 and named and last_name == 'WMode':
+                self.down = m[6] == b'1'
+            named = k == 5
             if k == 2:
                 word = m[2]
                 if word.startswith(b'begin'):
@@ -404,7 +412,6 @@ class CMap:
                     mode, rows = b'', []
             elif k == 5:
                 last_name = m[5].decode('latin-1')
-                last = b'name'
             elif k == 7:
                 self.uses = last_name
             elif mode:
@@ -416,9 +423,6 @@ class CMap:
                     rows.append(b']')
                 elif k == 6:
                     rows.append(int(m[6]))
-            elif k == 6 and last == b'name' and last_name == 'WMode':
-                self.down = m[6] == b'1'
-                last = b''
 
     def _table(self, mode, rows):
         kind = mode[5:]
@@ -501,6 +505,7 @@ class Font:
         self.space = 0.0
         to = _get(d, '/ToUnicode')
         self.to = None
+        self.direct = isinstance(to, str) and to.startswith('/Identity')        # the codes are the letters themselves
         if hasattr(to, 'get_data'):
             self.to = CMap(to.get_data(), clock)
         self.table = {}
@@ -694,6 +699,8 @@ class Font:
         self.letters = {}
         if not (self.to and self.to.text) and not self.codec:
             self._cid_letters(kid, what)
+            if not self.letters and str(_get(_dict(kid.get('/CIDSystemInfo')), '/Ordering', '')) in ('Japan1', 'GB1', 'CNS1', 'Korea1'):
+                self.letters = {c: chr(31 + c) for c in range(1, 96)}       # the first numbers of these sets are the Latin letters
         self.table = {}
         t = self.to.text if self.to else {}
         for code, ch in t.items():
@@ -737,6 +744,8 @@ class Font:
                 t = None
         if t is None:
             t = self.letters.get(cid)
+        if t is None and self.direct and code > 31 and not 0xd800 <= code < 0xe000:
+            t = chr(code)
         if t is None or t and not t.strip('\x00'):
             t = '\ufffd' if cid else ''
         low = self.name.lower()
@@ -951,7 +960,10 @@ class Drawing:
                 if k != 2:
                     continue
                 op = t[2]
-                if outer:           # a command cannot stand inside brackets: a broken list ends here
+                if outer:           # a command cannot stand inside brackets: a broken list ends here, unless it only changes the spacing
+                    if op in (b'Tc', b'Tw', b'Tz', b'Ts') and args:
+                        args.pop()
+                        continue
                     args, outer = outer[0] + [args], []
                 self.steps += 1
                 if not self.steps & 511:
@@ -1113,6 +1125,8 @@ class Drawing:
         if s.rise:
             ox += s.rise * ux
             oy += s.rise * uy
+        if size < 0:                # the same as text turned by half a circle
+            size, ax, ay, ux, uy, tc, tw, a, b = -size, -ax, -ay, -ux, -uy, -tc, -tw, -a, -b
         long = math.hypot(ax, ay)
         em = abs(size) * math.hypot(ux, uy) * font.em
         x = 0.0                     # how far the pen went, in text space
@@ -1127,7 +1141,7 @@ class Drawing:
                         x += w * unit + (tc + (tw if sp else 0)) * th
                 elif isinstance(p, float):
                     x -= p * unit
-            return a, b, c, d, e + x * a, f + x * b
+            return tm[0], tm[1], c, d, e + x * a, f + x * b
         ex, ey = ax / long, ay / long
         turn = 0 if abs(ey) < 0.02 and ex > 0 else round(math.degrees(math.atan2(ey, ex)))
         if turn == 0:
@@ -1153,7 +1167,7 @@ class Drawing:
                     x += w + (tc + tw if sp else tc) * th
             elif p.__class__ is float:
                 x -= p * unit
-        return a, b, c, d, e + x * a, f + x * b
+        return tm[0], tm[1], c, d, e + x * a, f + x * b
 
     def _show_down(self, parts, s, tm, way, em):
         """Writing from top to bottom: every sign stands alone, below the one before."""
@@ -1176,6 +1190,8 @@ class Drawing:
         said, self.actual[0] = self.actual[0], ''
         if said == '\u00ad' and t in ('', ' '):
             return ''               # a browser marks where it could have cut a word
+        if len(said) > 1:
+            said = said.replace('\u00ad', '')
         w = self.word
         if not said and w and abs(w.y - y) < em * 0.3 and w.x1 < x1 < w.x1 + 2 * em:
             w.x1 = x1
@@ -1647,8 +1663,8 @@ class Book:
                     draw.form(look, {}, s, 0)
                     if len(draw.page.bits) > had or field != '/Tx':
                         continue
-                if field in ('/Tx', '/Ch'):
-                    v = _get(a, '/V', _get(up, '/V'))
+                if field in ('/Tx', '/Ch') or kind == '/FreeText':
+                    v = _get(a, '/V', _get(up, '/V')) if field else _get(a, '/Contents')
                     if isinstance(v, (str, bytes)) and str(v).strip():
                         self._write(_said(v), box, draw, m)
             except Slow:

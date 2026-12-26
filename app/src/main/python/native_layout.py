@@ -44,6 +44,11 @@ class Seg:
             letters[k] = letters.get(k, 0) + len(b.text)
         (self.size, self.y) = max(letters, key=lambda k: (letters[k], k[0]))
         n = sum(len(b.text) for b in bits) or 1
+        big = max((k for k in letters if letters[k] >= 0.08 * n and abs(k[1] - self.y) < 0.3), default=(self.size, 0))[0]
+        if 0.6 * big < self.size < 0.88 * big:
+            small = ''.join(b.text for b in bits if round(b.size, 1) == self.size)
+            if small.upper() == small != small.lower():
+                self.size = big         # small capitals: the size of the line is that of its first letters
         self.bold = sum(len(b.text) for b in bits if b.font.bold) * 10 > 6 * n
         self.italic = sum(len(b.text) for b in bits if b.font.italic) * 10 > 6 * n
         self.n, self.last = min(b.n for b in bits), max(b.n for b in bits)
@@ -64,9 +69,9 @@ class Seg:
 
 # ---- from pieces to lines -------------------------------------------------------------------------------------------------
 def _line_text(bits, size, y):
-    """The text of a line; a mark for a possible cut stays only at its end, where the word really is cut."""
+    """The text of a line. Many files call every hyphen "soft"; only at the end of a line it may be one that cuts a word."""
     t = _spaced(bits, size, y)
-    return t[:-1].replace('\u00ad', '') + t[-1:] if '\u00ad' in t else t
+    return t[:-1].replace('\u00ad', '-') + t[-1:] if '\u00ad' in t else t
 
 
 def _spaced(bits, size, y):
@@ -81,8 +86,8 @@ def _spaced(bits, size, y):
         end = max(end, b.x1)
     room = bits[0].font.space
     limit = min(0.13, max(0.085, 0.5 * room)) if room else 0.12
-    single = sum(1 for b in bits if len(b.text) == 1)
-    if single >= 4 and single * 10 >= 6 * len(bits):
+    single, dots = sum(1 for b in bits if len(b.text) == 1 and b.text.isalnum()), sum(1 for b in bits if b.text in '.·…_')
+    if single >= 4 and single * 10 >= 6 * (len(bits) - dots):
         # letters set wide apart: the usual gap stands between letters, only a clearly wider one between words
         keys = [g for g, b in zip(gaps, bits[1:]) if not b.space]
         inner = sorted(g for g in gaps if g > 0.03)
@@ -95,8 +100,8 @@ def _spaced(bits, size, y):
     out = [_piece(bits[0], size, y, '')]
     for g, b in zip(gaps, bits[1:]):
         t = _piece(b, size, y, out[-1])
-        # a space key without any room is a place where a browser could have cut the word
-        if (b.space and (abs(g) > 0.03 or b.hidden & 1) or g > limit) and out[-1]:
+        # a space key without any room between small letters is a place where a browser could have cut the word
+        if (b.space and (abs(g) > 0.03 or b.hidden & 1 or not (t[:1].islower() and out[-1][-1:].isalpha())) or g > limit) and out[-1]:
             if g > 0.02 or not (_EAST.match(t) or _EAST.search(out[-1][-1:])):
                 out.append(' ')
         out.append(t)
