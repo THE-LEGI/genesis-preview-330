@@ -3,7 +3,7 @@
 The core was written German-first. When the app runs in English these
 messages are shown in English; in German they stay as they are."""
 
-_language='de'
+_language='en'
 
 TEXT={
     'Wissensschlüssel fehlt. Sicherung wiederherstellen.':'The knowledge key is missing. Restore a backup.',
@@ -252,7 +252,7 @@ PREFIX=tuple(sorted((k for k in TEXT if k.endswith((' ',':'))),key=len,reverse=T
 
 def set_language(code):
     global _language
-    _language='en' if str(code).lower().startswith('en') else 'de'
+    _language='de' if str(code).lower().startswith('de') else 'en'
     return _language
 
 def language():return _language

@@ -241,19 +241,22 @@ final class SelfWork {
     /** Ends the run without waiting for it. */
     static void halt() { SelfWorkLoop l; synchronized (RUN) { l = loop; } if (l != null) l.stop(); SelfWorkService.wake(); }
 
-    /** Gen was opened, or her window has something to do for the owner. The run ends after the current word; the loaded model stays for the chat. Returns when her head and the model are free, at once when there is no run. */
+    /** Gen was opened, or there is something to do for the owner. Her work ends after the current word, behind other apps and beside the window; the loaded model stays for the chat. Returns when her head and the model are free, at once when she does nothing. */
     static void handOver(long limitMs) {
-        lent = 0; halt();
-        long end = android.os.SystemClock.elapsedRealtime() + limitMs;
-        synchronized (RUN) {
-            while (loop != null) {
-                long left = end - android.os.SystemClock.elapsedRealtime(); if (left <= 0) break;
-                try { RUN.wait(left); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
-            }
-            if (loop != null) return;                                                    // still saving after all this time; the engine is not touched
-        }
+        lent = 0; halt(); GenSide.stopAndWait(limitMs); if (!ended(limitMs)) return;     // still saving after all this time; the engine is not touched
         // Weights that were loaded the gentle way are slower when they read. The chat loads them the fast way; that takes a moment, once.
         if (QuietHands.loadedGently()) { QuietHands.forgotten(); try { NativeChat.release(); } catch (RuntimeException ignored) {} }
+    }
+    /** Ends the run behind other apps and waits for it. True when nothing of it is left. */
+    static boolean ended(long limitMs) {
+        halt(); long end = android.os.SystemClock.elapsedRealtime() + limitMs;
+        synchronized (RUN) {
+            while (loop != null) {
+                long left = end - android.os.SystemClock.elapsedRealtime(); if (left <= 0) return false;
+                try { RUN.wait(left); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
+            }
+        }
+        return true;
     }
 
     /**
@@ -309,7 +312,7 @@ final class SelfWork {
         Python.getInstance().getModule("native_bridge").callAttr("reset_research");
         return Why.NONE;
     }
-    static void language(Context c) { Lang.set(c.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).getString("ui_language", Lang.SYSTEM), Locale.getDefault().getLanguage()); }
+    static void language(Context c) { Lang.set(c.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).getString("ui_language", Lang.ENGLISH)); }
 
     // ---- what the owner sees ----
 

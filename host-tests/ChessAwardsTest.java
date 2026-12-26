@@ -16,7 +16,7 @@ public final class ChessAwardsTest {
     static Set<String> names(List<ChessAwards.Award> list) { Set<String> out = new HashSet<>(); for (ChessAwards.Award a : list) out.add(a.en); return out; }
 
     public static void main(String[] args) {
-        Lang.set(Lang.ENGLISH, "en");
+        Lang.set(Lang.ENGLISH);
         ok(ChessAwards.ALL.size() == 250, "exactly 250 achievements, found " + ChessAwards.ALL.size());
         Set<String> ids = new HashSet<>(), en = new HashSet<>(), de = new HashSet<>();
         for (ChessAwards.Award a : ChessAwards.ALL) {
@@ -61,7 +61,7 @@ public final class ChessAwardsTest {
         ok(ChessAwards.band(200) == 1 && ChessAwards.band(700) == 2 && ChessAwards.band(1000) == 3 && ChessAwards.band(1300) == 4 && ChessAwards.band(1500) == 5, "five ranges");
         for (int e : new int[]{200, 350, 500, 700, 900, 1100}) for (int seed = 0; seed < 6; seed++) { ChessRules b = new ChessRules(); for (int m : game("e2e4 e7e5 g1f3")) b.make(m); int m = new ChessBrain(b, seed).chooseElo(e); ok(m != 0 && b.legalList().contains(m), "a legal move at Elo " + e); }
         ok(ChessAwards.eloAgainst(800, 1500, 1) > ChessAwards.eloAgainst(800, 200, 1) && ChessAwards.eloAgainst(800, 800, 0.5) == 800, "the owner's Elo follows her setting");
-        Lang.set(Lang.GERMAN, "de"); ok(ChessAwards.ALL.get(0).name().equals("Spieler I") && ChessAwards.ALL.get(0).text().equals("Beende eine Partie."), "German"); Lang.set(Lang.ENGLISH, "en");
+        Lang.set(Lang.GERMAN); ok(ChessAwards.ALL.get(0).name().equals("Spieler I") && ChessAwards.ALL.get(0).text().equals("Beende eine Partie."), "German"); Lang.set(Lang.ENGLISH);
         // Update 62: a picture and a step for every achievement
         java.util.Set<String> pictures = new java.util.HashSet<>();
         for (ChessAwards.Award w : ChessAwards.ALL) { String icon = ChessAwards.icon(w); ok(!icon.isEmpty() && !"⭐".equals(icon), "own picture for " + w.id + " (" + w.stat + ")"); pictures.add(icon); int t = ChessAwards.tier(w); ok(t >= 0 && t < ChessAwards.TIER.length, "step " + w.id); }

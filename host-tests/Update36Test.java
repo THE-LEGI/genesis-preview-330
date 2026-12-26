@@ -29,7 +29,7 @@ public final class Update36Test {
         ok(PagePictures.mime("png").equals("image/png") && PagePictures.mime("webp").equals("image/webp") && PagePictures.mime("gif").equals("image/gif") && PagePictures.mime("jpg").equals("image/jpeg"), "the file type follows the real picture format");
         ok(PagePictures.size(900).equals("1 KB") && PagePictures.size(412000).equals("402 KB") && PagePictures.size(5 * 1048576).equals("5.0 MB"), "sizes are readable");
         ok(PagePictures.sample(4000, 3000, 360) == 8 && PagePictures.sample(300, 200, 360) == 1 && PagePictures.sample(720, 400, 360) == 2 && PagePictures.sample(8000, 6000, 1600) == 4, "large pictures are decoded small for the preview");
-        Lang.set("en", "en");
+        Lang.set("en");
         ok(PagePictures.line(2, "A red panda", 800, 600).equals("2. A red panda (800×600)") && PagePictures.line(1, " ", 0, 0).equals("1. Picture without a caption"), "the numbered line shows caption and size");
         System.out.println(n + " Update 36 checks passed");
     }

@@ -13,7 +13,7 @@ public final class ChessPuzzlesTest {
     static void ok(boolean c, String name) { if (!c) throw new AssertionError(name); n++; }
 
     public static void main(String[] args) throws Exception {
-        Lang.set(Lang.ENGLISH, "en");
+        Lang.set(Lang.ENGLISH);
         List<ChessPuzzles.Puzzle> all = ChessPuzzles.parseAll(new String(Files.readAllBytes(Paths.get(args[0])), StandardCharsets.UTF_8));
         ok(all.size() == 1500, "exactly 1,500 puzzles, found " + all.size());
         Set<String> seen = new HashSet<>(); int one = 0, two = 0, win = 0;

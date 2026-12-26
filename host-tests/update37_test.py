@@ -28,7 +28,7 @@ ok(items[2]['title']=='Intro film' and items[7]['title']=='Album' and items[0]['
 ok(not any(x in json.dumps(items) for x in ('blob:','plain.example','secret','report.pdf','ads.example','article/2')),'script-made, insecure, signed-in and unrelated links are left out')
 ok(len(p.media_links(''.join('<a href="/v%d.mp4">v</a>'%i for i in range(80)),'https://example.org/'))==p.MEDIA_LIMIT,'the list is limited')
 with tempfile.TemporaryDirectory() as d:
- b.configure(pathlib.Path(d)/'app');pw='Owner-update37-test-3700'
+ b.configure(pathlib.Path(d)/'app');b.set_language('de');pw='Owner-update37-test-3700'
  ok(call('create',password=pw,confirm=pw)['unlocked'],'owner setup')
  url='https://example.org/article/1';folder=os.path.join(d,'page-pictures');os.mkdir(folder)
  gc=b._core
