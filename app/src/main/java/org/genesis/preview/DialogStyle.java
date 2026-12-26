@@ -52,12 +52,13 @@ final class DialogStyle {
     /** Styles the window as soon as it is on screen (its buttons and list only exist from then on). */
     static AlertDialog watch(final AlertDialog dialog, final Builder made) {
         try {
-            final Window w = dialog.getWindow(); if (w == null) return dialog; final Origin from = Origin.now(); Origin.watch(w); w.setWindowAnimations(R.style.Pop11);
+            final Window w = dialog.getWindow(); if (w == null) return dialog; MADE.put(dialog, true); final Origin from = Origin.now(); Origin.watch(w); w.setWindowAnimations(R.style.Pop11);
             w.getDecorView().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 private boolean placed;
                 @Override public void onViewAttachedToWindow(View v) {
                     SHOWN.remove(dialog); SHOWN.add(dialog);
                     try { apply(dialog); } catch (RuntimeException ignored) {}
+                    v.getViewTreeObserver().addOnGlobalLayoutListener(() -> { try { dress(v, CARD); } catch (RuntimeException ignored) {} });      // before the first picture, and again when something comes into the window
                     try { if (made != null) hold(dialog, made); } catch (RuntimeException ignored) {}
                     if (placed) return; placed = true;
                     try { if (made != null && made.still) w.setWindowAnimations(0); else Origin.grow(w, from, made != null && made.menu(), Math.round(FRAME * v.getResources().getDisplayMetrics().density)); } catch (RuntimeException ignored) {}
@@ -69,9 +70,11 @@ final class DialogStyle {
     }
     /** Update 78: every window of this style that is on the screen, the newest last. Only used on the main thread. */
     private static final java.util.LinkedHashSet<AlertDialog> SHOWN = new java.util.LinkedHashSet<>();
+    /** All that were made and still exist. One that was shown in this very moment is not on the screen yet, but it must close as well. */
+    private static final java.util.Map<AlertDialog, Boolean> MADE = new java.util.WeakHashMap<>();
     /** Closes them all, the newest first. Called when Gen locks: also the small windows of the browser, the gallery, the music and the games must not stay above the locked screen. */
     static void closeOpen() {
-        java.util.List<AlertDialog> all = new java.util.ArrayList<>(SHOWN); SHOWN.clear();
+        java.util.List<AlertDialog> all = new java.util.ArrayList<>(SHOWN); SHOWN.clear(); for (AlertDialog d : new java.util.ArrayList<>(MADE.keySet())) if (d.isShowing() && !all.contains(d)) all.add(d);
         for (int i = all.size() - 1; i >= 0; i--) try { all.get(i).dismiss(); } catch (RuntimeException ignored) {}
     }
     /** Transparent frame around the visible card, in dp. */
@@ -186,7 +189,7 @@ final class DialogStyle {
         @Override public void unregisterDataSetObserver(android.database.DataSetObserver o) { super.unregisterDataSetObserver(o); base.unregisterDataSetObserver(o); }
         @Override public View getView(int position, View convert, ViewGroup parent) {
             View v = base.getView(position, convert, parent);
-            if (v != null && v != convert) try { row(v, d); } catch (RuntimeException ignored) {}
+            if (v != null) try { if (v != convert) row(v, d); dress(v, ROW); } catch (RuntimeException ignored) {}
             return v;
         }
     }
@@ -203,6 +206,63 @@ final class DialogStyle {
         child.setPadding(Math.max(left, side + Math.round(14 * d)), child.getPaddingTop(), Math.max(right, side + Math.round(14 * d)), child.getPaddingBottom());
         child.setMinimumHeight(Math.round(56 * d));
         if (child instanceof TextView) ((TextView) child).setTextColor(TEXT);
+    }
+
+    private static final int[] OFFLINE = {-android.R.attr.state_enabled}, CHOSEN = {android.R.attr.state_checked}, ACTIVE = {android.R.attr.state_focused};
+    /** The signs of check boxes, choices and switches: violet when chosen, quiet when not. */
+    private static final ColorStateList MARK = new ColorStateList(new int[][]{OFFLINE, CHOSEN, {}}, new int[]{0xFF6E6A7C, ACCENT, SOFT});
+    /** Fields and controls that have their colours already. */
+    private static final java.util.Map<View, Boolean> DRESSED = new java.util.WeakHashMap<>();
+    /**
+     * Update 78: windows are always dark, also when the app is light. What was made for a light page (words, fields, check boxes, sliders) gets the colours that can be read
+     * here, also when it comes into the window later. Whatever brings its own ground, like a button, keeps its words as they are.
+     */
+    private static void dress(View v, int ground) {
+        if (v == null || v instanceof PillTabs || v instanceof HoldButton || v instanceof ProgressButton || v instanceof SearchExpand) return;      // they bring their own ground
+        final int own = ground(v.getBackground()); if (own != 0) ground = own;
+        if (Ink.dark(ground)) {
+            if (own == 0 && v instanceof TextView) words((TextView) v, ground);
+            if (own == 0 && v instanceof android.widget.EditText) line((android.widget.EditText) v, ground);
+            if (DRESSED.put(v, true) == null) { if (v instanceof android.widget.EditText) cursor((android.widget.EditText) v); else if (v instanceof TextView || v instanceof android.widget.ProgressBar) marks(v); }
+        }
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) dress(((ViewGroup) v).getChildAt(i), ground);
+    }
+    /** Words and hint in a colour that can be read. */
+    private static void words(TextView t, int ground) {
+        ColorStateList all = t.getTextColors(); int now = all.getColorForState(new int[]{android.R.attr.state_enabled}, all.getDefaultColor()), off = all.getColorForState(new int[0], now), good = Ink.on(ground, now);
+        if (good != now || Ink.on(ground, off) != off) t.setTextColor(new ColorStateList(new int[][]{OFFLINE, {}}, new int[]{0xFF8A8796, good}));
+        if (t.getHint() != null) { now = t.getHintTextColors().getDefaultColor(); good = Ink.on(ground, now); if (good != now) t.setHintTextColor(good); }
+    }
+    /** The line below a field: violet while one writes in it. A field with a shape of its own keeps it. */
+    private static void line(android.widget.EditText e, int ground) {
+        android.graphics.drawable.Drawable b = e.getBackground(); while (b instanceof android.graphics.drawable.DrawableWrapper) b = ((android.graphics.drawable.DrawableWrapper) b).getDrawable();
+        if (!(b instanceof StateListDrawable) && !(b instanceof android.graphics.drawable.NinePatchDrawable)) return;
+        ColorStateList now = e.getBackgroundTintList(); if (now == null || Ink.on(ground, now.getDefaultColor()) != now.getDefaultColor()) e.setBackgroundTintList(new ColorStateList(new int[][]{ACTIVE, {}}, new int[]{ACCENT, SOFT}));
+    }
+    /** The cursor, the handles beside chosen words and the light behind them. */
+    private static void cursor(android.widget.EditText e) {
+        e.setHighlightColor(0x66A991F7); if (android.os.Build.VERSION.SDK_INT < 29) return;
+        e.setTextCursorDrawable(violet(e.getTextCursorDrawable())); e.setTextSelectHandle(violet(e.getTextSelectHandle())); e.setTextSelectHandleLeft(violet(e.getTextSelectHandleLeft())); e.setTextSelectHandleRight(violet(e.getTextSelectHandleRight()));
+    }
+    private static android.graphics.drawable.Drawable violet(android.graphics.drawable.Drawable sign) { if (sign == null) return null; sign = sign.mutate(); sign.setTint(ACCENT); return sign; }
+    /** Check boxes, choices, switches, sliders and progress bars that nobody gave a colour. */
+    private static void marks(View v) {
+        if (v instanceof android.widget.CheckedTextView) { if (((TextView) v).getCompoundDrawableTintList() == null) ((TextView) v).setCompoundDrawableTintList(MARK); if (((android.widget.CheckedTextView) v).getCheckMarkTintList() == null) ((android.widget.CheckedTextView) v).setCheckMarkTintList(MARK); }
+        if (v instanceof android.widget.CompoundButton && !(v instanceof SquashSwitch) && ((android.widget.CompoundButton) v).getButtonTintList() == null) ((android.widget.CompoundButton) v).setButtonTintList(MARK);
+        if (v instanceof android.widget.Switch) { android.widget.Switch s = (android.widget.Switch) v; if (s.getThumbTintList() == null) s.setThumbTintList(MARK); if (s.getTrackTintList() == null) s.setTrackTintList(MARK); }
+        if (v instanceof android.widget.AbsSeekBar && ((android.widget.AbsSeekBar) v).getThumbTintList() == null) ((android.widget.AbsSeekBar) v).setThumbTintList(ColorStateList.valueOf(ACCENT));
+        if (!(v instanceof android.widget.ProgressBar)) return; android.widget.ProgressBar p = (android.widget.ProgressBar) v; ColorStateList violet = ColorStateList.valueOf(ACCENT);
+        if (p.getProgressTintList() == null) { p.setProgressTintList(violet); p.setSecondaryProgressTintList(violet); p.setProgressBackgroundTintList(ColorStateList.valueOf(SOFT)); }          // Android draws the tracks at 30 % if (p.getIndeterminateTintList() == null) p.setIndeterminateTintList(violet);
+    }
+    /** The solid colour a background gives to what stands on it, or 0 when one looks through it. */
+    private static int ground(android.graphics.drawable.Drawable b) {
+        while (b instanceof android.graphics.drawable.DrawableWrapper) b = ((android.graphics.drawable.DrawableWrapper) b).getDrawable();
+        int c = 0;
+        if (b instanceof ColorDrawable) c = ((ColorDrawable) b).getColor();
+        else if (b instanceof GradientDrawable) { ColorStateList one = ((GradientDrawable) b).getColor(); int[] more = one == null ? ((GradientDrawable) b).getColors() : null; c = one != null ? one.getDefaultColor() : more != null && more.length > 0 ? more[more.length / 2] : 0; }
+        else if (b instanceof android.graphics.drawable.LayerDrawable) { android.graphics.drawable.LayerDrawable all = (android.graphics.drawable.LayerDrawable) b; for (int i = 0; i < all.getNumberOfLayers() && c == 0; i++) if (all.getId(i) != android.R.id.mask) c = ground(all.getDrawable(i)); }
+        else if (b instanceof android.graphics.drawable.DrawableContainer && b.getCurrent() != b) c = ground(b.getCurrent());
+        return (c >>> 24) > 0xE0 ? c | 0xFF000000 : 0;
     }
 
     /** The main button is filled, the others are outlined; both are plainly buttons. */

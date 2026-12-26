@@ -92,6 +92,21 @@ public final class MotionMathTest {
         // 8 · Search
         MotionMath.Expand e = new MotionMath.Expand(); e.go(true); for (int i = 0; i < 12; i++) e.step(1 / 120f); check(e.open.at > 0.2f && e.hint == 0f, "first the field, the hint comes later"); t = rest(e::step, 1 / 120f); check(t > 0 && t < 0.8f && e.open.at == 1f && e.hint == 1f, "open with hint after " + t); e.go(false); t = rest(e::step, 1 / 120f); check(t < 0.5f && e.open.at == 0f && e.hint == 0f, "closes faster");
 
+        // Words in one line: smaller with a little to spare, measured again, because letters do not shrink evenly
+        MotionMath.Wide even = s -> 10f * s, steps = s -> 13f * (float) Math.ceil(s * 0.55f);      // the second one: every letter rounded up to a whole pixel, as on some phones
+        check(MotionMath.fit(even, 14f, 140f, 10f) == 14f, "words that just fit keep their size"); float less = MotionMath.fit(even, 14f, 120f, 8f); check(less < 11.7f && less > 11.4f, "about 3 % smaller than the exact size: " + less);
+        check(MotionMath.fit(even, 14f, 20f, 10f) == 10f && MotionMath.fit(even, 14f, 0f, 10f) == 10f && MotionMath.fit(even, 14f, -5f, 10f) == 10f, "never below the smallest size, whatever the room is");
+        for (float room = 120f; room < 290f; room += 0.7f) { float s = MotionMath.fit(steps, 39f, room, 1f); if (steps.of(s) > room) throw new AssertionError("still too wide: " + room + " " + s + " " + steps.of(s)); if (s < 39f && steps.of(s * 1.2f) <= room) throw new AssertionError("needlessly small: " + room + " " + s); } n++;
+
+        // Places side by side
+        float[] five = MotionMath.share(new float[] {31, 58, 48, 68, 84}, 338); check(near(five[0], 62, 0.01f) && five[0] == five[1] && five[1] == five[2] && five[3] == 68 && five[4] == 84, "long words get what they need, the others share the rest equally: " + java.util.Arrays.toString(five));
+        float[] same = MotionMath.share(new float[] {10, 30, 20}, 300); check(near(same[0], 100, 0.01f) && near(same[1], 100, 0.01f) && near(same[2], 100, 0.01f), "with room for all every place is the same"); float[] few = MotionMath.share(new float[] {100, 300}, 200); check(few[0] == 50 && few[1] == 150, "too little room: all give up the same part");
+        java.util.Random dice = new java.util.Random(7); for (int i = 0; i < 4000; i++) {
+            float[] need = new float[1 + dice.nextInt(7)]; float all = 0; for (int k = 0; k < need.length; k++) all += need[k] = 10 + 90 * dice.nextFloat(); float room = all * (0.5f + 1.5f * dice.nextFloat()), sum = 0, level = 1e9f; float[] got = MotionMath.share(need, room);
+            for (int k = 0; k < got.length; k++) { sum += got[k]; if (got[k] > need[k] + 0.01f) level = Math.min(level, got[k]); }
+            for (int k = 0; k < got.length; k++) if (room > all && (got[k] < need[k] - 0.01f || got[k] > need[k] + 0.01f && got[k] > level + 0.01f)) throw new AssertionError("a place is too small or not equal: " + java.util.Arrays.toString(need) + " " + java.util.Arrays.toString(got)); if (!near(sum, room, 0.05f)) throw new AssertionError("the width is not used up: " + sum + " of " + room);
+        } n++;
+
         check(MotionMath.mixColor(0xFF000000, 0xFFFFFFFF, 0.5f) == 0xFF808080 && MotionMath.mixColor(0x00FF0000, 0xFF0000FF, 0f) == 0x00FF0000 && MotionMath.mixColor(0x00FF0000, 0xFF0000FF, 1f) == 0xFF0000FF, "colours mix by channel");
         check(MotionMath.alpha(0xFFA991F7, 0.5f) == 0x80A991F7, "transparency keeps the colour");
         System.out.println("PASS motion " + n + " checks");

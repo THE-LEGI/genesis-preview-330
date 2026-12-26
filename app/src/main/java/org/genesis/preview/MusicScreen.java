@@ -413,7 +413,7 @@ final class MusicScreen {
             if (closed || !ready) return; final int kind = open != null ? SONGS : tab; final LinearLayout page = new LinearLayout(a); page.setOrientation(LinearLayout.VERTICAL); plays.clear(); if (kind == SONGS || kind == LISTS) page.addView(head(kind));
             inner = new FrameLayout(a); none = none(); inner.addView(none, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             if (kind == ALBUMS) { GridView grid = calm(new GridView(a)); list = grid; columns(); grid.setHorizontalSpacing(dp(12)); grid.setVerticalSpacing(dp(14)); } else list = newList();      // albums as a grid of covers
-            inner.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)); waits = loaded ? null : new SkeletonFrame(a, LOOK, kind == ALBUMS ? SkeletonFrame.TILES : SkeletonFrame.LIST, 14, across()); page.addView(waits != null ? waits : inner, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            inner.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)); waits = loaded ? null : kind == ALBUMS ? new SkeletonFrame(a, LOOK, SkeletonFrame.TILES, 14, across()).lined(12, Card.words(this) + dp(14), 16) : new SkeletonFrame(a, LOOK, SkeletonFrame.LIST, 14).plain(Row.HIGH, Row.ART, kind == ARTISTS ? Row.ART / 2f : 10); page.addView(waits != null ? waits : inner, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             final Shown rows = now = new Shown(this, kind); fill(); list.setAdapter(rows); list.setEmptyView(none); GalleryScreen.typed(list, find);
             list.setOnItemClickListener((p, v, position, id) -> { if (rows != now || position >= rows.getCount()) return; GalleryScreen.away(find); if (kind == SONGS) MusicService.start(a, rows.songs, position); else enter(rows.groups.get(position), v); });
             list.setOnItemLongClickListener((p, v, position, id) -> { if (rows != now || position >= rows.getCount()) return false; GalleryScreen.away(find); Origin.from(v); rows.menu(position); return true; });
@@ -654,11 +654,13 @@ final class MusicScreen {
 
     /** One line of a list: cover, title, a second line, and a key at the end. */
     private static final class Row extends LinearLayout {
+        /** Height of a line and side of its cover in dp; the placeholders have the same. */
+        static final int HIGH = 66, ART = 52;
         final Page p; final Cover art; final TextView title, second, tag; final GenIcon end; final GradientDrawable glow; private boolean now;
         Row(Page p) {
-            super(p.a); this.p = p; setGravity(Gravity.CENTER_VERTICAL); setPadding(p.dp(6), p.dp(7), 0, p.dp(7)); setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS); setMinimumHeight(p.dp(66));
+            super(p.a); this.p = p; setGravity(Gravity.CENTER_VERTICAL); setPadding(p.dp(6), p.dp(7), 0, p.dp(7)); setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS); setMinimumHeight(p.dp(HIGH));
             glow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0x33FFD75A, 0x0AFFD75A}); glow.setCornerRadius(p.dp(14));
-            art = new Cover(p, GenIcon.NOTE, 10); addView(art, new LinearLayout.LayoutParams(p.dp(52), p.dp(52)));
+            art = new Cover(p, GenIcon.NOTE, 10); addView(art, new LinearLayout.LayoutParams(p.dp(ART), p.dp(ART)));
             LinearLayout words = new LinearLayout(p.a); words.setOrientation(VERTICAL); words.setPadding(p.dp(14), 0, p.dp(6), 0);
             LinearLayout first = new LinearLayout(p.a); first.setGravity(Gravity.CENTER_VERTICAL); title = p.label("", 16, TEXT, false); p.one(title); first.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             tag = p.label("", 10, INK, true); tag.setPadding(p.dp(7), p.dp(1), p.dp(7), p.dp(1)); GradientDrawable chip = new GradientDrawable(); chip.setColor(GOLD); chip.setCornerRadius(p.dp(9)); tag.setBackground(chip); tag.setVisibility(GONE); LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); tl.setMargins(p.dp(8), 0, 0, 0); first.addView(tag, tl);
@@ -690,6 +692,8 @@ final class MusicScreen {
             super(p.a); setOrientation(VERTICAL); art = new Cover(p, GenIcon.DISC, 16); art.square = true; art.setElevation(p.dp(4)); addView(art, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             name = p.label("", 15, TEXT, true); p.one(name); name.setPadding(p.dp(4), p.dp(8), p.dp(4), 0); line = p.label("", 12, SECOND, false); p.one(line); line.setPadding(p.dp(4), p.dp(1), p.dp(4), 0); addView(name); addView(line);
         }
+        /** How high the two lines below a cover are, for the placeholders. */
+        static int words(Page p) { Card c = new Card(p); c.name.setText("A"); c.line.setText("A"); int side = p.dp(100); c.measure(View.MeasureSpec.makeMeasureSpec(side, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED); return c.getMeasuredHeight() - side; }
         void bind(Group g) { name.setText(g.name); line.setText(g.songs.get(0).artist + " · " + g.songs.size()); art.show(g.songs.get(0)); }
     }
 }

@@ -23,7 +23,7 @@ final class SkeletonFrame extends FrameLayout {
     private final MotionMath.Sweep sweep = new MotionMath.Sweep();
     private final Motion.Loop loop = new Motion.Loop(this, this::advance);
     private final Paint paint = Motion.paint(), light = Motion.paint(); private final RectF box = new RectF(); private final Matrix place = new Matrix();
-    private final float d; private final int kind, count, columns, card, bone; private boolean ready, still; private LinearGradient band; private float bandWide;
+    private final float d; private final int kind, count, columns, card, bone; private boolean ready, still; private LinearGradient band; private float bandWide, high, side, round, apart, below;
 
     SkeletonFrame(Context c, Motion.Look look, int kind, int count) { this(c, look, kind, count, 3); }
     SkeletonFrame(Context c, Motion.Look look, int kind, int count, int columns) {
@@ -33,6 +33,15 @@ final class SkeletonFrame extends FrameLayout {
         setWillNotDraw(false); setContentDescription(Lang.t("Loading", "Lädt")); still = Motion.off(c);
         light.setStyle(Paint.Style.FILL);
     }
+
+    /**
+     * Rows like those of a plain list, without a card behind them: {@code high} from one row to the next and a picture of {@code side} with corners of {@code round} in it, all in dp.
+     * They stand exactly where the real rows will stand, so nothing moves when those uncover.
+     */
+    SkeletonFrame plain(float high, float side, float round) { this.high = high * d; this.side = side * d; this.round = round * d; return this; }
+
+    /** Tiles with two short lines under each picture: {@code gap} dp between them, corners of {@code round} dp, and {@code below} pixels from one picture down to the next (it depends on the size of the writing). */
+    SkeletonFrame lined(float gap, float below, float round) { apart = gap * d; this.below = below; this.round = round * d; return this; }
 
     /** Places the finished content. May be called from the user-interface thread at any time, also before the frame is on screen. */
     void show(View content) {
@@ -53,7 +62,10 @@ final class SkeletonFrame extends FrameLayout {
     @Override protected void onDetachedFromWindow() { loop.stop(); super.onDetachedFromWindow(); }
     @Override public void onVisibilityAggregated(boolean seen) { super.onVisibilityAggregated(seen); if (loop == null) return; if (!seen) loop.stop(); else if (!sweep.finished() && !still) loop.start(); }
 
-    private float unit() { return kind == LIST ? 76 * d : kind == ROWS ? 60 * d : kind == CARD ? 214 * d : kind == TEXT ? 26 * d : (getMeasuredWidth() - (columns - 1) * 8 * d) / columns + 8 * d; }
+    private float tile(float w) { return (w - (columns - 1) * between()) / columns; }
+    private float between() { return below > 0f ? apart : 8 * d; }
+    /** From one row to the next. */
+    private float unit() { return high > 0f ? high : kind == LIST ? 76 * d : kind == ROWS ? 60 * d : kind == CARD ? 214 * d : kind == TEXT ? 26 * d : tile(getMeasuredWidth()) + (below > 0f ? below : 8 * d); }
     private int bones() { return Math.round(kind == TILES ? ((count + columns - 1) / columns) * unit() : count * unit()); }
     @Override protected void onMeasure(int w, int h) {
         super.onMeasure(w, h);
@@ -80,9 +92,16 @@ final class SkeletonFrame extends FrameLayout {
     private void layer(Canvas c, float w, float strength, boolean glow) {
         float unit = unit(), gap = 8 * d;
         for (int i = 0; i < count; i++) {
-            if (kind == TILES) { float side = unit - gap, x = (i % columns) * unit, y = (i / columns) * unit; piece(c, x, y, x + side, y + side, 12 * d, bone, strength, glow); continue; }
+            if (kind == TILES) {
+                float side = tile(w), x = (i % columns) * (side + between()), y = (i / columns) * unit; piece(c, x, y, x + side, y + side, below > 0f ? round : 12 * d, bone, strength, glow); if (below <= 0f) continue;
+                float l = x + 4 * d, m = y + side + (below - 14 * d) / 2f; piece(c, l, m - 10 * d, l + side * (0.72f - 0.14f * (i % 3)), m + d, 5.5f * d, bone, strength, glow); piece(c, l, m + 8 * d, l + side * (0.5f - 0.1f * ((i + 1) % 3)), m + 16 * d, 4 * d, bone, strength, glow); continue;
+            }
             float y = i * unit, b = y + unit - gap;
             if (kind == TEXT) { float end = i == count - 1 ? w * 0.55f : w * (0.86f + 0.12f * ((i * 7) % 3) / 2f); piece(c, 0, y + 6 * d, end, y + 18 * d, 6 * d, bone, strength, glow); continue; }
+            if (high > 0f) {
+                float m = y + unit / 2f, x = 20 * d + side, room = w - x - 52 * d; piece(c, 6 * d, m - side / 2f, 6 * d + side, m + side / 2f, round, bone, strength, glow);
+                piece(c, x, m - 14 * d, x + room * (0.86f - 0.17f * (i % 3)), m - 3 * d, 6 * d, bone, strength, glow); piece(c, x, m + 5 * d, x + room * (0.6f - 0.12f * ((i + 1) % 3)), m + 14 * d, 5 * d, bone, strength, glow); continue;
+            }
             piece(c, 0, y, w, b, 16 * d, card, strength, glow); if (glow) continue;
             float in = 14 * d;
             if (kind == CARD) {

@@ -112,7 +112,8 @@ def page(core, data, model):
     if any(k in data for k in ('battery', 'celsius', 'free_mb')):
         mind.sense(core, m, data); mind.save(core, m)
     state = work.state(core, model=model)
-    return {**mind.show(core, m, bool(state['doing']) or data.get('working') is True, german), 'work': state, 'record': record.overview(core, model, german), 'shelf': shelf.count(core), 'growth': growth.show(core, model, german)}
+    many = data.get('thoughts') if type(data.get('thoughts')) is int else 12
+    return {**mind.show(core, m, bool(state['doing']) or data.get('working') is True, german, thoughts=max(1, min(many, 400))), 'work': state, 'record': record.overview(core, model, german), 'shelf': shelf.count(core), 'growth': growth.show(core, model, german)}
 
 
 def grow(core, data, model):
