@@ -6,12 +6,12 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Update 78: a second opinion while the owner waits in the open window: "are you sure?", "ask the others", or the button under an answer.
+ * Update 78: a second opinion while the owner waits in the open window: "are you sure?", "ask the others", or the key under an answer, which says the same.
  * Her head (native_team.py) says what comes next, the hands do it, one step after the other: first she answers the question anew without looking at
  * her answer, then a guest of her team answers it without seeing hers. One model is in memory at a time, so they change at most once.
  *
  * A new message of the owner goes first and never waits for a guest: {@link #giveWay} ends this after the current word, and she gets the rest by herself later.
- * Everything runs on the thread that calls {@link #words} or {@link #about}; giveWay and stop may come from any thread and return at once.
+ * Everything runs on the thread that calls {@link #words}; giveWay and stop may come from any thread and return at once.
  * Made by {@link Guests#opinion}. No Android in here, so it is tested on a computer.
  */
 final class Opinion {
@@ -28,15 +28,10 @@ final class Opinion {
 
     // ---- for the window ----
 
-    /** The owner's words. Null: they ask for no opinion, or there is nothing to check, and the chat answers as always. Otherwise a finished answer like one of the app's tools ("answer", "origin"), or "error". */
+    /** The owner's words. Null: they ask for no opinion, or there is nothing to check, and the chat answers as always. Otherwise a finished answer like one of the app's tools ("answer", "origin"; "doubt" when she looks it up next), or "error". */
     JSONObject words(String text) throws Exception {
         if (text == null || text.length() > 2000 || core.ask("opinion", new JSONObject().put("op", "asked").put("text", text)).optString("wants").isEmpty()) return null;
         return run(new JSONObject().put("text", text));
-    }
-    /** The button under an answer of hers. turn: the number of that answer in the talk. */
-    JSONObject about(int turn) throws Exception {
-        JSONObject r = run(new JSONObject().put("turn", turn));
-        return r != null ? r : said(Lang.t("There is nothing in this that I could check.", "Darin ist nichts, was ich prüfen könnte."));
     }
 
     /** The owner wrote something new while this runs: it makes room, and she goes on with it by herself afterwards. False: nothing runs. */

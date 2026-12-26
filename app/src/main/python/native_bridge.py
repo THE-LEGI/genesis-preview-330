@@ -1388,6 +1388,9 @@ def _command(command,payload):
                     if 'doubt' in result78:   # Update 78: as soon as the owner leaves her alone, a guest of her team checks it, unless the pages of the web have settled it by then
                         try:_team().unsure(_core,q,a,result78['doubt'])
                         except Exception:pass
+                    if kind=='model' and meta.get('native_finish','eos')=='eos' and not result78.get('doubt',{}).get('alone'):   # Update 78: the key "Second opinion" below the answer, when another model is here that could say something about it
+                        try:result78['second']=_team().worth(_core,q,turn)
+                        except Exception:pass
                     result={**_status(),**result78}
                     if kind in ('model','cloud','nexus'):
                         # Optional: a failure here must never lose the recorded chat.

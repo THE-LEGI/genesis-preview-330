@@ -78,6 +78,14 @@ def guests(value):
     return out
 
 
+def on_phone(core, can):
+    """The app has just said which models are on the phone. It is kept for the chat, also while she does no work of her own."""
+    import native_work as work
+    s = work.load(core); now = guests(can.get('guests')), known(can.get('leader')) or {}
+    if (s['guests'], s['leader']) != now:
+        s['guests'], s['leader'] = now; work.store(core, s)
+
+
 # ---- a new file, and who may lead -----------------------------------------------------------------------------------
 
 def staged(path):
@@ -297,6 +305,7 @@ def hangs(question):
 # What the measurement with the real models said (see the numbers at RULES): how a question of each kind is asked, and whether a guest makes her better there.
 WORK = {'sum': 1, 'logic': 1, 'reading': 1, 'german': 1, 'fact': 0}
 RULES = {'sum': True, 'logic': True, 'reading': True, 'german': True, 'fact': True, 'open': False}
+LEFT = {'differ': 0.5, 'open': 0.3}        # how often her answer is right when a guest says something else, and when she does not get the same answer again
 
 
 def _exact(question, german):
@@ -856,9 +865,25 @@ def _out(core, s, o):
     x = step(o); k = 1 if o['de'] else 0
     if x is None:
         end = outcome(core, o, o.get('leader'), o.get('look') is True); s['opinion'] = {}; store(core, s); end['n'] = keep(core, o, end); end['ms'] = o['ms']
+        if end['look']:                                          # the window looks it up like every answer she is not sure of (native_look.py)
+            import native_look as look
+            n = notes(core, o['turn'])
+            if n is not None:
+                n.setdefault(look.UNSURE, look.of_ten(core, LEFT[end['end']], (o.get('leader') or {}).get('label', ''))); look._note(core, o['turn'], n); end['doubt'] = {'turn': o['turn'], 'alone': True}
         return {**end, 'answer': end['text'], 'origin': 'Team' + (' · ' + o['guest']['label'] if o['guest'] and o['theirs'] else '')}
     o['id'] = o.get('id', 0) + 1; o['t'] = int(time.time()); s['opinion'] = o; store(core, s)
     return {**x, 'id': o['id'], 'line': x['line'][k]}
+
+
+def _plain(text):
+    return ' '.join(re.findall(r'\w+', text)).casefold()
+
+
+def _may_look(core, o):
+    """May the window look up what stays open, without a tap? Only an answer of hers in the talk that was not looked up yet, and no name from the owner's notes leaves the phone."""
+    import native_look as look
+    n = notes(core, o['turn']) if o.get('turn') and not hangs(o['q']) else None
+    return n is not None and not n.get(look.CHECKED) and not look.personal(core, o['q'])
 
 
 def lay(core, text='', question='', answer='', able=(), leader=None, by='owner', web=False, turn=0):
@@ -868,6 +893,8 @@ def lay(core, text='', question='', answer='', able=(), leader=None, by='owner',
         wants, question = asked(text); answer = ''
         if not wants:
             return {'no': True}
+        same = _plain(question); turn = next((r[3] for r in _turns(core) if same and _plain(r[1]) == same), 0)
+        question = '' if turn else question                      # she has answered that a moment ago: then it is about that answer
     if not question.strip():
         last = last_turn(core) if not turn else _turn(core, turn)
         if last is None or last['tool'] and not _exact(last['question'], True):
@@ -888,13 +915,24 @@ def lay(core, text='', question='', answer='', able=(), leader=None, by='owner',
     return {'o': o}
 
 
+def worth(core, question, turn):
+    """Is there a key "Second opinion" below this new answer? The kind of question when somebody else is here to ask and the question may go to them, otherwise ''."""
+    import native_work as work
+    s = work.load(core)
+    if not s['guests']:
+        return ''
+    o = lay(core, question=question, able=s['guests'], leader=s['leader'] or None, turn=turn).get('o')
+    return o['kind'] if o and o['guest'] and not o.get('exact') else ''
+
+
 def opinion(core, data, model=''):
     """The command "opinion": begin, then one result after the other, then the end. {'op': 'no'}: the chat answers this message as always."""
     op = data.get('op'); text_ = lambda key, most: data[key][:most] if isinstance(data.get(key), str) else ''
     if op == 'begin':
-        can = data.get('can') if isinstance(data.get('can'), dict) else {}
-        r = lay(core, text_('text', 4000), text_('question', 8000), text_('answer', 20000), guests(can.get('guests')), known(can.get('leader')), 'doubt' if data.get('by') == 'doubt' else 'owner', can.get('web') is True and core.online_enabled(), data['turn'] if type(data.get('turn')) is int and data['turn'] > 0 else 0)
+        can = data.get('can') if isinstance(data.get('can'), dict) else {}; on_phone(core, can)
+        r = lay(core, text_('text', 4000), text_('question', 8000), text_('answer', 20000), guests(can.get('guests')), known(can.get('leader')), 'doubt' if data.get('by') == 'doubt' else 'owner', can.get('web') is True and core.online_enabled())
         if 'o' in r:
+            r['o']['look'] = r['o']['look'] and _may_look(core, r['o'])
             return _out(core, load(core), r['o'])
         return {'op': 'no'} if 'no' in r else {'op': 'done', 'end': 'none', 'text': r['said'], 'answer': r['said'], 'origin': 'Team', 'sent': '', 'look': ''}
     if op == 'asked':                                         # a look at the words only, before the app asks about guests and the network
@@ -1066,11 +1104,12 @@ def _quiet(w, j):
 
 def quiet(w, j):
     """The next step of the opinion inside her reply; None when it is over and the owner has the answer."""
+    import native_look as look
     import native_work as work
     x = _quiet(w, j)
     if x:
         return x
-    d = j['d']; o = d.pop('o'); first = d.get('first', ''); end = outcome(w.core, o, o.get('leader'), o.get('look') is True and w.able('web'), shown=not first); keep(w.core, o, end, w.now)
+    d = j['d']; o = d.pop('o'); first = d.get('first', ''); end = outcome(w.core, o, o.get('leader'), o.get('look') is True and w.able('web') and not look.personal(w.core, o['q']), shown=not first); keep(w.core, o, end, w.now)
     if end['look']:
         d['queries'] = [end['look']]; d['question'] = o['q']; d['first'] = end['text']; j['stage'] = 'read'
         return None
@@ -1162,6 +1201,7 @@ def _capital(text):
 def run(core, data, model=''):
     op = data.get('op'); one = lambda key: (known(data.get(key)) or {}).get('id') or str(data.get(key) or '')[:61]
     if op == 'show':
+        on_phone(core, data['can'] if isinstance(data.get('can'), dict) else {})
         return show(core, data)
     if op == 'pairs':
         return {'pairs': pairs(core, one('id'), one('leader'))}

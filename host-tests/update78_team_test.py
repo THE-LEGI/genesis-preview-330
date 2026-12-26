@@ -224,6 +224,21 @@ def opinion_checks():
     # Web access is on: a disagreement is looked up.
     assert call('research_online', enabled=True, confirmed=True).get('research_online'); r = run_opinion(Models(['Sydney'], ['Canberra']), text='Bist du sicher?', can={**CAN, 'web': True})
     ok(r['look'] == 'Wie heißt die Hauptstadt von Australien?' and 'Ich schaue nach' in r['text'], 'with web access the open question goes to the web: ' + r['look'])
+    import native_look as look
+    turn = r['doubt']['turn']; ok(r['doubt'] == {'turn': turn, 'alone': True} and team.notes(core, turn)[look.UNSURE] == 5 and [x for x in b._native_history(9) if x['id'] == turn][0]['unsure'] == 5, 'the answer it is about is marked as not sure: right in about 5 of 10 cases')
+    a = call('look', op='begin', turn=turn); ok(a['op'] == 'web' and a['queries'] == ['Wie heißt die Hauptstadt von Australien?'], 'so the window can look it up like every answer she is not sure of'); call('look', op='drop')
+    n_ = team.notes(core, turn); n_[look.CHECKED] = {'r': 'nothing'}; look._note(core, turn, n_); r = run_opinion(Models(['Sydney'], ['Canberra']), text='Bist du sicher?', can={**CAN, 'web': True}); ok(r['end'] == 'differ' and not r['look'] and 'doubt' not in r and 'Ich schaue nach' not in r['text'], 'the pages have said nothing already: she does not promise it again')
+    call('remember', text='Meine Freundin Ottilie Brandis wohnt in Bremen.'); said('Wann wurde Ottilie Brandis geboren?', 'Sie wurde 1846 geboren.'); r = run_opinion(Models(['1846'], ['1849']), text='Bist du sicher?', can={**CAN, 'web': True}); ok(not r.get('look') and not r.get('doubt'), 'a name from the notes of the owner is not sent to the web')
+    r = run_opinion(Models(['Sydney'], ['Canberra']), question='Wie heißt die Hauptstadt von Neuseeland?', can={**CAN, 'web': True}); ok(r['end'] == 'differ' and not r['look'], 'a question that was not answered in the talk has no answer to look up')
+    # The same question once more with the words: it is about her answer to it, also when that answer is not the last one.
+    core = fresh(); said(q, 'The capital of Australia is Sydney.'); said('Which planet is the largest?', 'Jupiter is the largest planet.')
+    r = run_opinion(Models(['Canberra'], ['Canberra']), text='Ask the others: what is the capital of Australia'); ok(r['end'] == 'agree' and r['text'].startswith('No, I take my first answer back.'), 'an older answer can be checked, too: ' + r['text'])
+    r = run_opinion(Models(['Canberra'], ['Canberra']), text='Ask the others: what is the capital of Canada?'); ok(r['end'] == 'agree' and r['text'].startswith('The answer is: '), 'another question is a new one: ' + r['text'])
+    # The key below a new answer.
+    key = lambda question, answer='It is so.', **k: call('record_chat', text=question, answer=answer, kind='model', model='Qwen3 4B', **k).get('second'); core = fresh()
+    ok(key(q) == '', 'nobody else is on this phone: no key'); call('team', op='show', can=CAN); ok(key(q) == 'fact' and key('Why is the sky blue?') == 'open', 'with a guest there is the key "Second opinion"')
+    ok([key(x) for x in ('How are you today?', 'What is my password?', 'How old is my sister Anna?', 'What is 17 times 23?', 'Write me a poem about the sea')] == [''] * 5 and call('record_chat', text=q, answer='x', kind='tool', tool_origin='clock').get('second') is None, 'but not where nobody could say anything about it')
+    call('opinion', op='begin', text='Are you sure?', can={**CAN, 'guests': []}); ok(key(q) == '', 'the guest is gone, and the key with it')
 
 
 # ---- the exam and the ranking ---------------------------------------------------------------------------------------
@@ -445,7 +460,7 @@ def later_checks():
     # With the web on she looks it up herself first (native_look). Only what the pages leave open is a question for a guest.
     import native_conversations as conversations, native_look as look
     core = quiet_core(); conversations.migrate(core); core.put_setting('online', '1'); ph = phone(core, {'': ['1931'], GRANITE['id']: ['1926']}); r = window(core, q, 'The bridge was opened in 1931.', sure); turn = r['doubt']['turn']; o = team.load(core)['waits']
-    ok(r['doubt']['query'] and 'Granite' not in r['doubt']['line'] and o['turn'] == turn and o['web'] and below(turn) is None, 'with the web she says that she looks it up; the guest is only kept in mind')
+    ok(r['doubt']['query'] and 'Granite' not in r['doubt']['line'] and o['turn'] == turn and o['web'] and below(turn) is None and 'second' not in r, 'with the web she says that she looks it up; the guest is only kept in mind')
     n = team.notes(core, turn); n[look.CHECKED] = {'r': 'wrong'}; look._note(core, turn, n); ph.live(6); ok(not mine(ph) and not team.load(core)['waits'] and not ph.messages, 'the pages have settled it: nobody is asked')
     r = window(core, q, 'The bridge was opened in 1931.', sure); turn = r['doubt']['turn']; n = team.notes(core, turn); n[look.CHECKED] = {'r': 'nothing'}; look._note(core, turn, n); ok(below(turn)['r'] == 'waits', 'the pages say nothing: then the guest has its turn, and she says so'); ok(ph.live(30, lambda: ph.messages) and below(turn)['r'] == 'other', 'and it is asked'); m = len(ph.messages)
     ok(call('opinion', op='begin', text='Are you sure?', can=CAN)['op'] == 'ask', 'asked about it she tries again'); call('opinion', op='forget'); n = team.notes(core, turn); n[look.CHECKED] = {'r': 'fits', 's': [['Glen Alder bridge', 'https://example.org/a']]}; look._note(core, turn, n)
@@ -457,7 +472,6 @@ def later_checks():
     with core.db() as c:
         c.execute('DELETE FROM history WHERE id IN (?,?)', (turn, r['doubt']['turn']))
     ok(not call('team', op='show', can=ph.can)['log'] and not team.load(core)['log'] and ph.live(6) and len(ph.messages) == m and not team.load(core)['waits'], 'a deleted talk takes its opinions with it')
-    said(q, 'The bridge was opened in 1931.'); a = call('opinion', op='begin', turn=b._native_history(3)[-1]['id'], can=CAN); ok(a['op'] == 'ask' and q in a['prompt'], 'the button below an answer names it by its number'); call('opinion', op='forget'); ok(call('opinion', op='begin', turn=999999, can=CAN) == {'op': 'no'}, 'an answer that is not there')
     s = team.load(core); s['log'] = [{'n': 7, 't': 1, 'q': q, 'kind': 'fact', 'end': 'differ', 'hers': '1', 'guest': '2', 'name': 'G', 'id': 'g', 'sent': '', 'right': ''}]; team.store(core, s); ok(call('team', op='drop', n=7) == {'log': []}, 'the owner may delete one opinion')
     # A new message of the owner goes first.
     for allowed in (True, False):
