@@ -22,6 +22,8 @@ ok('duo = friend; human = duo ? 1 :' in CHESS,'White is at the bottom in a game 
 ok('TicTacScreen.open(this)' in MAIN and 'coming later' not in MAIN and 'not built yet' not in MAIN,'Tic Tac Toe opens from the games menu')
 for word in ('Lang.t("Friend on this phone", "Freund an diesem Handy")','Lang.t("Easy", "Leicht")','Lang.t("Hard", "Schwer")','Lang.t("New round", "Neue Runde")','Lang.t("Reset score", "Bilanz löschen")','" in a row"'):
     ok(word in TTT,'the Tic Tac Toe page has: '+word)
+ok(TTT.count('new PillTabs(a, LOOK,')==3 and 'new HoldButton(a, LOOK, Lang.t("Hold to reset score", "Halten: Bilanz löschen")' in TTT and 'this::forgetScore' in TTT,'Update 78: three gliding choices, and the score is only reset by holding')
+ok('Motion.quiet = true;' in TTT and 'Motion.quiet = false;' in TTT and 'performHapticFeedback' not in TTT and 'vibrat' not in TTT.replace('no vibration',''),'no vibration in Tic Tac Toe, and only there and in chess')
 ok('need = n == 3 ? 3 : 4' in RULES and 'static final int EASY = 0, MEDIUM = 1, HARD = 2;' in RULES,'three boards and three strengths')
 ok('HttpURLConnection' not in TTT and 'HttpURLConnection' not in RULES,'the game needs no internet')
 # downloads
