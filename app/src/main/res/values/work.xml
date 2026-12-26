@@ -3,4 +3,10 @@
 <resources>
     <string name="work_tile">Gen works</string>
     <string name="work_ask">Ask Gen</string>
+    <string name="widget_ask">Ask</string>
+    <string name="widget_speak">Speak</string>
+    <string name="widget_create">Create</string>
+    <string name="widget_open">Open Gen</string>
+    <string name="widget_close">Close the open session</string>
+    <string name="widget_about">Ask Gen, speak to her or create something with one tap.</string>
 </resources>

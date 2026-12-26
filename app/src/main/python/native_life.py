@@ -12,6 +12,7 @@ import native_mind as mind
 import native_record as record
 import native_shelf as shelf
 import native_work as work
+import native_workshop as workshop
 
 COMMANDS = ('work_next', 'work_result', 'work_saved', 'work_messages', 'work_told', 'work_state', 'work_drop', 'work_wish', 'work_clear', 'make', 'mind', 'mind_facts', 'mind_clear', 'growth', 'programs')
 _ID = re.compile(r'[A-Za-z0-9_:-]{1,24}')
@@ -94,8 +95,8 @@ def programs(core, data):
         row = shelf.one(core, ident)
         if row is None:
             raise ValueError('Unknown program.')
-        return {k: row.get(k, 0) for k in ('id', 't', 'src', 'good', 'bad', 'used', 'task')} | {k: row['spec'].get(k) for k in ('name', 'description', 'code', 'tests')}
-    line = lambda row: {k: row.get(k, 0) for k in ('id', 't', 'src', 'good', 'bad', 'used', 'task')} | {'name': row['spec']['name'], 'description': row['spec'].get('description', '')}
+        return {k: row.get(k, 0) for k in ('id', 't', 'src', 'good', 'bad', 'used', 'task')} | {k: row['spec'].get(k) for k in ('name', 'description', 'code', 'tests')} | {'lang': row['spec'].get('lang') or 'js'}
+    line = lambda row: {k: row.get(k, 0) for k in ('id', 't', 'src', 'good', 'bad', 'used', 'task')} | {'name': row['spec']['name'], 'description': row['spec'].get('description', ''), 'lang': row['spec'].get('lang') or 'js'}
     return {'own': [line(row) for row in shelf.own(core)], 'starter': [line(row) for row in shelf.starter()]}
 
 
@@ -107,12 +108,15 @@ def make(core, data, language, model):
         if spec is not None and (not isinstance(spec.get('code'), str) or len(spec['code']) > 12000 or not isinstance(spec.get('tests'), list)):
             raise ValueError('The tool has no usable code.')
         return making.start(core, data.get('kind'), data.get('request'), _text(data, 'examples', 6000), language, spec, _text(data, 'html', 40000), _text(data, 'wish', 4000), lang=_text(data, 'lang', 20))
+    if op == 'page':                                           # a saved program in JavaScript, ready for the sealed box
+        spec = data.get('spec'); spec = spec if isinstance(spec, dict) else {}
+        if not isinstance(spec.get('code'), str) or not spec['code'].strip() or len(spec['code']) > 12000 or spec.get('lang', 'js') != 'js':
+            raise ValueError('The tool has no usable code.')
+        return {'html': workshop.program_html({'code': spec['code']})}
     if op == 'took':
         return making.took(core, data, language)
-    if op == 'answer':
-        return making.answer(core, _text(data, 'expect', 2000, 1), language)
     if op == 'kept':
-        return {'title': making.kept(core, _text(data, 'item', 80), model)}
+        return making.kept(core, _text(data, 'item', 80), model)
     if op == 'failed':
         return {'wish': making.failed(core, model)}
     if op == 'forget':

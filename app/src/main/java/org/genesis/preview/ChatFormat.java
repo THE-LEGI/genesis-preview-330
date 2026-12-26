@@ -63,10 +63,48 @@ final class ChatFormat {
     }
 
     private static final java.util.regex.Pattern MATH = java.util.regex.Pattern.compile("\\$\\$([^$]{1,400}?)\\$\\$|\\\\\\[(.{1,400}?)\\\\\\]|\\\\\\((.{1,400}?)\\\\\\)|\\$([^$\\n]{1,300}?)\\$");
-    // Longer commands first, so "\\left" is never read as "\\le" + "ft".
-    private static final String[][] SYMBOLS = {{"\\left", ""}, {"\\right", ""}, {"\\rightarrow", "→"}, {"\\times", "×"}, {"\\cdot", "·"}, {"\\div", "÷"},
-        {"\\pm", "±"}, {"\\approx", "≈"}, {"\\neq", "≠"}, {"\\leq", "≤"}, {"\\geq", "≥"}, {"\\le", "≤"}, {"\\ge", "≥"}, {"\\pi", "π"},
-        {"\\infty", "∞"}, {"\\to", "→"}, {"\\degree", "°"}, {"\\circ", "°"}, {"\\%", "%"}, {"\\,", " "}, {"\\;", " "}, {"\\!", ""}, {"\\quad", "  "}};
+    /** Update 78: a command ends where its letters end. Before, "\\rightarrow" was read as "\\right" with "arrow" behind it, and "\\leftarrow" as "\\le" with "ftarrow". */
+    private static final java.util.regex.Pattern COMMAND = java.util.regex.Pattern.compile("\\\\([A-Za-z]+|[%,;:! #&_|\\{\\}])");
+    /** The braces a formula really shows (all others only hold parts together and go), and the edge of plain words, so "\\times\\text{Breite}" is not read as one long command. */
+    private static final char OPEN = '\uE000', SHUT = '\uE001', EDGE = '\uE002';
+    private static final java.util.Map<String, String> SYMBOLS = new java.util.HashMap<>();
+    static {
+        for (String name : "left right big Big bigg Bigg bigl bigr Bigl Bigr displaystyle textstyle limits nolimits !".split(" ")) SYMBOLS.put(name, "");
+        for (String name : "sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh log ln lg exp lim max min sup inf gcd det dim ker deg arg".split(" ")) SYMBOLS.put(name, name);
+        String[] pairs = ("times × cdot · div ÷ pm ± mp ∓ ast * star ⋆ bullet • oplus ⊕ otimes ⊗ approx ≈ neq ≠ ne ≠ leq ≤ geq ≥ le ≤ ge ≥ leqslant ≤ geqslant ≥ lt < gt > ll ≪ gg ≫ sim ∼ simeq ≃ cong ≅ equiv ≡ propto ∝ "
+            + "to → rightarrow → longrightarrow → leftarrow ← gets ← longleftarrow ← leftrightarrow ↔ Rightarrow ⇒ Longrightarrow ⇒ implies ⇒ Leftarrow ⇐ Leftrightarrow ⇔ Longleftrightarrow ⇔ iff ⇔ mapsto ↦ uparrow ↑ downarrow ↓ rightleftharpoons ⇌ "
+            + "in ∈ notin ∉ ni ∋ subset ⊂ subseteq ⊆ supset ⊃ supseteq ⊇ cup ∪ cap ∩ emptyset ∅ varnothing ∅ setminus ∖ forall ∀ exists ∃ nexists ∄ neg ¬ lnot ¬ land ∧ wedge ∧ lor ∨ vee ∨ "
+            + "sum ∑ prod ∏ int ∫ iint ∬ oint ∮ partial ∂ nabla ∇ infty ∞ degree ° circ ° angle ∠ perp ⊥ parallel ∥ mid | vert | triangle △ square □ prime ′ hbar ℏ ell ℓ ldots … dots … cdots … vdots ⋮ therefore ∴ because ∵ "
+            + "langle ⟨ rangle ⟩ lfloor ⌊ rfloor ⌋ lceil ⌈ rceil ⌉ checkmark ✓ % % # # & & _ _ | ‖ bmod mod "
+            + "alpha α beta β gamma γ delta δ epsilon ε varepsilon ε zeta ζ eta η theta θ vartheta ϑ iota ι kappa κ lambda λ mu μ nu ν xi ξ pi π varpi ϖ rho ρ varrho ϱ sigma σ varsigma ς tau τ upsilon υ phi φ varphi φ chi χ psi ψ omega ω "
+            + "Gamma Γ Delta Δ Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ Upsilon Υ Phi Φ Psi Ψ Omega Ω").split(" ");
+        for (int i = 0; i < pairs.length; i += 2) SYMBOLS.put(pairs[i], pairs[i + 1]);
+        for (String name : new String[]{",", ";", ":", " "}) SYMBOLS.put(name, " "); SYMBOLS.put("quad", "  "); SYMBOLS.put("qquad", "  ");
+        SYMBOLS.put("{", String.valueOf(OPEN)); SYMBOLS.put("}", String.valueOf(SHUT)); SYMBOLS.put("lbrace", String.valueOf(OPEN)); SYMBOLS.put("rbrace", String.valueOf(SHUT));
+    }
+    /** Every command that is known becomes its sign; the others stay as they were written. A function keeps its distance: "2\\sin\\theta" is 2 sin θ. */
+    private static String signs(String s) {
+        java.util.regex.Matcher m = COMMAND.matcher(s); StringBuilder out = new StringBuilder(); int at = 0;
+        while (m.find()) {
+            out.append(s, at, m.start()); at = m.end(); String name = m.group(1), sign = SYMBOLS.get(name); boolean word = name.equals(sign) && name.length() > 1;
+            if (word && out.length() > 0 && Character.isLetterOrDigit(out.charAt(out.length() - 1))) out.append(' ');
+            out.append(sign == null ? m.group() : sign); if (word && at < s.length() && (Character.isLetterOrDigit(s.charAt(at)) || s.charAt(at) == '\\' || s.charAt(at) == EDGE)) out.append(' ');
+        }
+        return out.append(s, at, s.length()).toString();
+    }
+    private static final java.util.regex.Pattern RAISED = java.util.regex.Pattern.compile("([\\^_])(?:\\{ ?([-+]?)([0-9]{1,6}) ?\\}|([-+]?)([0-9]{1,6})(?![0-9]|[.,][0-9]))"), GROUP = java.util.regex.Pattern.compile("([\\^_])\\{([^{}]*)\\}");
+    private static final String UP = "⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", DOWN = "₀₁₂₃₄₅₆₇₈₉₋₊";
+    /** What stands above or below the line: 10^{23} is 10²³ and H_2O is H₂O; longer parts keep brackets, because 2^(n+1) is not 2^n+1. */
+    private static String raised(String s) {
+        java.util.regex.Matcher m = RAISED.matcher(s); StringBuilder out = new StringBuilder(); int at = 0;
+        while (m.find()) {
+            out.append(s, at, m.start()); at = m.end(); String row = m.group(1).equals("^") ? UP : DOWN, sign = m.group(2) != null ? m.group(2) : m.group(4), digits = m.group(3) != null ? m.group(3) : m.group(5);
+            if (!sign.isEmpty()) out.append(row.charAt(sign.equals("-") ? 10 : 11)); for (char c : digits.toCharArray()) out.append(row.charAt(c - '0'));
+        }
+        s = out.append(s, at, s.length()).toString(); m = GROUP.matcher(s); out = new StringBuilder(); at = 0;
+        while (m.find()) { String in = m.group(2).trim(); boolean one = true; for (int i = 0; i < in.length(); i++) if (!Character.isLetterOrDigit(in.charAt(i))) one = false; out.append(s, at, m.start()).append(m.group(1)).append(one ? in : "(" + in + ")"); at = m.end(); }
+        return out.append(s, at, s.length()).toString();
+    }
 
     /**
      * Small models often answer with LaTeX ("$ \\frac{45}{60} = 0.75 $"). Show simple formulas as readable
@@ -91,14 +129,13 @@ final class ChatFormat {
             String before = r;
             r = r.replaceAll("\\\\[dt]?frac\\{([^{}]*)\\}\\{([^{}]*)\\}", "($1)/($2)")
                  .replaceAll("\\\\sqrt\\{([^{}]*)\\}", "√($1)")
-                 .replaceAll("\\\\(?:text|mathrm|mathbf|operatorname|boxed|textbf)\\{([^{}]*)\\}", "$1");
+                 .replaceAll("\\\\(?:text|mathrm|mathbf|mathit|mathsf|operatorname|boxed|textbf|textit|mbox)\\{([^{}]*)\\}", EDGE + "$1" + EDGE);
             if (r.equals(before)) break;
         }
         // Simple fractions do not need brackets: (45)/(60) -> 45/60
-        r = r.replaceAll("\\(([A-Za-z0-9.,]+)\\)/\\(([A-Za-z0-9.,]+)\\)", "$1/$2");
-        for (String[] pair : SYMBOLS) r = r.replace(pair[0], pair[1]);
-        r = r.replace("^{2}", "²").replace("^{3}", "³").replace("^2", "²").replace("^3", "³").replaceAll("\\^\\{([^{}]*)\\}", "^$1");
-        r = r.replace("{", "").replace("}", "");
+        r = r.replaceAll("\\(([A-Za-z0-9.,\uE002]+)\\)/\\(([A-Za-z0-9.,\uE002]+)\\)", "$1/$2");
+        r = signs(r.replaceAll("\\^ ?(?:\\{ ?\\\\circ ?\\}|\\\\circ(?![A-Za-z]))", "°"));      // "90^\\circ" is 90°
+        r = raised(r).replace("{", "").replace("}", "").replace(OPEN, '{').replace(SHUT, '}').replace(String.valueOf(EDGE), "");
         return r.replaceAll(" {2,}", " ");
     }
 

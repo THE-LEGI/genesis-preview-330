@@ -74,7 +74,11 @@ final class LangScreen {
     /** Runs a program with the owner's own words, as often as wanted. */
     static void play(Activity a, String title, String lang, String code) { play(a, title, lang, code, ""); }
     /** input: what stands in the field at the beginning. */
-    static void play(Activity a, String title, String lang, String code, String input) { if (!gone(a) && LangPacks.known(lang)) new Play(a, LangBox.packs(a), title, lang, code, input).open(); }
+    static void play(Activity a, String title, String lang, String code, String input) { play(a, title, lang, code, input, ""); }
+    /** about: what the program does, in her words. */
+    static void play(Activity a, String title, String lang, String code, String input, String about) { if (!gone(a) && LangPacks.known(lang)) new Play(a, LangBox.packs(a), title, lang, code, input, "", about).open(); }
+    /** The same page for a program in JavaScript, which needs no pack. page: the sealed page with the program in it. */
+    static void script(Activity a, String title, String code, String page, String about) { if (!gone(a)) new Play(a, LangBox.packs(a), title, "js", code, "", page, about).open(); }
     /**
      * Makes sure that a language is here, with every module this program imports (code may be null). then: runs at once when
      * nothing is missing, otherwise after the load. A small language begins to load by itself on Wi-Fi, a large one asks first.
@@ -137,15 +141,15 @@ final class LangScreen {
     /** The colours of the page that opens this one: the activity's own theme says whether it is light. */
     private static Motion.Look look(Context c) { TypedValue v = new TypedValue(); return Motion.Look.of(c.getTheme().resolveAttribute(android.R.attr.colorBackground, v, true) && v.type >= TypedValue.TYPE_FIRST_COLOR_INT && v.type <= TypedValue.TYPE_LAST_COLOR_INT && Color.luminance(v.data) > 0.5f); }
     private static int ground(Motion.Look k) { return k.light ? 0xFFF7F6FA : 0xFF000000; }
-    private static LinearLayout column(Context c) { LinearLayout l = new LinearLayout(c); l.setOrientation(LinearLayout.VERTICAL); return l; }
-    private static LinearLayout.LayoutParams wide(int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = top; return p; }
-    private static void show(View v, boolean on) { v.setVisibility(on ? View.VISIBLE : View.GONE); }
+    static LinearLayout column(Context c) { LinearLayout l = new LinearLayout(c); l.setOrientation(LinearLayout.VERTICAL); return l; }
+    static LinearLayout.LayoutParams wide(int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = top; return p; }
+    static void show(View v, boolean on) { v.setVisibility(on ? View.VISIBLE : View.GONE); }
     /** A sign that is a key of its own. */
     private static ImageView key(Context c, Motion.Look k, int sign, String word, View.OnClickListener l) {
         ImageView v = Icons.view(c, sign, k.text, Icons.BIG); v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES); v.setContentDescription(word); v.setFocusable(true); v.setBackground(Cards.touch(c, k, 0x00000000, 24)); v.setOnClickListener(l); return v;
     }
     /** A quiet key as high and as round as the ones above and below it. */
-    private static Button quiet(Context c, Motion.Look k, String word, View.OnClickListener l) {
+    static Button quiet(Context c, Motion.Look k, String word, View.OnClickListener l) {
         Button b = new Button(c); b.setText(word); b.setAllCaps(false); b.setTextSize(15); b.setTypeface(Cards.medium()); b.setTextColor(k.text); b.setStateListAnimator(null); b.setMinHeight(Cards.px(c, 48)); b.setMinimumHeight(Cards.px(c, 48)); b.setPadding(0, 0, 0, 0);
         GradientDrawable g = Cards.shape(c, k.raised, 23); g.setStroke(Math.max(1, Cards.px(c, 1)), k.edge); int in = Cards.px(c, 1);
         b.setBackground(new InsetDrawable(new RippleDrawable(ColorStateList.valueOf(MotionMath.alpha(k.accent, 0.2f)), g, null), 0, in, 0, in)); b.setOnClickListener(l); return b;
@@ -154,6 +158,24 @@ final class LangScreen {
     private static TextView word(Context c, Motion.Look k, int sign, String word, String says, View.OnClickListener l) {
         TextView v = Cards.text(c, Icons.line(c, sign, Icons.SMALL, word), Cards.DETAIL, k.accent); v.setTypeface(Cards.medium()); v.setGravity(Gravity.CENTER_VERTICAL); v.setMinHeight(Cards.px(c, 48)); v.setPadding(Cards.px(c, 12), 0, Cards.px(c, 12), 0);
         v.setBackground(Cards.touch(c, k, 0x00000000, Cards.SMALL)); v.setFocusable(true); v.setContentDescription(says); v.setOnClickListener(l); return v;
+    }
+    /** A field for the owner's own words. letters: every sign counts, as in a program. */
+    static EditText field(Context c, Motion.Look k, String hint, int lines, boolean letters) {
+        EditText e = new EditText(c); e.setTextSize(Cards.READ); e.setTextColor(k.text); e.setHintTextColor(k.soft); e.setHighlightColor(MotionMath.alpha(k.accent, 0.35f)); if (letters) e.setTypeface(Typeface.MONOSPACE); e.setHint(letters ? plain(hint) : hint);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | (letters ? InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS : InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)); e.setMinLines(lines); e.setMaxLines(8); e.setGravity(Gravity.TOP | Gravity.START);
+        int side = Cards.px(c, Cards.SIDE), high = Cards.px(c, 12); e.setPadding(side, high, side, high); GradientDrawable g = Cards.shape(c, k.surface, Cards.SMALL); g.setStroke(Math.max(1, Cards.px(c, 1)), k.edge); e.setBackground(g);
+        if (Build.VERSION.SDK_INT >= 29) { GradientDrawable cursor = Cards.shape(c, k.accent, 1); cursor.setSize(Cards.px(c, 2), 0); e.setTextCursorDrawable(cursor); } return e;
+    }
+    /** Her words in a field that otherwise shows the letters of a program. */
+    private static CharSequence plain(String text) { SpannableString s = new SpannableString(text); s.setSpan(new TypefaceSpan("sans-serif"), 0, text.length(), 0); return s; }
+    static TextView mono(Context c, Motion.Look k, String text) { TextView t = Cards.text(c, text, Cards.DETAIL, k.text); t.setTypeface(Typeface.MONOSPACE); t.setTextIsSelectable(true); t.setHighlightColor(MotionMath.alpha(k.accent, 0.35f)); return t; }
+    /** The program itself on a page. Closed at first when it is not what the owner came for. */
+    static void program(Page p, LinearLayout c, String code, boolean open) {
+        Activity a = p.a; LinearLayout all = p.card(), head = new LinearLayout(a); head.setGravity(Gravity.CENTER_VERTICAL); head.setPadding(p.px(Cards.SIDE), 0, 0, 0); head.setMinimumHeight(p.px(56)); head.setBackground(p.press());
+        head.addView(Cards.text(a, Lang.t("The code", "Der Code"), Cards.READ, p.k.text), new LinearLayout.LayoutParams(0, -2, 1f)); head.addView(word(a, p.k, R.drawable.ic_copy, Lang.t("Copy", "Kopieren"), Lang.t("Copy the code", "Code kopieren"), v -> copy(a, code)));
+        ImageView arrow = p.arrow(); LinearLayout.LayoutParams s = new LinearLayout.LayoutParams(p.px(16), p.px(16)); s.setMarginEnd(p.px(Cards.SIDE)); head.addView(arrow, s); all.addView(head);
+        TextView t = mono(a, p.k, code); t.setTextSize(13); t.setHorizontallyScrolling(true); HorizontalScrollView side = new HorizontalScrollView(a); side.addView(t); FrameLayout in = new FrameLayout(a); in.setPadding(p.px(Cards.SIDE), 0, p.px(Cards.SIDE), p.px(Cards.SIDE)); in.addView(side);
+        Fold f = new Fold(a, head, arrow, Lang.t("The code", "Der Code"), in); all.addView(f); c.addView(all, wide(p.px(Cards.GROUP))); if (open) f.set(true);
     }
     private static void copy(Context c, String text) {
         ClipboardManager m = (ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE); if (m == null) return;
@@ -222,14 +244,16 @@ final class LangScreen {
 
     /** A full page of its own, like the gallery: a title, a key that closes it, and what stands below. */
     static class Page {
-        final Activity a; final Dialog d; final Motion.Look k; final LinearLayout root; final Handler ui = new Handler(Looper.getMainLooper()); volatile boolean closed;
+        final Activity a; final Dialog d; final Motion.Look k; final LinearLayout root; final Handler ui = new Handler(Looper.getMainLooper()); volatile boolean closed; private final TextView name;
         Page(Activity a, CharSequence title) {
             this.a = a; k = look(a); d = new Dialog(a, k.light ? android.R.style.Theme_DeviceDefault_Light_NoActionBar : android.R.style.Theme_DeviceDefault_NoActionBar); root = column(a); root.setBackgroundColor(ground(k));
             LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding(px(Cards.SIDE), px(8), px(Cards.GAP), px(4));
-            TextView t = Cards.title(a, k, title); t.setPadding(0, 0, 0, 0); t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); top.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+            name = Cards.title(a, k, title); name.setPadding(0, 0, 0, 0); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.END); top.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
             top.addView(key(a, k, R.drawable.ic_x, Lang.t("Close", "Schließen"), v -> d.dismiss()), new LinearLayout.LayoutParams(px(48), px(48))); root.addView(top, wide(0));
         }
         int px(float dp) { return Cards.px(a, dp); }
+        /** The same page goes on with something else. */
+        void title(CharSequence title) { name.setText(title); }
         void open() {
             if (gone(a)) return; d.setContentView(root); Window w = d.getWindow();
             if (w != null) {
@@ -357,7 +381,7 @@ final class LangScreen {
                 if (!mine) return; end.setTextColor(k.accent); end.setText(l.all == 0 ? "" : 100 * l.done() / l.all + " %");
             }
             private void load(boolean modules) { (modules ? extra : keys).runs(null, ""); LangScreen.load(a, packs, id, modules ? State.every(s.p) : Collections.emptyList(), changed); }
-            private void example() { new Play(a, packs, Lang.t("Example in ", "Beispiel in ") + s.p.name, id, s.p.code, s.p.input).open(); }
+            private void example() { new Play(a, packs, Lang.t("Example in ", "Beispiel in ") + s.p.name, id, s.p.code, s.p.input, "", "").open(); }
             /** The button already says "Deleted" in this moment, so the files go at once; the line follows when that was seen. */
             private void drop(boolean modules) {
                 pool.execute(() -> {
@@ -388,7 +412,7 @@ final class LangScreen {
             LinearLayout box = CreateStudio.free(column(a)); int side = Cards.px(a, 24); box.setPadding(side, Cards.px(a, 4), side, Cards.px(a, 4));
             box.addView(Cards.text(a, here ? String.join(", ", modules) + ". " + LangPacks.mb(need) + Lang.t(", loaded once. After that it works without the internet.", ", einmal geladen. Danach geht es ohne Internet.") : p.about() + Lang.t(" It is loaded once (", " Sie wird einmal geladen (") + LangPacks.mb(need) + Lang.t(") and then works without the internet.", ") und geht dann ohne Internet."), Cards.READ, k.text));
             keys = new Keys(a, k, () -> LangScreen.stop(p.id), "", null); box.addView(keys, wide(Cards.px(a, Cards.GAP))); rest("");
-            d = DialogStyle.builder(a).setTitle(here ? Lang.t(p.name + " needs modules", p.name + " braucht Module") : Lang.t("I need " + p.name + " for this", "Dafür brauche ich " + p.name)).setView(box).setNegativeButton(Lang.t("Not now", "Jetzt nicht"), null).create();
+            d = DialogStyle.builder(a).setTitle(here ? Lang.t(p.name + " needs modules", p.name + " braucht Module") : Lang.t("I need " + p.name + " for this", "Dafür brauche ich " + p.name)).setView(box).setNegativeButton(Lang.t("Not now", "Nicht jetzt"), null).create();
             WATCH.add(watch); Viewer.track(d, true); d.setOnDismissListener(x -> { WATCH.remove(watch); Viewer.track(d, false); if (over) return; over = true; if (ran) LangScreen.stop(p.id); no.run(); }); d.show(); if (alone) load();
         }
         private void rest(String why) { keys.rests((why.isEmpty() ? Lang.t("Download · ", "Laden · ") : calm(why) ? Lang.t("Continue · ", "Weiterladen · ") : Lang.t("Try again · ", "Nochmal · ")) + LangPacks.mb(why.isEmpty() ? need : packs.need(p.id, modules)), v -> load(), false, false, why); }
@@ -410,40 +434,26 @@ final class LangScreen {
     static final class Play extends Page {
         /** A text view gets slow with more than this. "Copy" takes everything. */
         private static final int SHOWN = 20_000;
-        private final LangPacks packs; private final String lang, code; private final LangPacks.Pack p; private final EditText input; private final ProgressButton run; private final Button stop; private final LinearLayout result; private final TextView output, fault, line; private final View copy;
+        private final LangPacks packs; private final String lang, code, page; private final LangPacks.Pack p; private final EditText input; private final ProgressButton run; private final Button stop; private final LinearLayout result; private final TextView output, fault, line; private final View copy;
         private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "genesis-play"); t.setDaemon(true); return t; }); private final QuietBox box; private final LangBox langs;
         private boolean busy, warm; private volatile boolean enough; private volatile long began; private String whole = "";
 
-        Play(Activity a, LangPacks packs, String title, String lang, String code, String text) {
-            super(a, title); this.packs = packs; this.lang = lang; this.code = code; box = new QuietBox(a); langs = new LangBox(a, box); LangPacks.Pack found = null; try { found = packs.pack(lang); } catch (IOException ignored) {} p = found; LinearLayout c = body();
+        /** page: for JavaScript the sealed page around the program; empty for every language with a pack. */
+        Play(Activity a, LangPacks packs, String title, String lang, String code, String text, String page, String about) {
+            super(a, title); this.packs = packs; this.lang = lang; this.code = code; this.page = page; box = new QuietBox(a); langs = new LangBox(a, box); LangPacks.Pack found = null; try { found = packs.pack(lang); } catch (IOException ignored) {} p = found; LinearLayout c = body();
+            if (!about.trim().isEmpty()) { TextView t = Cards.text(a, about.trim(), Cards.READ, k.text); t.setLineSpacing(0f, 1.12f); t.setPadding(0, 0, 0, px(4)); c.addView(t); }
             c.addView(soft(name() + (p == null ? "" : " · " + p.engine)));
-            c.addView(group(Lang.t("Input", "Eingabe"), null)); input = new EditText(a); input.setText(text); input.setHint(plain(Lang.t("What the program gets to read. It may stay empty.", "Was das Programm zu lesen bekommt. Darf leer bleiben."))); field(input); c.addView(input, wide(0));
+            c.addView(group(Lang.t("Input", "Eingabe"), null)); input = field(a, k, Lang.t("What the program gets to read. It may stay empty.", "Was das Programm zu lesen bekommt. Darf leer bleiben."), 2, true); input.setText(text); c.addView(input, wide(0));
             run = new ProgressButton(a, k, Lang.t("Run", "Ausführen"), true); run.setOnClickListener(v -> run()); c.addView(run, wide(px(Cards.GAP))); stop = quiet(a, k, Lang.t("Stop", "Stoppen"), v -> halt()); stop.setVisibility(View.GONE); c.addView(stop, wide(0));
             result = column(a); copy = word(a, k, R.drawable.ic_copy, Lang.t("Copy", "Kopieren"), Lang.t("Copy the output", "Ausgabe kopieren"), v -> copy(a, whole)); result.addView(group(Lang.t("Output", "Ausgabe"), copy));
-            LinearLayout card = column(a); card.setBackground(Cards.shape(a, k.surface, Cards.CARD)); card.setPadding(px(Cards.SIDE), px(12), px(Cards.SIDE), px(12)); output = mono(""); card.addView(output); fault = Cards.text(a, "", Cards.DETAIL, k.dangerText); fault.setTextIsSelectable(true); card.addView(fault, wide(0)); result.addView(card, wide(0));
+            LinearLayout card = column(a); card.setBackground(Cards.shape(a, k.surface, Cards.CARD)); card.setPadding(px(Cards.SIDE), px(12), px(Cards.SIDE), px(12)); output = mono(a, k, ""); card.addView(output); fault = Cards.text(a, "", Cards.DETAIL, k.dangerText); fault.setTextIsSelectable(true); card.addView(fault, wide(0)); result.addView(card, wide(0));
             line = Cards.text(a, "", Cards.LABEL, k.soft); line.setPadding(px(Cards.SIDE), px(6), px(Cards.SIDE), 0); line.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); result.addView(line); result.setVisibility(View.GONE); c.addView(result, wide(0));
-            program(c, !text.isEmpty());
+            program(this, c, code, !text.isEmpty());
         }
-        private String name() { return p == null ? lang : p.name; }
+        private String name() { return p != null ? p.name : lang.equals("js") ? "JavaScript" : lang; }
         private View group(String title, View end) { LinearLayout r = new LinearLayout(a); r.setGravity(Gravity.BOTTOM); r.addView(Cards.group(a, k, title), new LinearLayout.LayoutParams(0, -2, 1f)); if (end != null) r.addView(end); return r; }
-        /** Her words in a field that otherwise shows the letters of a program. */
-        private static CharSequence plain(String text) { SpannableString s = new SpannableString(text); s.setSpan(new TypefaceSpan("sans-serif"), 0, text.length(), 0); return s; }
-        private TextView mono(String text) { TextView t = Cards.text(a, text, Cards.DETAIL, k.text); t.setTypeface(Typeface.MONOSPACE); t.setTextIsSelectable(true); t.setHighlightColor(MotionMath.alpha(k.accent, 0.35f)); return t; }
-        private void field(EditText e) {
-            e.setTextSize(Cards.READ); e.setTypeface(Typeface.MONOSPACE); e.setTextColor(k.text); e.setHintTextColor(k.soft); e.setHighlightColor(MotionMath.alpha(k.accent, 0.35f)); e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS); e.setMinLines(2); e.setMaxLines(8); e.setGravity(Gravity.TOP | Gravity.START); e.setPadding(px(Cards.SIDE), px(12), px(Cards.SIDE), px(12));
-            GradientDrawable g = Cards.shape(a, k.surface, Cards.SMALL); g.setStroke(Math.max(1, px(1)), k.edge); e.setBackground(g); if (Build.VERSION.SDK_INT >= 29) { GradientDrawable cursor = Cards.shape(a, k.accent, 1); cursor.setSize(px(2), 0); e.setTextCursorDrawable(cursor); }
-        }
-        /** The program itself, closed at first when it is one the owner knows already. */
-        private void program(LinearLayout c, boolean open) {
-            LinearLayout all = card(), head = new LinearLayout(a); head.setGravity(Gravity.CENTER_VERTICAL); head.setPadding(px(Cards.SIDE), 0, 0, 0); head.setMinimumHeight(px(56)); head.setBackground(press());
-            head.addView(Cards.text(a, Lang.t("The program", "Das Programm"), Cards.READ, k.text), new LinearLayout.LayoutParams(0, -2, 1f)); head.addView(word(a, k, R.drawable.ic_copy, Lang.t("Copy", "Kopieren"), Lang.t("Copy the program", "Programm kopieren"), v -> copy(a, code)));
-            ImageView arrow = arrow(); LinearLayout.LayoutParams s = new LinearLayout.LayoutParams(px(16), px(16)); s.setMarginEnd(px(Cards.SIDE)); head.addView(arrow, s); all.addView(head);
-            TextView t = mono(code); t.setTextSize(13); t.setHorizontallyScrolling(true); HorizontalScrollView side = new HorizontalScrollView(a); side.addView(t); FrameLayout in = new FrameLayout(a); in.setPadding(px(Cards.SIDE), 0, px(Cards.SIDE), px(Cards.SIDE)); in.addView(side);
-            Fold f = new Fold(a, head, arrow, Lang.t("The program", "Das Programm"), in); all.addView(f); c.addView(all, wide(px(Cards.GROUP))); if (open) f.set(true);
-        }
-
         private void run() {
-            if (busy || closed || p == null) return; busy = true; enough = false; began = 0; InputMethodManager m = (InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE); if (m != null) m.hideSoftInputFromWindow(input.getWindowToken(), 0); input.clearFocus();
+            if (busy || closed || p == null && page.isEmpty()) return; busy = true; enough = false; began = 0; InputMethodManager m = (InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE); if (m != null) m.hideSoftInputFromWindow(input.getWindowToken(), 0); input.clearFocus();
             run.start(); run.progress(-1f); stop.setEnabled(true); stop.setVisibility(View.VISIBLE); tell(); String text = input.getText().toString(); PLAYING.incrementAndGet();
             worker.execute(() -> { JSONObject r = null; Hands.Failed why = null; try { r = once(text); } catch (Hands.Failed e) { why = e; } catch (RuntimeException e) { why = new Hands.Failed("error", String.valueOf(e.getMessage())); } finally { PLAYING.decrementAndGet(); } JSONObject got = r; Hands.Failed no = why; ui.post(() -> { if (!closed) over(got, no); }); });
         }
@@ -452,18 +462,20 @@ final class LangScreen {
         /** Worker thread. Android may have ended the page while Gen was away, to get its memory: then a new one does the work. */
         private JSONObject once(String text) throws Hands.Failed {
             for (boolean again = warm; ; again = false) try {
-                box.ready(); if (enough) throw new Hands.Failed("stopped", ""); GenSide.stopAndWait(5000); LangBox.room(a, p);
+                box.ready(); if (enough) throw new Hands.Failed("stopped", ""); GenSide.stopAndWait(5000);
+                if (p == null) { began = SystemClock.elapsedRealtime(); org.json.JSONArray row = box.run(page, Collections.singletonList(text)).optJSONArray(0); if (enough) throw new Hands.Failed("stopped", ""); return GenWindows.data("ok", row != null && row.optString(1).equals("ok"), "out", row == null ? "" : row.optString(2), "ms", SystemClock.elapsedRealtime() - began); }
+                LangBox.room(a, p);
                 JSONObject r = langs.play(lang, code, text, new LangPage.Look() { @Override public void running() { began = SystemClock.elapsedRealtime(); } @Override public boolean enough() { return enough; } }); warm = true; return r;
             } catch (Hands.Failed e) { warm = false; began = 0; if (!again || !e.why.equals("memory")) throw e; }
         }
         /** Asks the program to end, so that what it printed is still shown. While the language is only starting, its page is closed. */
-        private void halt() { if (!busy) return; enough = true; stop.setEnabled(false); if (began == 0) box.stop(); else ui.postDelayed(() -> { if (busy && enough) box.stop(); }, 3000); }
+        private void halt() { if (!busy) return; enough = true; stop.setEnabled(false); if (began == 0 || p == null) box.stop(); else ui.postDelayed(() -> { if (busy && enough) box.stop(); }, 3000); }
 
         void over(JSONObject r, Hands.Failed why) {
             busy = false; stop.setVisibility(View.GONE); String again = Lang.t("Run again", "Nochmal ausführen");
             if (why != null && why.why.equals("pack")) { run.back(Lang.t("Run", "Ausführen")); first(a, lang, code, this::run, () -> {}); return; }
             boolean ok = r != null && r.optBoolean("ok"); if (ok) run.finish(again, v -> run()); else run.back(again);
-            String said = r == null ? failed(why) : LangPage.said(r, p), out = r == null ? "" : ok ? r.optString("out") : r.optString("printed"), wrong = r == null || !said.isEmpty() ? said : ok ? "" : r.optString("out");
+            String said = r == null ? failed(why) : p == null ? "" : LangPage.said(r, p), out = r == null ? "" : ok ? r.optString("out") : r.optString("printed"), wrong = r == null || !said.isEmpty() ? said : ok ? "" : r.optString("out");
             whole = out + (wrong.isEmpty() ? "" : (out.isEmpty() ? "" : "\n") + wrong); String seen = out.length() > SHOWN ? out.substring(0, SHOWN) + "…" : out.replaceAll("\\s+$", ""); output.setText(seen); LangScreen.show(output, !seen.isEmpty()); fault.setText(wrong.length() > SHOWN ? wrong.substring(0, SHOWN) + "…" : wrong); fault.setTypeface(said.isEmpty() ? Typeface.MONOSPACE : Typeface.DEFAULT); fault.setPadding(0, seen.isEmpty() ? 0 : px(Cards.GAP), 0, 0); LangScreen.show(fault, !wrong.isEmpty());
             if (seen.isEmpty() && wrong.isEmpty()) { output.setText(plain(whole.isEmpty() ? Lang.t("It ran and printed nothing.", "Es lief und hat nichts ausgegeben.") : Lang.t("It ran and printed only empty lines.", "Es lief und hat nur leere Zeilen ausgegeben."))); LangScreen.show(output, true); } LangScreen.show(copy, !whole.isEmpty());
             line.setText(r == null ? "" : (ok ? Lang.t("Done in ", "Fertig in ") : Lang.t("Ended after ", "Beendet nach ")) + seconds(r.optLong("ms")) + (out.length() > SHOWN ? Lang.t(" · shown are the first ", " · gezeigt sind die ersten ") + SHOWN + Lang.t(" characters, “Copy” takes more", " Zeichen, „Kopieren“ nimmt mehr") : "")); LangScreen.show(line, line.length() > 0);
@@ -475,7 +487,7 @@ final class LangScreen {
                 case "stopped": return Lang.t("You stopped it.", "Du hast es gestoppt.");
                 case "memory": return Lang.t("There was not enough free memory. Close other apps and try again.", "Es war nicht genug Arbeitsspeicher frei. Schließ andere Apps und versuch es noch einmal.");
                 case "time": return Lang.t(name() + " did not start in time. Try again.", name() + " ist nicht rechtzeitig gestartet. Versuch es noch einmal.");
-                default: String too = LangBox.hindrance(p); return !too.isEmpty() ? too : Lang.t(name() + " did not start. ", name() + " ist nicht gestartet. ") + e.getMessage();
+                default: String too = p == null ? "" : LangBox.hindrance(p); return !too.isEmpty() ? too : Lang.t(name() + " did not start. ", name() + " ist nicht gestartet. ") + e.getMessage();
             }
         }
         @Override void end() { enough = true; box.stop(); worker.execute(langs::close); worker.shutdown(); }

@@ -7,5 +7,8 @@ import android.app.Application;
  * music. So every part speaks the language the owner has chosen, also when the window was not open before.
  */
 public final class GenApp extends Application {
-    @Override public void onCreate() { super.onCreate(); SelfWork.language(this); }
+    @Override public void onCreate() {
+        super.onCreate();
+        try { SelfWork.language(this); } catch (RuntimeException notYet) { DiagLog.add("app", "language not read: " + notYet.getClass().getSimpleName()); }
+    }
 }

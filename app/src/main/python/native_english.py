@@ -305,6 +305,7 @@ GERMAN={
     'Notification not found.':'Die Mitteilung wurde nicht gefunden.',
     'Confirm a new chat.':'Bitte bestätige den neuen Chat.',
     'The draft is empty or too long.':'Der Entwurf ist leer oder zu lang.',
+    'Please write every example with both sides: input => result.': 'Bitte schreib jedes Beispiel mit beiden Seiten: Eingabe => Ergebnis.',
     'Unknown creation.':'Diese Kreation kenne ich nicht.',
     'Invalid conversation.':'Ungültige Unterhaltung.',
     'Confirm deleting the conversation.':'Bitte bestätige das Löschen der Unterhaltung.',

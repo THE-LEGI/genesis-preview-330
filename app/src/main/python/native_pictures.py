@@ -50,7 +50,7 @@ def picture_links(page, base, limit=8):
         w, h = _number(a.get('width')), _number(a.get('height'))
         if (w is not None and w < 160) or (h is not None and h < 160): continue
         source = a.get('src') or a.get('data-src') or ''
-        if not source and a.get('srcset'): source = a['srcset'].split(',')[-1].strip().split(' ')[0]
+        if not source and a.get('srcset'): source = (srcset_links(a['srcset']) or [''])[0]
         add(rest, source)
     return (first[:2] + rest)[:limit]
 
@@ -172,14 +172,18 @@ def _clean_link(base, value):
     return urlunsplit((p.scheme, p.netloc, p.path, p.query, ''))
 
 
+_IN_SET = re.compile(r'[\s,]*(\S+)([^,]*)')
+
+
 def srcset_links(value):
-    """Links of a srcset attribute, the largest first."""
-    found = []
-    for n, part in enumerate(re.split(r'\s*,\s+|(?<=\d[wx])\s*,\s*', value or '')):
-        bits = part.split()
-        if not bits: continue
-        m = re.fullmatch(r'(\d+(?:\.\d+)?)([wx])', bits[1]) if len(bits) > 1 else None
-        found.append((float(m.group(1)) * (1 if m.group(2) == 'w' else 10000) if m else 0.0, -n, bits[0]))
+    """Links of a srcset attribute, the largest first. As browsers read it: an address runs to the next space, so commas inside belong
+    to it (many picture services write them); then comes its size up to the next comma."""
+    found, at, value = [], 0, value or ''
+    while m := _IN_SET.match(value, at):
+        link, size, at = m.group(1), m.group(2), m.end()
+        if link.endswith(','): link, size, at = link.rstrip(','), '', m.end(1)
+        s = re.search(r'(?:^|\s)(\d+(?:\.\d+)?)([wx])(?=\s|$)', size)
+        if link: found.append((float(s.group(1)) * (1 if s.group(2) == 'w' else 10000) if s else 0.0, -len(found), link))
     return [link for _size, _n, link in sorted(found, reverse=True)]
 
 

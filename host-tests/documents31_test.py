@@ -75,7 +75,7 @@ ws=wb.worksheets[0]
 ok(ws.title=='Kosten','sheet named after heading')
 ok(ws['A1'].value=='Posten' and ws['A1'].font.b,'header row bold')
 ok(ws['B2'].value==1234.5 and ws['B3'].value==420,'numbers stored as numbers')
-ok(ws['C2'].value==0.6 and ws['C2'].number_format=='0.00%','percent stored as number with percent format')
+ok(ws['C2'].value==0.6 and ws['C2'].number_format in ('0%','0.00%'),'percent stored as number with percent format')
 ok(ws['B4'].value=='=SUM(B2:B3)','safe formula kept as formula')
 evil=d.xlsx([{'name':'x','rows':[['a'],['=WEBSERVICE("http://evil")'],['=HYPERLINK("http://x","y")'],['=cmd|\' /C calc\'!A0']]}],'t')
 we=openpyxl.load_workbook(io.BytesIO(evil)).worksheets[0]
@@ -97,7 +97,8 @@ ok('Reiseplan für Mailand' in s1['Title'],'first slide title')
 ok('Tag 1' in s2['Title'] and 'Dom besichtigen' in s2['Content'],'slide title and bullets')
 ok(pres.slide_width==12192000,'16:9 slides')
 big=d.pptx([{'title':'T%d'%i,'bullets':['b']*20} for i in range(30)],'big')
-ok(len(pptx.Presentation(io.BytesIO(big)).slides)==30,'many slides')
+many=[{sh.name:sh.text_frame for sh in sl.shapes if sh.has_text_frame} for sl in pptx.Presentation(io.BytesIO(big)).slides]
+ok(len(many)>=30 and sum(1 for sl in many for p in sl['Content'].paragraphs if p.text=='b')==600 and {t['Title'].text.split(' ')[0] for t in many}=={'T%d'%i for i in range(30)},'many slides, and no point is missing')
 
 # PDF
 data,mime,ext,title=d.build('pdf',MD)

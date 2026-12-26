@@ -2,6 +2,7 @@
 import re
 from fractions import Fraction
 from decimal import Decimal, localcontext
+import native_numbers as numbers
 
 N=r'[+-]?[0-9]{1,9}(?:\.[0-9]{1,8})?'
 U=r'[0-9]{1,9}(?:\.[0-9]{1,8})?'
@@ -140,20 +141,21 @@ def question_problem(question,answer):
     """Detect only unambiguous wrong standalone final answers to known exact questions.
     Do not infer errors from free-form prose, quotes, approximations or partial answers."""
     if not isinstance(question,str) or not isinstance(answer,str) or len(question)>2000 or len(answer)>16000:return ''
-    m=re.fullmatch(r'\s*(?:answer\s*:\s*)?(x\s*=\s*)?('+N+r')(%)?\s*[.!]?\s*',answer,re.I)
-    if not m:return ''
+    m=re.fullmatch(r'\s*(?:answer\s*:\s*|antwort\s*:\s*)?(x\s*=\s*)?([+-]?'+numbers.NUMBER+r')(%)?\s*[.!]?\s*',answer,re.I)
+    if not m or len(m[2])>80 or numbers.sign(m[2]) is None:return ''
+    said={Fraction(numbers.machine(m[2],mark)) for mark in '.,'}      # Update 78: 7.500 and 2,5 are right in German writing
     r=reply(question)
     if r:
         if r.get('problem'):return ''
         expected=re.match(r'(x = )?('+N+r')(%)?\.(?:\s|$)',r['answer'])
         if not expected:return '' # fraction approximations are intentionally not classified
         if bool(m[1])!=bool(expected[1]) or bool(m[3])!=bool(expected[3]):return ''
-        if Fraction(m[2])!=Fraction(expected[2]):return 'Question-aware check: the exact local result is '+expected[0].strip()+' Review the model answer.'
+        if Fraction(expected[2]) not in said:return 'Question-aware check: the exact local result is '+expected[0].strip()+' Review the model answer.'
     elif not m[1] and not m[3]:
         expected=arithmetic_expected(question)
         if expected is not None:
             exact=display(expected)
-            if re.fullmatch(N,exact) and Fraction(m[2])!=expected:return 'Question-aware check: the exact local result is '+exact+'. Review the model answer.'
+            if re.fullmatch(N,exact) and expected not in said:return 'Question-aware check: the exact local result is '+exact+'. Review the model answer.'
     return ''
 
 def prompt_hint(text):

@@ -20,6 +20,7 @@ import native_maintenance as maintenance
 import native_memory as memory
 import native_readiness as readiness
 import native_reasoning as reasoning
+import native_numbers as numbers
 import native_learning as learning_engine
 import native_autonomy as autonomy
 import native_offline as offline
@@ -428,6 +429,11 @@ def _self_report(kind,c,de):
         '5. I have no voice of my own yet; I speak with the phone\'s voice.\n'
         '6. When my language model and my browser view both need a lot of memory, the phone gets tight. I then release the model first and need a little longer afterwards. If something fails, my error log shows the reason.\n\n'
         'What helps me most: give me tasks, tell me when something is wrong ("That\'s wrong, …"), and send the error log to my developer when something breaks.'+still)
+
+def _calculated(text,german=None):
+    """Exact answers of the small calculators. Update 78: first the one that knows the words and the numbers of both languages; the older ones get every number as 1234.5."""
+    app=native_english.language()=='de' if german is None else german
+    return numbers.reply(text,app) or numbers.both(text,numbers.is_german(text,app),app,lambda t:reasoning.reply(t) or evolution.exact_numeric_reply(t) or evolution.compound_numeric_reply(t))
 
 def _quick_reply(text):
     k=intents.key(text);kind=intents.self_intent(text)
@@ -1955,7 +1961,7 @@ def _command(command,payload):
                     # Explicit per-turn local route: no command dispatcher, research, note writes, worker or cloud.
                     label,sep,prompt=text.strip().partition(':');prompt=prompt.strip()
                     if not sep or label.strip().lower()!='local only' or not prompt:raise ValueError('Use Local only: your question.')
-                    numeric=reasoning.reply(prompt) or evolution.exact_numeric_reply(prompt) or evolution.compound_numeric_reply(prompt)
+                    numeric=_calculated(prompt)
                     if numeric:return json.dumps(numeric)
                     exact=reasoning.arithmetic_expected(prompt)
                     if exact is not None:return json.dumps({'answer':str(exact),'origin':offline.ORIGIN})
@@ -1971,7 +1977,7 @@ def _command(command,payload):
                     if key in {'thanks','thank you','danke'}:return json.dumps({'answer':'Sehr gerne.' if lang=='de' else 'You are welcome.','origin':'GENESIS local conversation'})
                     if key in {'who are you','wer bist du','what is your name','wie heißt du','what version are you','welche version hast du'}:
                         return json.dumps({'answer':('Ich bin GENESIS ' if lang=='de' else 'I am GENESIS ')+_core.VERSION+'.','origin':'GENESIS local conversation'})
-                    numeric=reasoning.reply(text) or evolution.exact_numeric_reply(text) or evolution.compound_numeric_reply(text)
+                    numeric=_calculated(text,lang=='de')
                     if numeric:return json.dumps(numeric)
                     work=_work_reply(text,lang=='de')
                     if work:return json.dumps(work)
@@ -2041,7 +2047,7 @@ def _command(command,payload):
                     if learning:
                         topic=research.query_text(_core,learning[1]);known=evolution.review(_core,topic)
                         return json.dumps({'answer':('Learning plan · local review only (no external request or memory write)\n\n'+known['answer']+'\n\n'+lab.plan(topic)['answer']+'\nAfter reviewing the evidence, use Learn dossier: '+topic+' to request an encrypted evidence note. Saved evidence is not model training or independently verified truth.')[:10000],'origin':'GENESIS local learning plan'})
-                    numeric=learning_engine.learned_reply(_core,text) or reasoning.reply(text) or evolution.exact_numeric_reply(text) or evolution.compound_numeric_reply(text)
+                    numeric=learning_engine.learned_reply(_core,text) or _calculated(text)
                     if numeric:return json.dumps(numeric)
                     arithmetic=re.fullmatch(r'(?i)(?:what is|calculate|compute)\s+(-?\d{1,9})\s+(multiplied by|times|plus|minus)\s+(-?\d{1,9})\s*[?!.]?\s*(?:explain (?:your|the) calculation[.!?]?)?',text.strip())
                     if arithmetic:

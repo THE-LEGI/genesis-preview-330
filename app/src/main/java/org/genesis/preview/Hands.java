@@ -38,6 +38,8 @@ interface Hands {
     void stop();
     /** Where a line goes that says what takes so long, such as loading a language; an empty one when that is over. */
     default void telling(java.util.function.Consumer<String> to) {}
+    /** Where the number of words written so far goes, while the model writes for someone who watches. Called often and from the thread of the step. */
+    default void counting(java.util.function.IntConsumer to) {}
     /** True when these hands belong to the open window of Gen, false in the background. */
     default boolean windowOpen() { return false; }
 }

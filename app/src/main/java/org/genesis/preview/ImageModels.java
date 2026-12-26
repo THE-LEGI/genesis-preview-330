@@ -55,6 +55,15 @@ final class ImageModels {
         return t;
     }
 
+    /** The files of a pack that are there already (their local names). */
+    java.util.Set<String> whole(ImageCatalog.Pack p) { java.util.Set<String> out = new java.util.HashSet<>(); for (ImageCatalog.FileSpec f : p.files) if (present(f)) out.add(f.localName); return out; }
+
+    /** How much of a pack is there, 0 to 1, while its file number {@code index} (from 1) has {@code done} bytes. Everything of earlier downloads counts, so the bar goes on where it stopped. */
+    static float share(ImageCatalog.Pack p, java.util.Set<String> whole, int index, long done) {
+        long all = 0, there = done; for (int i = 0; i < p.files.size(); i++) { ImageCatalog.FileSpec f = p.files.get(i); all += f.size; if (i < index - 1 || i > index - 1 && whole.contains(f.localName)) there += f.size; }
+        return all <= 0 ? 0f : (float) Math.min(1.0, there / (double) all);
+    }
+
     // ------------------------------------------------------------------------------------------ 8-bit copies (SDXL)
 
     static final String COMPACT = ".q8.gguf";

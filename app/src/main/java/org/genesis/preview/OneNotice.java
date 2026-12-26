@@ -68,16 +68,22 @@ final class OneNotice {
     static void bundle(Context c) {
         try {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE); if (nm == null) return;
-            int count = 0; boolean head = false;
-            for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) { if (n.getId() == SUMMARY) head = true; else count++; }
+            int count = 0; boolean head = false; android.service.notification.StatusBarNotification first = null;
+            for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) { if (n.getId() == SUMMARY) { head = true; continue; } count++; if (before(n, first)) first = n; }
             if (count < 2) { if (head) nm.cancel(SUMMARY); return; }
             if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new android.app.NotificationChannel(CHANNEL, Lang.t("Gen: bundle of her notices", "Gen: Bündel ihrer Hinweise"), NotificationManager.IMPORTANCE_LOW));
             Notification.Builder b = android.os.Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);
-            android.app.PendingIntent open = android.app.PendingIntent.getActivity(c, SUMMARY, new android.content.Intent(c, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+            android.app.PendingIntent open = first == null ? null : first.getNotification().contentIntent; if (open == null) open = Places.open(c, Places.CHAT);
             b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("Gen").setContentText(count + Lang.t(" notices", " Hinweise")).setGroup(GROUP).setGroupSummary(true).setContentIntent(open).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE);
             if (android.os.Build.VERSION.SDK_INT >= 26) b.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
             nm.notify(SUMMARY, b.build());
         } catch (RuntimeException ignored) {}
+    }
+
+    /** Update 78: a tap on the bundle leads where its most important notice leads: something finished comes before something that still runs, the newest first. */
+    private static boolean before(android.service.notification.StatusBarNotification n, android.service.notification.StatusBarNotification than) {
+        if (n.getNotification().contentIntent == null) return false; if (than == null) return true;
+        return n.isOngoing() != than.isOngoing() ? !n.isOngoing() : n.getPostTime() > than.getPostTime();
     }
 
     /** Update 78: she is making or finishing something for the owner. Her own work waits for that. */
