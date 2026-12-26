@@ -35,6 +35,7 @@ def table_checks():
     ok(len(L.LANGS) == 12 and set(L.LANGS) == set(ids) == {p.name for p in PACKS.iterdir()} and set(runs) == set(ids) | {'js'}, 'the same twelve languages in the table, the packs, the list of the app and the chat')
     ok(L.runs('js') and L.checked('') == L.checked(None) == L.checked('ruby') == L.checked(7) == 'js' and L.checked('go') == 'go' and L.shown('js') == 'JavaScript' and L.shown('cpp') == 'C++' and L.shown('ruby') == 'Ruby' and not L.runs('ruby'), 'JavaScript is what counts when nothing else is known')
     licences = (ROOT / 'app/src/main/assets/licences/languages.txt').read_text(encoding='utf-8'); packs = java('LangPacks')
+    names, ends = (re.findall(r'"([^"]+)"', x) for x in re.search(r'String\[\] NAMES = \{(.*?)\}, ENDS = \{(.*?)\};', packs).groups()); ok(names == [L.shown(x) for x in ids] and ends == ['.' + L.LANGS[x].file.rsplit('.', 1)[1] for x in ids], 'the app names each language and its files as the table does')
     for lang in ids:
         p = pack(lang); X = L.LANGS[lang]; ok(p['id'] == lang and p['name'] == X.name and p['example'] == {'input': L.EXAMPLE_IN, 'code': X.code + '\n', 'output': L.EXAMPLE_OUT}, lang + ': the example of the prompt is the one that the owner can try')
         ok(all(0 < len(p['about'][k]) < 90 and p['about'][k].endswith('.') for k in ('en', 'de')) and p['licence'] and p['home'].startswith('https://') and p['webview'] >= 130 and 100 < p['memory_mb'] < 1500 and 5000 <= p['limit_ms'] <= 60000, lang + ': one sentence in both languages, licence, source, engine and limits')

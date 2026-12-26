@@ -120,10 +120,12 @@ public final class LangPacksTest {
         ok(there.equals(new TreeSet<>(Arrays.asList(LangPacks.IDS))) && there.size() == 12, "the twelve lists in the app are the twelve languages");
         for (String id : LangPacks.IDS) {
             LangPacks.Pack k = p.pack(id); long sum = 0; for (LangPacks.Archive a : k.archives) sum += a.size;
+            ok(k.name.equals(LangPacks.name(id)) && LangPacks.ending(id).matches("\\.[a-z]{1,5}"), "the name and the ending of a file are known without the list: " + k.name + ", " + LangPacks.ending(id));
             ok(k.id.equals(id) && !k.about().isEmpty() && p.need(id) == sum && p.size(id) > 100_000 && !p.installed(id) && k.webview >= 130 && k.limitMs >= 10_000, id + ": " + k.engine + ", " + sum + " bytes to load, " + p.size(id) + " on the card");
             String page = new String(p.asset(id, "index.html"), StandardCharsets.UTF_8); ok(page.contains("content=\"" + k.csp + "\"") && k.csp.startsWith("default-src 'none'; ") && k.csp.matches("[^*]*connect-src https://pack\\.invalid;[^*]*") && !k.csp.replace("https://pack.invalid", "").contains("http"), id + ": page and list have the same strict policy");
             ok(!p.asset(id, "runner.js").toString().isEmpty() && k.code.length() > 50 && k.output.contains("total 12, average 4.00"), id + ": runner and example are there");
         }
+        ok(LangPacks.name("js").isEmpty() && LangPacks.ending("js").isEmpty() && LangPacks.name(null).isEmpty() && LangPacks.ending("../x").isEmpty(), "JavaScript and unknown names have none");
         ok(p.need("cpp") - p.need("c") > 4_000_000 && p.pack("cpp").archives.get(0).sha.equals(p.pack("c").archives.get(0).sha), "C++ builds on the files of C");
         LangPacks.Pack py = p.pack("python"); for (LangPacks.Module m : py.modules) for (String n : m.needs) ok(py.module(n) != null, "the module " + m.id + " finds " + n);
         ok(p.missing("python", "import numpy as np\nfrom sklearn.linear_model import LinearRegression").equals(Arrays.asList("numpy", "scikit-learn", "scipy", "joblib", "threadpoolctl")), "a program that uses sklearn gets everything it is built on");

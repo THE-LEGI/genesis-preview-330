@@ -271,7 +271,9 @@ def program_parse(draft, owner_tests=(), previous=None, lang='js'):
         try:
             plan = creations.extract_json(text)            # the older form: one JSON object
         except ValueError:
-            raise ValueError('I found no code block. The code must stand between ```js and ```.' if lang == 'js' else 'I found no code block. The code must stand between ``` and ```.')
+            if lang != 'js':
+                raise ValueError('I found no code block. The code must stand between ``` and ```.')
+            raise ValueError('I found no code block. The code must stand between ```js and ```.')
         code = plan.get('code') if isinstance(plan.get('code'), str) else ''
         name = str(plan.get('name') or ''); about = str(plan.get('description') or '')
         tests = [t for t in (plan.get('tests') or []) if isinstance(t, dict)] if isinstance(plan.get('tests'), list) else []

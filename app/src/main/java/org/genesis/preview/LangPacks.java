@@ -52,6 +52,8 @@ final class LangPacks {
 
     /** In the order in which they are shown: the most used first. */
     static final String[] IDS = {"python", "typescript", "sql", "java", "c", "cpp", "csharp", "go", "php", "rust", "dart", "lua"};
+    /** Their names, and the endings of their files. */
+    private static final String[] NAMES = {"Python", "TypeScript", "SQL", "Java", "C", "C++", "C#", "Go", "PHP", "Rust", "Dart", "Lua"}, ENDS = {".py", ".ts", ".sql", ".java", ".c", ".cpp", ".cs", ".go", ".php", ".rs", ".dart", ".lua"};
     /** Up to this size she may load a language by herself, on Wi-Fi. A larger one is the owner's decision. */
     static final long ALONE = 30L * 1024 * 1024;
     /** This much stays free on the card. */
@@ -111,6 +113,10 @@ final class LangPacks {
     // ---- the lists ----
 
     static boolean known(String id) { return Arrays.asList(IDS).contains(id); }
+    /** "C++" for cpp, "" for JavaScript and for everything unknown. */
+    static String name(String id) { return known(id) ? NAMES[Arrays.asList(IDS).indexOf(id)] : ""; }
+    /** ".cpp" for cpp: so a program leaves the app as a file that other programs know. */
+    static String ending(String id) { return known(id) ? ENDS[Arrays.asList(IDS).indexOf(id)] : ""; }
     Pack pack(String id) throws IOException {
         if (!known(id)) throw new IOException("Unknown language.");
         Pack p = packs.get(id); if (p != null) return p;
