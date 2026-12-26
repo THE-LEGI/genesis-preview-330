@@ -5,9 +5,12 @@ public final class Update36Test {
     static int n;
     static void ok(boolean value, String label) { if (!value) throw new AssertionError(label); n++; System.out.println("PASS " + label); }
     public static void main(String[] a) {
-        for (String t : new String[]{"Show me all pictures", "show all the images of the page", "Zeig mir alle Bilder", "zeige mir die Bilder der Seite", "Welche Bilder hast du gesehen?", "Which pictures did you see?", "Liste alle Fotos auf", "gib mir alle bilder"})
+        for (String t : new String[]{"Show me all pictures", "show all the images of the page", "Zeig mir alle Bilder", "zeige mir die Bilder der Seite", "Welche Bilder hast du gesehen?", "Which pictures did you see?", "Liste alle Fotos auf", "gib mir alle bilder",
+            "Show me the pictures", "Zeig mir die Bilder", "Zeig mir die Bilder bitte noch mal", "Give me the photos", "Which pictures are on the page?", "Welche Fotos sind auf der Seite?", "Show the images of the article", "Zeig mir alle Bilder, die du gesehen hast", "show me all the pictures you saw", "Display all images"})
             ok(PagePictures.wantsGallery(t), "asks for the list: " + t);
-        for (String t : new String[]{"Create a picture of a cat", "Erstelle Bilder von einem Hund", "Zeig mir ein Bild von einer Katze", "How are you?", "show me https://example.org/pictures", "Sieh dir alle Bilder an", "Male mir Bilder und zeig sie", ""})
+        for (String t : new String[]{"Create a picture of a cat", "Erstelle Bilder von einem Hund", "Zeig mir ein Bild von einer Katze", "How are you?", "show me https://example.org/pictures", "Sieh dir alle Bilder an", "Male mir Bilder und zeig sie", "",
+            // Update 78: questions about the world, although a page was read before
+            "What pictures did Van Gogh paint?", "Which photos are good for a passport?", "Welche Bilder malte Picasso?", "Show me pictures of cats", "Zeig mir Bilder von Katzen", "Show me all pictures of Van Gogh", "Zeig mir die Fotos von gestern", "What does the page say about pictures?", "Which images work best for a blog?", "Welche Fotos eignen sich für einen Lebenslauf?", "What are images?"})
             ok(!PagePictures.wantsGallery(t), "is not a request for the list: " + t);
         for (String t : new String[]{"Look at all pictures", "Sieh dir alle Bilder an", "schau dir bitte alle Bilder der Seite an", "Describe all the images", "Beschreibe alle Bilder"})
             ok(PagePictures.wantsLookAll(t), "asks her to look at all: " + t);
