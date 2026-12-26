@@ -30,7 +30,8 @@ final class NativeChat {
     private static native void setNext(int seed,boolean gentle);
     static void next(int seed,boolean gentle){if(AVAILABLE)setNext(seed,gentle);}
     /** Update 78: how sure the engine was of the words of its last answer: average log probability, spread of the first word (0 = no doubt),
-     *  lowest word, average lead over the second choice, number of words. null without an answer. Read it right after the answer. */
+     *  lowest word, average lead over the second choice, number of words; then average, lowest word and number of words of the first sentence only.
+     *  null without an answer. Read it right after the answer. */
     static native float[] sureness();
     static native void release();
     /** Frees only the embedding model; the chat model and its conversation cache stay loaded. */
