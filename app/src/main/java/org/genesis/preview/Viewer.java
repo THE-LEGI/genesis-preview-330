@@ -103,6 +103,14 @@ final class Viewer {
     /** Update 58: another full-screen window of hers (the chess board) counts as open too, so nothing starts on top of it. */
     static void track(Dialog d, boolean open) { if (open) OPEN.add(d); else OPEN.remove(d); }
 
+    /** Update 78: a small window over one of hers. It counts as one of them, so locking the app closes it, too, and nothing stays above the lock. */
+    private static AlertDialog above(final AlertDialog d) { track(d, true); d.setOnDismissListener(x -> track(d, false)); return d; }
+    /** A small menu that grows out of a key. */
+    private static void menu(Activity a, View beside, CharSequence[] names, final Runnable[] acts) {
+        if (gone(a)) return; Origin.from(beside);
+        AlertDialog m = DialogStyle.builder(a).setItems(names, (d, i) -> { if (i >= 0 && i < acts.length && acts[i] != null) acts[i].run(); }).create(); m.setCanceledOnTouchOutside(true); above(m).show();
+    }
+
     static boolean allowed(String url) { return ViewerRules.allowed(url); }
     static String kind(String url) { return ViewerRules.kind(url); }
     static String clock(int millis) { return ViewerRules.clock(millis); }
@@ -534,13 +542,13 @@ final class Viewer {
                 final Runnable share = () -> {
                         try { a.startActivity(android.content.Intent.createChooser(new android.content.Intent(android.content.Intent.ACTION_SEND).setType(f.mime).putExtra(android.content.Intent.EXTRA_STREAM, f.uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), Lang.t("Share file", "Datei teilen"))); }
                         catch (RuntimeException e) { say(a, Lang.t("No app can take this file.", "Keine App kann diese Datei annehmen.")); }
-                }, delete = () -> DialogStyle.builder(a).unsure().setTitle(Lang.t("Delete this file?", "Diese Datei löschen?")).setMessage(f.name + "\n\n" + Lang.t("It is removed from the phone. This cannot be undone.", "Sie wird vom Handy entfernt. Das lässt sich nicht rückgängig machen."))
+                }, delete = () -> above(DialogStyle.builder(a).unsure().setTitle(Lang.t("Delete this file?", "Diese Datei löschen?")).setMessage(f.name + "\n\n" + Lang.t("It is removed from the phone. This cannot be undone.", "Sie wird vom Handy entfernt. Das lässt sich nicht rückgängig machen."))
                         .setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).setPositiveButton(Lang.t("Delete", "Löschen"), (d, w) -> {
                             boolean gone = false; try { gone = a.getContentResolver().delete(f.uri, null, null) > 0; } catch (RuntimeException ignored) {}
                             if (gone) { lists.get(kind).remove(f); files[0].show(lists); }
                             else say(a, Lang.t("Android did not let me delete this file. It was probably saved before the app was last installed. You can delete it in the phone's file app.", "Android hat mich diese Datei nicht löschen lassen. Sie wurde vermutlich vor der letzten Installation der App gespeichert. Du kannst sie in der Dateien-App des Handys löschen."));
-                        }).show();
-                Origin.menu(a, v, new CharSequence[]{Lang.t("Open", "Öffnen"), Lang.t("Share", "Teilen"), Lang.t("Delete", "Löschen")}, new Runnable[]{open, share, delete});
+                        }).show());
+                menu(a, v, new CharSequence[]{Lang.t("Open", "Öffnen"), Lang.t("Share", "Teilen"), Lang.t("Delete", "Löschen")}, new Runnable[]{open, share, delete});
             });
             row.addView(dots); row.setOnClickListener(v -> open.run()); return row;
         };
@@ -845,7 +853,7 @@ final class Viewer {
             if (listen != null) { names.add(Lang.t("Listen to the sound only", "Nur den Ton anhören")); acts.add(listen); }
             if (saveSound != null) { names.add(Lang.t("Save the sound only", "Nur den Ton speichern")); acts.add(saveSound); }
             if (site != null) { names.add(Lang.t("Open website", "Website öffnen")); acts.add(site); }
-            Origin.menu(a, v, names.toArray(new CharSequence[0]), acts.toArray(new Runnable[0]));
+            menu(a, v, names.toArray(new CharSequence[0]), acts.toArray(new Runnable[0]));
         });
         return dots;
     }

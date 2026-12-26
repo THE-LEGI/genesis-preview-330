@@ -58,6 +58,7 @@ ok('new ProgressButton(' in FETCH and 'setProgress(' not in VIEW.replace('seek.s
 mine=body(VIEW,'static void myFiles(')
 ok('if (!loaded) return;' in body(LIST,'private void fill(') and mine.count('nothing')==5 and re.search(r'new Thread\(\(\) -> \{\s*final List<List<Object>> fresh.*?saved\(a, k\)',mine,re.S),'"Nothing saved" is only said when the phone has been read, and it is read beside the user interface')
 ok('lists.get(kind).remove(f); files[0].show(lists);' in mine and 'myFiles(a' not in mine and '.unsure()' in mine,'a deleted file leaves its list; the window stays where it is')
+ok('Origin.menu(' not in VIEW and VIEW.count('above(')==3 and 'track(d, true)' in body(VIEW,'private static AlertDialog above('),'the small menus and questions of her windows close with them when the app is locked')
 ok('new ListView(' in LIST or 'extends ListView' in LIST,'only the rows that are seen are built')
 ok('SearchExpand' in LIST and 'PillTabs' in LIST and 'SkeletonFrame' in LIST,'the lists have their sliding choice, a search and the shape of rows while they load')
 ok('android.provider.MediaStore.Downloads.getContentUri(volume)' in VIEW and 'DIRECTORY_DOWNLOADS' in SAVER and 'MediaStore.Downloads' in SAVER,'documents go to the Download folder and are found again among her files')
