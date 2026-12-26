@@ -1,0 +1,32 @@
+{
+ "id": "lua",
+ "name": "Lua",
+ "engine": "Lua 5.4, wasmoon 1.16.0",
+ "about": {
+  "en": "Small and quick. It is inside many games.",
+  "de": "Klein und schnell. Steckt in vielen Spielen."
+ },
+ "licence": "MIT",
+ "home": "https://github.com/ceifa/wasmoon",
+ "webview": 130,
+ "csp": "default-src 'none'; script-src https://pack.invalid 'wasm-unsafe-eval'; connect-src https://pack.invalid; worker-src https://pack.invalid; base-uri 'none'; form-action 'none'",
+ "limit_ms": 10000,
+ "memory_mb": 118,
+ "compile": "",
+ "example": {
+  "input": "apple 3\npear 5\n\napple 4\n",
+  "code": "local totals, sum, count = {}, 0, 0\nfor line in io.lines() do\n  local name, amount = line:match(\"(%S+)%s+(%d+)\")\n  if name then\n    amount = tonumber(amount)\n    totals[name] = (totals[name] or 0) + amount\n    sum = sum + amount\n    count = count + 1\n  end\nend\n\nlocal names = {}\nfor name in pairs(totals) do names[#names + 1] = name end\ntable.sort(names)\nfor _, name in ipairs(names) do\n  print(name .. \" \" .. totals[name])\nend\nprint(string.format(\"total %d, average %.2f\", sum, sum / count))\n",
+  "output": "apple 7\npear 5\ntotal 12, average 4.00\n"
+ },
+ "downloads": [
+  {
+   "url": "https://registry.npmjs.org/wasmoon/-/wasmoon-1.16.0.tgz",
+   "size": 160431,
+   "sha256": "7a07cb6d39af10911fabd50740833477b18b47b6f03148f15218edf474c8af56",
+   "files": [
+    [271581, "95f3f19ddb740125883bc41d5ec670cd0828e7b58c8bdad385323cbff497b55c", "pack/dist/glue.wasm", "package/dist/glue.wasm"],
+    [151652, "dc2dcf019449008bb224370052473dc760db28b3ba14fc604e1ca3e8646af35d", "pack/dist/index.js", "package/dist/index.js"]
+   ]
+  }
+ ]
+}

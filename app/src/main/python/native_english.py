@@ -406,6 +406,7 @@ GERMAN={
     'Unknown command.': 'Unbekannter Befehl.',
     'Confirm deleting this.': 'Bestätige bitte, dass das gelöscht werden soll.',
     'Unknown task.': 'Diese Aufgabe kenne ich nicht.',
+    'Unknown program.': 'Dieses Programm gibt es nicht mehr.',
     'Unknown learning goal.':'Unbekanntes Lernziel.',
     'Unknown kind of work.':'Diese Art von Arbeit kenne ich nicht.',
     'Invalid topic.':'Ungültiges Thema.',
@@ -688,6 +689,8 @@ GERMAN={
     'Saved NEXUS configuration could not be decrypted. Reconnect.':'Die gespeicherten NEXUS-Einstellungen lassen sich nicht öffnen. Verbinde neu.',
     'There is no job open.':'Es ist kein Auftrag offen.',
     'There is nothing to change.':'Es gibt nichts zu ändern.',
+    'I found no code block. The code must stand between ``` and ```.':'Ich habe keinen Code gefunden. Der Code muss zwischen ``` und ``` stehen.',
+    'The answer repeats the example instead of solving the task.':'Die Antwort wiederholt das Beispiel, statt die Aufgabe zu lösen.',
     # Update 78: books on the memory card
     'This page is not in the book.':'Diese Seite steht nicht in dem Buch.',
     'Invalid folder.':'Dieser Ordner ist ungültig.',

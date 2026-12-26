@@ -4,6 +4,7 @@ native_bridge checks that she is unlocked and hands these over. Nothing here ope
 """
 import re
 
+import native_conversations as conversations
 import native_english
 import native_growth as growth
 import native_making as making
@@ -12,7 +13,7 @@ import native_record as record
 import native_shelf as shelf
 import native_work as work
 
-COMMANDS = ('work_next', 'work_result', 'work_saved', 'work_messages', 'work_told', 'work_state', 'work_drop', 'work_wish', 'work_clear', 'make', 'mind', 'mind_facts', 'mind_clear', 'growth')
+COMMANDS = ('work_next', 'work_result', 'work_saved', 'work_messages', 'work_told', 'work_state', 'work_drop', 'work_wish', 'work_clear', 'make', 'mind', 'mind_facts', 'mind_clear', 'growth', 'programs')
 _ID = re.compile(r'[A-Za-z0-9_:-]{1,24}')
 
 
@@ -46,7 +47,9 @@ def run(core, command, data, model=''):
     if command == 'work_messages':
         if data.get('all') is True:
             return {'messages': work.messages(core, False, 100)}
-        return {'messages': [{k: m[k] for k in ('id', 'title', 'text', 'why', 'question')} for m in work.messages(core)]}
+        hers = conversations.from_gen(core)
+        return {'messages': [{k: m[k] for k in ('id', 'title', 'text', 'why', 'question', 'kind')} for m in work.messages(core)],
+                'here': bool(hers) and conversations.active(core) == hers}          # the chat on the screen is the one that holds them already
     if command == 'work_told':
         ident = data.get('id'); how = data.get('how')
         return {'known': isinstance(ident, str) and bool(_ID.fullmatch(ident)) and isinstance(how, str) and work.told(core, ident, how)}
@@ -58,7 +61,7 @@ def run(core, command, data, model=''):
             raise ValueError('Unknown task.')
         return {'dropped': work.drop(core, what), 'state': work.state(core, model=model)}
     if command == 'work_wish':
-        return {'id': making.wish(core, data.get('kind'), data.get('request'), _text(data, 'examples', 6000)), 'state': work.state(core, model=model)}
+        return {'id': making.wish(core, data.get('kind'), data.get('request'), _text(data, 'examples', 6000), lang=_text(data, 'lang', 20)), 'state': work.state(core, model=model)}
     if command == 'work_clear':
         _confirmed(data); work.clear(core)
         return work.state(core, model=model)
@@ -75,7 +78,25 @@ def run(core, command, data, model=''):
         return page(core, data, model)
     if command == 'growth':
         return grow(core, data, model)
+    if command == 'programs':
+        return programs(core, data)
     raise ValueError('Unknown command.')
+
+
+def programs(core, data):
+    """Her shelf for the owner: all programs without their code, one with everything, or one less."""
+    ident = data.get('id')
+    if data.get('delete') is True:
+        _confirmed(data)
+        if not shelf.drop(core, ident):
+            raise ValueError('Unknown program.')
+    elif ident is not None:
+        row = shelf.one(core, ident)
+        if row is None:
+            raise ValueError('Unknown program.')
+        return {k: row.get(k, 0) for k in ('id', 't', 'src', 'good', 'bad', 'used', 'task')} | {k: row['spec'].get(k) for k in ('name', 'description', 'code', 'tests')}
+    line = lambda row: {k: row.get(k, 0) for k in ('id', 't', 'src', 'good', 'bad', 'used', 'task')} | {'name': row['spec']['name'], 'description': row['spec'].get('description', '')}
+    return {'own': [line(row) for row in shelf.own(core)], 'starter': [line(row) for row in shelf.starter()]}
 
 
 def make(core, data, language, model):
@@ -85,7 +106,7 @@ def make(core, data, language, model):
         spec = data.get('spec') if isinstance(data.get('spec'), dict) else None
         if spec is not None and (not isinstance(spec.get('code'), str) or len(spec['code']) > 12000 or not isinstance(spec.get('tests'), list)):
             raise ValueError('The tool has no usable code.')
-        return making.start(core, data.get('kind'), data.get('request'), _text(data, 'examples', 6000), language, spec, _text(data, 'html', 40000), _text(data, 'wish', 4000))
+        return making.start(core, data.get('kind'), data.get('request'), _text(data, 'examples', 6000), language, spec, _text(data, 'html', 40000), _text(data, 'wish', 4000), lang=_text(data, 'lang', 20))
     if op == 'took':
         return making.took(core, data, language)
     if op == 'answer':

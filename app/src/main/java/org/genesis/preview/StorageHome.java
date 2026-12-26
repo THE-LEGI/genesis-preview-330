@@ -16,7 +16,7 @@ final class StorageHome {
     private StorageHome() {}
     static final String PREF = "genesis-storage-home", KEY = "card";
     /** Folders that may live on the card. */
-    static final String[] BIG = {"picture-models", "genesis-media"};
+    static final String[] BIG = {"picture-models", "genesis-media", "languages"};
     static final String COPIES = "memory-copies", SCREEN = "screen-inbox";
 
     static final long QUIET_LIMIT = 200L * 1024 * 1024;
@@ -52,9 +52,12 @@ final class StorageHome {
         File card = card(c);
         if (card == null) throw new IOException(Lang.t("No memory card found. Insert the card and try again.", "Keine Speicherkarte gefunden. Karte einlegen und erneut versuchen."));
         File from = toCard ? c.getFilesDir() : card, to = toCard ? card : c.getFilesDir();
-        long moved = moveAll(from, to, BIG, cancelled, progress);
-        want(c, toCard);
-        return moved;
+        if (!LangPacks.moving()) throw new IOException(Lang.t("A programming language is being loaded. Try again when it is there.", "Gerade wird eine Programmiersprache geladen. Versuch es noch einmal, wenn sie da ist."));
+        try {
+            long moved = moveAll(from, to, BIG, cancelled, progress);
+            want(c, toCard);
+            return moved;
+        } finally { LangPacks.moved(); }
     }
 
     /** Files created on the phone while the card was away go to the card. Quiet; returns bytes moved. */
@@ -63,8 +66,8 @@ final class StorageHome {
         File card = card(c);
         if (card == null) return 0;
         // Only small leftovers are tidied silently; a large amount is moved by the owner, with progress and Stop.
-        if (leftOnPhone(c) > QUIET_LIMIT) return 0;
-        try { return moveAll(c.getFilesDir(), card, BIG, cancelled, null); } catch (IOException e) { return 0; }
+        if (leftOnPhone(c) > QUIET_LIMIT || !LangPacks.moving()) return 0;
+        try { return moveAll(c.getFilesDir(), card, BIG, cancelled, null); } catch (IOException e) { return 0; } finally { LangPacks.moved(); }
     }
 
     static long size(File f) { return StorageMove.size(f); }

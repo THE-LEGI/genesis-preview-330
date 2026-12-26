@@ -9,7 +9,8 @@ decided by her attention (native_mind): the open work is offered as thoughts and
 
 Nothing in this file opens a connection, runs a program or writes a file by itself. The app does that, one visible step at a time. Her searches
 pass the same public-search check as the owner's. What she makes is checked by code before it is kept. There is no step that installs, buys,
-sends, signs in or changes what she is allowed to do.
+sends, signs in or changes what she is allowed to do. (A small programming language that a program needs comes from the app's own fixed list,
+on Wi-Fi only; a large one is the owner's decision.)
 """
 import base64
 import calendar
@@ -22,6 +23,7 @@ import native_conversations as conversations
 import native_diary as diary
 import native_drive as drive
 import native_english
+import native_langs as langs
 import native_mind as mind
 import native_record as record
 import native_research as research
@@ -73,7 +75,7 @@ class Work:
         self.s = load(core)
         self.m = mind.load(core)
         if isinstance(can, dict):
-            self.s['can'] = {k: can.get(k) is True for k in ('ask', 'web', 'run')}
+            self.s['can'] = {**{k: can.get(k) is True for k in ('ask', 'web', 'run')}, **{'lang:' + x: True for x in (can.get('langs') if isinstance(can.get('langs'), list) else []) if isinstance(x, str) and x in langs.LANGS}}
         if model:
             self.s['model'] = str(model)[:120]
         self.model = self.s['model']
@@ -95,7 +97,7 @@ class Work:
     # ---- what the phone can do for her ----
 
     def able(self, what):
-        """ask: a model is there; web: a network she may use; run: a sealed page for her programs. A thing that just failed rests for a while."""
+        """ask: a model is there; web: a network she may use; run: a sealed page for her programs; lang:python: a language that is there or that she may load. A thing that just failed rests for a while."""
         if not self.s['can'].get(what) or self.s['rest'].get(what, 0) > self.now:
             return False
         return what != 'web' or (self.core.online_enabled() and self.web_left() > 0)
@@ -123,8 +125,8 @@ class Work:
     def web(self, queries, per_query, line=('Reading public pages as text…', 'Lese öffentliche Seiten als Text…')):
         return {'op': 'web', 'queries': list(queries), 'per_query': int(per_query), 'line': self.words(*line)}
 
-    def run(self, html, inputs, line=('Running my program in the sealed box…', 'Lasse mein Programm in der abgeschlossenen Box laufen…')):
-        return {'op': 'run', 'html': html, 'inputs': list(inputs), 'line': self.words(*line)}
+    def run(self, html, inputs, line=('Running my program in the sealed box…', 'Lasse mein Programm in der abgeschlossenen Box laufen…'), lang='', code=''):
+        return {'op': 'run', **({'lang': lang, 'code': code} if lang else {'html': html}), 'inputs': list(inputs), 'line': self.words(*line)}
 
     def open(self, html, line=('Opening my app in the sealed box…', 'Öffne meine App in der abgeschlossenen Box…')):
         return {'op': 'open', 'html': html, 'line': self.words(*line)}
@@ -184,7 +186,10 @@ class Work:
         mind.finished(self.core, self.m, what, None, j['p'], 0, now=self.now)
         mind.think(self.core, self.m, 'I could not finish this now: ' + j['en'] + '. I will come back to it later.', 'Das konnte ich gerade nicht beenden: ' + j['de'] + '. Ich komme später darauf zurück.', 'open', self.now)
 
-    def failed(self, j, why):
+    def failed(self, j, why, detail=''):
+        if why == 'pack' and detail in langs.LANGS:    # the language is not on the phone: the job waits, it did nothing wrong
+            self.s['can'].pop('lang:' + detail, None); self.rest('lang:' + detail, 3600); self.park('lang:' + detail)
+            return
         if why == 'stopped':
             j['stops'] = j.get('stops', 0) + 1
             if j['stops'] >= STOPS:
@@ -271,7 +276,7 @@ def result(core, data, now=None, model=''):
         return {'events': []}
     failed = data.get('failed')
     if failed:
-        w.failed(j, str(failed))
+        w.failed(j, str(failed), str(data.get('detail') or ''))
     else:
         for key, name in (('ms', 'millis'), ('tokens', 'tokens')):
             v = data.get(name)
