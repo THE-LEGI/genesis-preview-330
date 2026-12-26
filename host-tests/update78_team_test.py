@@ -166,7 +166,7 @@ def asked_checks():
         for x in texts:
             ok(team.kind_of(x) == kind, '%s: %s' % (kind, x))
     right = sum(team.kind_of(t['text']) != 'open' for t in map(closed.task, range(500))); ok(right >= 485, 'of 500 short questions with one answer %d are seen as such' % right)
-    ok(all(team.hangs(x) for x in ('Und wann starb er?', 'When was it built?', 'And in Spain?', 'Wer hat das gemalt?')) and not any(team.hangs(x) for x in ('Wann fiel die Berliner Mauer?', 'Gibt es Leben auf dem Mars?', 'Is it true that Vikings had horns?', 'Ein Zug fährt um 14:20 los und braucht 95 Minuten. Wann kommt er an?')), 'a question that hangs on the talk before it is seen')
+    ok(all(team.hangs(x) for x in ('Und wann starb er?', 'When was it built?', 'And in Spain?', 'Wer hat das gemalt?', 'What is the opposite of that?', 'What year was it built?', 'Who was his father?', 'What is the capital of that country?', 'Is it bigger than the moon?', 'How many of them are there?', 'Which animal painted that picture?')) and not any(team.hangs(x) for x in ('Who is the oldest living person this year?', 'How many planets are there?', 'What do you call an animal that eats only plants?', 'Which country has a lion on its flag?', 'Is it true that spiders are insects?', 'How long does it take to boil an egg?', 'Wann fiel die Berliner Mauer?', 'Gibt es Leben auf dem Mars?', 'Is it true that Vikings had horns?', 'Ein Zug fährt um 14:20 los und braucht 95 Minuten. Wann kommt er an?')), 'a question that hangs on the talk before it is seen')
 
 
 def opinion_checks():
@@ -206,6 +206,14 @@ def opinion_checks():
     # A calculation is decided by the calculator.
     said('What is 17 times 23?', 'That is 381.'); r = call('opinion', op='begin', text='Are you sure?', can=CAN); ok(r['op'] == 'done' and r['end'] == 'exact' and '391' in r['text'] and not r['text'].startswith('Yes'), 'no vote about a calculation: ' + r['text'])
     said('What is 17 times 23?', 'That is 391.'); r = call('opinion', op='begin', text='Are you sure?', can=CAN); ok(r['end'] == 'exact' and r['text'].startswith('Yes.'), r['text'])
+    r = call('opinion', op='begin', question='What day of the week is 24 December 2026?', can=CAN); ok(r['end'] == 'exact' and 'Thursday' in r['text'], 'neither about a day: ' + r['text'])
+    day = r['hers']; said('What day of the week is 24 December 2026?', day); r = call('opinion', op='begin', text='Are you sure?', can=CAN); ok(r['end'] == 'exact' and r['text'].startswith('Yes.') and r['text'].count('Thursday') == 1, 'her calculated answer stands: ' + r['text'])
+    said('What time is it in Rome?', b._calculated('What time is it in Rome?', False)['answer'], 'tool'); said('And in Tokyo?', 'It is early in the morning there.'); m = Models(['What time is it in Tokyo?']); r = run_opinion(m, text='Are you sure?')
+    ok(r['end'] == 'exact' and 'Tokyo' in r['text'] and len(m.steps) == 1, 'written anew it is a question for the clock: ' + r['text'])
+    # A question that touches the day: both read the same moment, nothing else.
+    said('Who is the oldest living person this year?', 'I think Maria Branyas.'); m = Models(['Ethel Caterham'], ['Ethel Caterham']); r = run_opinion(m, text='Ask the others.'); both = {x['prompt'] for x in m.steps}
+    ok(len(both) == 1 and re.match(r'Today is \w+, \d+ \w+ 20\d\d\. The time is \d\d:\d\d\.\nWho is the oldest', next(iter(both))) and r['end'] == 'agree', 'she and the guest read the same day: ' + next(iter(both))[:90])
+    m = Models(['Leonardo da Vinci'], ['Leonardo da Vinci']); r = run_opinion(m, question='Who painted the Mona Lisa?', wants='team'); ok(all(x['prompt'].startswith('Who painted') for x in m.steps), 'and no day when the question does not touch it')
     # A question that hangs on the talk.
     said('Who painted the Mona Lisa?', 'Leonardo da Vinci painted the Mona Lisa.'); said('And when did he die?', 'He died in 1519.')
     m = Models(['When did Leonardo da Vinci die?', '1519'], ['1519']); r = run_opinion(m, text='Are you sure?')

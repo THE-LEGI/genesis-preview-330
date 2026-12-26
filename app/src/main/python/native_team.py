@@ -296,9 +296,15 @@ def kind_of(question):
 _HANGS = re.compile(r"(?i)^\W*(?:and|und|but|aber|then|dann|or|oder|also|what about|how about|was ist mit|wie ist es mit)\b|\b(?:he|she|it|they|him|her|his|hers|its|their|them|this|that|these|those|there|then|er|sie|es|ihn|ihm|ihr|ihre[rmns]?|sein|seine[rmns]?|dort|da|davon|darin|damit|dafür|dazu|daran|darauf|das|dieser?|diese[smn]|jener?|jene[smn]|dessen|deren)\b")
 
 
+# "This year", "is it true", "are there", "an animal that eats …" and "which country has a lion on its flag" point at nothing outside of the question.
+_OWN = re.compile(r"(?i)\bthis (?:week|weekend|month|year|decade|century|morning|evening|afternoon|summer|winter|spring|autumn|fall|season)\b|\bis it (?:true|possible|allowed|legal|illegal|safe|dangerous|healthy|unhealthy|normal|correct|common|rare|better|worse|good|bad|hard|easy|necessary)\b(?: that\b)?"
+                  r"|\bwhat time is it\b|\bdoes it take\b|\b(?:is|are|was|were) there\b|\bthere (?:is|are|was|were)\b|\b(?:an?|the|any|some|which|what) (?:\w+ ){0,3}?(?!(?:of|for|than|like|about|with|to|in|on|at|from|by|after|before|is|was|are|were|do|does|did|call|mean)\b)\w+ that(?= (?:have|had|can|could|will|would|do|did|\w+(?:s|ed))\b)"
+                  r"|^\W*(?:who|which \w+|what \w+) (?!(?:is|was|are|were|do|does|did)\b)\w+ (?:\w+ )+?(?:its|their|his|her)\b")
+
+
 def hangs(question):
     """A short question that can only be understood with the talk before it: it begins with "and", or it says "he" or "it" and names nothing."""
-    q, ask, around = _parts(question); m = _HANGS.search(q)
+    q, ask, around = _parts(question); q = _OWN.sub(' ', q); m = _HANGS.search(q)
     return bool(m) and len(q) <= 160 and around <= 20 and (m.start() < 3 and re.match(r'(?i)\W*(?:and|und|but|aber|then|dann|or|oder|also|what about|how about|was ist mit|wie ist)\b', q) is not None or not re.search(r'(?<=\s)["„“”(]?(?:[A-ZÄÖÜ][\w-]{2,}|\d)', q))
 
 
@@ -320,6 +326,15 @@ def _exact(question, german):
     return str(r.get('answer') or '').strip() if isinstance(r, dict) else ''
 
 
+def _moment(question):
+    """The day and the time for a question that touches them, as in the talk. Without it two models agree on the year they were made in."""
+    import native_bridge
+    try:
+        return native_bridge._clock_hint(question).strip()
+    except Exception:
+        return ''
+
+
 def choose(core, able, leader, kind=''):
     """The guest that is asked: another root than hers, the best one for this kind of question so far, else the one that was there first."""
     s = load(core); hers = (leader or {}).get('family') or 'qwen'; others = [g for g in able if g['family'] != hers]
@@ -337,12 +352,15 @@ def plan(core, question, answer='', before=(), able=(), leader=None, by='owner',
     if exact:
         o['stage'] = 'done'; o['exact'] = exact
         return o
+    o['moment'] = _moment(q); hang = bool(before) and hangs(q)
+    if hang and o['kind'] == 'open':
+        o['kind'] = kind_of(str(list(before)[-1][0]))            # "and in Tokyo?" asks for the same as the question before it
     g = choose(core, able, leader, o['kind']); wide = o['kind'] == 'open'
     if g and (wants == 'team' and by == 'owner' or RULES.get(o['kind'])):
         o['guest'] = {k: g[k] for k in ('id', 'label', 'family')}
     else:
         o['why'] = 'rule' if g else 'none'; o['other'] = g['label'] if g else ''
-    if hangs(q) and before:
+    if hang:
         o['talk'] = [[str(x[0])[:500], str(x[1])[:800]] for x in list(before)[-2:]]; o['stage'] = 'alone'
     elif wide:
         o['stage'] = 'guest' if o['guest'] else 'done'
@@ -376,9 +394,10 @@ def step(o):
 
 def _task(o):
     """The bare task: the question and the form of the answer. Nothing else ever goes to a guest."""
+    text = (o['moment'] + '\n' if o.get('moment') else '') + o['q']
     if o['kind'] == 'open':
-        return {'op': 'ask', 'prompt': o['q'] + ('\n\nAntworte in höchstens 120 Wörtern.' if o['say'] else '\n\nAnswer in at most 120 words.'), 'system': closed.SYSTEM, 'grammar': '', 'tokens': 320, 'temperature': 0.3, 'think': 0}
-    form = closed.asking(o['q'], o['say'], WORK.get(o['kind'], 0))
+        return {'op': 'ask', 'prompt': text + ('\n\nAntworte in höchstens 120 Wörtern.' if o['say'] else '\n\nAnswer in at most 120 words.'), 'system': closed.SYSTEM, 'grammar': '', 'tokens': 320, 'temperature': 0.3, 'think': 0}
+    form = closed.asking(text, o['say'], WORK.get(o['kind'], 0))
     return {'op': 'ask', 'prompt': form['prompt'], 'system': closed.SYSTEM, 'grammar': form['grammar'], 'tokens': form['tokens'], 'temperature': 0.6, 'think': 0}
 
 
@@ -398,7 +417,10 @@ def take(core, o, data):
     if o['stage'] == 'alone':
         new = ' '.join(text.split()).strip(' "“”„'); o['talk'] = []
         if 6 <= len(new) <= 300 and not kept_back(core, new):
-            o['q'] = new; o['kind'] = kind_of(new)
+            o['q'] = new; o['kind'] = kind_of(new); o['moment'] = _moment(new); exact = _exact(new, o['say'])
+            if exact:
+                o['exact'] = exact; o['stage'] = 'done'                      # "and in Tokyo?" is a question for the clock once it stands alone
+                return
         else:
             o['guest'] = None; o['why'] = 'private'                          # what cannot stand alone stays with her
         if o['kind'] == 'open' and (not o['guest'] or o['by'] == 'doubt'):
@@ -480,7 +502,8 @@ def outcome(core, o, leader=None, look=False, shown=True):
         text = _FAILED.get(o['why'] or 'error', _FAILED['error'])[k]
         return text % (name or o.get('other') or w('the other model', 'das andere Modell')) if '%s' in text else text
     if o.get('exact'):
-        holds = closed.holds(o['a'], o['exact'], o['q']) if o['a'] else None
+        flat = lambda t: ' '.join(closed._plain_marks(t).split())
+        holds = (flat(o['exact']) in flat(o['a']) or closed.holds(o['a'], o['exact'], o['q']) or None) if o['a'] else None       # its explanation holds more numbers than a short answer, so "no" cannot be read from it
         return {**out, 'start': start, 'end': 'exact', 'holds': holds, 'hers': o['exact'], 'text': start + (w('Yes. ', 'Ja. ') if holds and not doubt else '') + w('This was calculated by a program and not guessed: ', 'Das hat ein Rechenprogramm ausgerechnet und niemand geraten: ') + o['exact']}
     if o['kind'] == 'open':
         said = next((x for x in o['theirs'] if x), '')
@@ -1116,7 +1139,7 @@ def quiet(w, j):
         d['queries'] = [end['look']]; d['question'] = o['q']; d['first'] = end['text']; j['stage'] = 'read'
         return None
     said = w.words('I was not sure about this and could not check it.', 'Ich war mir hier nicht sicher und konnte es nicht prüfen.') if first and end['end'] == 'none' else end['text']
-    text = first + '\n\n' + said if first and not (end['end'] in ('agree', 'exact') and end['holds'] is False) else said
+    text = first + '\n\n' + said if first and not (end['end'] == 'exact' or end['end'] == 'agree' and end['holds'] is False) else said
     work._answer(w, j, text, 'model' if first else 'tool', '' if first else 'Team' + (' · ' + o['guest']['label'] if o['guest'] and o['theirs'] else ''))
     return None
 
