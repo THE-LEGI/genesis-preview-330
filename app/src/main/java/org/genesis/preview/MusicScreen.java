@@ -151,12 +151,12 @@ final class MusicScreen {
             frame.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF2E2566, 0xFF1A1540, 0xFF0E0B22}));
             favourites.addAll(MusicService.prefs(a).getStringSet("favourites", new HashSet<String>())); loadPlaylists();
             LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(14), dp(8), dp(14), dp(8)); root.setClipChildren(false); root.setClipToPadding(false); frame.addView(root);
-            FrameLayout top = new FrameLayout(a); TextView title = label(Lang.t("Music", "Musik"), 26, TEXT, true); title.setSingleLine(true); if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true); top.addView(title, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
-            find = search(Lang.t("Search title, artist, album", "Titel, Interpret, Album suchen"), q -> { if (q.equals(query)) return; query = q; fill(); if (list != null) list.setSelection(0); });      // open, it lies over the title; the line below keeps counting
+            FrameLayout top = new FrameLayout(a); TextView title = label(Lang.t("Music", "Musik"), 26, TEXT, true); title.setSingleLine(true); title.setPadding(dp(4), 0, 0, 0); if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true); top.addView(title, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL));
+            find = search(Lang.t("Search title, artist, album", "Titel, Künstler, Album suchen"), q -> { if (q.equals(query)) return; query = q; fill(); if (list != null) list.setSelection(0); });      // open, it lies over the title; the line below keeps counting
             FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46), Gravity.CENTER_VERTICAL); fl.setMargins(0, 0, dp(54), 0); top.addView(find, fl);
             View close = key(GenIcon.CLOSE, TEXT, v -> dialog.dismiss(), Lang.t("Close", "Schließen")); close.setBackground(touch(glass(dp(24)))); top.addView(close, new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.END | Gravity.CENTER_VERTICAL)); root.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
-            count = label("", 13, SECOND, false); one(count); count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); root.addView(count);      // TalkBack says how many are found
-            tabs = new PillTabs(a, LOOK, new String[]{Lang.t("Songs", "Titel"), Lang.t("Albums", "Alben"), Lang.t("Artists", "Interpreten"), Lang.t("Playlists", "Playlists")}, tab, this::pick).repeat(true);
+            count = label("", 13, SECOND, false); one(count); count.setPadding(dp(4), 0, 0, 0); count.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); root.addView(count);      // TalkBack says how many are found
+            tabs = new PillTabs(a, LOOK, new String[]{Lang.t("Songs", "Titel"), Lang.t("Albums", "Alben"), Lang.t("Artists", "Künstler"), Lang.t("Playlists", "Playlists")}, tab, this::pick).repeat(true);
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); tl.setMargins(0, dp(9), 0, dp(10)); root.addView(tabs, tl);
             FrameLayout stage = new FrameLayout(a); stage.setClipChildren(false); root.addView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             body = new FrameLayout(a); stage.addView(body, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)); body.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) ui.post(this::columns); });      // the phone was turned
@@ -191,8 +191,11 @@ final class MusicScreen {
             LinearLayout l = new LinearLayout(a); l.setGravity(Gravity.CENTER); l.setPadding(dp(12), 0, dp(14), 0); l.setOnClickListener(tap);
             if (filled) { GradientDrawable on = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFFCDBFFF, 0xFF9C85FF}); on.setCornerRadius(dp(24)); l.setBackground(touch(on)); } else l.setBackground(touch(glass(dp(24))));
             l.addView(new GenIcon(a, kind, filled ? INK : TEXT).inset(0.06f), new LinearLayout.LayoutParams(dp(18), dp(18)));
-            TextView t = label(word, 14, filled ? INK : TEXT, true); one(t); t.setPadding(dp(8), 0, 0, 0); l.addView(t); l.setTag(t); return l;
+            TextView t = label(word, 14, filled ? INK : TEXT, true); one(t); fit(t); t.setPadding(dp(8), 0, 0, 0); l.addView(t); l.setTag(t); return l;
         }
+        /** A word that is too long for its key becomes smaller instead of losing its end. */
+        void fit(TextView t) { if (Build.VERSION.SDK_INT < 26) return; t.setHorizontallyScrolling(false); t.setAutoSizeTextTypeUniformWithConfiguration(dp(9), Math.round(t.getTextSize()), 1, android.util.TypedValue.COMPLEX_UNIT_PX); }
+        static int wide(View v) { v.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED); return v.getMeasuredWidth(); }
         void toast(String text) { try { android.widget.Toast.makeText(a, text, android.widget.Toast.LENGTH_SHORT).show(); } catch (RuntimeException ignored) {} }
         boolean favourite(MusicService.Track t) { return favourites.contains(String.valueOf(t.id)); }
         void toggleFavourite(MusicService.Track t) { String k = String.valueOf(t.id); if (!favourites.remove(k)) favourites.add(k); MusicService.prefs(a).edit().putStringSet("favourites", new HashSet<>(favourites)).apply(); }
@@ -218,6 +221,7 @@ final class MusicScreen {
         /** Asks for a name in a small window. */
         void askName(String title, String now, final java.util.function.Consumer<String> then) {
             final EditText name = new EditText(a); name.setSingleLine(true); name.setText(now); name.setSelection(name.getText().length()); name.setHint(Lang.t("Name", "Name"));
+            name.setTextColor(DialogStyle.TEXT); name.setHintTextColor(DialogStyle.SOFT); name.setBackgroundTintList(ColorStateList.valueOf(DialogStyle.ACCENT));      // Update 78: the window is dark in both themes, the light theme wrote black on it
             FrameLayout wrap = new FrameLayout(a); wrap.setPadding(dp(20), dp(8), dp(20), 0); wrap.addView(name);
             DialogStyle.builder(a).setTitle(title).setView(wrap).setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).setPositiveButton(Lang.t("Save", "Speichern"), (d, w) -> { String n = name.getText().toString().trim(); if (!n.isEmpty()) then.accept(n); }).show();
         }
@@ -240,7 +244,7 @@ final class MusicScreen {
                 @Override public long getItemId(int i) { return i; }
                 @Override public View getView(int i, View old, ViewGroup parent) { TextView t = old instanceof TextView ? (TextView) old : label("", 16, DialogStyle.TEXT, false); if (old == null) { one(t); t.setGravity(Gravity.CENTER_VERTICAL); } t.setText(i == 0 ? fresh : shown.get(i - 1).name + "  ·  " + shown.get(i - 1).ids.size()); return t; }
             };
-            FrameLayout head = new FrameLayout(a); head.setPadding(dp(24), dp(16), dp(20), dp(6)); TextView name = label(title, 20, DialogStyle.TEXT, true); one(name); FrameLayout.LayoutParams nl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL); nl.setMargins(0, 0, dp(54), 0); head.addView(name, nl);
+            FrameLayout head = new FrameLayout(a); head.setPadding(dp(20), dp(16), dp(20), dp(6)); TextView name = label(title, 20, DialogStyle.TEXT, true); one(name); name.setPadding(dp(4), 0, 0, 0); FrameLayout.LayoutParams nl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL); nl.setMargins(0, 0, dp(54), 0); head.addView(name, nl);
             final SearchExpand by = new SearchExpand(a, Motion.Look.DARK, Lang.t("Search playlist", "Playlist suchen"), Gravity.END, q -> { shown.clear(); for (Playlist p : lists) if (MusicRules.matches(q, p.name, null, null)) shown.add(p); rows.notifyDataSetChanged(); }); head.addView(by, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46), Gravity.CENTER_VERTICAL));
             final AlertDialog pick = DialogStyle.builder(a).setCustomTitle(head).setAdapter(rows, (d, i) -> into.accept(i == 0 ? null : shown.get(i - 1))).setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).create();
             pick.setOnKeyListener((d, code, e) -> backKey(code, e, by.isOpen(), () -> by.open(false))); pick.show();
@@ -260,7 +264,7 @@ final class MusicScreen {
             names.add(favourite(t) ? Lang.t("Remove from favourites", "Aus Favoriten entfernen") : Lang.t("Add to favourites", "Zu Favoriten hinzufügen")); acts.add(() -> { if (open != null && open.stars) closeGap(list, row); toggleFavourite(t); changed(); });
             final AlertDialog menu = DialogStyle.builder(a).setTitle(t.title).setItems(names.toArray(new String[0]), (d, i) -> acts.get(i).run()).setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).create();
             if (open != null && open.list != null) {      // Update 78: this forgets the song's place in the playlist, so it stands apart from the harmless choices and wants to be held
-                final Playlist p = open.list; HoldButton out = new HoldButton(a, Motion.Look.DARK, Lang.t("Hold to remove from this playlist", "Halten: aus dieser Playlist entfernen"), Lang.t("Removed", "Entfernt"), () -> {
+                final Playlist p = open.list; HoldButton out = new HoldButton(a, Motion.Look.DARK, Lang.t("Hold to remove from this playlist", "Halten: aus Playlist entfernen"), Lang.t("Removed", "Entfernt"), () -> {
                     int seen = -1; for (int i = 0; i < p.ids.size(); i++) if (library.byId.containsKey(p.ids.get(i)) && ++seen == place) { p.ids.remove(i); break; }
                     closeGap(list, row); savePlaylists(); changed(); ui.postDelayed(() -> { try { menu.dismiss(); } catch (RuntimeException ignored) {} }, 430);      // so the owner sees that it happened
                 }).shape(0, 14);
@@ -276,7 +280,7 @@ final class MusicScreen {
             if (p == null) { names.add(Lang.t("Add to playlist…", "Zur Playlist hinzufügen…")); acts.add(() -> addToPlaylist(songs)); }
             else {
                 names.add(Lang.t("Rename", "Umbenennen")); acts.add(() -> askName(Lang.t("Rename playlist", "Playlist umbenennen"), p.name, n -> { p.name = n; savePlaylists(); changed(); }));
-                names.add(Lang.t("Delete playlist", "Playlist löschen")); acts.add(() -> DialogStyle.builder(a).setTitle(Lang.t("Delete playlist?", "Playlist löschen?")).setMessage("“" + p.name + "” " + Lang.t("is removed. The music files stay.", "wird entfernt. Die Musikdateien bleiben.")).setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).setPositiveButton(Lang.t("Delete", "Löschen"), (d, w) -> { if (now != null && now.kind == LISTS) closeGap(list, now.groups.indexOf(g)); playlists.remove(p); savePlaylists(); changed(); }).show());
+                names.add(Lang.t("Delete playlist", "Playlist löschen")); acts.add(() -> DialogStyle.builder(a).setTitle(Lang.t("Delete playlist?", "Playlist löschen?")).setMessage(Lang.t("“" + p.name + "” is removed. The music files stay.", "„" + p.name + "“ wird entfernt. Die Musikdateien bleiben.")).setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).setPositiveButton(Lang.t("Delete", "Löschen"), (d, w) -> { if (now != null && now.kind == LISTS) closeGap(list, now.groups.indexOf(g)); playlists.remove(p); savePlaylists(); changed(); }).show());
             }
             DialogStyle.builder(a).setTitle(g.name).setItems(names.toArray(new String[0]), (d, i) -> acts.get(i).run()).setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).show();
         }
@@ -309,7 +313,7 @@ final class MusicScreen {
         /** The list from the phone: the first one, or a new one because songs came or went. */
         void take(Library found) {
             if (loaded && found.same(library)) return; final boolean first = !loaded; loaded = true; library = found; boolean gone = false;
-            if (open != null && open.list == null && !open.stars) { Group again = null; for (Group g : tab == ALBUMS ? found.albums : found.artists) if (g.name.equalsIgnoreCase(open.name)) again = g; open = again; gone = again == null; }
+            if (open != null && open.list == null && !open.stars) { Group again = null; for (Group g : tab == ALBUMS ? found.albums : found.artists) if (MusicRules.plain(g.name).equals(MusicRules.plain(open.name))) again = g; open = again; gone = again == null; }
             if (gone) show(0, null); else fill(); if (first && waits != null) { waits.show(inner); inner.getLayoutParams().height = ViewGroup.LayoutParams.MATCH_PARENT; waits = null; } mini();
         }
 
@@ -388,7 +392,8 @@ final class MusicScreen {
         }
         ListView newList() { ListView l = calm(new ListView(a)); l.setDivider(null); return l; }
         TextView none() { TextView t = label("", 15, SECOND, false); t.setGravity(Gravity.CENTER); t.setPadding(dp(18), 0, dp(18), 0); t.setLineSpacing(0, 1.2f); return t; }
-        void columns() { if (!(list instanceof GridView)) return; GridView grid = (GridView) list; android.util.DisplayMetrics m = a.getResources().getDisplayMetrics(); grid.setNumColumns(Math.max(2, Math.min(5, Math.round(m.widthPixels / m.density) / 180))); }
+        int across() { android.util.DisplayMetrics m = a.getResources().getDisplayMetrics(); return Math.max(2, Math.min(5, Math.round(m.widthPixels / m.density) / 180)); }
+        void columns() { if (list instanceof GridView) { GridView grid = (GridView) list; grid.setNumColumns(across()); } }
 
         boolean inside() { return find.isOpen() || open != null; }
         void back() { if (find.isOpen()) find.open(false); else leave(); }
@@ -408,11 +413,11 @@ final class MusicScreen {
             if (closed || !ready) return; final int kind = open != null ? SONGS : tab; final LinearLayout page = new LinearLayout(a); page.setOrientation(LinearLayout.VERTICAL); plays.clear(); if (kind == SONGS || kind == LISTS) page.addView(head(kind));
             inner = new FrameLayout(a); none = none(); inner.addView(none, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             if (kind == ALBUMS) { GridView grid = calm(new GridView(a)); list = grid; columns(); grid.setHorizontalSpacing(dp(12)); grid.setVerticalSpacing(dp(14)); } else list = newList();      // albums as a grid of covers
-            inner.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)); waits = loaded ? null : new SkeletonFrame(a, LOOK, kind == ALBUMS ? SkeletonFrame.TILES : SkeletonFrame.LIST, 14, 2); page.addView(waits != null ? waits : inner, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            inner.addView(list, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)); waits = loaded ? null : new SkeletonFrame(a, LOOK, kind == ALBUMS ? SkeletonFrame.TILES : SkeletonFrame.LIST, 14, across()); page.addView(waits != null ? waits : inner, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             final Shown rows = now = new Shown(this, kind); fill(); list.setAdapter(rows); list.setEmptyView(none); GalleryScreen.typed(list, find);
             list.setOnItemClickListener((p, v, position, id) -> { if (rows != now || position >= rows.getCount()) return; GalleryScreen.away(find); if (kind == SONGS) MusicService.start(a, rows.songs, position); else enter(rows.groups.get(position), v); });
             list.setOnItemLongClickListener((p, v, position, id) -> { if (rows != now || position >= rows.getCount()) return false; GalleryScreen.away(find); Origin.from(v); rows.menu(position); return true; });
-            if (kind == LISTS) { TextView hint = label(Lang.t("Tip: hold a song and choose “Play next”. The list grows with every song, and under “Up next” you can save it as a playlist.", "Tipp: Halte einen Titel und wähle „Als Nächstes spielen“. Die Liste wächst mit jedem Titel, und unter „Als Nächstes“ kannst du sie als Playlist speichern."), 12, SECOND, false); hint.setPadding(dp(4), dp(6), dp(4), dp(4)); page.addView(hint); }
+            if (kind == LISTS && a.getResources().getConfiguration().screenHeightDp >= 480) { TextView hint = label(Lang.t("Tip: hold a song and choose “Play next”. The list grows with every song, and under “Up next” you can save it as a playlist.", "Tipp: Halte einen Titel und wähle „Als Nächstes spielen“. Die Liste wächst mit jedem Titel, und unter „Als Nächstes“ kannst du sie als Playlist speichern."), 12, SECOND, false); hint.setPadding(dp(4), dp(6), dp(4), dp(4)); page.addView(hint); }
             if (tapped != null) { int[] at = new int[2], here = new int[2]; tapped.getLocationInWindow(at); body.getLocationInWindow(here); fromX = at[0] - here[0] + tapped.getWidth() / 2f; fromY = at[1] - here[1] + tapped.getHeight() / 2f; }
             final View old = content; content = page; GalleryScreen.swap(body, old, page, way, fromX, fromY);
         }
@@ -436,7 +441,7 @@ final class MusicScreen {
         boolean any(String[] asked, Group g) { for (MusicService.Track t : g.songs) if (MusicRules.finds(asked, library.words.get(t.id))) return true; return false; }
         String counted(Shown s) {
             if (!loaded) return Lang.t("Reading your music…", "Lese deine Musik…"); final int n = s.getCount();
-            if (s.kind == ALBUMS) return n + Lang.t(n == 1 ? " album" : " albums", n == 1 ? " Album" : " Alben"); if (s.kind == ARTISTS) return n + Lang.t(n == 1 ? " artist" : " artists", n == 1 ? " Interpret" : " Interpreten"); if (s.kind == LISTS) return n + Lang.t(n == 1 ? " playlist" : " playlists", n == 1 ? " Playlist" : " Playlists");
+            if (s.kind == ALBUMS) return n + Lang.t(n == 1 ? " album" : " albums", n == 1 ? " Album" : " Alben"); if (s.kind == ARTISTS) return n + Lang.t(n == 1 ? " artist" : " artists", " Künstler"); if (s.kind == LISTS) return n + Lang.t(n == 1 ? " playlist" : " playlists", n == 1 ? " Playlist" : " Playlists");
             long total = 0; for (MusicService.Track t : s.songs) total += t.duration; return (open == null ? "" : (open.list != null ? open.list.name : open.name) + " · ") + n + Lang.t(n == 1 ? " song" : " songs", " Titel") + (n == 0 ? "" : " · " + MusicRules.clock(total));
         }
         String nothing(Shown s) {
@@ -465,14 +470,14 @@ final class MusicScreen {
             // Update 78: two covers lie on top of each other, so the next one can fade in over the one before.
             FrameLayout room = new FrameLayout(a); room.setClipChildren(false); room.setClipToPadding(false); final Cover[] art = new Cover[2];
             for (int i = 1; i >= 0; i--) { art[i] = new Cover(this, GenIcon.NOTE, 22); art[i].square = true; art[i].setElevation(dp(14)); FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER); cl.setMargins(dp(6), dp(16), dp(6), dp(20)); room.addView(art[i], cl); } art[1].setVisibility(View.INVISIBLE);
-            col.addView(room, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            final LinearLayout pair = new LinearLayout(a), rest = new LinearLayout(a); rest.setOrientation(LinearLayout.VERTICAL); pair.addView(room); pair.addView(rest); col.addView(pair, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             LinearLayout names = new LinearLayout(a); names.setGravity(Gravity.CENTER_VERTICAL); LinearLayout nw = new LinearLayout(a); nw.setOrientation(LinearLayout.VERTICAL);
             final TextView title = label("", 22, TEXT, true); one(title); final TextView artist = label("", 15, SECOND, false); one(artist); artist.setPadding(0, dp(3), 0, 0); nw.addView(title); nw.addView(artist);
             names.addView(nw, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            final GenIcon fav = key(GenIcon.STAR, TEXT, v -> { MusicService.Track t = MusicService.current(); if (t != null) { toggleFavourite(t); Motion.toggleTick(v, favourite(t)); changed(); } }, null).inset(0.2f).lively(); names.addView(fav, new LinearLayout.LayoutParams(dp(48), dp(48))); col.addView(names);
+            final GenIcon fav = key(GenIcon.STAR, TEXT, v -> { MusicService.Track t = MusicService.current(); if (t != null) { toggleFavourite(t); Motion.toggleTick(v, favourite(t)); changed(); } }, null).inset(0.2f).lively(); names.addView(fav, new LinearLayout.LayoutParams(dp(48), dp(48))); rest.addView(names);
             final SeekBar bar = new SeekBar(a); bar.setMax(1000); bar.setProgressTintList(ColorStateList.valueOf(GOLD)); bar.setThumbTintList(ColorStateList.valueOf(GOLD)); bar.setProgressBackgroundTintList(ColorStateList.valueOf(0x66FFFFFF)); bar.setPadding(dp(8), 0, dp(8), 0); bar.setContentDescription(Lang.t("Place in the song", "Stelle im Titel"));
-            final boolean[] dragging = {false}; LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)); sl.setMargins(-dp(8), dp(8), -dp(8), 0); col.addView(bar, sl);
-            LinearLayout times = new LinearLayout(a); final TextView at = label("0:00", 12, SECOND, false), end = label("0:00", 12, SECOND, false); end.setGravity(Gravity.END); times.addView(at, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)); times.addView(end, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)); col.addView(times);
+            final boolean[] dragging = {false}; LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)); sl.setMargins(-dp(8), dp(8), -dp(8), 0); rest.addView(bar, sl);
+            LinearLayout times = new LinearLayout(a); final TextView at = label("0:00", 12, SECOND, false), end = label("0:00", 12, SECOND, false); end.setGravity(Gravity.END); times.addView(at, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)); times.addView(end, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1)); rest.addView(times);
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onProgressChanged(SeekBar s, int p, boolean user) { if (user) at.setText(MusicRules.clock((long) MusicService.duration() * p / 1000)); }
                 @Override public void onStartTrackingTouch(SeekBar s) { dragging[0] = true; }
@@ -483,9 +488,15 @@ final class MusicScreen {
             GradientDrawable big = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFFFFE98A, 0xFFF2C230, 0xFFD99A12}); big.setShape(GradientDrawable.OVAL); play.setBackground(touch(big)); play.setElevation(dp(8)); play.inset(0.3f).lively(); prev.inset(0.22f); next.inset(0.22f); mix.inset(0.26f).lively(); again.inset(0.26f).lively();
             GenIcon[] five = {mix, prev, play, next, again};
             for (int i = 0; i < 5; i++) { int size = five[i] == play ? dp(76) : five[i] == prev || five[i] == next ? dp(60) : dp(48); keys.addView(five[i], new LinearLayout.LayoutParams(size, size)); if (i < 4) keys.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1)); }
-            col.addView(keys);
+            rest.addView(keys);
             LinearLayout extra = new LinearLayout(a); extra.setPadding(0, dp(10), 0, 0); final LinearLayout sleep = pill(GenIcon.TIMER, "", false, v -> timer()), up = pill(GenIcon.QUEUE, "", false, v -> upNext());
-            extra.addView(sleep, new LinearLayout.LayoutParams(0, dp(46), 1)); LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(0, dp(46), 1); ul.setMargins(dp(10), 0, 0, 0); extra.addView(up, ul); col.addView(extra);
+            extra.addView(sleep, new LinearLayout.LayoutParams(0, dp(46), 1)); LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(0, dp(46), 1); ul.setMargins(dp(10), 0, 0, 0); extra.addView(up, ul); rest.addView(extra);
+            // Update 78: held sideways the cover had shrunk to a dot. Now it stands on the left and everything else beside it, also when the phone is turned while the player is open.
+            final Runnable arrange = () -> {
+                boolean wide = a.getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE; pair.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL); pair.setGravity(Gravity.CENTER_VERTICAL);
+                room.setLayoutParams(wide ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2) : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1)); LinearLayout.LayoutParams rl = wide ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3) : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); rl.setMargins(wide ? dp(20) : 0, 0, 0, 0); rest.setLayoutParams(rl);
+            };
+            arrange.run(); box.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) ui.post(arrange); });
             // The page takes on the colour of the cover and glides from one song's colour to the next.
             final java.util.function.IntConsumer paint = tone -> back.setColors(new int[]{tone, 0xFF1A1540, 0xFF0B091C}); final int[] tones = {0xFF4A3A9A, 0xFF4A3A9A}; final float[] way = {1f}; final java.util.concurrent.atomic.AtomicLong shownFor = new java.util.concurrent.atomic.AtomicLong(-1);
             final Motion.Loop glide = new Motion.Loop(box, s -> { way[0] = Math.min(1f, way[0] + s / 0.45f); paint.accept(MotionMath.mixColor(tones[0], tones[1], MotionMath.easeInOut(way[0]))); return way[0] < 1f; });
@@ -529,10 +540,10 @@ final class MusicScreen {
         void timer() {
             final int[] minutes = MusicRules.SLEEP_MINUTES; final String[] names = new String[minutes.length]; for (int i = 0; i < names.length; i++) names[i] = minutes[i] == 0 ? Lang.t("Off", "Aus") : String.valueOf(minutes[i]);
             int at = MusicRules.sleepPlace(MusicService.sleepAt == 0 ? 0 : MusicService.sleepAt - System.currentTimeMillis()); if (MusicService.sleepAt != 0 && MusicService.sleepAt == sleptUntil) for (int i = 0; i < minutes.length; i++) if (minutes[i] == slept) at = i;
-            LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(20), dp(6), dp(20), 0); TextView unit = label(Lang.t("Minutes", "Minuten"), 13, DialogStyle.SOFT, false); unit.setPadding(dp(4), 0, 0, dp(6)); box.addView(unit);
+            LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(20), dp(6), dp(20), 0); box.setMinimumWidth(dp(360)); TextView unit = label(Lang.t("Minutes", "Minuten"), 13, DialogStyle.SOFT, false); unit.setPadding(dp(4), 0, 0, dp(6)); box.addView(unit);
             final TextView when = label("", 14, DialogStyle.TEXT, false); when.setPadding(dp(4), dp(12), dp(4), dp(4)); when.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); final PillTabs[] row = new PillTabs[1];
             final Runnable tell = () -> {
-                say(when, MusicService.sleepAt == 0 ? Lang.t("The music plays on.", "Die Musik spielt weiter.") : Lang.t("The music stops at ", "Die Musik endet um ") + android.text.format.DateFormat.getTimeFormat(a).format(new java.util.Date(MusicService.sleepAt)) + Lang.t(".", " Uhr."));
+                say(when, MusicService.sleepAt == 0 ? Lang.t("The music plays on.", "Die Musik spielt weiter.") : Lang.t("The music stops at ", "Die Musik endet um ") + android.text.format.DateFormat.getTimeFormat(a).format(new java.util.Date(MusicService.sleepAt)) + Lang.t(".", android.text.format.DateFormat.is24HourFormat(a) ? " Uhr." : "."));
                 for (int i = 1; i < minutes.length; i++) row[0].getChildAt(i).setContentDescription(minutes[i] + Lang.t(" minutes", " Minuten") + (row[0].selected() == i ? Lang.t(", selected", ", ausgewählt") : ""));
             };
             row[0] = new PillTabs(a, Motion.Look.DARK, names, at, i -> { MusicService.sleep(minutes[i]); slept = minutes[i]; sleptUntil = MusicService.sleepAt; tell.run(); }); box.addView(row[0]); box.addView(when); tell.run();
@@ -553,8 +564,11 @@ final class MusicScreen {
                 final List<MusicService.Track> now = new ArrayList<>(); for (int i = Math.max(0, MusicService.pos); i < MusicService.order.length; i++) now.add(MusicService.queue.get(MusicService.order[i]));
                 if (!now.isEmpty()) askName(Lang.t("Save as playlist", "Als Playlist speichern"), "", n -> { newPlaylist(n, now); toast(Lang.t("Saved: ", "Gespeichert: ") + n + " · " + now.size()); });
             });
-            final HoldButton clear = new HoldButton(a, LOOK, Lang.t("Hold to clear", "Zum Leeren halten"), Lang.t("Cleared", "Geleert"), MusicService::clearUpcoming).shape(0, 24); clear.setPadding(dp(12), 0, dp(12), 0);
-            head.addView(keep, new LinearLayout.LayoutParams(0, dp(46), 1.15f)); LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(46), 1); cl.setMargins(dp(8), 0, 0, 0); head.addView(clear, cl); LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); hl.setMargins(-dp(14), 0, -dp(14), 0); col.addView(head, hl);
+            final HoldButton clear = new HoldButton(a, LOOK, Lang.t("Hold to clear", "Zum Leeren halten"), Lang.t("Cleared", "Geleert"), MusicService::clearUpcoming).shape(0, 24); clear.setPadding(dp(8), 0, dp(8), 0);
+            final boolean beside = wide(keep) + wide(clear) + dp(36) <= a.getResources().getDisplayMetrics().widthPixels; if (!beside) head.setOrientation(LinearLayout.VERTICAL);      // large letters: one below the other
+            LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(beside ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT, dp(46), beside ? 1 : 0), cl = new LinearLayout.LayoutParams(kl); cl.weight = kl.weight; cl.setMargins(beside ? dp(8) : 0, beside ? 0 : dp(8), 0, 0); head.addView(keep, kl); head.addView(clear, cl);
+            LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); hl.setMargins(-dp(14), 0, -dp(14), 0); col.addView(head, hl);
+            final Runnable settle = () -> clear.animate().alpha(0f).setDuration(140).withEndAction(() -> { clear.again(); refresh[0].run(); clear.animate().alpha(1f).setDuration(180).start(); }).start();      // “Cleared” has been read: the key rests until songs wait again
             final BaseAdapter rows = new BaseAdapter() {
                 @Override public int getCount() { return places.size(); }
                 @Override public Object getItem(int i) { return i; }
@@ -569,7 +583,7 @@ final class MusicScreen {
             refresh[0] = () -> {
                 if (!MusicService.running()) { if (one.isShowing()) one.dismiss(); return; } final int from = Math.max(0, MusicService.pos), all = MusicService.order.length, waiting = Math.max(0, all - from - 1); long total = 0; places.clear(); final String[] typed = MusicRules.asked(asked[0]);
                 for (int i = from; i < all; i++) { MusicService.Track t = MusicService.queue.get(MusicService.order[i]); if (i > from) total += t.duration; if (typed.length == 0 || MusicRules.finds(typed, MusicRules.words(t.title, t.artist, t.album))) places.add(i); }
-                say(info, waiting == 0 ? Lang.t("No song is waiting", "Es wartet kein Titel") : waiting + Lang.t(waiting == 1 ? " song waiting · " : " songs waiting · ", waiting == 1 ? " Titel wartet · " : " Titel warten · ") + MusicRules.clock(total)); if (waiting > 0 && clear.confirmed()) clear.again(); clear.setEnabled(waiting > 0 || clear.confirmed());
+                say(info, waiting == 0 ? Lang.t("No song is waiting", "Es wartet kein Titel") : waiting + Lang.t(waiting == 1 ? " song waiting · " : " songs waiting · ", waiting == 1 ? " Titel wartet · " : " Titel warten · ") + MusicRules.clock(total)); if (waiting > 0 && clear.confirmed()) clear.again(); clear.setEnabled(waiting > 0 || clear.confirmed()); ui.removeCallbacks(settle); if (clear.confirmed()) ui.postDelayed(settle, 1600);
                 find.setVisibility(waiting >= LONG || find.isOpen() ? View.VISIBLE : View.INVISIBLE); rows.notifyDataSetChanged();
             };
             final Runnable follow = refresh[0]; queueRefresh = follow; one.setOnKeyListener((d, code, e) -> backKey(code, e, find.isOpen(), () -> find.open(false)));
