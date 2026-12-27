@@ -15,7 +15,11 @@ sq:Albanisch Albanian|he:Hebräisch Hebrew|fa:Persisch Persian|hi:Hindi Hindi|vi
 lv:Lettisch Latvian|et:Estnisch Estonian|ca:Katalanisch Catalan|ku:Kurdisch Kurdish'''.replace('\n', '|').split('|'))}
 _SAID = {n.lower(): c for c, names in TONGUES.items() for n in names} | {'holländisch': 'nl', 'lateinisch': 'la', 'mandarin': 'zh', 'farsi': 'fa', 'slovenian': 'sl'}
 _GERMAN_SAID = {names[0].lower() for names in TONGUES.values()} - {'hindi', 'esperanto'}
-_ONLY = [(re.compile(r'(?i)\b(?:' + a + ')'), re.compile(r'(?i)' + b)) for a, b in ((r'plural|mehrzahl|genitiv|artikel|der|die|das', 'noun|substantiv|name'), (r'past|präteritum|partizip|vergangenheit|konjugation', 'verb'), (r'comparative|superlative|steigerung|komparativ|superlativ', 'adjecti|adjekti|adverb'))]
+_ONLY = [(re.compile(r'(?i)\b(?:' + a + ')'), re.compile(r'(?i)' + b)) for a, b in ((r'past|präteritum|partizip|vergangenheit|konjug', r'^verb|[^d]verb'), (r'comparative|superlative|steiger|komparativ|superlativ', 'adjecti|adjekti|adverb'), (r'(?:trennt|getrennt|schreib|spell|silbentrennung|worttrennung|hyphenat|syllable)', '.'), (r'plural|mehrzahl|genitiv|artikel|der|die|das', 'noun|substantiv|name'))]
+_NAMED = re.compile(r'(?i)\b(?:wort(?:es|s|e)?|begriffs?|fremdwort|abkürzung|verb|adjektiv|word|term|abbreviation|acronym)\s+$')
+_POINTS = frozenset('das dies diese dieser dieses dem den der die es er sie ihm ihr ihnen etwas was alles nichts so that this it them those these something everything what'.split())
+_SAME = frozenset('nochmal nochmals einmal bitte please again gleiche selbe same ganze whole text satz sentence antwort answer message nachricht alles everything mir me'.split())
+_SPLIT = re.compile(r'(?i)\b(?:trennt|getrennt|silben|silbentrennung|worttrennung|hyphenat\w+|syllables?)\b')
 _ALSO = {'hr': ('Serbo-Croatian',), 'sr': ('Serbo-Croatian',), 'bs': ('Serbo-Croatian',)}          # the English dictionary keeps them together
 
 _L = r'(?P<l>' + '|'.join(sorted(map(re.escape, _SAID), key=len, reverse=True)) + r')(?:e[nrsm]?)?'
@@ -33,7 +37,7 @@ _RULES = [(tongue, what, sure, re.compile('(?i)^' + rule.replace('<L>', _L).repl
     ('en', 'tongue', True, r"(?:what(?:['’]s|\s+is)\s+)?(?:the\s+)?<L>\s+(?:word|translation|term|name)\s+(?:for|of)\s+<MARK>?<THE><W>"),
     ('en', 'tongue', False, r"what(?:['’]s|\s+is|\s+are)\s+<MARK>?<THE><W>\s+(?:called\s+)?in\s+<L>"),
     ('en', 'tongue', True, r'translate\s+(?:please\s+)?<MARK>?<THE><W>\s+(?:to|into|in)\s+<L>'),
-    ('', 'tongue', False, r'<THE><W>\s+(?:auf|in|ins)\s+<L>'),
+    ('', 'tongue', False, r'(?!(?:wie|was|wer|wo|wann|warum|wieso|how|what|who|when|where|why|sag\w*|say|speak|sprich|rede|talk|antworte\w*|answer|reply|schreib\w*|write|erklär\w*|explain|erzähl\w*|tell|mach\w*|make|sing\w*|lies|read|bitte|please|kannst|kann|can|could|do|does|is|are|ist|sind|und|and|alles|everything|nochmal|again)\b)<THE><W>\s+(?:auf|in|ins)\s+<L>'),
     ('de', 'meaning', False, r'was\s+(?:bedeutet|heißt|heisst|bedeuten|besagt)\s+(?:denn\s+|eigentlich\s+|genau\s+)*<MARK>?<THE><W>(?:\s+(?:eigentlich|genau|denn))?'),
     ('de', 'meaning', False, r'was\s+(?:versteht|meint)\s+man\s+(?:unter|mit)\s+<MARK>?<THE><W>'),
     ('de', 'meaning', False, r'(?:was\s+ist\s+)?(?:die\s+)?(?:bedeutung|definition)\s+(?:(?:von|vom)\s+<MARK>?<THE>|<MARK>)<W>'),
@@ -41,6 +45,14 @@ _RULES = [(tongue, what, sure, re.compile('(?i)^' + rule.replace('<L>', _L).repl
     ('en', 'meaning', False, r"(?:what(?:['’]s|\s+is)\s+)?(?:the\s+)?(?:meaning|definition)\s+of\s+<MARK>?<THE><W>"),
     ('en', 'meaning', False, r'define\s+<MARK>?<THE><W>'),
     ('de', 'forms', True, r'(?:(?:was|wie)\s+(?:ist|lautet|heißt)\s+|wie\s+bildet\s+man\s+)?(?:der\s+|die\s+|den\s+|das\s+)?(?:plural|mehrzahl|genitiv|präteritum|partizip(?:\s+(?:ii|2|perfekt))?|vergangenheit(?:sform)?|steigerung|komparativ|superlativ|konjugation|deklination)\s+(?:(?:von|zu|vom)\s+<MARK>?<THE>|<MARK>)<W>'),
+    # "Wie trennt man Müll?" and "Wie steigert man die Ausdauer?" are no questions about a word.
+    ('de', 'forms', False, r'wie\s+(?:steigert|konjugiert|dekliniert)\s+man\s+<W>'),
+    ('de', 'forms', False, r'wie\s+wird\s+<W>\s+(?:gesteigert|konjugiert|dekliniert)'),
+    ('de', 'forms', True, r'wie\s+(?:steigert|konjugiert|dekliniert|beugt|trennt)\s+man\s+(?:das\s+(?:verb|adjektiv|substantiv)\s+|<MARK>)<W>'),
+    ('de', 'forms', True, r'wie\s+wird\s+(?:das\s+(?:verb|adjektiv|substantiv)\s+|<MARK>)<W>\s+(?:gesteigert|konjugiert|dekliniert|gebeugt|getrennt|geschrieben)'),
+    ('de', 'forms', True, r'wie\s+(?:schreibt|buchstabiert)\s+man\s+<MARK><W>'),
+    ('de', 'forms', False, r'(?:(?:was|wie)\s+ist\s+)?(?:die\s+)?(?:silbentrennung|worttrennung)\s+(?:(?:von|bei)\s+<MARK>?<THE>|<MARK>)<W>'),
+    ('en', 'forms', True, r'how\s+(?:do|would)\s+(?:you|i|we)\s+(?:conjugate|hyphenate|spell)\s+<MARK>?<THE><W>'),
     ('de', 'forms', True, r'(?:heißt\s+es\s+|ist\s+es\s+|sagt\s+man\s+)?(?:der|die|das)(?:,?\s+(?:oder\s+)?(?:der|die|das)){1,2}\s+<W>'),
     ('de', 'forms', True, r'(?:welchen\s+artikel\s+hat|was\s+ist\s+der\s+artikel\s+von|welcher\s+artikel\s+(?:gehört|passt)\s+zu)\s+<MARK>?<W>'),
     ('en', 'forms', True, r"(?:what(?:['’]s|\s+is)\s+)?(?:the\s+)?(?:plural|past\s+tense|past\s+participle|comparative|superlative)(?:\s+form)?\s+(?:of|for)\s+<MARK>?<THE><W>"),
@@ -48,7 +60,7 @@ _RULES = [(tongue, what, sure, re.compile('(?i)^' + rule.replace('<L>', _L).repl
     ('en', 'like', True, r"(?:(?:what(?:['’]s|\s+is|\s+are)|give|name|find)\s+(?:\w+\s+){0,3}?)?(?:a\s+|the\s+)?(?:synonyms?|another\s+word|other\s+words?)\s+(?:for|of)\s+<MARK>?<THE><W>"),
     ('de', 'opposite', True, r'(?:was\s+ist\s+)?(?:das\s+|ein\s+)?(?:gegenteil|gegenwort|antonym)\s+(?:von|zu|für|vom)\s+<MARK>?<THE><W>'),
     ('en', 'opposite', True, r"(?:what(?:['’]s|\s+is)\s+)?(?:the\s+|an\s+)?(?:opposite|antonym)\s+(?:of|for)\s+<MARK>?<THE><W>"),
-    ('en', 'origin', True, r'woher\s+(?:kommt|stammt)\s+<MARK><W>'),
+    ('de', 'origin', True, r'woher\s+(?:kommt|stammt)\s+<MARK><W>'),
     ('de', 'origin', True, r'(?:was\s+ist\s+)?(?:die\s+|der\s+)?(?:herkunft|ursprung)\s+<MARK><W>'),
     ('de', 'origin', True, r'(?:die\s+)?etymologie\s+(?:von\s+)?<MARK>?<THE><W>'),
     ('en', 'origin', True, r'where\s+(?:does|did)\s+<MARK><W>\s+come\s+from'),
@@ -58,10 +70,10 @@ _RULES = [(tongue, what, sure, re.compile('(?i)^' + rule.replace('<L>', _L).repl
 
 class Asked:
     """A question about a word: which word, what about it, in which language, and whether nothing else can be meant."""
-    __slots__ = ('word', 'what', 'tongue', 'sure', 'german', 'only')
+    __slots__ = ('word', 'what', 'tongue', 'sure', 'german', 'only', 'split')
 
-    def __init__(self, word, what, tongue, sure, german, only=None):
-        self.word, self.what, self.tongue, self.sure, self.german, self.only = word, what, tongue, sure, german, only
+    def __init__(self, word, what, tongue, sure, german, only=None, split=False):
+        self.word, self.what, self.tongue, self.sure, self.german, self.only, self.split = word, what, tongue, sure, german, only, split
 
 
 def asked(text):
@@ -75,11 +87,17 @@ def asked(text):
             continue
         word, quoted = m['w'].strip(' .,'), re.search(r'[„“”"»«‚‘]', said) is not None
         words = word.split()
-        if not 1 <= len(words) <= 4 or not re.search(r'[^\W\d_]', word) or not quoted and all(w.lower() in find.LIGHT for w in words):
+        named = _NAMED.search(said[:m.start('w')])                      # "die Abkürzung usw.", "the word it"
+        if not 1 <= len(words) <= 4 or not re.search(r'[^\W\d_]', word) or not quoted and not named and all(w.lower() in (_POINTS if sure else find.LIGHT) for w in words):
             continue                             # "What does that mean?" asks about something said before
+        if len(words) > 1 + (words[0].lower() == 'sich') and rule.pattern.startswith('(?i)^wie') and what == 'forms' and not named or re.match(r'(?i)wie\s+(?:steigert|wird)\b', said) and not named and word[:1].isupper():
+            continue                             # "Wie steigert man Umsatz und Gewinn?"
         tongue = _SAID.get(m['l'].lower(), '') if 'l' in rule.groupindex and m['l'] else ''
         german = language == 'de' if language else bool(re.search(r'(?i)\b(?:auf|ins)\b', said)) or m['l'].lower() in _GERMAN_SAID
-        return Asked(word, what, tongue, sure, german, next((kinds for asks, kinds in _ONLY if asks.search(said)), None) if what == 'forms' else None)
+        if not language and any(w.lower() in _SAME for w in words):
+            continue                             # "Das nochmal auf Deutsch": the answer before, not a word
+        frame = said[:m.start('w')] + ' ' + said[m.end('w'):]            # the words around the asked word, not the word itself
+        return Asked(word, what, tongue, sure, german, next((kinds for asks, kinds in _ONLY if asks.search(frame)), None) if what == 'forms' else None, what == 'forms' and bool(_SPLIT.search(frame)))
     return None
 
 
@@ -91,6 +109,8 @@ _LABELS = {'bedeutungen': 'meaning', 'bedeutung': 'meaning', 'grammatische merkm
 _CHAPTERS = {'synonyms': 'like', 'antonyms': 'opposite', 'translations': 'translations', 'übersetzungen': 'translations', 'declension': 'forms', 'conjugation': 'forms', 'inflection': 'forms'}
 _KINDS = re.compile(r'(?i)^(?:(?:proper |common )?noun|verb|adjective|adverb|pronoun|preposition|conjunction|interjection|numeral|determiner|article|particle|(?:prepositional )?phrase|proverb|prefix|suffix|idiom|contraction|letter|symbol|abbreviation|initialism|acronym|postposition|participle|affix)(?: \d+)?$')
 _CODE = re.compile(r'\s*(?:\(\s*(?:→\s*)?[a-z]{2,3}\s*\)|→\s*[a-z]{2,3}\b)|\s*\(deprecated[^()]{0,80}\)')
+_CARE = re.compile(r'(?i)^(?:diese[rmsn]? (?:eintrag|abschnitt|seite)|in diesem eintrag|this (?:entry|etymology|section|page)) .{0,60}(?:bedarf|fehl|needs?|lacks?|missing|incomplete)')          # notes of the writers to each other
+_BESIDE = re.compile(r'(?i)^(?:anmerkung|nicht mehr gültige|veraltete|alte|alternative|schweizer|österreichische) .{0,80}(?:schreib|bemerk|komposit|form|recht|ausspr)|^anmerkung')
 _NYMS = re.compile(r'(?i)^(synonym|antonym)s?:\s*')
 _GERMAN_NAMES = frozenset(names[0] for names in TONGUES.values()) - {'Hindi', 'Esperanto'}
 
@@ -130,12 +150,17 @@ def senses(page):
         text = ': '.join(p for p in b[1:3] if p) if b[0] == 'f' else '; '.join(c for c in b[1] if c) if b[0] == 't' else b[1]
         depth = len(text) - len(text.lstrip(booktext.DEEPER))
         text = _CODE.sub('', text.lstrip(booktext.DEEPER)).strip()
+        if _CARE.match(text):
+            continue
         if group == 'origin' and now is None:
             origin.append(text)
             continue
         if now is None:
             continue
-        label = _LABELS.get(text.rstrip(': ').lower()) if text.endswith(':') and b[0] in 'pl' else None
+        if b[0] == 't' and group in ('meaning', 'forms'):
+            now.add('forms', (list(b[1]), bool(b[2])))                  # the table beside a verb or an adverb is no meaning
+            continue
+        label = _LABELS.get(text.rstrip(': ').lower()) or ('other' if _BESIDE.match(text) else None) if text.endswith(':') and b[0] in 'pl' else None
         if label:
             group = label
         elif group == 'translations':
@@ -145,8 +170,6 @@ def senses(page):
         elif group == 'meaning' and depth:
             if m := _NYMS.match(text):                                  # below a meaning stand examples, and sometimes words like it
                 now.add('like' if m[1].lower() == 'synonym' else 'opposite', text[m.end():])
-        elif group == 'forms' and b[0] == 't':
-            now.add(group, (list(b[1]), bool(b[2])))
         elif group and group != 'other' and text:
             now.add(group, text)
     return out
@@ -157,7 +180,7 @@ def senses(page):
 def _pages(one, word):
     """The pages a word can stand on: as it was typed, small, with a capital letter, with ä for ae."""
     book, seen, line = one.book, set(), word.replace(' ', '_')
-    for path in dict.fromkeys([line, line.lower(), line[:1].upper() + line[1:]] + find.spellings(word)):
+    for path in dict.fromkeys([line, line.lower(), line[:1].upper() + line[1:], line + '.'] + find.spellings(word)):
         entry = book.follow(book.find(path))
         if entry and entry.number not in seen and book.mime(entry).startswith('text/html'):
             seen.add(entry.number)
@@ -187,12 +210,12 @@ def _in(rows, code, german):
 
 def _numbered(text):
     """"[1] apple; [2] apple tree" as [('1', 'apple'), ('2', 'apple tree')]."""
-    parts = re.split(r'\[([\d ,–a-z-]{1,12})\]\s*', text)
+    parts = re.split(r'(?:^|(?<=[\s;,]))\[([\d ,–a-z-]{1,12})\]\s*', text)
     return [(n.strip(), w.strip(' ;,')) for n, w in zip(parts[1::2], parts[2::2]) if w.strip(' ;,')] if len(parts) > 2 else [('', text.strip(' ;,'))]
 
 
 def _short(text, most):
-    text = re.sub(r'\s*\[(?:\d+|…)\](?=[\s,.;]|$)', '', text).strip()
+    text = re.sub(r'\s*\[(?:\d+|…)\](?=[\s,.;)]|$)', '', text).strip()
     return text if len(text) <= most else text[:most].rsplit(' ', 1)[0].rstrip(' ,;:(') + ' …'
 
 
@@ -210,10 +233,30 @@ def _translated(sense, code, german):
     return out[:5]
 
 
-def _forms(sense):
-    """The forms of a word in one to six lines: "Singular: der Apfel, Plural: die Äpfel"."""
+def _verb(rows):
+    """The table of a verb in short lines: "Präsens: ich laufe, du läufst, er/sie/es läuft"."""
+    out, names, time = {}, [], ''
+    for cells, head in rows:
+        if head:
+            names = cells
+        elif names[:2] == ['Perfekt', 'Partizip II'] and cells:
+            out['Partizip II'] = [cells[0] + (' (mit ' + cells[1].replace(', ', ' oder ') + ')' if len(cells) > 1 else '')]
+        elif names[-1:] == ['Wortform'] and len(cells) > 1:
+            time = cells[0] if len(cells) > 2 else time
+            who, form = cells[-2].replace(', ', '/'), cells[-1]
+            out.setdefault(time, []).append(form + ' (' + who + ')' if who in ('Singular', 'Plural') else who + ' ' + form)
+    return [time + ': ' + ', '.join(forms) for time, forms in out.items()]
+
+
+def _forms(sense, split=False):
+    """The forms of a word in one to six lines: "Singular: der Apfel, Plural: die Äpfel". split: only the line with its syllables."""
+    rows = sense.said.get('forms', ())
+    if split:
+        return [_short(row, 200) for row in rows if isinstance(row, str) and '·' in row][:1]
+    if any(not isinstance(row, str) and row[1] and 'Wortform' in row[0] for row in rows):
+        return (_verb([row for row in rows if not isinstance(row, str)]) + [_short(row, 200) for row in rows if isinstance(row, str) and '·' in row][:1])[:6]
     out, names = [], []
-    for row in sense.said.get('forms', ()):
+    for row in rows:
         if isinstance(row, str):
             out.append(_short(row, 200))
             continue
@@ -245,7 +288,7 @@ def _of(sense, ask, german_book):
             return _lines(sense, 'meaning', 5) if sense.tongue != home else []          # a foreign word in a dictionary of my language: its meaning is the translation
         return _translated(sense, ask.tongue, german_book) if sense.tongue == home else []
     if ask.what == 'forms':
-        return _forms(sense) if ask.only is None or ask.only.search(sense.kind) else []
+        return _forms(sense, ask.split) if ask.only is None or ask.only.search(sense.kind) else []
     return _lines(sense, ask.what, 6 if ask.what == 'meaning' else 4)
 
 

@@ -347,7 +347,7 @@ def web_prompt(question,rows,language='en',task=False,limit=6,way=None):
     items=best_rows(rows,question,max(2,min(limit,int(way['pages']))))
     if not items:return None
     size=max(500,min(1000,int(way['room'])//len(items)))
-    excerpts=[(i,x,passages(x['text'],question,size)) for i,x in items]
+    excerpts=[(i,x,x['text'][:max(size,int(way['room']))] if x.get('whole') else passages(x['text'],question,size)) for i,x in items]          # Update 78: a guide out of a book stays whole
     parts=[f"[{i}] {clean(x['title'],140)}\n{e}" for i,x,e in excerpts]
     lang='German' if language=='de' else 'English'
     if task:
@@ -362,6 +362,7 @@ def web_prompt(question,rows,language='en',task=False,limit=6,way=None):
               'Cite every factual sentence with its page number in square brackets, for example [2]. If the pages disagree, say so. If they do not answer the question, say so plainly. '
               'Do not invent facts, numbers or links. Write in '+lang+' unless the question is written in another language, at most 200 words.\n\nQuestion: ')
     import native_evidence as evidence
+    if not task and any(x.get('whole') for _,x in items):head=head.replace('at most 200 words.','at most 450 words. Keep every amount, every step and every warning, in the same order.')
     compare=None if task else evidence.comparison(question)
     if compare:head=evidence.compare_head(compare,language)
     if way['hint'] and not compare:head=re.sub(r'(?=\n\n(?:Task|Question): $)',lambda m:' '+clean(way['hint'],300),head)

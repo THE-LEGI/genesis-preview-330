@@ -160,7 +160,7 @@ def instead(core, text):
 _OWN = re.compile(r"(?i:\b(?:mein\w{0,2}|mir|mich|uns|unse?re?[nmrs]?|my|mine|myself|our|ours)\b)|\b(?:Ich|ich|wir|Wir|I|I'm|we|We|me|us)\b")
 _HERS = re.compile(r'(?i)\b(?:du|dich|dir|dein\w{0,2}|deiner|euch|euer|eure\w?|you|your|yours|yourself|genesis|gen)\b')
 # "How do I …", "what can I do about …": the person means everybody.
-_HOW_TO = re.compile(r"(?i)^\W*(?:(?:brauche|benötige|darf|muss|kann) ich|(?:do i need|can i|may i|must i)\b|wie komme ich|wie (?:kann|könnte|soll|sollte|muss|mache?|repariere?|tausche?|wechsle|wechsele|reinige|öffne|koche|backe|bekomme|kriege|baue|berechne|messe|erkenne|lerne|pflanze|pflege|entferne) ich|was (?:kann|soll|muss|sollte) ich (?:tun|machen|bei|gegen)|was hilft|woran erkenne ich|how (?:do|can|should|could|would) (?:i|we)|what (?:can|should|do) (?:i|we) do|how to)\b")
+_HOW_TO = re.compile(r"(?i)^\W*(?:wie ?viele? .{2,40} (?:brauche|benötige|nehme) ich|how (?:much|many) .{2,40} do i need|(?:brauche|benötige|darf|muss|kann) ich|(?:do i need|can i|may i|must i)\b|wie komme ich|wie (?:kann|könnte|soll|sollte|muss|mache?|repariere?|tausche?|wechsle|wechsele|reinige|öffne|koche|backe|bekomme|kriege|baue|berechne|messe|erkenne|lerne|pflanze|pflege|entferne) ich|was (?:kann|soll|muss|sollte) ich (?:tun|machen|bei|gegen)|was hilft|woran erkenne ich|how (?:do|can|should|could|would) (?:i|we)|what (?:can|should|do) (?:i|we) do|how to)\b")
 _NOW = re.compile(r"(?i)\b(?:heute|gestern|vorgestern|morgen|übermorgen|jetzt|gerade|aktuell\w*|derzeit\w*|momentan\w*|zurzeit|neueste\w*|neuste\w*|neuigkeiten|letzte (?:woche|nacht)|diese[nr]? (?:woche|monat|jahr)|today|tonight|yesterday|tomorrow|now|currently|current|latest|newest|recent\w*|this (?:week|month|year)|at the moment|right now|live(?: |-)?(?:score|ticker|stream)\w*|wetter|weather|nachrichten|news|neues|schlagzeilen|(?:aktien|börsen|wechsel|dollar|euro|bitcoin|gold)[- ]?(?:kurs|preis)\w*|exchange rate|(?:stock|share|bitcoin|gold) price|spielstand)\b")
 _ORDER = re.compile(r"(?i)^\W*(?:schreib\w*|verfass\w*|dichte|mach|mache|erstell\w*|übersetz\w*|rechne|berechne|check|prüf\w*|schau\w*|guck\w*|look|zeichne|male?|spiel\w?|öffne|starte|stell\w?|erinner\w*|such\w*|google|lade|schick\w*|sende|ruf|programmier\w*|bau|baue|entwirf|plane|korrigier\w*|verbesser\w*|lies|merk\w?|lösch\w*|hör|stopp|fass\w*|formulier\w*|"
                     r"write|compose|make|create|translate|calculate|draw|paint|play|open|start|set|remind|search|look up|download|send|call|code|program|build|design|plan|correct|improve|fix|read|remember|delete|stop|summari[sz]e|generate|rewrite|imagine|pretend|let'?s|lass uns|stell dir)\b")
@@ -184,10 +184,12 @@ def wanted(text):
     text = str(text or '').strip()
     if not 3 <= len(text) <= 400 or '\n\n' in text or _SMALL.match(text) or _CODE.search(text):
         return False
+    if re.match(r'(?i)^\W*(?:vielen |herzlichen |besten |many )?(?:dank\w*|thanks?)\b(?!.*\?)', text):
+        return False
     said = find.core_of(text)
     said = re.sub(r'(?<=[a-zäöüß] )([A-ZÄÖÜ][a-zäöüß]+) I\b', r'\1', said)                                 # World War I, Elizabeth I
     said = re.sub(r"(?i)\b(?:unterschied zwischen|difference between|was ist(?: das)?|what is(?: the)?|entsteht|how does) .{0,20}?\b(?:wetter|weather)\b", '', said) if re.search(r'(?i)\b(?:klima|climate|was ist wetter|what is weather|entsteht|come about|form)\b', said) else said
-    asked_her = len(said) < len(' '.join(text.split())) - 3 or bool(_ASKING.search(said))
+    asked_her = len(said) < len(' '.join(text.split())) - 3 or bool(_ASKING.search(said) or _GUIDE.match(said))
     if _NOW.search(said) or _OPINION.search(text) or _HERS.search(said):
         return False
     if _OWN.search(re.sub(r'\bUS\b', '', said)) and not (_HOW_TO.match(said) and not re.search(r'(?i)\b(?:mein\w{0,2}|unse?r\w*|my|our)\b', said)):
@@ -275,6 +277,10 @@ def _rows(one, question, chosen):
     return out
 
 
+# "pancake recipe", "recipe for banana bread", "iPhone 12 Akku tauschen": asked without a question.
+_GUIDE = re.compile(r'(?i)^\W*(?:(?:[\w-]+ ){0,3}(?:rezepte?|recipes?)(?: (?:for|für|mit|with|of|von) .{2,60})?|.{3,60} (?:tauschen|wechseln|austauschen|ersetzen|reparieren|zerlegen|ausbauen|replacement|repair|teardown))\W*$')
+# Questions that want the whole way to do something.
+_WHOLE = re.compile(r"(?i)^\W*(?:wie (?:\w+ )?(?:ich|man|wir)\b|how (?:to|do|can|should|would)\b|was brauche ich|what do i need)|\b(?:rezepte?|recipes?|anleitung|guide|tutorial)\b")
 _STEP = re.compile(r'(?:Schritt|Step) (\d{1,3})$')
 
 
@@ -314,8 +320,84 @@ def _steps(one, hit, room):
         long += len(line) + 1
     state = one.state(german)
     note = ' (%s offline%s)' % (one.family(), ', ' + state if state else '')
-    row = lambda head, text: {'title': (hit.title + ' – ' + head)[:110] + note, 'url': hit.source, 'text': text, 'kind': 'Offline page', 'family': one.family(), 'state': state}
+    row = lambda head, text: {'title': (hit.title + ' – ' + head)[:110] + note, 'url': hit.source, 'text': text, 'kind': 'Offline page', 'family': one.family(), 'state': state, 'whole': True}
     return ([row('Einleitung' if german else 'Introduction', _short(' '.join(before), 450))] if before else []) + [row('Schritte' if german else 'Steps', '\n'.join(out))]
+
+
+def _guide_text(one, hit, limit=15000):          # the chat keeps answers up to 16,000 characters, and the source comes below
+    """The whole repair guide as an answer: she shows what stands in the book, no model leaves out a step or a warning."""
+    german, before, tools, spare, steps, top = one.language() == 'de', [], [], [], [], [p.text for p in hit.parts if not p.chapter and p.kind == 'p']
+    for p in hit.parts:
+        m = _STEP.match(p.chapter.split(' – ')[-1]) if p.chapter else None
+        if m:
+            if not steps or steps[-1][0] != m[1]:
+                steps.append((m[1], []))
+            steps[-1][1].append(p.text)
+        elif steps or not p.chapter:
+            continue
+        elif p.kind == 'l' and (m := re.search(r'(?i)(werkzeuge?|tools?)$|(teile?|parts?)$', p.chapter)):
+            (tools if m[1] else spare).append(p.text)
+        elif p.kind == 'p':
+            before.append(p.text)
+    out = ['**' + hit.title + '**']
+    info = [t + ': ' + top[i + 1] for i, t in enumerate(top[:-1]) if t.rstrip(':') in ('Schwierigkeitsgrad', 'Zeitaufwand', 'Difficulty', 'Time Required')]
+    if info:
+        out.append(' · '.join(info))
+    if before:
+        out.append(_short(' '.join(before), 900))
+    for name, things in ((('Werkzeuge' if german else 'Tools'), tools), (('Ersatzteile' if german else 'Parts'), spare)):
+        if things:
+            out.append('**' + name + ':** ' + _short(', '.join(dict.fromkeys(things)), 700))
+    whole, limit = [n + '. ' + ' '.join(texts) for n, texts in steps], limit - sum(map(len, out)) - 220
+    for most in (0, 260, 200, 170, 140, 120, 100, 80):          # every line of a step stays, only long ones lose their last sentences
+        lines = [n + '. ' + ' '.join(_short(t, most) if most else t for t in texts) for n, texts in steps]
+        if sum(map(len, lines)) + len(lines) <= limit:
+            break
+    long, fit = 0, len(lines)
+    for i, line in enumerate(lines):
+        long += len(line) + 1
+        if long > limit:
+            fit = i
+            break
+    out.append('\n'.join(lines[:fit]))
+    if fit < len(lines):
+        left = len(lines) - fit
+        out.append(('Es folgt noch ein Schritt.' if left == 1 else 'Es folgen noch %d Schritte.' % left) + ' Tippe auf die Quelle, dann siehst du die ganze Anleitung.' if german else
+                   ('One more step follows.' if left == 1 else '%d more steps follow.' % left) + ' Tap the source to see the whole guide.')
+    elif lines != whole:
+        out.append('Lange Schritte sind hier gekürzt. Tippe auf die Quelle, dann siehst du die ganze Anleitung.' if german else 'Long steps are shortened here. Tap the source to see the whole guide.')
+    return '\n\n'.join(out)
+
+
+def _recipe_text(one, hit, limit=6000):
+    """The whole recipe as an answer: the things to take as a list, the steps with numbers."""
+    german, out, chapter, number, long, last = one.language() == 'de', ['**' + hit.title[find.SHELF.match(hit.title).end():] + '**'], '', 0, 0, ''
+    for p in hit.parts:
+        text, kind = p.text, p.kind
+        if kind == 'f' and (': ' not in text or len(text) > 120):
+            continue
+        if kind == 't':                          # "Ingredient: Eggs; Count: 2; Weight: 100 g; Baker's%: 53.3%"
+            cells = [c.partition(': ') for c in text.split('; ')]
+            text = cells[0][2] + ': ' + ', '.join(c[2] for c in cells[1:] if '%' not in c[0] + c[2]) if len(cells) > 1 and all(c[1] for c in cells) else text
+        if long + len(text) > limit:
+            out.append('\nDie Seite geht noch weiter. Tippe auf die Quelle, dann siehst du sie ganz.' if german else '\nThe page goes on. Tap the source to see all of it.')
+            break
+        if p.chapter != chapter:
+            chapter, number = p.chapter, 0
+            out.append('\n**' + chapter + '**')
+        if kind == 'p':
+            if last == 'p' and not out[-1].startswith('\n**'):
+                out[-1] += ' ' + text
+            else:
+                out.append('\n' + text)
+        elif kind == 'l' and re.search(r'(?i)zubereit|anleitung|procedure|directions?|method|preparation|instructions?|steps', chapter or ''):
+            number += 1
+            out.append('%d. %s' % (number, text))
+        else:
+            out.append('- ' + text)
+        last = kind
+        long += len(text) + 4
+    return '\n'.join(out)
 
 
 def _short(text, most):
@@ -334,7 +416,7 @@ def _recipe(one, hits, room):
     """A page of a cook book for the prompt: what to take and what to do, from the top and in its order. Half a recipe is of no use, and a list of recipes is none."""
     hit = next((h for h in hits if h.points >= max(ENOUGH, hits[0].points - 3) and find.SHELF.match(h.title) and any(re.search(r'(?i)\b(?:zutaten|ingredients)\b', p.chapter or '') for p in h.parts)), None)
     if hit is None:
-        return []
+        return None
     part = find.SHELF.match(hit.title)
     german, out, chapter, long = one.language() == 'de', [], None, 0
     for p in hit.parts:
@@ -347,7 +429,7 @@ def _recipe(one, hits, room):
         out.append(line)
         long += len(line) + 1
     state = one.state(german)
-    return [{'title': (hit.title[part.end():] + ' – ' + ('Rezept' if german else 'recipe'))[:110] + ' (%s offline%s)' % (one.family(), ', ' + state if state else ''), 'url': hit.source, 'text': '\n'.join(out), 'kind': 'Offline page', 'family': one.family(), 'state': state}]
+    return [{'title': (hit.title[part.end():] + ' – ' + ('Rezept' if german else 'recipe'))[:110] + ' (%s offline%s)' % (one.family(), ', ' + state if state else ''), 'url': hit.source, 'text': '\n'.join(out), 'kind': 'Offline page', 'family': one.family(), 'state': state, 'whole': True}], hit
 
 
 # Every page of a cook book is a recipe, every page of a travel guide is about travelling.
@@ -364,7 +446,7 @@ def look_up(core, text, language='', room=ROOM, names=()):
         return {'rows': [], 'points': 0.0, 'books': has_books(core), 'known': False}          # an encyclopedia does not say how a word is called elsewhere
     whole = find.Question(text, language)
     books, best, known = _places(shelf(core), whole), None, False
-    for place, one in books[:6]:
+    for place, one in [(place, one) for place, one in books if one.kind != 'wiktionary'][:6]:          # a dictionary explains words: _word asked it already
         # In the manual of Python every page is about Python: the word does not say which one is meant.
         aside = {w.lower() for m in _tongue(one).finditer(whole.text) for w in find.WORD.findall(m[0])} if one.kind == 'devdocs' else _TRAVEL if one.kind == 'wikivoyage' else _COOKING if one.kind == 'wikibooks' else ()
         question = find.Question(text, language, aside) if aside else whole
@@ -385,15 +467,19 @@ def look_up(core, text, language='', room=ROOM, names=()):
             best, question_of = (reader, hits, one), question
         if best and best[1][0].points >= SURE:
             break                                # no other book is needed
-    if best is None or best[1][0].points < (2.9 if best[2].kind == 'devdocs' else ENOUGH):          # in a manual a word like "printf" stands on many pages and says little
+    # In a manual a word like "printf" stands on many pages and says little. A guide in the other language shares only the name of the device with the question.
+    if best is None or best[1][0].points < (2.9 if best[2].kind == 'devdocs' or best[2].kind == 'ifixit' and names and (best[2].language() == 'de') != whole.german else ENOUGH):
         return {'rows': [], 'points': round(best[1][0].points, 2) if best else 0.0, 'books': bool(books), 'known': known}
     reader, hits, one = best
     if one.kind == 'ifixit' and not (hits := [h for h in hits if _this_device(whole.text, h)]):
         return {'rows': [], 'points': 0.0, 'books': True, 'known': True}
-    if one.kind == 'ifixit' and (steps := _steps(one, hits[0], room)):
-        return {'rows': steps, 'points': round(hits[0].points, 2), 'books': True, 'book': one.name}
-    if one.kind == 'wikibooks' and (whole_page := _recipe(one, hits, room)):
-        return {'rows': whole_page, 'points': round(hits[0].points, 2), 'books': True, 'book': one.name}
+    said = find.core_of(whole.text)
+    if _WHOLE.search(said) or not _ASKING.search(said):                          # "How do I …", "Recipe for …": the whole guide, not only the parts that fit best
+        own = (one.language() == 'de') == whole.german                           # in another language the model has to translate it
+        if one.kind == 'ifixit' and (steps := _steps(one, hits[0], room)):
+            return {'rows': steps, 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, **({'answer': _guide_text(one, hits[0])} if own else {})}
+        if one.kind == 'wikibooks' and (found := _recipe(one, hits, room)):
+            return {'rows': found[0], 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, **({'answer': _recipe_text(one, found[1])} if own else {})}
     return {'rows': _rows(one, question_of, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name}
 
 
@@ -490,14 +576,14 @@ def chat_plan(core, data, language):
     asked = data.get('titles')
     names = titles_parse(asked) if isinstance(asked, str) else ()
     found = look_up(core, text, language, names=names)
-    if asked is None and (found.get('known', True) if not found['rows'] else found['points'] < CLEAR and _NAME_ASKED.search(text)):
+    if asked is None and 'answer' not in found and (found.get('known', True) if not found['rows'] else found['points'] < CLEAR and _NAME_ASKED.search(text)):
         return {'wanted': True, 'titles_prompt': titles_prompt(text, 'de' if any(b.language() == 'de' for b in shelf(core)) else 'en')}
     if not found['rows']:
         return {'wanted': True}
     import native_research as research
     rows, german = found['rows'], language == 'de'
     where = rows[0]['family'] + (', ' + ('Stand ' if german else 'as of ') + rows[0]['state'] if rows[0]['state'] else '')
-    if 'answer' in found:                                # a dictionary says it itself: exact, at once, without the model
+    if 'answer' in found:                                # a dictionary, a repair guide and a recipe say it themselves: exact, at once, without the model
         return {'wanted': True, 'answer': found['answer'] + ('\n\nQuellen:\n[1] ' if german else '\n\nSources:\n[1] ') + rows[0]['title'] + '\n' + rows[0]['url'], 'topic': 'book: ' + rows[0]['title'][:150], 'sources_read': 1,
                 'origin': 'GENESIS offline knowledge · ' + where + ' · 1 page · without internet'}
     plan = research.web_prompt(find.core_of(text), rows, language, limit=len(rows), way={'pages': len(rows), 'room': max(ROOM, 900 * len(rows))})

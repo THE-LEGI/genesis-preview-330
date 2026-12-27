@@ -338,6 +338,40 @@ def kinds():
         r = look(q)['rows']
         ok(len(r) == 1 and r[0]['title'].startswith('Eierpfannkuchen – Rezept') and r[0]['text'].index('6 Eier') < r[0]['text'].index('ruhen lassen') < r[0]['text'].index('ausbacken') and '< Kochbuch' not in r[0]['text'], 'a whole recipe: %s → %s' % (q, r))
     ok(names('Rezept für Berliner Pfannkuchen')[0].startswith('Berliner Pfannkuchen'), 'and the one that was asked for')
+    # The chat shows a guide and a recipe whole, straight from the book: no model leaves out a step.
+    plan = lambda q, language='de': books.chat_plan(None, {'text': q}, language)
+    p = plan('Kannst du mir bitte ein Rezept für Pfannkuchen geben?')
+    ok(p['wanted'] and 'synthesis_prompt' not in p and p['answer'].startswith('**Eierpfannkuchen**\n\nEierpfannkuchen heißen oft nur Pfannkuchen. Es ist ein einfaches Rezept.\n\n**Zutaten**\n- 6 Eier\n- 500 g Mehl\n- 500 ml Milch\n- 1 Prise Salz\n\n**Zubereitung**\n'
+                                                                               '1. Alle Zutaten verrühren.\n2. Den Teig 20 Minuten ruhen lassen.\n3. Dünn in einer heißen Pfanne ausbacken.\n\nQuellen:\n[1] Eierpfannkuchen'), 'a recipe with its list and its steps: %r' % p.get('answer'))
+    p = plan('Wie wechsle ich den Akku beim Testfon 12?')
+    ok(p['answer'].startswith('**Testfon 12 Akku tauschen**\n\nMit dieser Anleitung') and '**Werkzeuge:** Spudger, Pinzette' in p['answer'] and '\n3. Erwärme die Unterkante 90 Sekunden lang (bzw. bis sie handwarm ist). Hebe das Display mit einem Saugheber an.\n4. Ziehe' in p['answer']
+       and 'gekürzt' not in p['answer'] and 'seals' not in p['answer'] and p['answer'].endswith('/Testfon+12+Akku+tauschen/1') and p['origin'].endswith('without internet'), 'every step of the guide, and where it stands: ' + p['answer'])
+    import copy
+    big = copy.copy(hit)
+    big.parts = [copy.copy(p) for p in hit.parts]
+    for part in big.parts:
+        if part.chapter and books._STEP.match(part.chapter):
+            part.text += ' Achte dabei auf das Kabel an der linken Seite des Rahmens.' * 5
+    said = books._guide_text(one, big, 1300)
+    ok('Lange Schritte sind hier gekürzt' in said and all('\n%d. ' % n in said for n in (1, 2, 3, 4)) and len(said) < 1300, 'too long for a message: every step stays, and she says that long ones are shorter: ' + said)
+    said, less = books._guide_text(one, big, 700), books._guide_text(one, big, 600)
+    ok('Es folgt noch ein Schritt. Tippe auf die Quelle' in said and '\n3. ' in said and '\n4. ' not in said and len(said) < 700 and re.search(r'Es folgen noch \d Schritte\.', less) and len(less) < 600, 'much too long: she says how many steps are missing: ' + said + less)
+    far = copy.copy(big)
+    far.parts = big.parts + [find.Part(1000 + i, 'Schritt %d' % (5 + i // 3), 'l', 'Löse die Schraube Nummer %d. ' % i + 'Lege sie an einen sicheren Ort und merke dir ihren Platz. ' * 4, 0.0) for i in range(600)]
+    ok(14000 < len(books._guide_text(one, far)) <= 15000, 'never longer than the chat can keep: %d' % len(books._guide_text(one, far)))
+    ok('gekürzt' not in books._guide_text(one, big) and books._guide_text(one, big).count('Achte dabei') >= 20, 'with enough room nothing is shortened')
+    p = books.chat_plan(None, {'text': 'How do I replace the battery of the Testfon 12?', 'titles': 'Testfon 12 Akku tauschen'}, 'en')
+    ok('synthesis_prompt' in p and 'Schritt 4: Ziehe die Klebestreifen' in p['synthesis_prompt'] and 'every step and every warning' in p['synthesis_prompt'], 'in another language the model translates the whole guide: %s' % p)
+    p = plan('Wie viele Eier brauche ich für Pfannkuchen?')
+    ok('synthesis_prompt' in p and '6 Eier' in p['synthesis_prompt'], 'a question about one thing gets an answer, not the whole recipe: %s' % p)
+    rows = [{'title': 'T', 'url': 'https://x.example/a', 'text': 'Pfannkuchen ' + 'wort ' * 500, **more} for more in ({}, {'whole': True})]
+    import native_research as research
+    short, whole = (len(research.web_prompt('Pfannkuchen?', [r], 'de', way={'pages': 1, 'room': 3200})['prompt']) for r in rows)
+    ok(whole > short + 1000, 'only a guide out of a book goes in whole: %d %d' % (short, whole))
+    for q in ('Gib mir ein Rezept für Pfannkuchen', 'Hast du ein Rezept für Pizzateig?', 'Can you give me a recipe for banana bread?', 'recipe for banana bread', 'pancake recipe', 'Testfon 12 Akku tauschen', 'Zeig mir, wie man Pfannkuchen macht', 'Wie viel Mehl brauche ich für Pfannkuchen?'):
+        ok(books.wanted(q), 'a question for a book: ' + q)
+    for q in ('Danke für das Rezept', 'Vielen Dank für die Hilfe mit dem Akku', 'Mein Rezept für Pfannkuchen ist super.', 'Ich möchte mein Passwort wechseln', 'Lass uns das Thema wechseln', 'Schreib mir ein Rezept für Pfannkuchen'):
+        ok(not books.wanted(q), 'no question for a book: ' + q)
     # medicine, and what a book about something else only mentions
     ok('zehn Minuten mit handwarmem Wasser' in text('Was hilft bei einer Verbrennung?') and 'T30' not in text('Was hilft bei einer Verbrennung?'), 'first aid without the numbers of the health service')
     ok(all(not look(q)['rows'] for q in ('Wann fiel die Berliner Mauer?', 'Wann wurde Einstein geboren?', 'Brauche ich ein Visum für Peru?', 'Wer schrieb Faust?', 'Wie heißt die Hauptstadt von Australien?')), 'a page that only mentions it is no answer')
@@ -497,14 +531,26 @@ def words():
             ('Was ist das englische Wort für Baum?', 'Baum', 'tongue', 'en', True), ('Apfel auf Spanisch', 'Apfel', 'tongue', 'es', False), ('How do you say tree in German?', 'tree', 'tongue', 'de', True), ("What's the French word for bread?", 'bread', 'tongue', 'fr', True),
             ('Was bedeutet obsolet?', 'obsolet', 'meaning', '', False), ('Was bedeutet das Wort redundant?', 'redundant', 'meaning', '', False), ('What does ubiquitous mean?', 'ubiquitous', 'meaning', '', False), ('Plural von Globus', 'Globus', 'forms', '', True),
             ('der, die oder das Butter?', 'Butter', 'forms', '', True), ('What is the past tense of swim?', 'swim', 'forms', '', True), ('Synonyme für schnell', 'schnell', 'like', '', True), ('another word for quick', 'quick', 'like', '', True), ('Was ist das Gegenteil von mutig?', 'mutig', 'opposite', '', True),
-            ('Woher kommt das Wort Kaffee?', 'Kaffee', 'origin', '', True), ('etymology of salary', 'salary', 'origin', '', True), ('definition of house', 'house', 'meaning', '', False), ('Bedeutung des Wortes Muße', 'Muße', 'meaning', '', False), ('plural of mouse', 'mouse', 'forms', '', True)):
+            ('Wie steigert man gut?', 'gut', 'forms', '', False), ('Wie konjugiert man schwimmen?', 'schwimmen', 'forms', '', False), ('Partizip II von gehen', 'gehen', 'forms', '', True), ('Konjugation von sein', 'sein', 'forms', '', True),
+            ('Was bedeutet die Abkürzung usw.?', 'usw', 'meaning', '', False), ('Silbentrennung von Schifffahrt', 'Schifffahrt', 'forms', '', False), ('Wie trennt man das Wort Zucker?', 'Zucker', 'forms', '', True), ('Wie schreibt man das Wort Rhythmus?', 'Rhythmus', 'forms', '', True),
+            ('How do you spell the word rhythm?', 'rhythm', 'forms', '', True), ('Was ist das Präteritum von laufen?', 'laufen', 'forms', '', True), ('Woher kommt das Wort Kaffee?', 'Kaffee', 'origin', '', True), ('etymology of salary', 'salary', 'origin', '', True), ('definition of house', 'house', 'meaning', '', False), ('Bedeutung des Wortes Muße', 'Muße', 'meaning', '', False), ('plural of mouse', 'mouse', 'forms', '', True)):
         a = bookwords.asked(text)
         ok(a and (a.word, a.what, a.tongue, a.sure) == (word, what, tongue, sure), text + ' ' + str(a and (a.word, a.what, a.tongue, a.sure)))
-    for text in ('Was heißt das?', 'What does it mean?', 'Wie hoch ist der Eiffelturm?', 'Was ist Photosynthese?', 'Wie heißt du?', 'Übersetze mir diesen langen Satz, den ich gleich schreibe, bitte ins Englische', 'Was bedeutet das alles für mich und meine Familie in Zukunft?', 'Woher kommst du?'):
+    for text in ('Wie trennt man Müll?', 'Wie trennt man sich richtig?', 'Wie steigert man die Ausdauer?', 'Wie steigert man Umsatz und Gewinn?', 'Wie wird Müll getrennt?', 'Wie schreibt man eine Bewerbung?', 'Wie beugt man Rückenschmerzen vor?', 'How do I decline an invitation?', 'Wie sagt man das auf Englisch?', 'Antworte mir auf Englisch', 'Please answer in German', 'Sag das nochmal auf Deutsch',
+                 'Was heißt das?', 'What does it mean?', 'Wie hoch ist der Eiffelturm?', 'Was ist Photosynthese?', 'Wie heißt du?', 'Übersetze mir diesen langen Satz, den ich gleich schreibe, bitte ins Englische', 'Was bedeutet das alles für mich und meine Familie in Zukunft?', 'Woher kommst du?'):
         ok(bookwords.asked(text) is None, 'no question about a word: ' + text)
+    ok(bookwords.asked('Woher kommt das Wort Kaffee?').german and bookwords.asked('Was ist das Präteritum von laufen?').only.search('Verb') and not bookwords.asked('Was ist das Präteritum von laufen?').only.search('Substantiv, n')
+       and bookwords.asked('Was ist die Steigerung von hoch?').only.search('Adverb') and not bookwords.asked('Was ist die Steigerung von hoch?').only.search('Verb') and bookwords.asked('der, die oder das Laptop?').only.search('Substantiv'), 'the kind of word that can have these forms')
     folder = FOLDER / 'words'
     folder.mkdir()
-    write(folder / 'wiktionary_de_all.zim', [('C', 'Apfel', 'Apfel', APFEL, None)], notes={'Title': 'Wiktionary', 'Language': 'deu', 'Date': '2026-05-10', 'Name': 'wiktionary_de_all'})
+    # A verb: its table stands under the name of the kind of word, like in the real book.
+    run = '<html><body><h1>laufen</h1><section><h2>laufen (<a>Deutsch</a>)</h2><section><h3>Verb</h3><table class="wikitable inflection-table"><tbody><tr><th></th><th>Person</th><th colspan="3">Wortform</th></tr>' + ''.join(
+        '<tr>' + ''.join('<%s>%s</%s>' % (c[0], c[1:], c[0]) for c in line) + '</tr>' for line in (('hPräsens', 'dich', 'dlaufe'), ('ddu', 'dläufst'), ('der, sie, es', 'dläuft'), ('hPräteritum', 'dich', 'dlief'), ('hImperativ', 'dSingular', 'dlauf!'), ('dPlural', 'dlauft!'), ('hPerfekt', 'hPartizip II', 'hHilfsverb'),
+                                                                                                                   ('dgelaufen', 'dsein, haben'), ('hAlle weiteren Formen: Flexion:laufen',))).replace('<h>', '<th>').replace('</h>', '</th>').replace('<d>', '<td>').replace('</d>', '</td>') + (
+        '</tbody></table><p>Dieser Eintrag oder Abschnitt bedarf einer Überarbeitung. Hilf bitte mit, ihn zu verbessern.</p><p>Worttrennung:</p><dl><dd>lau·fen, Präteritum: lief, Partizip II: ge·lau·fen</dd></dl><p>Bedeutungen:</p><dl><dd>[1] sich schnell zu Fuß bewegen (wie ein Läufer[1])</dd></dl></section></section></body></html>')
+    noun = '<html><body><h1>Laufen</h1><section><h2>Laufen (<a>Deutsch</a>)</h2><section><h3>Substantiv, n</h3><p>Worttrennung:</p><dl><dd>Lau·fen, kein Plural</dd></dl><p>Bedeutungen:</p><dl><dd>[1] der Vorgang</dd></dl></section></section></body></html>'
+    short = '<html><body><h1>usw.</h1><section><h2>usw. (<a>Deutsch</a>)</h2><section><h3>Abkürzung</h3><p>Bedeutungen:</p><dl><dd>[1] und so weiter</dd></dl></section></section></body></html>'
+    write(folder / 'wiktionary_de_all.zim', [('C', 'Apfel', 'Apfel', APFEL, None), ('C', 'Laufen', 'Laufen', noun, None), ('C', 'laufen', 'laufen', run, None), ('C', 'usw.', 'usw.', short, None)], notes={'Title': 'Wiktionary', 'Language': 'deu', 'Date': '2026-05-10', 'Name': 'wiktionary_de_all'})
     write(folder / 'wiktionary_en_all.zim', [('C', 'house', 'house', HOUSE, None)], notes={'Title': 'Wiktionary', 'Language': 'eng', 'Date': '2026-05-10', 'Name': 'wiktionary_en_all'})
 
     class Core(dict):
@@ -517,7 +563,14 @@ def words():
     ok(a['answer'].endswith('Quellen:\n[1] Apfel (Wiktionary offline, Mai 2026)\nhttps://de.wiktionary.org/wiki/Apfel') and a['origin'].startswith('GENESIS offline knowledge · Wiktionary, Stand Mai 2026'), 'source and state of the book')
     ok('Singular: der Apfel, Plural: die Äpfel' in say('der, die oder das Apfel?')['answer'], 'article and plural')
     ok('1. Botanik: essbare Frucht des Apfelbaums\n2. kurz für: Apfelbaum' in say('Was bedeutet Apfel?')['answer'], 'the meanings')
-    ok('althochdeutsch apful' in say('Woher kommt das Wort Apfel?')['answer'] and 'fällt nicht weit' not in say('Woher kommt das Wort Apfel?')['answer'], 'where the word comes from')
+    a = say('Was ist das Präteritum von laufen?')['answer']
+    ok(a.startswith('**laufen** · Formen\n*Verb*\n• Präsens: ich laufe, du läufst, er/sie/es läuft\n• Präteritum: ich lief\n• Imperativ: lauf! (Singular), lauft! (Plural)\n• Partizip II: gelaufen (mit sein oder haben)\n• lau·fen, '), 'the verb and not the noun, its table in short lines: ' + a)
+    a = say('Was bedeutet laufen?')['answer']
+    ok('sich schnell zu Fuß bewegen (wie ein Läufer)' in a and 'Person' not in a and 'Überarbeitung' not in a, 'the table and the notes of the writers are no meaning: ' + a)
+    ok('1. und so weiter' in say('Was bedeutet die Abkürzung usw.?')['answer'] or 'und so weiter' in say('Was bedeutet die Abkürzung usw.?')['answer'], 'an abbreviation with its dot')
+    ok(say('Wie trennt man das Wort Apfel?')['answer'].startswith('**Apfel** · Formen\n*Substantiv, m*\nAp·fel, Plural: Äp·fel'), 'only the syllables')
+    ok(books.look_up(core, 'Wie schreibt man eine Bewerbung über einen Apfel?')['rows'] == [], 'a dictionary does not answer other questions')
+    ok('althochdeutsch apful' in say('Woher kommt das Wort Apfel?')['answer'] and '· Herkunft' in say('Woher kommt das Wort Apfel?')['answer'] and 'fällt nicht weit' not in say('Woher kommt das Wort Apfel?')['answer'], 'where the word comes from')
     a = say('What is the German word for house?', 'en')['answer']
     ok('**Haus n** – human abode' in a and 'Huus' not in a and '*Noun*' in a, 'from the English dictionary, without dialects')
     ok('房子' in say('house in Chinese', 'en')['answer'] and '屋' not in say('house in Chinese', 'en')['answer'] and 'kuća' in say('Was heißt house auf Kroatisch?')['answer'], 'languages that stand below another name')

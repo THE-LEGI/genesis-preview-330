@@ -147,13 +147,21 @@ _TOLD = re.compile(r'(?i)^\W*(?:was (?:(?:steht|findest du|findet man) (?:in|bei
 _SHELF = re.compile(r'(?i),?\s*(?<!\w)(?:(?:laut|according to) ' + _BOOK + r'|(?:in|aus|from) (?:deine[nm]|meinen|unseren|your|my|our) (?:offline[- ]?)?(?:büchern|buch|lexikon|lexika|books|encyclop\w+))(?!\w),?')
 
 
+# "Gib mir bitte ein Rezept für …", "Hast du eine Anleitung zum …?", "Can you give me a recipe for …"
+_GIVE = re.compile(r"(?i)^\W*(?:(?:kannst|könntest|würdest) du |(?:can|could|would) you )?(?:(?:mir|uns|bitte|please) )*(?:gib|gibst|zeig\w*|nenn\w*|such\w*|find\w*|ich (?:brauche|suche|möchte|hätte gern\w*)|hast du|kennst du|gibt es|give|show|find|do you (?:have|know)|i (?:need|want)|i(?:'m| am) looking for|is there|(?=(?:ein\w*|a|the|some)\b))"
+                   r"(?: (?:mir|uns|me|us|bitte|please|auch|vielleicht|gerade|mal|zufällig))*(?: ?\b(?:ein|eine|einen|a|an|the|das|die|some|any|gute[sn]?|good|einfache[sn]?|easy|simple|leckeres|schnelles|quick))* ?\b(?=(?:koch|back)?(?:rezepte?|recipes?|anleitung|reparaturanleitung|guide)\b)")
+
+
 def core_of(text):
     """The question itself: without "Can you tell me …" or "Look in your books …" in front."""
     text = ' '.join(str(text or '').split())
     said = _TOLD.sub('', text, count=1)
     if _SHELF.search(said):
         said = re.sub(r' (?=[?!.,])', '', ' '.join(_SHELF.sub(' ', said).split()))
-    return _FRONT.sub('', said, count=1).strip(' ,:') or text
+    if m := _GIVE.match(said):
+        said = re.sub(r'(?i) (?:geben|zeigen|nennen|heraus|raussuchen|heraussuchen|suchen|sagen)(?=\W*$)', '', said[m.end():])
+    said = re.sub(r'(?i)^(?:mir|uns|me|us)\b[, ]+(?=(?:wie|was|wer|wo|wann|warum|how|what|who|where|when|why)\b)', '', _FRONT.sub('', said, count=1).strip(' ,:'))
+    return said or text
 
 
 _stem_cache = {}

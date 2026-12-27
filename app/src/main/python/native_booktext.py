@@ -266,8 +266,7 @@ def read(source, title='', dictionary=False):
                 if close:
                     kind = 'p' if not nest else kind
     flush()
-    while out and out[0][0] == 'p' and re.match(r'<\s?\S[^<>]{0,80}$|(?:[^|.!?]{2,40} \| ){3,}', out[0][1]):
-        out.pop(0)                               # "< Kochbuch", "Cookbook | Recipes | Ingredients | …": the ways to other pages
+    out[:] = [b for n, b in enumerate(out) if n > 12 or b[0] != 'p' or not re.match(r'<\s?\S[^<>]{0,80}$|(?:[^|.!?]{2,40} \| ){3,}', b[1])]          # "< Kochbuch", "Cookbook | Recipes | …": the ways to other pages
     if out and out[0][0] == 'p' and _WAY.match(out[0][1]):
         out[0] = ('f', 'Lage' if out[0][1].startswith('Welt > ') else 'Location', re.sub(r'^(?:Welt|World) > ', '', out[0][1]))
     return Page(title or (head[0] if head else ''), _tidy(out))
