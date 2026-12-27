@@ -505,6 +505,16 @@ ok(go('paper_ask', [SUM], question='Worum geht es in dem Brief?')[0]['text'] == 
 NOTES = '- Die Nachzahlung beträgt 215,40 €.\n- Die Heizung kostet Sie 612,30 €.\n- Der Mond ist aus Käse.\n- Belege können Sie montags von 14 bis 16 Uhr ansehen.\n- Die Nachzahlung beträgt 215,40 €.'
 r, s = go('paper_summary', lambda p, k: NOTES if 'Notizen' not in p else 'Es geht um die Nebenkosten 2026. Die Nachzahlung beträgt 215,40 €.', long=True)
 ok([p['page'] for p in r['points']] == [0, 1, 2] and all('Käse' not in p['text'] for p in r['points']), 'the long summary: points in the order of the pages, each once, nothing made up: %s' % [p['text'] for p in r['points']])
+call('paper_load', id='long', title='Häuser', unit='page', names=[], first=True, more=False, pages=[{'n': k, 'parts': p} for k, p in enumerate(book)])
+def houses(p, k):
+    """Notes and sentences in words of her own about the houses she has just read."""
+    seen = re.findall(r'Haus Nummer (\d+)\. Es hat (\d+) Zimmer', p) or re.findall(r'Haus (\d+) hat (\d+) Zimmer', p)
+    return '\n'.join('- Haus %s hat %s Zimmer.' % x for x in seen[:4]) if 'Notizen' not in p else 'Es geht um Häuser. ' + ' '.join('Haus %s hat %s Zimmer.' % x for x in seen[:2])
+r, s = go('paper_summary', houses, ident='long')
+ok(len(s) > 2 and re.search(r'Haus \d+ hat \d+ Zimmer', r['text']) and r['points'] and all(any(q['text'].rstrip('…') in x['t'] for x in book[q['page']]) for q in r['points']), 'what stands below a short summary as a quotation is what the document says, word for word: %s' % [q['text'] for q in r['points']][:2])
+r, s = go('paper_summary', houses, ident='long', long=True)
+ok(len(r['points']) > 6 and all(re.match(r'Haus \d+ hat \d+ Zimmer\.$', q['text']) for q in r['points']), 'the long one has her notes: %s' % [q['text'] for q in r['points']][:3])
+call('paper_load', id='a', title='Abrechnung', unit='page', names=[], copy=True, first=True, more=False, pages=kept)
 ok('error' in go('paper_summary', lambda p, k: 'Der Mond ist aus Käse.')[0], 'when nothing holds, she says that it did not work')
 
 deed = lambda *texts: papers.Paper('v', '', 'page', [], [[{'k': 'h', 't': 'Mietvertrag über Wohnraum', 'd': 1}, {'k': 'p', 't': 'Zwischen Petra Sommerfeld, Eichenweg 3, 24105 Kiel, und Jonas Feldmann, Gartenstraße 27, 23552 Lübeck, wird der folgende Vertrag geschlossen.'}, {'k': 'h', 't': '§ 1 Dauer und Miete', 'd': 2}]
@@ -547,6 +557,7 @@ trip = papers.Paper('e', '', 'page', [], [[{'k': 'h', 't': 'Klassenfahrt der 7b'
     {'k': 'p', 't': 'Geben Sie den unteren Abschnitt bitte bis Freitag, den 29. Januar 2027, ausgefüllt in der Schule ab.'}]])
 said = [('Die Fahrt kostet 268 € pro Kind.', [2]), ('Die Anzahlung von 80 € ist bis zum 12. Februar 2027 fällig.', [3])]
 ok(papers._due(trip, said, 2) == [('Geben Sie den unteren Abschnitt bitte bis Freitag, den 29. Januar 2027, ausgefüllt in der Schule ab.', 4)] and [i for _, i in papers._due(trip, [], 2)] == [3, 4] and [i for _, i in papers._due(trip, [('Am 12. Februar 2027 ist Elternabend.', [0])], 1)] == [3] and [i for _, i in papers._due(trip, [('Die Frist endet am 12. Februar 2027.', [3])], 1)] == [3], 'a day the owner has to keep is never left out, and one that belongs to something else does not count: %s' % papers._due(trip, said, 2))
+ok([p['text'] for p in papers._points(papers.Paper('b', '', 'page', [], [[{'k': 'i', 'm': '•', 't': 'Müll: Die Tonnen stehen im Hof.', 'd': 0}, {'k': 'i', 'm': '•', 't': 'Ruhezeiten: täglich von 22 bis 6 Uhr.', 'd': 0}]]), '- • Müll: Die Tonnen stehen im Hof.\n2. • Ruhezeiten: täglich von 22 bis 6 Uhr.', [0, 1], 8)] == ['Müll: Die Tonnen stehen im Hof.', 'Ruhezeiten: täglich von 22 bis 6 Uhr.'], 'no point before a point')
 ok([s for s, _ in papers._borne_out(trip, 'Die Fahrt kostet 268 € pro Kind; Anzahlung von 80 € bis zum 12. Februar 2027; Rückkehr am 3. März 2027.', list(range(5)))] == ['Die Fahrt kostet 268 € pro Kind.', 'Bitte überweisen Sie die Anzahlung von 80 € bis zum 12. Februar 2027.'], 'things joined with semicolons are checked one by one')
 said = lambda s: proof.as_written(s, proof.places_for(s))
 ok(said('Geben Sie das Gerät bei einer Sammelstelle ab oder nehmen Sie es kostenlos vom Händler mitnehmen.') == 'Geben Sie das Gerät bei einer Sammelstelle ab oder lassen Sie es kostenlos vom Händler mitnehmen.', 'a slip of a small model is not shown when the document says it itself: %s' % said('Geben Sie das Gerät bei einer Sammelstelle ab oder nehmen Sie es kostenlos vom Händler mitnehmen.'))

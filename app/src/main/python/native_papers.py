@@ -1184,7 +1184,7 @@ def _question_task(paper, picked, question, foreign):
 
 def _said(draft):
     """What she wrote, without marks and page numbers of her own."""
-    text = ears._clean(draft)
+    text = re.sub(r'(?m)^[ \t]*(?:(?:\d{1,2}[.)][ \t]+)?[•·▪◦‣*–-][ \t]+)+', '', ears._clean(draft))      # "- • Müll: …": the point of the document behind one of her own
     text = re.sub(r'\s*[\[(]\s*(?:Seite|S\.|page|p\.)\s*\d+(?:\s*[,–-]\s*\d+)*\s*[\])]', '', text)
     return re.sub(r'(?m)^\s*(?:[-–•*]|\|)\s*', '', text).replace(' | ', ', ').strip()
 
@@ -1781,7 +1781,8 @@ def _summary(paper, long, steps):
     near = sorted({k for i in [i for p in rows for i in p['all']] + [i for _, i in opening] for k in range(i - 1, i + 2) if 0 <= k < len(paper.pieces)})
     out = _borne_out(paper, (yield _step(task, 260)), near)[:5]      # a small model may go on and on; the notes stand below with their pages
     out = _titled(paper, out) + [(text, [i]) for text, i in (_due(paper, out, 2) if len(paper.pages) <= 12 else ())]
-    return {'text': _with_pages(paper, out), 'points': _with_places(paper, rows), 'found': True}
+    # what stands below a short summary is shown as a quotation, so it has to be the words of the document; the notes are for the long one
+    return {'text': _with_pages(paper, out), 'points': _with_places(paper, rows) if long else _shown(paper, [i for _, places in out for i in places], 6), 'found': True}
 
 
 # What the memory does not take (MEMORY_PRIVATE in the core), and more words that letters use for the same: such lines are not even offered.
