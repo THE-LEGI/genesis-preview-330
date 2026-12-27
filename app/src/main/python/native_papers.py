@@ -35,6 +35,7 @@ _file = None           # the file whose pages are being read
 _paper = None          # the document she is asked about
 _loading = None        # its pages while the app hands them over
 _beside = None         # the other document while two of them are compared
+_differs = None        # how far the comparison is, because long documents take a while
 
 
 def _de():
@@ -688,7 +689,7 @@ _LET = re.compile(r'(?i)\b(?:erlaubt|erlaubnis|gestattet|zustimmung|verboten|unt
 
 
 _NEED_NOT = re.compile(r'(?i)\b(?:muss|müssen|musst|brauch\w*)\b[^.;:]{0,60}?\b(?:nicht|kein\w*)\b(?!\s+(?:nur|mehr\s+als))|\b(?:need\s+not|needn.t|(?:do|does)(?:\s+not|n.t)\s+(?:have|need)\s+to)\b')
-_MUST_NOT = re.compile(r'(?i)\b(?:darf|dürfen|darfst|sollte\w*)\b[^.;:]{0,80}?\b(?:nicht|kein\w*|nie|niemals)\b|\b(?:must|may|should|shall)\s+(?:not|never)\b|\bmustn.t\b|\bnicht\s+(?:erlaubt|gestattet|zulässig)\b|\bverboten\b|\bforbidden\b|\bprohibited\b|\bdo\s+not\b(?!\s+(?:have|need)\s+to)')
+_MUST_NOT = re.compile(r'(?i)\b(?:darf|dürfen|darfst|sollte\w*)\b[^.;:]{0,80}?\b(?:nicht|kein\w*|nie|niemals)\b|\b(?:nicht|kein\w*|nie|niemals)\b[^.;:,]{0,80}?\b(?:darf|dürfen|darfst)\b|\b(?:must|may|should|shall)\s+(?:not|never)\b|\bmustn.t\b|\bnicht\s+(?:erlaubt|gestattet|zulässig)\b|\bverboten\b|\bforbidden\b|\bprohibited\b|\bdo\s+not\b(?!\s+(?:have|need)\s+to)')
 
 
 # The two sides of a contract. "The landlord cleans the stairs" is not borne out by a place that says it of the tenants.
@@ -725,6 +726,10 @@ def _beside(sentence, a, b):
 
 _NAME = r'(?:(?:Dr|Prof|Mr|Mrs|Ms)\.?\s+)*[A-ZÄÖÜ][\w.&-]*(?:\s+(?:&\s+)?[A-ZÄÖÜ][\w.&-]*){0,5}'
 _PARTIES = re.compile(r'\s(?:zwischen|between)\s+(?:de[rmn]\s+|the\s+)?(' + _NAME + r')\s+(?:und|and)\s+(?:de[rmn]\s+|the\s+)?(' + _NAME + r')(?=[\s,.])')
+
+
+_MONEY = frozenset('€ $ £'.split())
+_PLAIN_COLUMN = re.compile(r'(?i)\W*(?:(?:in|betrag|beträge|preis|kosten|euro|eur|wert|summe|menge|anzahl|ergebnis|amount|price|costs?|value|result|sum|total|quantity)\W*)*')      # such a name says nothing new
 
 
 class Proof:
@@ -877,6 +882,27 @@ class Proof:
         named = {c for c in same if share[c] and share[c] == max(share.values())}
         return bool(holds and named and not holds & named)
 
+    def with_column(self, sentence, places):
+        """A sum from a table gets the name of its column when the sentence does not say it: "The property tax is 264.79 € (your share)". Other numbers only when there are several columns of their kind."""
+        tongue = self.paper.tongue
+        said = tongue.words(sentence) + list(self.asked)
+        for piece in (self.paper.pieces[i] for i in places):
+            names, cells = piece.over.split(' | '), piece.text.split(' | ')
+            if piece.kind != 'r' or len(names) != len(cells) or len(names) < 3:      # with two columns there is nothing to mix up
+                continue
+            for a, b, o, u in reversed(amounts.marks(sentence)):
+                same = [c for c, cell in enumerate(cells) if amounts.kind(o, u) in amounts.kinds(cell)]
+                at = [c for c in same if amounts.Known(cells[c]).has(o, u)]
+                name = names[at[0]].strip(' :') if len(at) == 1 else ''
+                if not re.search(r'\d', sentence[a:b]) or not (u in _MONEY or u and len(same) > 1) or not 2 <= len(name) <= 40 or _PLAIN_COLUMN.fullmatch(name) or name.casefold() in sentence.casefold():
+                    continue
+                if any(tongue.like(w, n) >= 0.8 or tongue.like(n, w) >= 0.8 for w in said for n in tongue.words(name)) or re.match(r'(?i)(?:ihr|dein|your)', name) and _TO_ME.search(sentence):
+                    continue                             # "it costs you" and "your share" are the same
+                b += re.match(r'\s?(?:[€$£%]|(?i:eur|euros?)\b|' + re.escape(u) + r'(?!\w))|', sentence[b:], re.I).end()
+                if sentence[b:b + 2] != ' (':
+                    sentence = sentence[:b] + ' (%s)' % name + sentence[b:]
+        return sentence
+
     def numbers_at(self, sentence, i):
         """Do all numbers of this sentence stand at this place or right beside it?"""
         place = next((p for p in self.places if p.i == i), None)
@@ -907,7 +933,8 @@ class Proof:
             return not no                                # "Not insured:" stands above it, and the sentence says "is insured"
         if most[True] >= 0.6 * most[False]:
             return False
-        return no or not (said[False] - words and words & said[True] - said[False])
+        more = sum(paper.worth(w) for w in said[False] - words)      # "caused by" is not enough to make "does not cover damage caused by lightning" speak of something else
+        return no or not (more > 0.5 * most[False] and words & said[True] - said[False])
 
 
 def asked_words(paper, question):
@@ -1086,7 +1113,7 @@ def answer(paper, draft, picked, question, foreign=False):
             continue
         if yes:
             s, yes = yes + ', ' + (s[0].lower() + s[1:] if re.match(r'(?:Du|Sie|Das|Die|Der|Für|Es|Eine?n?|You|The|It|This|A)\b', s) else s), ''
-        out.append((s, places))
+        out.append((s if foreign else proof.with_column(s, places), places))
     if out and fits(question, ' '.join(s for s, _ in out)) and (foreign or not proof.beside_the_point(out)):
         at = [i for _, places in out for i in places]
         return {'text': _with_pages(paper, out), 'points': _shown(paper, at), 'found': True, 'at': at}
@@ -1101,7 +1128,8 @@ def _with_pages(paper, rows):
         after = sorted({paper.pieces[i].page for i in rows[n + 1][1]}) if n + 1 < len(rows) else None
         end = s[-1] if s[-1] in '.!?…' else '.'
         body = s.rstrip('.!?…').rstrip() if s[-1] in '.!?…' else s
-        out.append(body + (' (' + ', '.join(paper.mark(p) for p in pages) + ')' if pages != after and len(paper.pages) > 1 else '') + end)
+        marks = ', '.join(paper.mark(p) for p in pages) if pages != after and len(paper.pages) > 1 else ''
+        out.append((body if not marks else body[:-1] + ', ' + marks + ')' if re.search(r' \([^()\d]{2,40}\)$', body) else body + ' (' + marks + ')') + end)      # "… 264.79 € (your share, p. 1)."
     return ' '.join(out)
 
 
@@ -1499,18 +1527,29 @@ _KINDS = re.compile(r'(?i)^(?:termine|fristen|beträge|zusagen|namen|kosten|date
 
 
 def _halves(text):
-    """A sentence that says two things, as two: when one of them is wrong the other one stays."""
+    """A sentence that says two things, as two: when one of them is wrong the other one stays. "The main points are: …, …, …" says one after the other."""
+    lead = re.match(r'[^:]{4,60}:\s+', text)
+    if lead:
+        parts = [p for p in re.split(r',\s+(?:(?:und|and)\s+)?', text[lead.end():].rstrip(' .')) if p]
+        if len(parts) > 1 and all(len(p.split()) >= 3 for p in parts):
+            return [p[0].upper() + p[1:] for p in parts]
     parts = re.split(r';\s+|,\s+(?:und|aber|and|but)\s+', text)
     return [p[0].upper() + p[1:] for p in parts] if len(parts) > 1 and all(len(p.split()) >= 4 for p in parts) else []
 
 
-def _points(paper, draft, picked, most):
-    """The notes of a part, each with the place that says it."""
+_TASK = re.compile(r'(?i)(?:erklär|beschreib|begründ|nenn|berechn|vergleich|zeichn|erläuter|diskutier|schreib)e?n?\b|(?:explain|describe|discuss|calculate|compare|draw|give\s+reasons|name)\b')
+
+
+def _points(paper, draft, picked, most, facts=False):
+    """The notes of a part, each with the place that says it. facts: they shall be remembered."""
     proof, out, seen, foreign = Proof(paper, picked, heads=True), [], [], _foreign(paper)
     rows = [re.sub(r'^(?:\d{1,2}[.)]\s+)', '', row).strip(' "„“”\t-–—') for row in _said(draft).split('\n')]
     while rows:
         text = rows.pop(0)
         if len(text) < 8 or len(text) > 400 or text.endswith(':') or ears._NOTHING.match(text):
+            continue
+        text = re.sub(r'(?i)^(?:s\.|p\.|seite|page)\s*\d+\s*[:–-]\s*', '', text)      # "p. 1: …": code names the page
+        if facts and _TASK.match(text):                  # "Explain why leaves are green": a task of a school book is no fact
             continue
         label, name = _LABEL_ONLY.match(text), re.match(r'[^\W\d_][\w-]+(?=:\s)', text)
         if label and (not label['value'] or len(paper.tongue.words(amounts.without(label[2]))) < 2):      # "Betrag: 65,01 €": nobody knows later what for
@@ -1525,6 +1564,7 @@ def _points(paper, draft, picked, most):
         if any(len(key & o) >= 0.6 * min(len(key), len(o)) and (key == o or places[0] in at) for o, at in seen):
             continue                                     # said already with other words
         seen.append((key, places))
+        text = text if foreign else proof.with_column(text, places)
         out.append({'text': text[0].upper() + text[1:] + ('' if text[-1] in '.!?…' else '.'), 'at': places[0], 'all': places})
         if len(out) >= most:
             break
@@ -1545,7 +1585,7 @@ def _borne_out(paper, draft, picked):
             continue
         places = proof.places_for(s, foreign) if not (_THIS_IS.match(s) and absent(paper, s)) else []      # what kind of document it is has to stand in it
         if places and (foreign or not proof.turned(s, places[0])):
-            out.append((s, places))
+            out.append((s if foreign else proof.with_column(s, places), places))
         else:
             said[:0] = [p if p[-1] in '.!?…' else p + '.' for p in _halves(s)]
     return out
@@ -1612,7 +1652,7 @@ def _remember(paper, steps):
     most = 6 if len(parts) == 1 else 3
     for n, p in enumerate(parts):
         steps['left'] = len(parts) - n + (len(parts) * most > 8)
-        rows += _points(paper, (yield _step(_notes_task(paper, p, most, True), 60 * most)), p, most + 2)
+        rows += _points(paper, (yield _step(_notes_task(paper, p, most, True), 60 * most)), p, most + 2, True)
     letter = _letter_day(paper)
     due = [d for d in deeds(paper) if d['kind'] == 'must' and d['day'] and len(d['near']) <= 300 and not any(d['i'] in p['all'] and any(_iso(day, letter) == d['day'] for _, _, day in amounts.dates(p['text'])) for p in rows)][:3]
     due = [{'text': _bare(_no_account(d['near'])), 'at': d['i'], 'all': [d['i']]} for d in due]      # a deadline is never left out: when her notes do not have it, the words of the letter stand here
@@ -1681,8 +1721,9 @@ _ONLY = (('moved', 'One place only stands somewhere else.', '%s places only stan
 
 
 def _differ(paper, other, data):
-    """What is different in the open document and another one: code alone compares, word for word. data: "seen": one of them was read from a picture, "left": how many pages nobody could read."""
-    rows, about = differ.compare(paper.pages, other.pages)
+    """What is different in the open document and another one: code alone compares, word for word. A generator: gives how far it is, 0 to 1.
+    data: "seen": one of them was read from a picture, "left": how many pages nobody could read."""
+    rows, about = yield from differ.steps(paper.pages, other.pages)
     de, left, strange = _de(), _number(data.get('left', 0), 1 << 30), about['share'] < 0.25
     out = _side_by_side(paper, other) if strange else differ.shown(rows, paper.mark, other.mark)
     for r in out:
@@ -1842,10 +1883,10 @@ def _record(value):
 
 def _load(data):
     """The app hands a kept document back, some pages at a time."""
-    global _paper, _loading, _beside
+    global _paper, _loading, _beside, _differs
     beside = data.get('beside') is True
     if data.get('first') is True:
-        _loading = []
+        _loading, _differs = [], None
         if beside:
             _beside = None
         else:
@@ -1874,9 +1915,9 @@ def _view(paper, data):
 
 def close():
     """Nothing of a document stays in the memory of the core."""
-    global _paper, _loading, _beside
+    global _paper, _loading, _beside, _differs
     _shut()
-    _paper = _loading = _beside = None
+    _paper = _loading = _beside = _differs = None
 
 
 def _shut():
@@ -1915,7 +1956,7 @@ def _web(data):
 
 
 def run(core, command, data):
-    global _file, _paper, _beside
+    global _file, _paper, _beside, _differs
     ident = str(data.get('id') or '')
     if command == 'paper_web':
         return _web(data)
@@ -1948,10 +1989,17 @@ def run(core, command, data):
         other = str(data.get('other') or '')
         if not _paper or _paper.id != ident or not _beside or _beside.id != other:
             return {'gone': True}
+        _differs, until, far = _differs or _differ(_paper, _beside, data), time.monotonic() + 0.5, 0
         try:
-            return _differ(_paper, _beside, data)
-        finally:
-            _beside = None                               # one document at a time is here
+            while time.monotonic() < until:              # nothing else can ask the core meanwhile, so it answers after half a second
+                far = next(_differs)
+            return {'far': round(far, 3)}
+        except StopIteration as end:
+            _beside = _differs = None                    # one document at a time is here
+            return end.value
+        except Exception:
+            _beside = _differs = None
+            raise
     if command == 'paper_keep':
         return _keep(core, data)
     if not _paper or _paper.id != ident:

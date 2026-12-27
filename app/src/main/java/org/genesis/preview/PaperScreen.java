@@ -92,9 +92,11 @@ final class PaperScreen {
     static void open(Activity a, Uri uri, String title) { open(a, uri, null, title, null); }
     static void open(Activity a, File file, String title) { open(a, null, file, title, null); }
     /** @param closed runs when nobody needs the file any more (for files that are unsealed only as long as needed) */
-    static void open(Activity a, Uri uri, File file, String title, Runnable closed) {
+    static void open(Activity a, Uri uri, File file, String title, Runnable closed) { open(a, uri, file, title, closed, -1, null); }
+    /** @param page the page to begin at, or -1 */
+    private static void open(Activity a, Uri uri, File file, String title, Runnable closed, int page, int[] box) {
         if (a == null || a.isFinishing() || uri == null && file == null) { if (closed != null) closed.run(); return; }
-        final Dialog dialog = new Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar); final Page p = new Page(a, dialog, uri, file, title, closed);
+        final Dialog dialog = new Dialog(a, android.R.style.Theme_DeviceDefault_NoActionBar); final Page p = new Page(a, dialog, uri, file, title, closed); p.goTo = page; p.goBox = box;
         dialog.setContentView(p.frame); MusicScreen.insets(p.frame); Window w = dialog.getWindow();
         if (w != null) { w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); w.setBackgroundDrawable(new ColorDrawable(p.ground)); w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE); }
         Viewer.immerse(w); Viewer.track(dialog, true);
@@ -102,6 +104,13 @@ final class PaperScreen {
         dialog.setOnKeyListener((d, code, e) -> { if (code != KeyEvent.KEYCODE_BACK || !p.search.isOpen()) return false; if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) p.search.open(false); return true; });
         Origin.page(dialog); dialog.show(); p.begin();
     }
+
+    /** The page that waits for the owner to pick a document to compare with. */
+    private static Page waits;
+    /** The number of that question to the file chooser; the main window hands the answer to "compare". */
+    static final int SECOND = 3507;
+    /** The owner picked the second document. When the page is gone meanwhile, because the phone needed the memory, the document gets a page of its own. */
+    static void compare(Activity a, Uri uri) { Page p = waits; waits = null; if (uri == null) return; if (p == null || p.gone || p.a != a) open(a, uri, null); else p.compare(uri); }
 
     /** A name that every storage accepts, without the ending of a file; the year in "Bill 05.01.2027" is no ending. */
     static String fileName(String title) {
@@ -195,11 +204,14 @@ final class PaperScreen {
         private void order() {
             final PaperFile p = paper; final int pages = p.read(); new Thread(() -> { List<PaperFile.Part> got = null; String why = ""; try { got = Papers.order(p, id, pages); } catch (Exception | OutOfMemoryError e) { why = Papers.said(e); } final List<PaperFile.Part> all = got; final String w = why; ui.post(() -> { if (gone || p != paper || shown > pages) return; if (all != null) arrange(all, pages); else fault = w; refresh(); }); }, "genesis-papers-order").start();
         }
+        /** The place to begin at, for a document that is opened at a difference; -1 when there is none any more. */
+        private int goTo = -1; private int[] goBox;
         /** New or better ordered text. What the owner is reading stays where it is. */
         private void arrange(List<PaperFile.Part> now, int pages) {
             int first = list.getFirstVisiblePosition(), off = list.getChildCount() > 0 ? list.getChildAt(0).getTop() - list.getPaddingTop() : 0; Row r = rows.row(first - 1); boolean stays = r != null && !parts.isEmpty();
             int within = 0; if (stays && r.part >= 0) while (r.part - within > 0 && parts.get(r.part - within - 1).page == r.page) within++;
             parts = now; shown = pages; tables = letters = 0; for (PaperFile.Part p : now) { if (p.kind == 't') tables++; letters += p.text.length(); } if (search.isOpen()) find(search.query()); rows.renew(); if (stays) { int at = rows.of(r.page, r.part < 0 ? -1 : within); if (at >= 0) list.setSelectionFromTop(at + 1, off); }
+            if (goTo >= 0 && shown > goTo) { final int to = goTo; final int[] box = goBox; goTo = -1; ui.post(() -> { if (!gone) jump(to, box); }); }
         }
 
         /** Shows what is true right now. */
@@ -363,6 +375,8 @@ final class PaperScreen {
 
         // ------------------------------------------------------------------------------------ copy, share, save
 
+        /** A comparison holds words of two files. */
+        private boolean mayCopy(JSONObject note) { if (note.optBoolean("shut")) { toast(Lang.t("The maker of the other file does not allow copying it.", "Wer die andere Datei gemacht hat, erlaubt das Kopieren nicht.")); return false; } return mayCopy(); }
         private boolean mayCopy() { if (paper != null && !paper.copy) { toast(Lang.t("The maker of this file does not allow copying it.", "Wer diese Datei gemacht hat, erlaubt das Kopieren nicht.")); return false; } return true; }
         private void menu() {
             List<CharSequence> names = new ArrayList<>(); List<Runnable> acts = new ArrayList<>(); boolean whole = paper != null && paper.next(0, PaperFile.NEW) < 0;
@@ -370,7 +384,7 @@ final class PaperScreen {
                 names.add(Lang.t("Copy the text", "Text kopieren")); acts.add(() -> { if (mayCopy()) text(this::copy); }); names.add(Lang.t("Share the text", "Text teilen")); acts.add(() -> { if (mayCopy()) text(this::share); });
                 names.add(Lang.t("Save as …", "Speichern als …")); acts.add(() -> { if (!mayCopy()) return; List<CharSequence> n = new ArrayList<>(); List<Runnable> r = new ArrayList<>(); n.add("Word"); r.add(() -> save("docx", ".docx")); if (tables > 0) { n.add(Lang.t("Excel (the tables)", "Excel (die Tabellen)")); r.add(() -> save("xlsx", ".xlsx")); } n.add("Text"); r.add(() -> save("txt", ".txt")); Origin.menu(a, menu, n.toArray(new CharSequence[0]), r.toArray(new Runnable[0])); });
             }
-            if (!parts.isEmpty()) { names.add(Lang.t("Frequent words", "Häufige Wörter")); acts.add(() -> think("words", "", false)); }
+            if (!parts.isEmpty()) { names.add(Lang.t("Compare with another document …", "Mit einem anderen Dokument vergleichen …")); acts.add(this::second); names.add(Lang.t("Frequent words", "Häufige Wörter")); acts.add(() -> think("words", "", false)); }
             if (uri != null && "content".equals(uri.getScheme())) { names.add(Lang.t("Open in another app", "In einer anderen App öffnen")); acts.add(this::elsewhere); }
             names.add(Lang.t("Read again from the start", "Von vorn lesen")); acts.add(this::again); names.add(Lang.t("Forget this document …", "Dieses Dokument vergessen …")); acts.add(this::forget); Origin.menu(a, menu, names.toArray(new CharSequence[0]), acts.toArray(new Runnable[0]));
         }
@@ -400,7 +414,7 @@ final class PaperScreen {
 
         // ------------------------------------------------------------------------------------ Gen thinks about it
 
-        private boolean thinks; private volatile boolean stopped; NoteCard live;
+        private boolean thinks; private volatile boolean stopped; private Runnable halt; NoteCard live;      // halt: ends what is going on right now
         private boolean mayThink() {
             if (paper == null || parts.isEmpty()) return false; if (run != null && run.busy()) { toast(Lang.t("First I read to the end. You can stop me if this is enough.", "Erst lese ich bis zum Ende. Du kannst mich stoppen, wenn das reicht.")); return false; } if (thinks) { toast(Lang.t("I am still thinking about the last one.", "Ich denke noch über das Letzte nach.")); return false; } return host != null;
         }
@@ -414,7 +428,7 @@ final class PaperScreen {
         boolean think(String kind, String question, boolean more) {
             if (!mayThink()) return false; if (search.isOpen()) search.open(false); final PaperFile p = paper; final String id = this.id; final int pages = p.read(); final JSONObject data = new JSONObject(), note = new JSONObject();
             try { data.put("id", id).put("question", question).put("long", more).put("drafts", new JSONArray()); note.put("id", System.currentTimeMillis()).put("kind", kind).put("question", question).put("long", more); } catch (JSONException e) { return false; }
-            stopped = false; final NoteCard card = new NoteCard(note, true);
+            stopped = false; halt = host::stop; final NoteCard card = new NoteCard(note, true);
             boolean goes = host.work(() -> {
                 try {
                     JSONArray drafts = data.getJSONArray("drafts"); boolean handed = false;
@@ -424,12 +438,52 @@ final class PaperScreen {
                         final int part = step.optInt("part"), parts = step.optInt("parts"); final JSONObject early = step.has("rows") ? step : null; ui.post(() -> card.progress(part, parts, early)); drafts.put(host.write(step)); if (stopped) return new JSONObject().put("error", "");
                     }
                 } catch (Exception e) { return new JSONObject().put("error", stopped ? "" : e.getMessage() == null || e.getMessage().isEmpty() ? Lang.t("That did not work.", "Das hat nicht geklappt.") : e.getMessage()); }
-            }, r -> {
-                if (gone) return; thinks = false; live = null; if (r.has("error")) { head.removeView(card); if (!r.optString("error").isEmpty()) toast(ErrorsGerman.of(r.optString("error"))); refresh(); return; }
-                try { for (String key : new String[]{"text", "points", "facts", "rows", "words"}) if (r.has(key)) note.put(key, r.get(key)); note.put("found", r.optBoolean("found", true)); } catch (JSONException ignored) {}
-                keep(p, note, false); int at = head.indexOfChild(card); head.removeView(card); for (int i = 0; i < head.getChildCount(); i++) ((NoteCard) head.getChildAt(i)).open(false); head.addView(new NoteCard(note, false), Math.max(0, at), gap()); refresh(); list.setSelection(0);
+            }, r -> done(card, p, r));
+            if (!goes) return false; begins(card); return true;
+        }
+        private void begins(NoteCard card) { thinks = true; live = card; head.addView(card, 0, gap()); refresh(); list.setSelection(0); }
+        /** What came out takes the place of the card that showed how far she is. */
+        private void done(NoteCard card, PaperFile p, JSONObject r) {
+            if (gone) return; thinks = false; live = null; if (r.has("error")) { head.removeView(card); if (!r.optString("error").isEmpty()) toast(ErrorsGerman.of(r.optString("error"))); refresh(); return; }
+            final JSONObject note = card.note; try { for (String key : new String[]{"text", "points", "facts", "rows", "words", "differs"}) if (r.has(key)) note.put(key, r.get(key)); note.put("found", r.optBoolean("found", true)); } catch (JSONException ignored) {}
+            keep(p, note, false); int at = head.indexOfChild(card); head.removeView(card); for (int i = 0; i < head.getChildCount(); i++) ((NoteCard) head.getChildAt(i)).open(false); head.addView(new NoteCard(note, false), Math.max(0, at), gap()); refresh(); list.setSelection(0);
+        }
+
+        // ------------------------------------------------------------------------------------ two documents beside each other
+
+        /** The owner picks the document to compare with. */
+        private void second() { if (!mayThink()) return; waits = this; try { a.startActivityForResult(chooser(), SECOND); } catch (RuntimeException e) { waits = null; toast(Lang.t("There is no app to choose files with.", "Es gibt keine App, mit der man Dateien auswählen kann.")); } }
+        /** Reads the second document when she does not know it yet; then code alone compares the two. Main thread. */
+        void compare(final Uri from) {
+            if (!mayThink()) return; if (search.isOpen()) search.open(false); final PaperFile p = paper; final JSONObject note = new JSONObject(); try { note.put("id", System.currentTimeMillis()).put("kind", "differ").put("uri", from.toString()); } catch (JSONException e) { return; }
+            stopped = false; halt = null; final NoteCard card = new NoteCard(note, true); begins(card); new Thread(() -> {
+                String called = "", other = "", why = null; PaperFile kept = null; Papers.Source s = null;
+                try { called = "file".equals(from.getScheme()) ? String.valueOf(from.getLastPathSegment()) : StorageArchive.displayName(a, from); s = Papers.Source.open(a, from, null); other = s.id(); if (other.equals(id)) why = Lang.t("That is the same file.", "Das ist dieselbe Datei."); else kept = Papers.kept(a, other); } catch (IOException | RuntimeException e) { why = Papers.said(e); }
+                final String name = called.isEmpty() || called.equals("resource") ? Lang.t("Document", "Dokument") : called, o = other, w = why; final PaperFile k = kept; final Papers.Source source = s;
+                ui.post(() -> { if (gone || w != null || stopped) { if (source != null) source.close(); done(card, p, error(stopped ? "" : w)); return; } try { note.put("name", fileName(name)); } catch (JSONException ignored) {} readSecond(card, p, o, source, name, k); });
+            }, "genesis-papers-compare").start();
+        }
+        private static JSONObject error(String why) { try { return new JSONObject().put("error", why == null ? "" : why); } catch (JSONException e) { return new JSONObject(); } }
+        private void readSecond(final NoteCard card, final PaperFile p, final String other, Papers.Source source, String name, PaperFile kept) {
+            if (kept != null && kept.next(0, PaperFile.NEW) < 0 && (kept.how(PaperFile.PICTURE) == 0 || kept.how(PaperFile.PICTURE) > Papers.FEW || !Papers.eyes.ready(a))) { source.close(); lay(card, p, other, kept); return; }
+            final Papers.Run r = Papers.read(a, other, source, name, kept, "", false); halt = r::stop; card.says(Lang.t("I am reading the other document …", "Ich lese das andere Dokument …"), -1f);
+            r.watchers.add(new Papers.Watcher() {
+                @Override public void read(Papers.Run x) {
+                    if (gone) { x.watchers.remove(this); return; } PaperFile q = x.paper;
+                    if (x.busy()) { if (q != null) card.says(Lang.t("I am reading the other document …", "Ich lese das andere Dokument …"), Math.min(1f, x.state == Papers.Run.LOOKS ? (x.at + x.part / 1000f) / q.count : q.read() / (float) q.count)); return; }
+                    x.watchers.remove(this); if (x.state == Papers.Run.DONE) { lay(card, p, other, q); return; }
+                    done(card, p, error(stopped ? "" : x.state == Papers.Run.LOCKED ? Lang.t("The other file has a password. Open it by itself first, then I can compare it.", "Die andere Datei hat ein Passwort. Öffne sie zuerst für sich, dann kann ich sie vergleichen.") : x.state == Papers.Run.FAILED ? x.error : Lang.t("I had to stop comparing. Try again.", "Ich musste das Vergleichen abbrechen. Versuch es noch einmal.")));
+                }
             });
-            if (!goes) return false; thinks = true; live = card; head.addView(card, 0, gap()); refresh(); list.setSelection(0); return true;
+        }
+        /** Lays the two beside each other. */
+        private void lay(final NoteCard card, final PaperFile p, final String other, final PaperFile q) {
+            if (q.how(PaperFile.PICTURE) == q.count) { done(card, p, error(Lang.t("The other document is only pictures. Open it by itself first and let me read it.", "Das andere Dokument besteht nur aus Bildern. Öffne es zuerst für sich und lass es mich lesen."))); return; }
+            halt = null; card.says(Lang.t("I am comparing …", "Ich vergleiche …"), -1f); final String mine = id; try { card.note.put("shut", !q.copy); } catch (JSONException ignored) {}
+            new Thread(() -> {
+                JSONObject got; try { got = Papers.differ(p, mine, q, other, far -> { ui.post(() -> { if (!gone) card.says(Lang.t("I am comparing …", "Ich vergleiche …"), (float) far); }); return !stopped && !gone; }); if (got == null) got = error(""); } catch (Exception | OutOfMemoryError e) { got = error(Papers.said(e)); }
+                final JSONObject r = got; ui.post(() -> done(card, p, r));
+            }, "genesis-papers-compare").start();
         }
         private void keep(PaperFile p, JSONObject note, boolean away) { final File f = Papers.file(a, id); new Thread(() -> { try { p.note(note, away); p.keep(f, Papers.phone); } catch (IOException | RuntimeException ignored) {} }, "genesis-papers-note").start(); }
         private LinearLayout.LayoutParams gap() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.setMargins(0, px(4), 0, px(8)); return p; }
@@ -440,14 +494,14 @@ final class PaperScreen {
         final class NoteCard extends LinearLayout {
             private final JSONObject note; private ProgressButton bar; private final String kind; private final LinearLayout body, top; private TextView name, first; private ImageView dots; private boolean open = true;
             NoteCard(JSONObject note, boolean writes) {
-                super(a); this.note = note; setOrientation(VERTICAL); setPadding(px(16), px(8), px(8), px(12)); setBackground(Cards.shape(a, k.surface, Cards.CARD)); kind = note.optString("kind"); boolean asks = kind.equals("ask"), keeps = kind.equals("remember"), does = kind.equals("todo");
-                top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL); top.setMinimumHeight(px(48)); addView(top); top.addView(Icons.view(a, asks ? R.drawable.ic_chat_circle_text : keeps ? R.drawable.ic_brain : does ? R.drawable.ic_list_checks : kind.equals("words") ? R.drawable.ic_magnifying_glass : R.drawable.ic_file_text, k.accent, Icons.MID), new LayoutParams(px(20), px(20)));
-                name = Cards.text(a, asks ? note.optString("question") : keeps ? Lang.t("I can remember this", "Das kann ich mir merken") : does ? Lang.t("What you have to do", "Was du tun musst") : kind.equals("words") ? Lang.t("Frequent words", "Häufige Wörter") : Lang.t("Summary", "Kurzfassung"), Cards.READ, k.text); name.setTypeface(Cards.medium()); first = Cards.text(a, "", Cards.DETAIL, k.soft); first.setSingleLine(true); first.setEllipsize(TextUtils.TruncateAt.END); first.setVisibility(GONE); LinearLayout names = new LinearLayout(a); names.setOrientation(VERTICAL); names.setPadding(px(10), 0, px(4), 0); names.addView(name); names.addView(first); top.addView(names, new LayoutParams(0, -2, 1f)); body = new LinearLayout(a); body.setOrientation(VERTICAL);
+                super(a); this.note = note; setOrientation(VERTICAL); setPadding(px(16), px(8), px(8), px(12)); setBackground(Cards.shape(a, k.surface, Cards.CARD)); kind = note.optString("kind"); boolean asks = kind.equals("ask"), keeps = kind.equals("remember"), does = kind.equals("todo"), lies = kind.equals("differ");
+                top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL); top.setMinimumHeight(px(48)); addView(top); top.addView(Icons.view(a, asks ? R.drawable.ic_chat_circle_text : keeps ? R.drawable.ic_brain : does ? R.drawable.ic_list_checks : kind.equals("words") ? R.drawable.ic_magnifying_glass : lies ? R.drawable.ic_files : R.drawable.ic_file_text, k.accent, Icons.MID), new LayoutParams(px(20), px(20)));
+                name = Cards.text(a, asks ? note.optString("question") : keeps ? Lang.t("I can remember this", "Das kann ich mir merken") : does ? Lang.t("What you have to do", "Was du tun musst") : kind.equals("words") ? Lang.t("Frequent words", "Häufige Wörter") : lies ? note.optString("name").isEmpty() ? Lang.t("Comparing", "Vergleich") : Lang.t("Compared with ", "Verglichen mit ") + Lang.t("“", "„") + note.optString("name") + Lang.t("”", "“") : Lang.t("Summary", "Kurzfassung"), Cards.READ, k.text); name.setTypeface(Cards.medium()); first = Cards.text(a, "", Cards.DETAIL, k.soft); first.setSingleLine(true); first.setEllipsize(TextUtils.TruncateAt.END); first.setVisibility(GONE); LinearLayout names = new LinearLayout(a); names.setOrientation(VERTICAL); names.setPadding(px(10), 0, px(4), 0); names.addView(name); names.addView(first); top.addView(names, new LayoutParams(0, -2, 1f)); body = new LinearLayout(a); body.setOrientation(VERTICAL);
                 if (writes) {
                     bar = new ProgressButton(a, k, "", true); addView(bar, new LayoutParams(-1, -2)); bar.start(); bar.note(Lang.t("I am reading it …", "Ich lese es …")); bar.progress(-1); addView(body);
-                    TextView stop = Cards.text(a, Lang.t("Stop", "Stopp"), Cards.DETAIL, k.text); stop.setTypeface(Cards.medium()); stop.setGravity(Gravity.CENTER); stop.setPadding(px(16), 0, px(16), 0); stop.setBackground(Cards.touch(a, k, k.raised, 24)); stop.setOnClickListener(v -> { stopped = true; stop.setEnabled(false); stop.setAlpha(0.5f); if (host != null) host.stop(); }); top.addView(stop, new LayoutParams(-2, px(48))); return;
+                    TextView stop = Cards.text(a, Lang.t("Stop", "Stopp"), Cards.DETAIL, k.text); stop.setTypeface(Cards.medium()); stop.setGravity(Gravity.CENTER); stop.setPadding(px(16), 0, px(16), 0); stop.setBackground(Cards.touch(a, k, k.raised, 24)); stop.setOnClickListener(v -> { stopped = true; stop.setEnabled(false); stop.setAlpha(0.5f); if (halt != null) halt.run(); }); top.addView(stop, new LayoutParams(-2, px(48))); return;
                 }
-                addView(body); dots = key(R.drawable.ic_dots_three_vertical, Lang.t("More", "Mehr"), null); dots.setOnClickListener(v -> Origin.menu(a, dots, new CharSequence[]{Lang.t("Copy", "Kopieren"), Lang.t("Share", "Teilen"), Lang.t("Take away", "Wegnehmen")}, new Runnable[]{() -> { if (mayCopy()) copy(plain()); }, () -> { if (mayCopy()) share(plain()); }, () -> { head.removeView(this); if (paper != null) keep(paper, note, true); refresh(); }})); top.addView(dots, new LayoutParams(px(48), px(48)));
+                addView(body); dots = key(R.drawable.ic_dots_three_vertical, Lang.t("More", "Mehr"), null); dots.setOnClickListener(v -> Origin.menu(a, dots, new CharSequence[]{Lang.t("Copy", "Kopieren"), Lang.t("Share", "Teilen"), Lang.t("Take away", "Wegnehmen")}, new Runnable[]{() -> { if (mayCopy(note)) copy(plain()); }, () -> { if (mayCopy(note)) share(plain()); }, () -> { head.removeView(this); if (paper != null) keep(paper, note, true); refresh(); }})); top.addView(dots, new LayoutParams(px(48), px(48)));
                 fill(note); top.setFocusable(true); top.setOnClickListener(v -> open(!open)); open(true);
             }
             /** Closed, the card is one line: what it is and how it begins. */
@@ -460,11 +514,13 @@ final class PaperScreen {
                 body.removeAllViews(); picks.clear(); JSONArray points = from.optJSONArray("points"), rows = from.optJSONArray("rows"), facts = from.optJSONArray("facts"); boolean asks = kind.equals("ask"), keeps = kind.equals("remember");
                 if (!from.optString("text").isEmpty()) { TextView t = Cards.text(a, marks(from.optString("text"), points), Cards.READ, k.text); t.setLineSpacing(0, 1.18f); t.setPadding(0, px(4), px(8), px(6)); t.setMovementMethod(LinkMovementMethod.getInstance()); t.setHighlightColor(0); body.addView(t); }
                 if (rows != null) for (int i = 0; i < rows.length(); i++) { JSONObject r = rows.optJSONObject(i); if (r == null) continue; if (r.optString("kind").equals("can") && i > 0 && !rows.optJSONObject(i - 1).optString("kind").equals("can")) caption(Lang.t("You may also", "Das kannst du außerdem")); deed(r); } if (facts != null && facts.length() > 0) { caption(Lang.t("In this letter", "In diesem Schreiben")); for (int i = 0; i < facts.length(); i++) fact(facts.optJSONObject(i)); }
-                if (from.optJSONArray("words") != null) words(from.optJSONArray("words"));
+                if (from.optJSONArray("words") != null) words(from.optJSONArray("words")); if (from.optJSONArray("differs") != null) differs(from.optJSONArray("differs"), 0);
                 if (points != null) for (int i = 0; i < points.length(); i++) if (keeps) offer(points.optJSONObject(i)); else point(points.optJSONObject(i), asks || rows == null && !from.optBoolean("long") && !from.optString("text").isEmpty()); if (keeps) keeper();
             }
             /** @param early what the core has found already while her model still writes, or null */
             void progress(int part, int parts, JSONObject early) { if (bar == null) return; bar.note(parts <= 1 ? Lang.t("I am writing …", "Ich schreibe …") : Lang.t("Part ", "Teil ") + part + Lang.t(" of ", " von ") + parts); bar.progress(parts <= 1 ? -1f : (part - 1f) / parts); if (early != null && body.getChildCount() == 0) { JSONObject known = early.optJSONObject("known"); try { fill(new JSONObject().put("rows", early.optJSONArray("rows")).put("facts", known == null ? null : known.optJSONArray("facts"))); } catch (JSONException ignored) {} } }
+            /** What goes on right now, in words. far: 0 to 1, or -1 when nobody knows. */
+            void says(String what, float far) { if (bar == null) return; bar.note(what); bar.progress(far); }
             private void caption(String says) { TextView t = Cards.text(a, says, Cards.DETAIL, k.soft); t.setTypeface(Cards.medium()); t.setPadding(0, px(14), 0, px(2)); body.addView(t); }
             private int[] box(JSONObject p) { JSONArray x = p.optJSONArray("x"); return x == null || x.length() != 4 ? null : new int[]{x.optInt(0), x.optInt(1), x.optInt(2), x.optInt(3)}; }
             private TextView mark(JSONObject p) { TextView t = Cards.text(a, one(p.optString("mark")), Cards.LABEL, k.accent); t.setFontFeatureSettings("tnum"); t.setTypeface(Cards.medium()); return t; }
@@ -483,6 +539,27 @@ final class PaperScreen {
                     TextView t = Cards.text(a, s, 15, k.text); t.setSingleLine(true); t.setGravity(Gravity.CENTER); t.setMinHeight(px(48)); t.setBackground(new android.graphics.drawable.InsetDrawable(Cards.touch(a, k, k.raised, 20), 0, px(4), 0, px(4))); t.setPadding(px(14), 0, px(14), 0); t.setFocusable(true); t.setOnClickListener(v -> { search.open(true); search.field.setText(word); search.field.setSelection(word.length()); list.setSelection(0); });
                     t.setContentDescription(word + ", " + w.optInt("count") + Lang.t(" times. Tap to look for it.", "-mal. Tippen zum Suchen.")); all.addView(t);
                 }
+            }
+            private static final int AT_ONCE = 25;
+            /** The differences of two documents, some at a time: many hundred views would make the page slow. */
+            private void differs(final JSONArray all, int from) {
+                int to = Math.min(all.length(), from + AT_ONCE); for (int i = from; i < to; i++) differs(all.optJSONObject(i)); if (to == all.length()) return; final int next = to, left = all.length() - to;
+                final TextView more = Cards.text(a, left == 1 ? Lang.t("Show one more", "Noch einen zeigen") : Lang.t("Show ", "Weitere ") + Math.min(left, AT_ONCE) + Lang.t(" more", " zeigen"), Cards.DETAIL, k.text); more.setTypeface(Cards.medium()); more.setGravity(Gravity.CENTER); more.setBackground(Cards.touch(a, k, k.raised, 24)); more.setFocusable(true);
+                more.setOnClickListener(v -> { body.removeView(more); differs(all, next); }); LayoutParams p = new LayoutParams(-1, px(48)); p.setMargins(0, px(8), px(8), px(2)); body.addView(more, p);
+            }
+            /** One difference: how it stands here and how it stands there, or what only one of the two has. */
+            private void differs(JSONObject d) {
+                if (d == null) return; LinearLayout tile = new LinearLayout(a); tile.setOrientation(VERTICAL); tile.setBackground(Cards.shape(a, k.raised, Cards.SMALL)); tile.setPadding(px(4), px(2), px(4), px(2)); LayoutParams p = new LayoutParams(-1, -2); p.setMargins(0, px(8), px(8), 0); body.addView(tile, p); String name = d.optString("name"); JSONObject here = d.optJSONObject("here"), there = d.optJSONObject("there");
+                if (!name.isEmpty()) { TextView t = Cards.text(a, name, Cards.LABEL, k.soft); t.setTypeface(Cards.medium()); t.setPadding(px(8), px(6), px(8), 0); tile.addView(t); }
+                if (here != null) side(tile, here, there == null ? Lang.t("Only here", "Nur hier") : Lang.t("Here", "Hier"), true); if (there != null) side(tile, there, here == null ? Lang.t("Only there", "Nur dort") : Lang.t("There", "Dort"), false);
+            }
+            /** What one of the two says, with the words that differ. A tap shows the place, in the other document too. */
+            private void side(LinearLayout tile, final JSONObject p, String who, final boolean here) {
+                LinearLayout row = new LinearLayout(a); row.setGravity(Gravity.CENTER_VERTICAL); row.setMinimumHeight(px(48)); row.setPadding(px(8), px(6), px(8), px(6)); row.setBackground(Cards.touch(a, k, 0, Cards.SMALL)); row.setFocusable(true); tile.addView(row); LinearLayout both = beside(row), at = new LinearLayout(a); at.setOrientation(VERTICAL); at.setMinimumWidth(px(64)); at.setPadding(0, 0, px(8), 0); both.addView(at, new LayoutParams(-2, -2));
+                TextView w = Cards.text(a, who, Cards.LABEL, k.soft); w.setTypeface(Cards.medium()); at.addView(w); TextView m = mark(p); m.setMaxWidth(px(96)); at.addView(m); at.setBaselineAlignedChildIndex(0); SpannableString s = new SpannableString(p.optString("text")); JSONArray marks = p.optJSONArray("differs");
+                if (marks != null) for (int i = 0; i < marks.length(); i++) { JSONArray x = marks.optJSONArray(i); int a1 = x == null ? -1 : x.optInt(0, -1), b1 = x == null ? -1 : x.optInt(1, -1); if (a1 >= 0 && b1 > a1 && b1 <= s.length()) s.setSpan(new BackgroundColorSpan(MotionMath.alpha(k.accent, 0.35f)), a1, b1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); }
+                TextView t = Cards.text(a, s, 15, k.text); t.setLineSpacing(0, 1.15f); both.addView(t, new LayoutParams(0, -2, 1f)); row.setContentDescription(who + ", " + p.optString("mark") + ": " + p.optString("text"));
+                row.setOnClickListener(v -> { if (here) show(p.optInt("page"), box(p)); else if (!note.optString("uri").isEmpty()) PaperScreen.open(a, Uri.parse(note.optString("uri")), null, null, null, p.optInt("page"), box(p)); });
             }
             /** Something that has to be done or that happens: the day, how long it is until then, and what. */
             private void deed(final JSONObject p) {
@@ -528,7 +605,8 @@ final class PaperScreen {
                 if (!goes) countPicks();
             }
             private String plain() {
-                StringBuilder b = new StringBuilder(); if (kind.equals("ask")) b.append(note.optString("question")).append("\n\n"); b.append(note.optString("text")); JSONArray many = note.optJSONArray("words"); if (many != null) for (int i = 0; i < many.length(); i++) b.append(i == 0 ? "\n" : ", ").append(many.optJSONObject(i).optString("word")).append(" (").append(many.optJSONObject(i).optInt("count")).append(')'); for (String key : new String[]{"rows", "facts", "points"}) { JSONArray p = note.optJSONArray(key); if (p != null) for (int i = 0; i < p.length(); i++) { JSONObject x = p.optJSONObject(i); if (x == null) continue; if (b.length() > 0) b.append('\n'); if (key.equals("facts")) b.append(x.optString("name")).append(": ").append(x.optString("value")); else b.append(key.equals("rows") && !x.optString("day").isEmpty() ? x.optString("day") + ": " : "").append(x.optString("text")).append(" (").append(x.optString("mark")).append(')'); } } return b.toString().trim();
+                StringBuilder b = new StringBuilder(); if (kind.equals("ask")) b.append(note.optString("question")).append("\n\n"); if (kind.equals("differ")) b.append(name.getText()).append("\n\n"); b.append(note.optString("text")); JSONArray two = note.optJSONArray("differs");
+                if (two != null) for (int i = 0; i < two.length(); i++) { JSONObject d = two.optJSONObject(i); if (d == null) continue; b.append('\n'); for (String side : new String[]{"here", "there"}) { JSONObject x = d.optJSONObject(side); if (x == null) continue; boolean one = !d.has(side.equals("here") ? "there" : "here"); b.append('\n').append(side.equals("here") ? one ? Lang.t("Only here", "Nur hier") : Lang.t("Here", "Hier") : one ? Lang.t("Only there", "Nur dort") : Lang.t("There", "Dort")).append(" (").append(x.optString("mark")).append("): ").append(x.optString("text")); } } JSONArray many = note.optJSONArray("words"); if (many != null) for (int i = 0; i < many.length(); i++) b.append(i == 0 ? "\n" : ", ").append(many.optJSONObject(i).optString("word")).append(" (").append(many.optJSONObject(i).optInt("count")).append(')'); for (String key : new String[]{"rows", "facts", "points"}) { JSONArray p = note.optJSONArray(key); if (p != null) for (int i = 0; i < p.length(); i++) { JSONObject x = p.optJSONObject(i); if (x == null) continue; if (b.length() > 0) b.append('\n'); if (key.equals("facts")) b.append(x.optString("name")).append(": ").append(x.optString("value")); else b.append(key.equals("rows") && !x.optString("day").isEmpty() ? x.optString("day") + ": " : "").append(x.optString("text")).append(" (").append(x.optString("mark")).append(')'); } } return b.toString().trim();
             }
         }
         /** Puts its parts beside each other and begins a new line when one does not fit any more. */
@@ -552,7 +630,7 @@ final class PaperScreen {
         }
 
         void end() {
-            gone = true; ui.removeCallbacksAndMessages(null); StudioService.JOBS.unlisten(loads); if (thinks) { stopped = true; if (host != null) host.stop(); } final Papers.Run r = run; if (r != null) r.watchers.remove(watcher); final boolean reads = r != null && r.busy();
+            gone = true; ui.removeCallbacksAndMessages(null); StudioService.JOBS.unlisten(loads); if (waits == this) waits = null; if (thinks) { stopped = true; if (halt != null) halt.run(); } final Papers.Run r = run; if (r != null) r.watchers.remove(watcher); final boolean reads = r != null && r.busy();
             // What draws the pages is closed by the thread that uses it; then nobody needs the file any more, unless she reads on.
             pen.ask(Long.MAX_VALUE, () -> true, () -> { if (book != null) book.close(); book = null; if (source != null) source.close(); ui.post(pen::close); }); if (!reads && !id.isEmpty()) Papers.away(id);
             if (closed == null) return; if (!reads) { closed.run(); return; } r.watchers.add(new Papers.Watcher() { @Override public void read(Papers.Run x) { if (!x.busy()) { x.watchers.remove(this); closed.run(); } } });

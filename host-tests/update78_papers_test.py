@@ -521,6 +521,17 @@ bill = papers.Paper('r', '', 'page', [], [[{'k': 'e', 't': 'Labor Dr. Hennings &
 ok(papers._sender(bill)[0] == 'Labor Dr. Hennings & Partner' and papers._sender(lease) is None, 'who wrote it: not the doctor who sent the blood, and a contract has two sides')
 notes = papers._points(lease, '- Betrag: 742,00 €\n- Name: Petra Sommerfeld\n- Kündigungsfrist: drei Monate\n- Die Kündigungsfrist ist drei Monate.\n- Die Miete beträgt 742,00 €.', list(range(len(lease.pieces))), 6)
 ok([x['text'] for x in notes] == ['Kündigungsfrist: drei Monate.', 'Die Miete beträgt 742,00 €.'], 'notes nobody understands later are left out, and nothing is said twice: %s' % [x['text'] for x in notes])
+share_ = [{'k': 'p', 't': 'Die Nachzahlung wird am 15. Februar 2027 abgebucht.'}, {'k': 't', 'r': [['Posten', 'Gesamtkosten', 'Ihr Anteil'], ['Grundpreis', '1.548,00 €', '154,80 €'], ['Müllabfuhr', '1.710,00 €', '228,00 €']]}]
+two = papers.Paper('t', '', 'page', [], [share_, [{'k': 'p', 't': 'Nichts weiter.'}]])
+proof = papers.Proof(two, list(range(len(two.pieces))))
+for s, right in (('Die Müllabfuhr kostet 228,00 €.', 'Die Müllabfuhr kostet 228,00 € (Ihr Anteil).'), ('Die Müllabfuhr kostet 1.710,00 € im Jahr.', 'Die Müllabfuhr kostet 1.710,00 € (Gesamtkosten) im Jahr.'), ('Ihr Anteil an der Müllabfuhr ist 228,00 €.', None), ('Die Müllabfuhr kostet dich 228,00 €.', None), ('Die Nachzahlung wird am 15. Februar 2027 abgebucht.', None)):
+    ok(proof.with_column(s, proof.places_for(s)) == (right or s), 'a sum says which column it is from: %s' % proof.with_column(s, proof.places_for(s)))
+ok(papers._with_pages(two, [('Das kostet 228,00 € (Ihr Anteil).', [2]), ('Das ist gut (siehe oben, Punkt 3).', [2])]) == 'Das kostet 228,00 € (Ihr Anteil). Das ist gut (siehe oben, Punkt 3) (S. 1).' and papers._with_pages(two, [('Das kostet 228,00 € (Ihr Anteil).', [2])]) == 'Das kostet 228,00 € (Ihr Anteil, S. 1).', 'one bracket is enough')
+ok(papers._halves('Die wichtigsten Punkte sind: Die Miete beträgt 742,00 €, die Frist ist drei Monate, und die Wohnung liegt in Kiel.') == ['Die Miete beträgt 742,00 €', 'Die Frist ist drei Monate', 'Die Wohnung liegt in Kiel'] and papers._halves('Taschengeld: höchstens 35 €, bitte klein.') == [], 'a sentence that counts up is taken apart')
+ok([x['text'] for x in papers._points(lease, '- S. 1: Die Miete beträgt 742,00 €.\n- Erkläre, warum die Miete 742,00 € beträgt.', list(range(len(lease.pieces))), 6, True)] == ['Die Miete beträgt 742,00 €.'], 'her model does not name the page, and a task is no fact')
+cover = papers.Paper('g', '', 'page', [], [[{'k': 'p', 't': 'The warranty period is three years and does not cover damage caused by lightning, liquids or opening the case.'}, {'k': 'p', 't': 'Der Ofen darf nicht im Hausmüll landen. Sie wissen, dass Sie ihn nicht im Keller lagern dürfen.'}]])
+proof = papers.Proof(cover, [0, 1])
+ok([proof.turned(s, proof.places_for(s)[0]) for s in ('The warranty covers damage from lightning, liquids, or opening the case.', 'The warranty does not cover damage from lightning.', 'Der Ofen muss nicht im Keller lagern.', 'Der Ofen darf nicht im Keller lagern.')] == [True, False, True, False], '"does not cover" and "may not" stay what they are')
 stairs = deed('Die Mietparteien einer Etage reinigen Treppe und Flur im wöchentlichen Wechsel.', 'Bitte überweisen Sie den Betrag auf unser Konto.', 'Kinderwagen dürfen im Erdgeschoss abgestellt werden.')
 for text, right in (('Die Vermieterin reinigt Treppe und Flur im wöchentlichen Wechsel.', False), ('Die Mieter reinigen Treppe und Flur im wöchentlichen Wechsel.', True), ('Der Betrag ist auf Ihr Konto zu überweisen.', False), ('Der Betrag ist auf unser Konto zu überweisen.', True), ('Der Mieter darf Kinderwagen im Erdgeschoss abstellen.', True)):
     ok(bool(papers._points(stairs, '- ' + text, list(range(len(stairs.pieces))), 3)) == right, 'who does it and whose account it is has to be right: %s' % text)
@@ -574,13 +585,29 @@ ok([(r['kind'], r['number']) for r in said] == [('other', True), ('other', True)
 ok(cut(said[0]['here']) == ['742,00'] and cut(said[0]['there']) == ['785,00'] and cut(said[1]['there']) == ['6'] and said[1]['there']['mark'] == 'S. 2' and 'Garten' in said[2]['there']['text'] and cut(said[3]['here']) == ['verboten'], 'the words that differ are named: %s' % said)
 ok(differ.compare(old, old)[0] == [] and differ.compare(old, [page_('Der Wal lebt im Meer.')])[1]['share'] < 0.25, 'the same is the same, and something else is something else')
 ok(differ._bare('Es kostet 1,50 €') != differ._bare('Es kostet 150 €') and differ._bare('5 %') != differ._bare('5 €') and differ._bare('Die E-Mail – sie kam.') == differ._bare('die Email sie kam'), 'signs in a number count, other ones do not')
+clause = 'Der Mieter ist verpflichtet, die Räume sorgsam zu behandeln und Schäden, die in den Räumen oder am Haus entstehen, ohne Verzug anzuzeigen, wobei er für Schäden, die durch eine verspätete Anzeige entstehen, in Höhe von %s Euro haftet, sofern er nicht nachweist, dass ihn daran keine Schuld trifft, und ihm bleibt der Nachweis offen, dass der Schaden geringer war oder gar nicht entstanden ist, wofür eine Frist von vier Wochen gilt'
+row = differ.shown(differ.compare([page_(clause % '500')], [page_(clause % '750')])[0], str, str)[0]
+ok(row['number'] and [cut(row['here']), cut(row['there'])] == [['500'], ['750']] and row['here']['text'].startswith('… ') and row['here']['text'].endswith(' …') and len(row['here']['text']) < 260 and 'in Höhe von 500 Euro' in row['here']['text'], 'of a long sentence only the part around the difference is shown: %s' % row['here'])
+rules = lambda *x: [[{'k': 'i', 'm': '•', 'd': 0, 't': y} for y in x]]
+rows = differ.shown(differ.compare(rules('Ruhezeiten: täglich von 22 bis 6 Uhr.', 'Garten: Bitte nicht betreten.', 'Grillen: Auf dem Balkon ist nur ein Elektrogrill erlaubt, höchstens zweimal im Monat.', 'Müll: Die Tonnen stehen im Hof.'),
+                                   rules('Ruhezeiten: täglich von 22 bis 6 Uhr.', 'Treppe: Alle reinigen sie im Wechsel.', 'Grillen: verboten.', 'Müll: Die Tonnen stehen im Hof.', 'Keller: Bitte abschließen.'))[0], str, str)
+ok([(r['kind'], (r.get('here') or r['there'])['text'][:6]) for r in rows] == [('here', 'Garten'), ('there', 'Treppe'), ('other', 'Grille'), ('there', 'Keller')], 'two points with the same name belong together, and everything stands in the order of the document: %s' % rows)
+ok(differ._around('x' * 900, [[850, 860]])[1] == [[102, 112]] and all(differ._around('ab ' * 400, [[a, a + 5]])[0][slice(*differ._around('ab ' * 400, [[a, a + 5]])[1][0])] == ('ab ' * 400)[a:a + 5] for a in range(0, 1190, 7)), 'the marks stay at their words')
+ok(not layout._open(dict(t='Es kann schwimmen: ☐ ja ☐ nein', o=1.0, s=10, b=0), dict(t='Unverträglichkeiten, Allergien oder Medikamente', s=10, b=0)) and layout._open(dict(t='Der Mieter trägt die Kosten der', o=1.0, s=10, b=0), dict(t='Schönheitsreparaturen, soweit sie nötig sind', s=10, b=0)), 'a line to tick ends there, a sentence without an end goes on')
 for old_, new_, more in ((['Anna Muster', 'Weg 3', '24118 Kiel'], ['Anna Muster Weg 3 24118 Kiel'], 0), (['Anna Muster', 'Weg 3', '24118 Kiel'], ['Anna Muster Weg 5 24118 Kiel'], 1)):
     ok(len(differ.compare([page_('Guten Tag.', *old_, 'Ende.')], [page_('Guten Tag.', *new_, 'Ende.')])[0]) >= more and bool(differ.compare([page_('Guten Tag.', *old_, 'Ende.')], [page_('Guten Tag.', *new_, 'Ende.')])[0]) == bool(more), 'lines or one paragraph is no difference, another number is one')
 
 
+parts = []
+
+
 def beside(pages, ident='a', title='Neu', **more):
     call('paper_load', id='zwei', title=title, unit='page', names=[], beside=True, first=True, more=False, pages=pages)
-    return call('paper_differ', id=ident, other='zwei', **more)
+    while True:
+        got = call('paper_differ', id=ident, other='zwei', **more)
+        if 'far' not in got:
+            return got
+        parts.append(got['far'])
 
 
 r = beside(kept)
@@ -593,6 +620,15 @@ r = beside(other_, seen=True, left=2)
 ok('verlesen' in r['text'] and '2 Seiten sind nur Bilder' in r['text'], 'what was read from a picture, or not at all, is said: %s' % r['text'])
 r = beside([{'n': 0, 'parts': [{'k': 'p', 't': 'Der Wal ist ein Säugetier und lebt im Meer.'}]}])
 ok('fast nichts gemeinsam' in r['text'] and all(x['kind'] == 'other' and x.get('name') for x in r['differs']), 'two different things are not compared word for word: %s' % r['text'])
+many = random.Random(5); words_ = 'Miete Haus Garten Vertrag Zahlung Monat Frist Schlüssel Keller Heizung Wasser Strom Kaution Mieter'.split()
+long_ = [{'n': n, 'parts': [{'k': 'p', 't': ' '.join(many.choice(words_) for _ in range(40)) + ' %d.' % (100 * n + k)} for k in range(20)]} for n in range(300)]
+changed = json.loads(json.dumps(long_))
+changed[150]['parts'][3]['t'] = changed[150]['parts'][3]['t'].replace(' 15003.', ' 15004 anders.')
+call('paper_load', id='lang', title='', unit='page', names=[], first=True, more=False, pages=long_)
+parts.clear()
+r = beside(changed, 'lang')
+ok(r['text'] == 'Ein Unterschied, bei einer Zahl, einem Betrag oder einem Tag.' and r['differs'][0]['here']['mark'] == 'S. 151' and parts == sorted(parts) and all(0 <= x <= 1 for x in parts), 'one changed line in 300 pages, in portions: %s %s' % (r['text'], parts))
+call('paper_load', id='a', title='Abrechnung', unit='page', names=[], copy=True, first=True, more=False, pages=kept)
 ok(call('paper_differ', id='a', other='zwei') == {'gone': True} and call('paper_differ', id='b', other='zwei') == {'gone': True}, 'nothing beside: gone')
 english = [papers._differences(many, k, False) for many, k in ((1, 1), (1, 0), (3, 3), (12, 4), (2, 0))]
 ok(english == ['One difference, in a number, a sum or a day.', 'One difference.', '3 differences, all of them in numbers, sums or days.', '12 differences, 4 of them in numbers, sums or days.', '2 differences.'], 'said in English: %s' % english)
@@ -652,7 +688,7 @@ call('lock')
 ok(papers._paper is None and papers._file is None and 'error' in call('paper_view', id='a', **{'from': 0, 'to': 1}), 'locked: the document is gone from the memory')
 java = ''.join((ROOT / 'app/src/main/java/org/genesis/preview' / f).read_text(encoding='utf-8') for f in ('PaperFile.java', 'PaperScreen.java', 'Papers.java', 'PaperWeb.java'))
 used = set(re.findall(r'"(paper_[a-z]+)"', java)) | {'paper_' + w for w in re.findall(r'"(ask|summary|todo|remember|keep|words|differ)"', java)}
-ok(set(b._PAPERS) - {'paper_todo', 'paper_differ'} <= used and used - {'paper_'} <= set(b._PAPERS), 'the page and the core know the same commands: %s' % sorted(set(b._PAPERS) ^ used))
+ok(set(b._PAPERS) - {'paper_todo'} <= used and used - {'paper_'} <= set(b._PAPERS), 'the page and the core know the same commands: %s' % sorted(set(b._PAPERS) ^ used))
 kinds = set(re.findall(r'"([^"]+/[^"]+)"', re.search(r'TYPES = \{(.*?)\};', java, re.S)[1]))
 offered = [l for l in (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8').split('\n') if 'intent.action.VIEW"/><category' in l and 'intent.action.SEND"/>' in l]
 ok(len(offered) == 1 and set(re.findall(r'mimeType="([^"]+)"', offered[0])) == kinds and len(kinds) == 21, 'Android offers Gen for the kinds of files the page can open, and for no others')

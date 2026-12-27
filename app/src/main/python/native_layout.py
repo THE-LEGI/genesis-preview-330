@@ -1841,7 +1841,7 @@ _SAID = re.compile(r'[.!?:;"“”»)]$')
 def _open(up, down):
     """Does this paragraph go on in the next column or on the next page, also with a noun? Its sentence is not at its end and the next word had no room in its last line."""
     return ('o' in up and up['o'] < 0.3 + 0.5 * len(down['t'].split(' ', 1)[0]) and abs(up['s'] - down.get('s', 0)) < 0.06 * up['s'] and up['b'] == down['b']
-            and not down['t'].isupper() and down['t'][-1:] != ':' and not _NUMBERED.match(down['t']))
+            and not down['t'].isupper() and down['t'][-1:] != ':' and not _NUMBERED.match(down['t']) and not re.search('[☐☑☒□]', up['t'][-60:]))      # a line to tick is at its end
 
 
 def _run_on(out):

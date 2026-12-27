@@ -36,7 +36,7 @@ def _bare(text):
 
 class Unit:
     """Something that is compared as a whole. group: the paragraph, list or table it belongs to."""
-    __slots__ = 'text', 'key', 'bare', 'page', 'part', 'group', 'kind', 'count', 'words', 'weight'
+    __slots__ = 'text', 'key', 'bare', 'page', 'part', 'group', 'kind', 'count', 'name', 'words', 'weight'
 
     def __init__(self, text, page, part, group, kind):
         self.text, self.page, self.part, self.group, self.kind = text, page, part, group, kind
@@ -46,14 +46,16 @@ class Unit:
         self.bare = _bare(plain) or self.key
         self.words = collections.Counter(w.casefold() for w in _WORD.findall(text.translate(_ONE)) if w[0].isalnum() or w in '€$£%')
         self.weight = sum(_heavy(w) * n for w, n in self.words.items())
+        name = re.match(r'(.+?) · ' if kind == 'r' else r'\W*([^:.!?]{2,40}): ', text)
+        self.name = name[1].casefold() if name else ''   # what it is about: the first cell of a row, "Barbecues: …"
 
 
 def _heavy(word):
     return 0.3 if word in _LIGHT else 0.6 if word[0].isdigit() else 1
 
 
-def units(pages):
-    """A document as a row of units. A paragraph that goes on on the next page is one, so another page break is no difference."""
+def _units(pages):
+    """A document as a row of units, and the units at the edges of its pages. A paragraph that goes on on the next page is one, so another page break is no difference. A generator: gives how far it is, 0 to 1."""
     out, edges, seen, group, top, open_ = [], [], set(), 0, None, None           # open_: [the text of a paragraph, [(where a page begins in it, page, part)], kind, group]
 
     def shut():
@@ -66,10 +68,11 @@ def units(pages):
                     out.append(Unit(' '.join(text[a:b].split()), page, part, of, kind))
         open_ = None
     for n, page in enumerate(pages):
+        yield n / len(pages)
         for k, part in enumerate(page):
             kind = part['k']
             if kind == 'e':
-                for line in part['t'].split('\n'):
+                for line in re.split(r'\n|\s{2,}', part['t']):      # what stands left and right at the edge of a page are two things
                     key = re.sub(r'\d+', '#', line).casefold()
                     if line.strip() and key not in seen and not _NUMBER.fullmatch(line):
                         seen.add(key)
@@ -146,14 +149,12 @@ def _rising(pairs):
 
 
 def alike(x, y):
-    """How much two units have in common, 0 to 1. A row of a table is only compared with a row, and its first cell says what it is about."""
+    """How much two units have in common, 0 to 1. A row of a table is only compared with a row, and what both are about counts."""
     if (x.kind == 'r') != (y.kind == 'r') or (x.kind == 'h') != (y.kind == 'h'):
         return 0.0
     same = sum(_heavy(w) * min(n, y.words[w]) for w, n in x.words.items() if w in y.words)
     much = 2 * same / (x.weight + y.weight) if x.weight + y.weight else 0.0
-    if x.kind == 'r' and much < 0.6 and ' · ' in x.text and x.text.split(' · ')[0].casefold() == y.text.split(' · ')[0].casefold():
-        return 0.6
-    return much
+    return max(much, 0.6) if x.name and x.name == y.name else much
 
 
 def pair(a, b, least=0.5):
@@ -215,7 +216,7 @@ def recut(a, b):
 
 def _spread(unit):
     """The words of a unit one by one, with the numbers and signs as they are."""
-    return ' '.join(_bare(w) for w in unit.text[len(unit.count):].translate(_ONE).split())
+    return ' '.join(_bare(w) for w in unit.text.translate(_ONE).split())
 
 
 def words(old, new):
@@ -233,6 +234,18 @@ def words(old, new):
     return out
 
 
+def _around(text, spans):
+    """A long text is shown only around what differs in it: (the text, its spans)."""
+    if not spans or len(text) <= LONG // 3:
+        return text, spans
+    a, b = max(0, spans[0][0] - 100), min(len(text), spans[-1][1] + 100)
+    a = 0 if a < 30 else text.find(' ', a) + 1 if 0 <= text.find(' ', a) < spans[0][0] else a
+    b = len(text) if len(text) - b < 30 else text.rfind(' ', spans[-1][1], b) if text.rfind(' ', spans[-1][1], b) > 0 else b
+    b = min(b, a + LONG)
+    front = '… ' if a else ''
+    return front + text[a:b] + (' …' if b < len(text) else ''), [[x - a + len(front), min(y, b) - a + len(front)] for x, y in spans if x < b]
+
+
 def _joined(group):
     """Units beside each other as one text: sentences of a paragraph go on, everything else begins a new line."""
     out = group[0].text
@@ -242,20 +255,45 @@ def _joined(group):
 
 
 def compare(first, second):
-    """The differences of two documents (their pages) in order: [{'kind': 'other', 'here', 'there', …}] and how much of them is equal."""
-    (a, low), (b, under) = units(first), units(second)
+    """The differences of two documents, all at once."""
+    work = steps(first, second)
+    while True:
+        try:
+            next(work)
+        except StopIteration as end:
+            return end.value
+
+
+def _part(work, start, size):
+    """A part of the work: passes on how far the whole is."""
+    while True:
+        try:
+            yield start + size * next(work)
+        except StopIteration as end:
+            return end.value
+
+
+def steps(first, second):
+    """The differences of two documents (their pages) in order: [{'kind': 'other', 'here', 'there', …}] and how much of them is equal. A generator, because long documents take a while: gives how far it is, 0 to 1."""
+    a, low = yield from _part(_units(first), 0, 0.4)
+    b, under = yield from _part(_units(second), 0.4, 0.4)
     same = match([u.key for u in a], [u.key for u in b])
-    rows, small, recuts, i0, j0, gone, new = [], 0, 0, 0, 0, [], []
+    rows, small, recuts, i0, j0, gone, new = [], 0, 0, 0, 0, [], []      # new: (where it would stand in the first document, unit)
+    place, order = {id(u): n for n, u in enumerate(a)}, {id(u): n for n, u in enumerate(b)}
     counted = sum(1 for i, j in same if a[i].count != b[j].count)
     for i, j in [*same, (len(a), len(b))]:
+        if i == i0 and j == j0:                          # nothing lies between two equal ones
+            i0, j0 = i + 1, j + 1
+            continue
+        yield 0.8 + 0.2 * i / (len(a) + 1)
         x, y = a[i0:i], b[j0:j]
         cut = recut(x, y)
         x, y = [u for n, u in enumerate(x) if n not in cut[0]], [u for n, u in enumerate(y) if n not in cut[1]]
         recuts += len(cut[0]) + len(cut[1])
         fits, s, t = pair(x, y), 0, 0
         for p, q in [*fits, (len(x), len(y))]:
-            gone += [(len(rows), u) for u in x[s:p]]
-            new += [(len(rows), u) for u in y[t:q]]
+            gone += x[s:p]
+            new += [(place.get(id(x[p]) if p < len(x) else None, i) - 0.5, u) for u in y[t:q]]
             if p < len(x):
                 if x[p].bare == y[q].bare:               # only capital letters or signs differ
                     small += 1
@@ -263,29 +301,30 @@ def compare(first, second):
                     rows.append((x[p], y[q]))
             s, t = p + 1, q + 1
         i0, j0 = i + 1, j + 1
-    moved, left = 0, collections.Counter(u.key for _, u in new)
-    for at, u in list(gone):                             # it stands in the other one as well, at another place
-        if left[u.key] > 0 and len(u.bare) > 12:
-            left[u.key] -= 1
-            moved += 1
-            gone.remove((at, u))
-            new.remove(next(n for n in new if n[1].key == u.key))
-    edge = {u.bare for u in low}, {u.bare for u in under}      # at the edge of the page in one of them, in the middle of it in the other
-    gone, new = [g for g in gone if g[1].bare not in edge[1]], [g for g in new if g[1].bare not in edge[0]]
+    there, away = {}, set()                              # what stands in the other one as well, at another place, has only moved
+    for n, (_, u) in enumerate(new):
+        there.setdefault(u.key, []).append(n)
+    for n, u in enumerate(gone):
+        if there.get(u.key) and len(u.bare) > 12:
+            away |= {('gone', n), ('new', there[u.key].pop(0))}
+    moved = len(away) // 2
+    gone, new = [g for n, g in enumerate(gone) if ('gone', n) not in away], [g for n, g in enumerate(new) if ('new', n) not in away]
+    edge = ['\n'.join(u.bare for u in some) for some in (low, under)]      # at the edge of the page in one of them, in the middle of it in the other
+    gone, new = [(place[id(u)], u) for u in gone if u.bare not in edge[1]], [g for g in new if g[1].bare not in edge[0]]
     low, under = [u for u in low if u.bare not in {v.bare for v in b}], [u for u in under if u.bare not in {v.bare for v in a}]
-    out = [(n, 1, {'kind': 'other', 'here': x, 'there': y}) for n, (x, y) in enumerate(rows)]
-    for kind, some, of in (('here', gone, a), ('there', new, b)):
-        order, now = {id(u): n for n, u in enumerate(of)}, []
+    out = [(place[id(x)], 0, {'kind': 'other', 'here': x, 'there': y}) for x, y in rows]
+    for kind, some, of in (('here', gone, place), ('there', new, order)):
+        now = []
         for at, u in some:
-            if now and now[-1][0] == at and order[id(now[-1][1])] + 1 == order[id(u)] and sum(len(v.text) for _, v in now) + len(u.text) < LONG and (u.kind != 'h' or now[-1][1].kind == 'h'):
+            if now and of[id(now[-1][1])] + 1 == of[id(u)] and (kind == 'here' or now[-1][0] == at) and sum(len(v.text) for _, v in now) + len(u.text) < LONG and (u.kind != 'h' or now[-1][1].kind == 'h'):
                 now.append((at, u))
             else:
                 now = [(at, u)]
-                out.append((at, 0, {'kind': kind, kind: now}))
+                out.append((at, 1, {'kind': kind, kind: now}))
     out.sort(key=lambda r: r[:2])
     share = (2 * (len(same) + small + moved + 0.7 * len(rows)) + recuts) / max(1, len(a) + len(b))
     for x, y in _edges(low, under):
-        out.append((0, 0, {'kind': 'other' if x and y else 'here' if x else 'there', **({'here': x if y else [(0, x)]} if x else {}), **({'there': y if x else [(0, y)]} if y else {})}))
+        out.append((-1, 0, {'kind': 'other' if x and y else 'here' if x else 'there', **({'here': x if y else [(0, x)]} if x else {}), **({'there': y if x else [(0, y)]} if y else {})}))
     return [r for _, _, r in out], {'same': len(same), 'small': small, 'moved': moved, 'counted': counted, 'share': share, 'units': (len(a), len(b))}
 
 
@@ -314,8 +353,11 @@ def shown(rows, here, there):
                 some = [u for _, u in r[side]] if isinstance(r[side], list) else [r[side]]
                 row[side] = {'text': _joined(some), 'page': some[0].page, 'part': some[0].part, 'mark': mark(some[0].page)}
         if r['kind'] == 'other':
-            row['here']['differs'], row['there']['differs'] = words(row['here']['text'], row['there']['text'])
-            row['number'] = any(re.search(r'\d', row[s]['text'][a:b]) for s in ('here', 'there') for a, b in row[s]['differs'])
+            x, y = r['here'].text, r['there'].text
+            old, new = words(x, y)
+            row['number'] = any(re.search(r'\d', text[a:b]) for text, spans in ((x, old), (y, new)) for a, b in spans)
+            for side, text, spans in (('here', x, old), ('there', y, new)):
+                row[side]['text'], row[side]['differs'] = _around(text, spans) if spans else (_joined([r[side]]), [])
         else:
             row['number'] = any(re.search(r'\d', u.text[len(u.count):]) for _, u in r[r['kind']])
         out.append(row)

@@ -275,11 +275,13 @@ final class Papers {
 
     private static final int LETTERS = 400_000, VIEW = 40;
     /** Gives the core the first pages of a document, so that she can put them in order and think about them. Worker thread. */
-    static JSONObject give(PaperFile p, String id, int pages) throws Exception {
+    static JSONObject give(PaperFile p, String id, int pages) throws Exception { return give(p, id, pages, false); }
+    /** @param beside it is the second one of two that are compared; the first one stays */
+    private static JSONObject give(PaperFile p, String id, int pages, boolean beside) throws Exception {
         synchronized (HAND) {
             JSONObject r = new JSONObject();
             for (int n = 0; n < pages; ) {
-                JSONObject d = new JSONObject().put("id", id).put("title", PaperScreen.fileName(p.title)).put("unit", p.unit).put("copy", p.copy).put("first", n == 0); if (n == 0) { JSONArray names = new JSONArray(); for (int i = 0; i < p.count; i++) names.put(p.own(i)); d.put("names", names); }
+                JSONObject d = new JSONObject().put("id", id).put("title", PaperScreen.fileName(p.title)).put("unit", p.unit).put("copy", p.copy).put("beside", beside).put("first", n == 0); if (n == 0) { JSONArray names = new JSONArray(); for (int i = 0; i < p.count; i++) names.put(p.own(i)); d.put("names", names); }
                 JSONArray some = new JSONArray(); for (int size = 0; n < pages && size < LETTERS; n++) { String s = p.page(n); if (s == null) s = "{\"parts\":[]}"; some.put(s); size += s.length(); } r = ask("paper_load", d.put("pages", some).put("more", n < pages));
             }
             return r;
@@ -293,6 +295,12 @@ final class Papers {
             for (int a = 0; a < pages; a += VIEW) { JSONArray some = ask("paper_view", new JSONObject().put("id", id).put("from", a).put("to", Math.min(pages, a + VIEW))).optJSONArray("pages"); if (some != null) for (int i = 0; i < some.length(); i++) { JSONObject o = some.getJSONObject(i); out.addAll(PaperFile.parts(o.getInt("n"), o.optJSONArray("parts"))); } }
             return out;
         }
+    }
+    interface Far { /** 0 to 1. False: stop. */ boolean on(double part); }
+    /** What is different in two documents that were read. The core compares them in portions, so that nothing else has to wait. Worker thread. Null when it was stopped. */
+    static JSONObject differ(PaperFile p, String id, PaperFile other, String otherId, Far far) throws Exception {
+        JSONObject two = new JSONObject().put("id", id).put("other", otherId).put("seen", p.how(PaperFile.SEEN) + other.how(PaperFile.SEEN) > 0).put("left", p.how(PaperFile.PICTURE) + other.how(PaperFile.PICTURE));
+        synchronized (HAND) { give(p, id, p.read()); give(other, otherId, other.read(), true); while (true) { JSONObject r = ask("paper_differ", two); if (r.optBoolean("done")) return r; if (!far.on(r.optDouble("far", 0))) return null; } }
     }
     /** The page is closed: the core forgets the document. */
     static void away(String id) { new Thread(() -> { try { head.ask("paper_close", new JSONObject().put("id", id).put("page", true)); } catch (Exception | LinkageError ignored) {} }, "genesis-papers-away").start(); }
