@@ -19,34 +19,49 @@ def ok(good, what):
 face = (R / 'app/src/main/java/org/genesis/preview/FaceView.java').read_text(encoding='utf-8')
 bridge = (R / 'app/src/main/python/native_bridge.py').read_text(encoding='utf-8')
 
-# the face: lashes and brows come from the same pose numbers, the mouth line is red and smaller, happy eyes are two arches
-ok('static final int EYE = 57;' in face and 'o[50] = x; o[51] = i < 0 ? tl : tr;' in face, 'the eye shares half width, corners and how closed it is')
-ok('static void lashes(MotionMath.Spring[] v, int i, float s, float[] o, float[] out)' in face and 'MotionMath.mix(p[k], MotionMath.mix(d[k], h[k], happy), shut)' in face, 'lashes mix open, hanging and happy positions, so a blink never jumps')
-ok('static void brow(MotionMath.Spring[] v, int i, float s, float[] o, float[] out)' in face and 'Math.toRadians(v[ANGLE_L + r].at)' in face, 'brows follow the angle of the lids')
-ok('0xFFD7263D' in face and '0xFFFF4D63' in face and 'MotionMath.mixColor(mouthColour(look), signal, t)' in face, 'a red mouth line, tinted by warnings like everything else')
-ok('static final float SMALL = 0.8f, THIN = 0.85f, BROW = 0.03f;' in face and 'v[Machine.MOUTH].at * s * Machine.SMALL' in face, 'the mouth line is smaller and thinner')
-done = re.search(r'\{([^}]*)\}, // DONE', face).group(1).split(',')
-ok(len(done) == 21 and float(done[13].strip().rstrip('f')) == 1 and float(done[14].strip().rstrip('f')) > 0.5 and float(done[10].strip().rstrip('f')) == 0, 'happy: the eyes close into two soft arches')
+main = (R / 'app/src/main/java/org/genesis/preview/MainActivity.java').read_text(encoding='utf-8')
+build = (R / '.github/workflows/android-build.yml').read_text(encoding='utf-8')
+
+# the face as numbers: one row of 22 numbers per mood. That nothing of it breaks in any picture is measured by FaceMachineTest.java, here is what the owner asked for.
+NAMES = ('SIZE OPEN GAZE_X GAZE_Y TILT RISE UP_L UP_R ANGLE_L ANGLE_R LOW_L LOW_R ARCH SHUT CURL MOUTH SMILE SPEAK SHIFT SKEW SHAPE BROW').split()
+ok(', '.join('%s = %d' % (x, k) for k, x in enumerate(NAMES)) + ', COUNT = %d;' % len(NAMES) in face, 'the order of the numbers')
+poses, moves = face[face.index('float[][] POSE = {'):face.index('float[][][] MOVES = {')], face[face.index('float[][][] MOVES = {'):face.index('float[][] REST = {')]
+rows = {m.group(2): dict(zip(NAMES, (float(x.strip().rstrip('f')) for x in m.group(1).split(',')))) for m in re.finditer(r'\{([^{}]*)\}, // ([A-Z]+)', poses)}
+MOODS = 'READY LISTENING THINKING READING FOCUSED CURIOUS SURE DONE PROUD UNSURE TIRED RESTING SURPRISED UPDATING SPEAKING WARNING ERROR'.split()
+ok(list(rows) == MOODS and all(len(r) == 22 for r in rows.values()), 'all 17 moods, 22 numbers each')
+ok('0xFFD7263D' in face and '0xFFFF4D63' in face and 'MotionMath.mixColor(mouthColour(look), signal, t)' in face, 'a red mouth, tinted by warnings like everything else')
+ok(rows['DONE']['SHUT'] == 1 and rows['DONE']['CURL'] > .5 and rows['DONE']['LOW_L'] == 0, 'happy: the eyes close into two soft arches')
 ok('float k = v[SIZE].at, shut = v[SHUT].at;' in face, 'no eye grows when she looks aside')
-sizes = [float(m.group(1).rstrip('f')) for m in re.finditer(r'\{([^,{}]+),[^{}]*\}, // [A-Z]+', face)]
-ok(len(sizes) == 17 and all(x == 1 for x in sizes[:12]) and max(sizes) <= 1.1 and min(sizes) == 1, 'her eyes keep one size, only surprise opens them a little wider')
-unsure = re.search(r'\{([^}]*)\}, // UNSURE', face).group(1).split(',')
-ok(unsure[6].strip() == unsure[7].strip() and unsure[8].strip() == unsure[9].strip(), 'unsure: both eyes alike')
-for st, sg in (('THINKING', 'HOURGLASS'), ('UNSURE', 'ASK'), ('CURIOUS', 'LOOK'), ('RESTING', 'SLEEP'), ('TIRED', 'ZED'), ('SURPRISED', 'BANG'), ('WARNING', 'ALERT'), ('ERROR', 'DROP'), ('LISTENING', 'SOUND'), ('DONE', 'SPARKS')):
+ok(all(r['SIZE'] == 1 for k, r in rows.items() if k not in ('CURIOUS', 'SURPRISED')) and 1 < rows['CURIOUS']['SIZE'] < rows['SURPRISED']['SIZE'] <= 1.1, 'her eyes keep one size, only wonder and surprise open them a little wider')
+ok(all(r[a + '_L'] == r[a + '_R'] for r in rows.values() for a in ('UP', 'ANGLE', 'LOW')), 'both eyes are alike in every mood')
+ok('pupil' not in face and 'shine.setColor(0xFFFFFFFF)' in face and face.count('shine.setAlpha(') == 2, 'white light points in her eyes and no black dots')
+shape = {k: r['SHAPE'] for k, r in rows.items()}
+ok(shape['CURIOUS'] == shape['SURPRISED'] == 1 and min(shape, key=shape.get) == 'FOCUSED' and shape['FOCUSED'] < shape['READY'] < shape['LISTENING'], 'an oval when she is curious or surprised, a soft square when she focuses')
+eyes, mouths = ({k: tuple(r[x] for x in part.split()) for k, r in rows.items()} for part in ('UP_L ANGLE_L LOW_L ARCH SHUT CURL SHAPE SIZE', 'MOUTH SMILE SPEAK SHIFT SKEW'))
+ok(len(set(eyes.values())) == 17, 'every mood has its own eyes: %d' % len(set(eyes.values())))
+ok(len(set(mouths.values())) == 17, 'every mood has its own mouth: %d' % len(set(mouths.values())))
+ok(rows['DONE']['SMILE'] == 1 and rows['DONE']['SPEAK'] > .3 and rows['SURPRISED']['SMILE'] == 0 and rows['SURPRISED']['SPEAK'] > .5, 'a laugh when she is happy, a round o when she is surprised')
+ok(rows['UNSURE']['SKEW'] > .5 and rows['SURE']['SKEW'] < -.3 and max(rows[k]['SMILE'] for k in ('TIRED', 'WARNING', 'ERROR')) < 0, 'a wave when she is unsure, one corner up when she is sure, no smile with bad news')
+for st, sg in (('THINKING', 'HOURGLASS'), ('READING', 'PAGE'), ('UNSURE', 'ASK'), ('CURIOUS', 'LOOK'), ('SURE', 'TICK'), ('PROUD', 'STAR'), ('RESTING', 'SLEEP'), ('TIRED', 'ZED'), ('SURPRISED', 'BANG'), ('WARNING', 'ALERT'), ('ERROR', 'DROP'), ('LISTENING', 'SOUND'), ('DONE', 'SPARKS')):
     ok('case %s: return %s;' % (st, sg) in face, 'a sign for ' + st)
-ok('private void flipNow() { if (face.state() != THINKING || !alive()) return;' in face and 'removeCallbacks(flip); loop.stop();' in face, 'the hourglass turns only while she thinks and is seen')
-ok('static void turn(MotionMath.Spring[] v, float s, float[] p, int from, int to, float ox, float oy)' in face and 'Machine.turn(v, s, leaves, 0, Machine.LEAVES, o[0], o[1]);' in face and 'Machine.turn(v, s, arch, 0, 6, 0f, 0f);' in face and 'Machine.turn(v, s, m, 0, 8, 0f, 0f);' in face, 'eyes, lashes, brows and mouth turn together like a real head')
-ok(not any(x in face for x in ('GAZE_X].at * 0.085f', 'GAZE_X].at * 0.055f', 'GAZE_Y].at * 0.075f', 'GAZE_Y].at * 0.045f')), 'nothing slides flat across her face any more; only the pupils move inside the eyes')
-ok('o[n] = bx + px * wd / 2f * i;' in face and 'o[n + 8] = bx - px * wd / 2f * i;' in face, 'the left lashes are the mirror of the right ones, never twisted')
-ok('SHAPE = 20, COUNT = 21;' in face and 'pupil' not in face and 'shine' not in face, 'her eyes are plain shapes: no dots and no light points in them')
-shapes = {m.group(2): float(m.group(1).rstrip('f')) for m in re.finditer(r', ([.0-9]+f?)\}, // ([A-Z]+)', face)}
-ok(shapes['CURIOUS'] == shapes['SURPRISED'] == 1 and shapes['FOCUSED'] == 0 and shapes['WARNING'] < .2 < shapes['READY'] < shapes['LISTENING'], 'eye shape per mood: oval when curious or surprised, square when focused or warned')
-ok('corner(o[42], o[43], x, tr, x, tr + vt * vr, o, 14);' in face and 'cy = top + ry;' in face, 'oval corners reach further up and down, and the lashes sit on the real corner')
-rows = {m.group(2): [x.strip() for x in m.group(1).split(',')] for m in re.finditer(r'\{([^{}]*)\}, // ([A-Z]+)', face)}
-eyes = {k: tuple(r[6:14] + r[20:21]) for k, r in rows.items() if len(r) == 21}
-ok(len(set(eyes.values())) >= 15, 'almost every mood has its own eyes: %d different' % len(set(eyes.values())))
 ok('v.wanted = v.shown = sign(state);' in face, 'still pictures show the sign too')
-ok(face.count('c.drawPath(path, lash)') == 1 and face.count('c.drawPath(path, brow)') == 1, 'lashes and brows are drawn once per eye')
+ok(all('Machine.turn(v, s, ' + x in face for x in ('o, 2, 38, o[0], o[1]);', 'lashes, 0, Machine.LASHES, o[0], o[1]);', 'arch, 0, 6, 0f, 0f);', 'light, 0, 4, o[0], o[1]);', 'm, 0, 14, 0f, 0f);')), 'eyes, light points, lashes, brows and mouth turn together like a real head')
+ok(not any(x in face for x in ('GAZE_X].at * 0.085f', 'GAZE_X].at * 0.055f', 'GAZE_Y].at * 0.075f', 'GAZE_Y].at * 0.045f')), 'nothing slides flat across her face any more')
+
+# she moves: every mood has a movement that belongs to the change into it and at least one that comes while it lasts
+kinds = re.findall(r'^            \{(\{.*?\})\}?, // ([A-Z]+): (.+)$', moves, re.M)
+ok([x[1] for x in kinds] == MOODS and moves.count('\n                {0, ') >= 17, 'every mood has its own movements')
+ok('float wait = face.act(random);' in face and 'stir(face.entry());' in face and 'removeCallbacks(act); acting = false; loop.stop();' in face, 'they come by single timers, and none runs while she is hidden')
+ok('acting = alive() && (!late || face.busy()); if (!acting) return;' in face and 'if (!face.mood(energy, curiosity, confidence)) return;' in face, 'a minute after the last event she keeps still, and an unchanged inner state draws nothing')
+ok('next != SURPRISED && goal[SHUT] < 0.5f' in face, 'surprise comes at once, every other large change hides behind a blink')
+ok('org.genesis.preview.FaceMachineTest' in build and 'FaceMachineTest.java' in build, 'the online build measures her face')
+
+# and the app really shows the moods: she reads when the line under her name says so, and work that passed its check makes her proud
+ok('if(busy)return FaceView.reads(status.getText().toString())?FaceView.READING:FaceView.THINKING;' in main and 'side!=null&&FaceView.reads(side.state())?FaceView.READING:FaceView.FOCUSED;' in main, 'she reads in the chat and in her own work')
+ok('case "content": return PROUD;' in face and 'gen.show(FaceView.DONE)' in main, 'proud of her own work, happy when something for the owner is ready')
+used = set(re.findall(r'FaceView\.([A-Z]+)', main)) | set(re.findall(r'case "[a-z]+": (?:case "[a-z]+": )?return ([A-Z]+);', face)) | {'LISTENING' if 'hold(LISTENING' in face else ''}
+ok(set(MOODS) <= used, 'no mood exists only in a picture: %s' % sorted(set(MOODS) - used))
+ok('return !unlocked?FaceView.RESTING:shownFeeling.equals("tired")?FaceView.TIRED:FaceView.READY;' in main and 'if (base == READY || base == TIRED) hold(LISTENING, 1500);' in face, 'tired as long as the battery is low, and she still listens then')
 
 # requests to change herself are recognised, work for the owner is not
 for t in ("Can you make your face look more feminine?", "I want your face to look more feminine. Can you show me designs?", "Please change your look", "update yourself",

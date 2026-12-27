@@ -2329,8 +2329,9 @@ public class MainActivity extends Activity {
     private int faceNow(boolean failed,boolean problem,boolean updating,StudioJobs.Job job){
         if(failed)return FaceView.ERROR;if(problem)return FaceView.WARNING;if(updating)return FaceView.UPDATING;
         if(cloudPlayer!=null||voice!=null&&voice.speaking())return FaceView.SPEAKING;if(voice!=null&&voice.running())return FaceView.LISTENING;
-        if(busy)return FaceView.THINKING;if(job!=null||GenSide.working())return FaceView.FOCUSED;
-        return unlocked?FaceView.READY:FaceView.RESTING;
+        if(busy)return FaceView.reads(status.getText().toString())?FaceView.READING:FaceView.THINKING;
+        if(job!=null)return FaceView.FOCUSED;if(GenSide.working())return side!=null&&FaceView.reads(side.state())?FaceView.READING:FaceView.FOCUSED;
+        return !unlocked?FaceView.RESTING:shownFeeling.equals("tired")?FaceView.TIRED:FaceView.READY;// a low battery makes her tired as long as it is low
     }
     private StudioJobs.Job facedJob;
     /** Her inner state from the core (native_mind.show): the needs change her face a little all the time, a new mood is shown once for a moment. */

@@ -263,14 +263,17 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
 ## Update 79 — built, not released (Gen79)
-1. Her face is more feminine (the owner's design 12): two lashes at the outer corner of each eye, thin arched brows and a smaller red mouth line.
-2. When she is happy, her eyes close into two soft arches; lashes and brows move with every mood and blink without a jump.
-3. Her eyes keep one size in every mood, "unsure" has two alike eyes, and when she looks aside her face turns like a real head: lashes, brows and mouth stay in place and nothing leaves her head.
-4. The lashes of her left eye are the exact mirror of the right ones (they were twisted into two thin lines).
-5. Each mood has its own eye shape, from square (focused, warning) to oval (curious, surprised), with lids set for each mood.
-6. A small sign on a badge at the top right shows her mood: hourglass (thinking), question mark (unsure), magnifier (curious), z (tired, resting), and more.
-7. She can no longer claim that she changed her own face, look or app: such a reply is replaced by the true answer, and a request to change herself carries the true facts.
-8. A link to a picture or file host that nobody gave her is taken out of her reply, and she says so.
+1. Her face is more feminine (the owner's design 12): two lashes at the outer corner of each eye, thin arched brows and a small red mouth.
+2. Her eyes are soft shapes with lids, a light shade and two white light points, and every mood has its own: from a wide oval (curious, surprised) to a soft square (focused); happy eyes close into two soft arches.
+3. Every mood has its own mouth: a line, a smile, a laugh with a tongue, a round o (surprised), a wave (unsure), one corner up (sure).
+4. Every mood has its own movements by single timers (nod, look around, read along the lines, hop, yawn), and a minute after the last event she keeps still unless she works.
+5. A change of mood flows: the eyes lead, the head dips and turns in an arc, mouth and sign follow; surprise comes at once without a blink.
+6. When she looks aside her face turns like a real head: lashes, brows and mouth stay in place, the left lashes are the exact mirror of the right ones, and both eyes keep one size.
+7. A small sign on a badge at the top right shows her mood: hourglass (thinking), question mark (unsure), magnifier (curious), z (tired, resting), and more.
+8. All 17 moods are used now: she reads while the line under her name says so, she is proud when her own work passed its check, and she is tired while the battery is low.
+9. The online build measures more than 70,000 faces (moods, movements, blinks, changes): no shape cuts itself, nothing touches or leaves her head, nothing jumps.
+10. She can no longer claim that she changed her own face, look or app: such a reply is replaced by the true answer, and a request to change herself carries the true facts.
+11. A link to a picture or file host that nobody gave her is taken out of her reply, and she says so.
 
 ## Update 78 — released (Gen78)
 1. Fixed answer form (llama.cpp grammar): the engine holds her to name, code and three tests, so an answer can no longer break off or run without end.

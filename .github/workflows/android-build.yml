@@ -113,6 +113,9 @@ jobs:
           mkdir -p /tmp/genesis-u78-tests
           javac -encoding UTF-8 -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/MotionMath.java host-tests/MotionMathTest.java
           java -cp /tmp/genesis-u78-tests org.genesis.preview.MotionMathTest
+          mkdir -p /tmp/genesis-u79-tests
+          javac -encoding UTF-8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d /tmp/genesis-u79-tests app/src/main/java/org/genesis/preview/{FaceView,Motion,MotionMath}.java host-tests/FaceMachineTest.java
+          java -cp "/tmp/genesis-u79-tests:$ANDROID_HOME/platforms/android-35/android.jar" org.genesis.preview.FaceMachineTest
           javac -encoding UTF-8 -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/{MotionMath,Ink}.java host-tests/InkTest.java
           java -cp /tmp/genesis-u78-tests org.genesis.preview.InkTest
           javac -encoding UTF-8 -d /tmp/genesis-u78-tests app/src/main/java/org/genesis/preview/{ScreenPages,ScreenPolicy}.java host-tests/ScreenPagesTest.java
