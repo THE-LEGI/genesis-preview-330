@@ -16,6 +16,9 @@ Eyes
 Qwen3-VL 2B (Alibaba Cloud): Apache License 2.0
 SmolVLM2 500M (Hugging Face): Apache License 2.0
 
+Reading glasses
+GLM-OCR (Z.ai): MIT License
+
 Ears
 Cohere Transcribe 2 Nano (Cohere): Apache License 2.0
 Silero VAD 6.2, finds the pauses (Silero Team): MIT License
@@ -74,6 +77,7 @@ SymPy: Copyright (c) 2006-2023 SymPy Development Team (BSD 3-Clause)
 mpmath: Copyright (c) 2005-2026 Fredrik Johansson and mpmath contributors (BSD 3-Clause)
 NetworkX: Copyright (c) 2004-2026 NetworkX Developers, Aric Hagberg, Dan Schult, Pieter Swart (BSD 3-Clause)
 python-zstandard: Copyright (c) 2016 Gregory Szorc (BSD 3-Clause)
+pypdf: Copyright (c) 2006-2008 Mathieu Fenniak, with contributions by Ashish Kulkarni, Steve Witham and others (BSD 3-Clause)
 Real-ESRGAN: Copyright (c) 2021 Xintao Wang (BSD 3-Clause)
 
 BSD 3-Clause License
