@@ -128,7 +128,7 @@ def _words(text):
 
 
 def _plain(line):
-    return re.sub(r'(\*\*|__)(\S(?:.*?\S)?)\1', r'\2', line).strip()
+    return re.sub(r'(?<![*_])(\*\*|__)([^\s*_](?:.*?[^\s*_])?)\1(?![*_])', r'\2', line).strip()      # "_____" is a line to write on
 
 
 # ---- a page that comes line by line, as it stands on the paper ----------------------------------------------------------------------------------------
@@ -204,7 +204,7 @@ _MIDDLE = re.compile(r'(?:(?<=\s)|^)(?:%s\s?)?[-–−+]?\s?(?:%s\s?)?\d{1,3}(?:
 
 def _apart(line):
     """[words, amount, words, amount …] of a row with amounts in the middle, too."""
-    out, at = [], 0
+    out, at, line = [], 0, re.sub(r'\s(?:[_.…·]\s?){3,}(?=\s)', '', line)
     for m in _MIDDLE.finditer(line):
         out += [line[at:m.start()].strip(), m[0].strip()]
         at = m.end()
@@ -222,6 +222,16 @@ def _between(lines):
     return [[r[k] for k in keep] for r in rows]
 
 
+def _grid(rows, lines):
+    """One table out of rows that end with amounts, or None. A sum has fewer numbers than the rows above it: they belong to the last columns."""
+    count = [len(c) for _, c in rows]
+    n = max(set(count), key=lambda k: (count.count(k), k))
+    grid = _between(lines) if n == 1 else None
+    if grid or count.count(n) < max(3 if n > 1 else 1, 0.4 * len(rows)):
+        return grid
+    return [[' '.join([name] + c[:-n])] + [''] * (n - len(c)) + c[-n:] for name, c in rows]
+
+
 def _cells(line):
     """A row of a table: (what it is called, its numbers). None for any other line."""
     end, cells = len(line), []
@@ -231,7 +241,7 @@ def _cells(line):
             break
         cells.insert(0, m[0].strip())
         end = a
-    name = line[:end].strip()
+    name = re.sub(r'\s*(?:[_.…·]\s?){3,}$', '', line[:end]).strip()      # "Summe ........ 12,00 €"
     if not cells or len(name) > 90 or not re.search(r'[^\W\d_]{2}', name) or not any(re.search(r'\d[.,]\d\d\b|%|' + _MONEY, c) for c in cells):
         return None
     return name, cells
@@ -261,12 +271,7 @@ def _grids(lines):
             if rows[j]:
                 run.append(j)
             j += 1
-        grid = None
-        if len(run) >= 3:
-            n = max(len(rows[k][1]) for k in run)
-            grid = _between([lines[k] for k in run])
-            if not grid and 2 * sum(len(rows[k][1]) == n for k in run) >= len(run):
-                grid = [[rows[k][0]] + [''] * (n - len(rows[k][1])) + rows[k][1] for k in run]
+        grid = _grid([rows[k] for k in run], [lines[k] for k in run]) if len(run) >= 3 else None
         if grid:
             above = block or out and isinstance(out[-1], list) and out[-1] or None
             names = _names(above[-1], len(grid[0]) - 1) if above else None
