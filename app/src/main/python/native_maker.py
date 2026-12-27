@@ -3,6 +3,7 @@
   write      the first try, with a proven program of hers beside it when she already solved nearly the same task
   run        in the sealed box, with the owner's examples and tests of her own
   referee    when only a test of her own disagrees: which of the two outputs is right?
+  look       for a repair: the same run once more, and every line writes down the value it gave (JavaScript)
   repair     once, with what really came out
   fresh      then a new try that does not see the old one
   compare    two programs that both pass are run on more inputs; where they differ, the referee and then the owner decide
@@ -19,12 +20,13 @@ import native_langs as langs
 import native_workshop as workshop
 
 # What her own development may change, one thing at a time and only after a test (native_growth).
-RECIPE = {'tries': 3, 'repairs': 1, 'temp': 0.6, 'warm': 0.8, 'think': 0, 'known': True, 'hint': ''}
+RECIPE = {'tries': 3, 'repairs': 1, 'temp': 0.6, 'warm': 0.8, 'think': 0, 'known': True, 'values': True, 'hint': ''}
 APP_RECIPE = {'tries': 2, 'repairs': 2, 'temp': 0.6, 'warm': 0.8, 'think': 0, 'known': False, 'hint': ''}
 PROBES = 12
+LOOKS = 2                               # failed inputs whose values she looks at before a repair
 LINES = {'write': ('Writing a program…', 'Schreibe ein Programm…'), 'repair': ('Correcting my program…', 'Verbessere mein Programm…'), 'fresh': ('Writing it again in another way…', 'Schreibe es noch einmal auf andere Art…'),
          'run': ('Running it in the sealed box…', 'Lasse es in der abgeschlossenen Box laufen…'), 'referee': ('Checking which result is right…', 'Prüfe, welches Ergebnis stimmt…'),
-         'compare': ('Comparing two independent programs…', 'Vergleiche zwei unabhängige Programme…'), 'open': ('Opening the app and pressing its buttons…', 'Öffne die App und drücke ihre Knöpfe…')}
+         'look': ('Looking at what every line does…', 'Sehe nach, was jede Zeile tut…'), 'compare': ('Comparing two independent programs…', 'Vergleiche zwei unabhängige Programme…'), 'open': ('Opening the app and pressing its buttons…', 'Öffne die App und drücke ihre Knöpfe…')}
 APP_LINES = {'write': ('Writing the app…', 'Schreibe die App…'), 'repair': ('Correcting the app…', 'Verbessere die App…'), 'fresh': ('Writing the app again in another way…', 'Schreibe die App noch einmal auf andere Art…')}
 
 
@@ -64,7 +66,7 @@ def step(v):
             if mode == 'change':
                 prompt = workshop.program_change_prompt(v['base'], v['wish'], v['language'])
             elif mode == 'repair':
-                prompt = workshop.program_repair_prompt(v['wish'] or v['request'], v['cur'], v['fails'], v['problem'], v['fixed'], v['language'], known=known, hint=hint, lang=lang)
+                prompt = workshop.program_repair_prompt(v['wish'] or v['request'], v['cur'], v['fails'], v['problem'], v['fixed'], v['language'], known=known, hint=hint, lang=lang, values=v.get('seen') or ())
             else:
                 prompt = workshop.program_prompt(v['wish'] or v['request'], v['fixed'], v['language'], known, hint, lang)
             return {'op': 'ask', 'prompt': prompt, 'grammar': workshop.grammar(lang), 'tokens': workshop.tokens(lang), 'seconds': 900, 'temperature': temperature, 'think': r['think'], 'seed': v['seed'] * 100 + v['n'] + 1, 'line': line}
@@ -78,6 +80,8 @@ def step(v):
         return {'op': 'ask', 'prompt': prompt, 'grammar': '', 'tokens': 2048, 'seconds': 1200, 'temperature': temperature, 'think': r['think'], 'seed': v['seed'] * 100 + v['n'] + 1, 'line': line}
     if s == 'run':
         return workshop.run_step(v['cur'], [t['input'] for t in v['cur']['tests']], line)
+    if s == 'look':
+        return workshop.run_step(v['cur'], [f['input'] for f in v['fails'][:LOOKS]], line, True)
     if s == 'open':
         return {'op': 'open', 'html': v['cur']['html'], 'line': line}
     if s == 'compare':
@@ -93,6 +97,8 @@ def take(v, data):
         _written(v, str(data.get('text') or ''))
     elif s == 'run':
         _ran(v, data.get('outputs'))
+    elif s == 'look':
+        v['seen'] = workshop.seen(v['fails'], data.get('outputs')); v['stage'] = 'write'
     elif s == 'open':
         errors = [str(e)[:300] for e in data.get('errors') or [] if str(e).strip()][:8]
         _note(v, errors=errors)
@@ -182,15 +188,22 @@ def _wrong(v, faults, judged=None):
     if v['mode'] == 'change':                                # the changed program can only be repaired; there is nothing to write anew
         limit = v['recipe']['tries'] * (1 + v['recipe']['repairs'])
         if v['n'] < limit and v['repairs'] < 90:
-            v['mode'] = 'repair' if v['cur'] else 'change'; v['stage'] = 'write'
+            v['mode'] = 'repair' if v['cur'] else 'change'; _look(v)
             return
         _finish(v); return
     if v['repairs'] < v['recipe']['repairs'] and (v['cur'] or v['problem']):
-        v['repairs'] += 1; v['mode'] = 'repair'; v['stage'] = 'write'
+        v['repairs'] += 1; v['mode'] = 'repair'; _look(v)
     elif v['try'] + 1 < v['recipe']['tries']:
         _fresh(v)
     else:
         _finish(v)
+
+
+def _look(v):
+    """Before a repair she looks at the real values, when there are any: a program in JavaScript that ran and gave the wrong result."""
+    v['seen'] = []; v['stage'] = 'write'
+    if v['kind'] == 'program' and v['recipe'].get('values') and v.get('lang', 'js') == 'js' and v['cur'] and v['fails'] and not v['problem'] and not any('did not load' in str(f.get('got')) for f in v['fails']):
+        v['stage'] = 'look'
 
 
 def _fresh(v):

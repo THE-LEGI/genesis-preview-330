@@ -9,10 +9,8 @@ def ok(c,name):
     if not c:raise SystemExit('FAIL '+name)
     n+=1
 import native_workshop as W
-def box(spec,inputs):
-    html=W.program_html(spec);sc=re.findall(r'<script>(.*?)</script>',html,flags=re.S)
-    js='var window=globalThis;try{(0,eval)(%s);}catch(e){}\ntry{(0,eval)(%s);}catch(e){if(window.onerror)window.onerror(e.message,"",0);}\nconsole.log(JSON.stringify(%s.map(function(i){var r=JSON.parse(window.__genesisRun(i));return [i,r.ok?"ok":"error",r.out];})));'%(json.dumps(sc[0].replace('"use strict";','')),json.dumps(sc[1]),json.dumps(inputs))
-    return json.loads(subprocess.run(['node','-e',js],capture_output=True,text=True,timeout=30).stdout.strip().split('\n')[-1])
+from fakebox import box as _box
+def box(spec,inputs):return _box(W.program_html(spec),inputs)
 # Answers as a real small model wrote them (Qwen2.5-Coder 1.5B, measured on a computer)
 real='NAME: countWords\nABOUT: counts\n```js\nfunction countWords(input) {\n  const words = input.split(" ");\n  return words.length;\n}\n```\nTESTS:\n"Hello world" => 2\n"Hello  world" => 2\n'+'"Hello world  " => 2\n'*60
 s=W.program_parse(real)

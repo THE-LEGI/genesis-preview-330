@@ -75,8 +75,10 @@ final class QuietBox {
         + "})(window,document)"
         + "</script>";
 
-    /** A page without a window gets no pictures to draw, so a game would stand still in the test and hide its faults. Its clock gives the beat instead. */
-    private static final String STEADY = "<script>window.requestAnimationFrame=function(f){return setTimeout(function(){f(performance.now())},16)};window.cancelAnimationFrame=function(n){clearTimeout(n)}</script>";
+    /** A page without a window gets no pictures to draw, so a game would stand still in the test and hide its faults. Its clock gives the beat instead. And nobody hears a page that nobody sees. */
+    private static final String STEADY = "<script>window.requestAnimationFrame=function(f){return setTimeout(function(){f(performance.now())},16)};window.cancelAnimationFrame=function(n){clearTimeout(n)};"
+        + "(function(w){var N=w.AudioNode,D=w.AudioDestinationNode,c=N&&D&&N.prototype.connect;if(!c)return;N.prototype.connect=function(t){if(!(t instanceof D))return c.apply(this,arguments);"
+        + "var x=t.context,m=x.__still;if(!m){m=x.__still=x.createGain();m.gain.value=0;c.call(m,t)}c.call(this,m,arguments[1]||0);return t}})(window)</script>";
 
     /**
      * Tries out an app the way a person does: every empty field gets a value, then the buttons are pressed one after the other,

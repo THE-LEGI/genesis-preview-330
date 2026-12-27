@@ -23,6 +23,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 JAVA = (ROOT / 'app/src/main/java/org/genesis/preview/QuietBox.java').read_text(encoding='utf-8')
 sys.path.insert(0, str(ROOT / 'app/src/main/python'))
 import native_creations                                                         # noqa: E402
+import native_workshop                                                          # noqa: E402
 
 RULES = '<meta http-equiv="Content-Security-Policy" content="' + native_creations._CSP + '">'
 checks = 0
@@ -205,6 +206,23 @@ for kind, guard in (('open', ''), ('sealed', GUARD)):
     pages += list(direct(guard, port_of(kind)).values())
     pages.append(page('<body><script>' + REQUESTS.replace('PORT', PORT).replace('WHO', kind) + '</script></body>', guard, rules=kind == 'sealed'))
 pages += [driven(n, body) for n, body in APPS.items()]
+# no sound from a page without a window, and the building blocks of her apps
+for n, guard in (('open', GUARD), ('still', GUARD + STEADY)):
+    pages.append(page('<body><script>var c=new OfflineAudioContext(1,4410,44100),o=c.createOscillator(),done=false;o.connect(c.destination);o.onended=function(){done=true};o.start();o.stop(.05);c.startRendering().then(function(b){var m=0;b.getChannelData(0).forEach(function(v){m=Math.max(m,Math.abs(v))});'
+                      'setTimeout(function(){new Image().src="http://127.0.0.1:' + PORT + '/loud-' + n + '?"+encodeURIComponent(JSON.stringify([m,done]))},300)})</script></body>', guard, rules=False))
+BUILT = ('<!DOCTYPE html><html><head><title>Blocks</title></head><body style="background:#123"><canvas id="a" style="width:300px;height:160px"></canvas><canvas id="b" style="width:300px;height:160px"></canvas><canvas id="p" width="300" height="200"></canvas><button onclick="note(\'C4\',.2)">Play</button><script>\n'
+         'chart("a","bar",["Mon","Tue"],[3,-5]);new Chart(document.getElementById("b"),{type:"pie",data:{labels:["x","y"],datasets:[{data:[1,3]}]}});sound("coin");confetti();\n'
+         'const world=physics("p");let hits=0,edge="";const ball=world.ball(150,30,12,"#f80","ball");world.box(150,150,40,20,"#08f");const gone=world.ball(20,20,5);world.hit((a,b)=>{hits++;if(b.wall)edge=b.name;if(a.wall)edge=a.name});gone.remove();\n'
+         'function ink(n){const c=document.getElementById(n),d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;let k=0;for(let i=3;i<d.length;i+=4)if(d[i])k++;return k}\n'
+         'let t=0;document.querySelector("button").click();const wait=setInterval(()=>{if(hits<2&&++t<60)return;clearInterval(wait);new Image().src="http://127.0.0.1:' + PORT + '/blocks?"+encodeURIComponent(JSON.stringify({faults:window.__genesisErr,drawn:ink("a"),other:ink("b"),fell:ball.y>60,hits,edge,things:world.things.length,over:document.querySelectorAll("canvas").length-3,own:gone.gone}))},250)\n</script></body></html>')
+made = native_workshop.app_parse('```html\n' + BUILT + '\n```')['html']; check('a page gets the blocks it calls', native_workshop.app_source(made) == BUILT and all('data-block="%s"' % n in made for n in ('sound', 'confetti', 'chart', 'physics')))
+pages.append(plain(made).replace(RULES, '').replace('<!DOCTYPE html>', '<!DOCTYPE html>' + GUARD + STEADY))
+# her own programs as the box tries them out: the marks of native_jscheck and the lines of her errors, in a real page engine
+TRIED = {'line': ('function run(input) {\n  let a = 1;\n  return null.length + a;\n}', False), 'loop': ('function run(input) {\n  let i = 0;\n  while (i < 10) { i = i; }\n  return String(i);\n}', False),
+         'load': ('function run(input) {\n  let x = input.split(",";\n  return x;\n}', False), 'values': ('const run = input => {\n  let n = 0;\n  for (const c of input) n += 1;\n  return n;\n}', True)}
+for n, (code, values) in TRIED.items():
+    pages.append(native_workshop.run_step({'code': code}, ['ab'], '', values)['html'].replace(RULES, '').replace('<!DOCTYPE html>', '<!DOCTYPE html>' + GUARD).replace('</body>',
+                 '<script>new Image().src="http://127.0.0.1:' + PORT + '/tried-' + n + '?"+encodeURIComponent(window.__genesisRun("ab"))</script></body>'))
 frames = ''.join('<iframe src="data:text/html;charset=utf-8;base64,' + base64.b64encode(p.encode('utf-8')).decode() + '"></iframe>' for p in pages)
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -248,6 +266,14 @@ check('a fault belongs to the button before it, also a late one; what is off or 
 check('an app that shows nothing any more is noticed: ' + str(said['empty']), said['empty'].get('s') == [['Clear', 0, 1], [None, 0, 0]])
 check('a page without buttons is fine: ' + str(said['nothing']), said['nothing'].get('s') == [[None, 0, 1]])
 check('every button has a name: ' + str(said['names']), [x[0] for x in said['names'].get('s', [])] == ['Start the clock', 'Send', 'done', 'With sugar', 'More', None])
+tried = {n: json.loads(hits.get('tried-' + n) or '{}').get('out') for n in TRIED}
+check('her programs: a crash and a loop without end name their line, and every line tells its value: ' + str(tried), tried == {
+    'line': "Error: Cannot read properties of null (reading 'length') (line 3)", 'loop': 'Error: This loop never ends (line 3)', 'load': 'The code did not load: SyntaxError: missing ) after argument list (line 2)',
+    'values': 'line 2: n = 0\nline 3: n = 1\nline 3: n = 2\nline 4: returns 2\n'})
+loud = {n: json.loads(hits.get('loud-' + n) or 'null') for n in ('open', 'still')}
+check('a page that nobody sees makes no sound: ' + str(loud), loud['open'] and loud['open'][0] > 0.3 and loud['still'] == [0, True])
+built = json.loads(hits.get('blocks') or '{}')
+check('the building blocks work behind the guard: ' + str(built), built.get('faults') == [] and built.get('drawn', 0) > 400 and built.get('other', 0) > 400 and built.get('fell') is True and built.get('hits', 0) >= 2 and built.get('edge') == 'floor' and built.get('things') == 2 and built.get('over', 0) >= 1 and built.get('own') is True)
 games = {n: hits.get('game-' + n) for n in native_creations.GAMES}
 check('every game of hers starts, draws and is played without a fault behind the guard: ' + str(games), all(x and json.loads(x) == ['', True, True] for x in games.values()))
 print(('' if direct_works else 'Direct connections could not be tried on this computer. ') + 'Update 78 box: %d checks passed; %d ways to a direct connection and %d kinds of requests were open without the guard, none with it' % (checks, len(seen), len(asked)))
