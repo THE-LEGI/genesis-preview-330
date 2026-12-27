@@ -207,8 +207,8 @@ def wanted(text):
     if _ORDER.match(said) and not re.match(r'(?i)^\W*(?:list|name)\b', said):
         return False
     words = [w for w in find.WORD.findall(said) if w.lower() not in find.LIGHT and len(w) > 1]
-    if not any(turn.names_a_thing(w) or w.isdigit() and len(w) > 2 for w in words):
-        return False                           # "Wirklich?", "Any other solutions?": no thing is named
+    if not words:
+        return False
     if evidence.is_german(said) and text[:1].isupper() and not re.search(r'[\s„“"(-][A-ZÄÖÜ\d]', text) and not _SPECIAL[0][1].search(text):
         return False                           # a German sentence that names no thing at all: "Kannst du das wiederholen?"
     if not _ASKING.search(said) and (_TALK.match(said) or all(_TALK_ALONE.match(w) for w in words) and not _SPECIAL[3][1].search(said)):

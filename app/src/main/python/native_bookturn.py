@@ -5,43 +5,52 @@ about costs, so such messages stay with the model, which sees the whole talk. "W
 import re
 
 import native_bookfind as find
+import native_evidence as evidence
 
-# Words that say nothing about which thing is meant. An ending may follow: "shorter", "kürzere", "examples".
-EVERYDAY = frozenset('''sure right wrong true false good bad better best worse worst nice great cool fine easy easier hard harder difficult simple possible impossible important necessary interesting useful helpful common popular normal
- special specific general main different similar other another else certain clear real actual current new old next last first second third previous following full whole complete short long big small large high low fast slow cheap expensive
- free safe dangerous legal illegal worth late early way method step part point reason result problem issue solution option choice alternative advantage disadvantage benefit downside drawback pro con risk use purpose goal idea tip recommendation
- suggestion advice detail source reference link version summary table sentence paragraph text code program line answer question response reply message explanation definition description translation title amount price cost place someone
- anyone everyone somebody nobody anybody anything something everything nothing ask begin start stop end finish continue take took taken put try think believe feel see look sound hear read write wrote written rewrite said speak talk told
- shown found keep leave help change add remove fix solve improve shorten expand elaborate clarify summarize summarise simplify translate convert choose pick decide prefer recommend suggest occur exist become run play buy sell pay learn
- understand remember forget apply involve include contain create build generate provide send open close save check test prove proved proven weigh matter relate related refer based concerning finally probably maybe perhaps always never often
- sometimes usually normally generally currently originally still already together instead however though well enough quickly easily once twice later soon ago here there hello hey hi hola ok okay yeah yep nope thanks thx cheers buddy bro
- dude mate friend assistant lol haha sad funny please also again item formal informal concise indepth depth detailed brief quick deep precise exact creative professional polite friendly serious casual academic technical readable natural
- catchy persuasive engaging emotional dramatic built made basic comment concern chance nevermind thanku crisp input output nd rd th st etc five bullet needed necessary somehow somewhat
- sicher richtig falsch wahr gut schlecht besser beste schlimm schön toll einfach leicht schwer schwierig möglich unmöglich wichtig nötig notwendig interessant nützlich hilfreich häufig üblich beliebt besonders speziell allgemein anders
- andere ähnlich gleich selbe nächste letzte erste zweite dritte vorherige folgende ganz komplett vollständig kurz kürzer lang länger groß größer klein hoch höher niedrig schnell langsam billig günstig teuer teurer kostenlos gefährlich
- erlaubt verboten sinnvoll weg methode möglichkeit schritt teil punkt grund gründe ergebnis problem lösung auswahl vorteil nachteil risiko risiken zweck ziel idee tipp empfehlung vorschlag vorschläge rat einzelheit quelle zusammenfassung
- liste tabelle satz sätze absatz programm zeile antwort frage nachricht erklärung beschreibung übersetzung titel anzahl preis kosten kostet sache ding fall fälle fragen antworten anfangen beginnen starten aufhören weitermachen nehmen
- verwenden benutzen nutzen versuchen probieren mögen denken glauben fühlen sehen aussehen aus klingen hören lesen schreiben umschreiben sprechen reden finden behalten helfen ändern hinzufügen entfernen beheben lösen verbessern kürzen
- erweitern ausführen klären zusammenfassen vereinfachen übersetzen umwandeln vergleichen wählen entscheiden empfehlen vorschlagen vorkommen auftreten existieren passieren kaufen bezahlen lernen verstehen erinnern vergessen anwenden
- enthalten erstellen stimmt stimmen bauen senden öffnen schließen speichern prüfen testen beweisen wiegen meinen meinst gemeint wirklich wahrscheinlich vielleicht nie oft manchmal meistens normalerweise generell aktuell ursprünglich wieder sogar
- formell förmlich locker ausführlich detailliert knapp präzise kreativ professionell höflich freundlich lustig ernst sachlich wissenschaftlich verständlich natürlich persönlich
- zusammen stattdessen trotzdem sonst außerdem genug sofort einmal zweimal später bald konkret näher hallo danke ach okay
- so any less least every someday'''.split())
-_END = re.compile(r"(?:'s|e[nrsm]?|s|es|ed|ing|ly|ere?[nrsm]?|er|est|ste[nrsm]?|n|t)$")
+# Words that say nothing about which thing is meant, for each language: "Rat" is an animal in one and advice in the other.
+_ENGLISH = frozenset('''ok okay hi hey hello hallo code text link version app detail tipp tip option alternative problem idee etc sure right wrong true false good bad better best worse worst nice great cool fine easy hard harder difficult simple
+ possible impossible important necessary interesting useful helpful common popular normal special specific general main different similar other another else certain clear real actual current new old next last first second third
+ previous following full whole complete short long big small large high low fast slow cheap expensive free safe dangerous legal illegal worth late early way method step part point reason result issue solution choice advantage
+ disadvantage benefit downside drawback pro con risk use purpose goal idea recommendation suggestion advice source reference summary table sentence paragraph program answer question response reply message explanation definition
+ description translation title amount price cost place someone anyone everyone somebody nobody anybody anything something everything nothing ask begin start stop end finish continue take took taken put try think believe feel see
+ look sound hear read write wrote written rewrite said speak talk told shown found keep leave help change add remove fix solve improve shorten expand elaborate clarify summarize summarise simplify translate convert choose pick
+ decide prefer recommend suggest occur exist become run play buy sell pay learn understand remember forget apply involve include contain create build generate provide send open close save check test prove proved proven weigh
+ matter relate related refer based concerning finally probably maybe perhaps always never often sometimes usually normally generally currently originally still already together instead however though well enough quickly easily
+ once twice later soon ago here there hola yeah yep nope thanks thx cheers buddy bro dude mate friend assistant lol haha sad funny please also again item formal informal concise indepth depth detailed brief quick deep precise
+ exact creative professional polite friendly serious casual academic technical readable natural catchy persuasive engaging emotional dramatic built made basic comment concern chance nevermind thanku crisp input output five bullet
+ needed somehow somewhat bigger biggest easier easiest earlier happier funnier stopped running putting getting any so less least every someday'''.split())
+_GERMAN = frozenset('''ok okay hi hey hello hallo code text link version app detail tipp tip option alternative problem idee etc sicher richtig falsch wahr gut schlecht besser beste schlimm schön toll einfach leicht schwer schwierig möglich unmöglich
+ wichtig nötig notwendig interessant nützlich hilfreich häufig üblich beliebt besonders speziell allgemein anders andere ähnlich gleich selbe nächste letzte erste zweite dritte vorherige folgende ganz komplett vollständig kurz
+ kürzer lang länger groß größer klein hoch höher niedrig schnell langsam billig günstig teuer teurer kostenlos gefährlich erlaubt verboten sinnvoll weg methode möglichkeit schritt teil punkt grund gründe ergebnis lösung auswahl
+ vorteil nachteil risiko risiken zweck ziel empfehlung vorschlag vorschläge rat einzelheit quelle zusammenfassung liste tabelle satz sätze absatz programm zeile antwort frage nachricht erklärung beschreibung übersetzung titel
+ anzahl preis kosten kostet sache ding fall fälle fragen antworten anfangen beginnen starten aufhören weitermachen nehmen verwenden benutzen nutzen versuchen probieren mögen denken glauben fühlen sehen aussehen aus klingen hören
+ lesen schreiben umschreiben sprechen reden finden behalten helfen ändern hinzufügen entfernen beheben lösen verbessern kürzen erweitern ausführen klären zusammenfassen vereinfachen übersetzen umwandeln vergleichen wählen
+ entscheiden empfehlen vorschlagen vorkommen auftreten existieren passieren kaufen bezahlen lernen verstehen erinnern vergessen anwenden enthalten erstellen stimmt stimmen bauen senden öffnen schließen speichern prüfen testen
+ beweisen wiegen meinen meinst gemeint wirklich wahrscheinlich vielleicht nie oft manchmal meistens normalerweise generell aktuell ursprünglich wieder sogar formell förmlich locker ausführlich detailliert knapp präzise kreativ
+ professionell höflich freundlich lustig ernst sachlich wissenschaftlich verständlich natürlich persönlich zusammen stattdessen trotzdem sonst außerdem genug sofort einmal zweimal später bald konkret näher danke ach'''.split())
+# One ending may follow, and a letter may come back: "removing" – "remove". "Heart" is no form of "hear".
+_ENDS_EN = (('s', ''), ('d', ''), ('ed', ''), ('ing', ''), ('ing', 'e'), ('ly', ''))
+_ENDS_DE = (('e', ''), ('en', ''), ('er', ''), ('es', ''), ('em', ''), ('n', ''), ('r', ''), ('s', ''), ('m', ''), ('ere', ''), ('eren', ''), ('ste', ''), ('sten', ''), ('ster', ''), ('t', 'en'), ('et', 'en'), ('te', 'en'), ('st', 'en'))
+_COMPARED = re.compile(r'(?:cheap|short|long|fast|slow|hard|high|low|small|large|safe|late|simple|nice|cool|clear|new|old|great|quick|deep|brief)(?:e?r|e?st)')
+_SPEAKS_EN = re.compile(r"(?i)\b(?:the|an?|is|are|was|were|what|how|why|who|which|when|where|do|does|did|it|of|to|and|for|can|you|my|this|that|any|more)\b")
 
 
-def names_a_thing(word):
+def _spoken(text):
+    """The lists of everyday words that count for a message; a few words without any sign of a language get both."""
+    if evidence.is_german(text):
+        return (True,)
+    return (False,) if _SPEAKS_EN.search(text) else (False, True)
+
+
+def names_a_thing(word, spoken=(False, True)):
     """A word that can say which thing is meant."""
     low = re.sub(r"['’]s$|(?<=\d)(?:st|nd|rd|th)$", '', word.lower())
-    if len(low) < 2 or low in find.LIGHT or low in EVERYDAY or low.isdigit():
+    if len(low) < 2 or low in find.LIGHT or low.isdigit():
         return False
-    for _ in range(2):
-        short = _END.sub('', low)
-        if short in EVERYDAY or short + 'e' in EVERYDAY or short + 'en' in EVERYDAY:
+    for german in spoken:
+        known, ends = (_GERMAN, _ENDS_DE) if german else (_ENGLISH, _ENDS_EN)
+        if low in known or not german and _COMPARED.fullmatch(low) or any(len(low) - len(end) >= 3 and low.endswith(end) and low[:-len(end)] + back in known for end, back in ends):
             return False
-        if short == low or len(short) < 3:
-            break
-        low = short
     return True
 
 
@@ -80,11 +89,13 @@ def goes_on(text):
         return True
     if _HAPPENED.search(text) or _WITHIN.search(text):
         return False
-    pointed = False
+    pointed, spoken = False, _spoken(text)
+    # "How does Open Assistant work?": in English a capital letter inside a sentence makes a name, unless Every Word Has One.
+    name = spoken == (False,) and sum(w[:1].isupper() for w in text.split()[1:]) * 2 < len(text.split())
     text = _IT_TO.sub(lambda m: m[1] + ', ', _THAT.sub(lambda m: m[1] + 'this', text))
     for part in _CLAUSE.split(text):
         part = _LOOSE.sub(' ', part or '')
-        words = [m.start() for m in find.WORD.finditer(part) if names_a_thing(m[0])]
+        words = [m.start() for m in find.WORD.finditer(part) if names_a_thing(m[0], spoken) or name and m[0][:1].isupper() and part[:m.start()].strip() and len(m[0]) > 3 and m[0].lower() not in find.LIGHT]
         if not words:
             pointed = pointed or bool(_BACK.search(part))          # "Can it be used | to cook?"
             continue
