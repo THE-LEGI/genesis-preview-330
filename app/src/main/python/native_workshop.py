@@ -403,7 +403,8 @@ _STRIP = re.compile(r'<meta\b[^>]*http-equiv[^>]*>|<base\b[^>]*>|<link\b[^>]*>|<
 
 
 def app_parse(draft, request=''):
-    """The checked page {title, html} or ValueError with a reason she can act on. The page gets a strict content policy and an error catcher."""
+    """The checked page {title, html[, empty]} or ValueError with a reason she can act on. The page gets a strict content policy and an error catcher.
+    empty: the names of functions that do nothing (blocks.fit); a page that only opens without an error is not finished yet."""
     if not isinstance(draft, str) or not draft.strip():
         raise ValueError('The answer was empty.')
     text = re.sub(r'<think>.*?</think>', '', draft[:creations.MAX_TEXT], flags=re.S)
@@ -424,11 +425,11 @@ def app_parse(draft, request=''):
         page = '<!DOCTYPE html><html><head></head><body>' + page + '</body></html>'
     if not re.search(r'(?i)<head\b[^>]*>', page):
         page = re.sub(r'(?i)(<html\b[^>]*>)', lambda m: m.group(1) + '<head></head>', page, count=1)
-    parts = blocks.scripts(page)
+    page, empty = blocks.fit(page); parts = blocks.scripts(page)
     page = re.sub(r'(?i)(<head\b[^>]*>)', lambda m: m.group(1) + _GUARD + parts, page, count=1)     # no new line: her line numbers stay right
     m = re.search(r'(?im)^\s*TITLE\s*[:：]\s*(.+)$', text.split('```')[0]) or re.search(r'(?is)<title\b[^>]*>(.*?)</title\s*>', page)
     title = creations._s(re.sub(r'<[^>]+>', '', m.group(1)) if m else '', creations._s(request, 'App', 48), 48)
-    return {'title': title, 'html': page}
+    return {'title': title, 'html': page, **({'empty': empty} if empty else {})}
 
 
 def app_source(html):

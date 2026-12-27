@@ -217,6 +217,16 @@ BUILT = ('<!DOCTYPE html><html><head><title>Blocks</title></head><body style="ba
          'let t=0;document.querySelector("button").click();const wait=setInterval(()=>{if(hits<2&&++t<60)return;clearInterval(wait);new Image().src="http://127.0.0.1:' + PORT + '/blocks?"+encodeURIComponent(JSON.stringify({faults:window.__genesisErr,drawn:ink("a"),other:ink("b"),fell:ball.y>60,hits,edge,things:world.things.length,over:document.querySelectorAll("canvas").length-3,own:gone.gone}))},250)\n</script></body></html>')
 made = native_workshop.app_parse('```html\n' + BUILT + '\n```')['html']; check('a page gets the blocks it calls', native_workshop.app_source(made) == BUILT and all('data-block="%s"' % n in made for n in ('sound', 'confetti', 'chart', 'physics')))
 pages.append(plain(made).replace(RULES, '').replace('<!DOCTYPE html>', '<!DOCTYPE html>' + GUARD + STEADY))
+# what she wrote in place of a call: a copy of a ready function, empty functions, and sound files that cannot be there
+FILLED = ('<!DOCTYPE html><html><head><title>Filled</title></head><body style="background:#123"><canvas id="a" style="width:300px;height:160px"></canvas><canvas id="b" style="width:300px;height:160px"></canvas><audio id="boom"><source src="boom.wav"></audio>'
+          '<button onclick="playSound(\'laser\')">L</button><script>\nconst chart = (id, type, data) => {\n  document.getElementById(id).getContext("2d").fillRect(0, 0, 1, 1);\n};\nfunction playSound(sound) {\n  // placeholder\n}\nfunction playTone(freq, ms) { console.log(freq) }\n'
+          'const playWin = () => { /* sound */ };\nfunction showConfetti() { console.log("yay") }\nchart("a", "bar", [3, 5, 2]);chart("b", "pie", [{name: "x", amount: 2}, {name: "y", amount: 5}]);\nsound("tick");const rows = [];window.__sound = r => rows.push(Math.round(r[2]));\n'
+          'document.querySelector("button").click();playTone(440, 200);playWin();new Audio("https://example.org/sounds/big-coin.mp3?x=1").play().then(() => rows.push("played"));document.getElementById("boom").play();sound("strange");showConfetti();\n'
+          'function ink(n){const c=document.getElementById(n),d=c.getContext("2d").getImageData(0,0,c.width,c.height).data;let k=0;for(let i=3;i<d.length;i+=4)if(d[i])k++;return k}\n'
+          'setTimeout(() => {new Image().src="http://127.0.0.1:' + PORT + '/filled?"+encodeURIComponent(JSON.stringify({faults:window.__genesisErr,drawn:ink("a"),other:ink("b"),rows,over:document.querySelectorAll("canvas").length-2}))},400)\n</script></body></html>')
+made = native_workshop.app_parse('```html\n' + FILLED + '\n```')
+check('empty functions are filled before the page opens', 'empty' not in made and all('data-block="%s"' % n in made['html'] for n in ('sound', 'confetti', 'chart')) and 'physics' not in made['html'].split('</title>')[0])
+pages.append(plain(made['html']).replace(RULES, '').replace('<!DOCTYPE html>', '<!DOCTYPE html>' + GUARD + STEADY))
 # her own programs as the box tries them out: the marks of native_jscheck and the lines of her errors, in a real page engine
 TRIED = {'line': ('function run(input) {\n  let a = 1;\n  return null.length + a;\n}', False), 'loop': ('function run(input) {\n  let i = 0;\n  while (i < 10) { i = i; }\n  return String(i);\n}', False),
          'load': ('function run(input) {\n  let x = input.split(",";\n  return x;\n}', False), 'values': ('const run = input => {\n  let n = 0;\n  for (const c of input) n += 1;\n  return n;\n}', True)}
@@ -232,7 +242,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     try:
         end = time.time() + 40
         # every page that reports something at its end; the building blocks wait for a ball that falls, so they are the last ones
-        awaited = {'usual-result', 'guarded-result', 'steady-result', 'blocks', 'loud-open', 'loud-still'} | {'press-' + n for n in APPS} | {'game-' + n for n in native_creations.GAMES} | {'tried-' + n for n in TRIED}
+        awaited = {'usual-result', 'guarded-result', 'steady-result', 'blocks', 'filled', 'loud-open', 'loud-still'} | {'press-' + n for n in APPS} | {'game-' + n for n in native_creations.GAMES} | {'tried-' + n for n in TRIED}
         while time.time() < end and not (awaited <= set(hits) and sum(1 for k in packets if k[0] == 'open') >= 25):
             time.sleep(0.2)
         time.sleep(3)                                                           # a leak of the sealed pages would show up as fast as those of the open ones
@@ -276,6 +286,8 @@ loud = {n: json.loads(hits.get('loud-' + n) or 'null') for n in ('open', 'still'
 check('a page that nobody sees makes no sound: ' + str(loud), loud['open'] and loud['open'][0] > 0.3 and loud['still'] == [0, True])
 built = json.loads(hits.get('blocks') or '{}')
 check('the building blocks work behind the guard: ' + str(built), built.get('faults') == [] and built.get('drawn', 0) > 400 and built.get('other', 0) > 400 and built.get('fell') is True and built.get('hits', 0) >= 2 and built.get('edge') == 'floor' and built.get('things') == 2 and built.get('over', 0) >= 1 and built.get('own') is True)
+filled = json.loads(hits.get('filled') or '{}')
+check('what she left empty makes its sound, and her copy of the chart is not used: ' + str(filled), filled.get('faults') == [] and filled.get('drawn', 0) > 2000 and filled.get('other', 0) > 2000 and filled.get('over') == 1 and filled.get('rows') == [880, 440, 523, 988, 70, 420, 'played'])
 games = {n: hits.get('game-' + n) for n in native_creations.GAMES}
 check('every game of hers starts, draws and is played without a fault behind the guard: ' + str(games), all(x and json.loads(x) == ['', True, True] for x in games.values()))
 print(('' if direct_works else 'Direct connections could not be tried on this computer. ') + 'Update 78 box: %d checks passed; %d ways to a direct connection and %d kinds of requests were open without the guard, none with it' % (checks, len(seen), len(asked)))

@@ -16,6 +16,7 @@ A program can be in JavaScript or in a language of native_langs (lang); the step
 import random
 import re
 
+import native_blocks as blocks
 import native_langs as langs
 import native_workshop as workshop
 
@@ -100,7 +101,7 @@ def take(v, data):
     elif s == 'look':
         v['seen'] = workshop.seen(v['fails'], data.get('outputs')); v['stage'] = 'write'
     elif s == 'open':
-        errors = [str(e)[:300] for e in data.get('errors') or [] if str(e).strip()][:8]
+        errors = ([str(e)[:300] for e in data.get('errors') or [] if str(e).strip()] + blocks.still_empty(v['cur'].get('empty') or [], v['language'] == 'de'))[:8]
         _note(v, errors=errors)
         if errors:
             v['fails'] = errors; v['problem'] = ''; _wrong(v, len(errors))

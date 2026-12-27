@@ -561,6 +561,7 @@ public class MainActivity extends Activity {
         lightTheme="light".equals(appearance)||("system".equals(appearance)&&(getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_NO);
         setTheme(lightTheme?android.R.style.Theme_Material_Light_NoActionBar:android.R.style.Theme_Material_NoActionBar);
         super.onCreate(state); renewed=renewing;renewing=false;window=this;present=true;SelfWork.openApp=ownApp; lifecycle("create");
+        if(state==null)dropPhoto();// a photo whose question was still open when Gen was closed
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(12), dp(12), dp(12), dp(8)); root.setBackgroundColor(bg());
         header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);root.addView(header);
         LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
