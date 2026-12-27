@@ -114,7 +114,9 @@ for name, body, want in (('coin', '<button data-sound="coin">Coin</button><butto
 two = A.fit(page('const c = document.getElementById("one").getContext("2d");document.querySelector("#start").onclick = 1', '<canvas></canvas><button>Start</button>'))[0]; ok('<canvas id="one" width="360" height="480">' in two and '<button id="start">' in two, 'the only canvas, and more than one id')
 for name, body, js in (('coin', '<button class="coin">A</button><button class="coin">B</button>', ASK), ('score', '<p>Hello</p>', ASK), ('go', '<button id="go">Go</button>', ASK), ('b1', '<button>Go</button>', ASK + '\nlist.innerHTML = `<i id="b${n}">`;'), ('b1', '<button>b1</button>', ASK + '\nel.id = "b" + n;'),
                        ('late', '<button>late</button>', ASK + '\nel.id = "late";'), ('startBtn', '<button>One</button><button>Two</button>', ASK), ('x', '<!-- <button>x</button> --><style>x{}</style>', ASK)):
-    was = page(js % name, body); ok(A.fit(was)[0] == was, ('nobody can know which one is meant', name, A.fit(was)[0]))
+    was = page(js % name, body); ok(A._give_ids(was) == was, ('nobody can know which one is meant', name, A._give_ids(was)))
+    missing = name in ('score', 'x')                          # no button at all in the page: then the script gets one, otherwise it stops there (see update78_phone_test)
+    ok(A.fit(was)[0] == was if not missing else A.fit(was)[0].count('<button id="%s">%s</button>' % (name, name.capitalize())) == 1, ('and nothing is added where something could be meant', name, A.fit(was)[0]))
 ok(all('__FIND__' not in B.source(x) and 'function find(c,who,high)' in B.source(x) for x in ('chart', 'physics')), 'both make their canvas when there is none')
 
 # fields that nothing sets

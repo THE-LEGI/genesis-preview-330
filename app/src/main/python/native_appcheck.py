@@ -193,7 +193,7 @@ def _give_ids(page):
     tags = []
     for t in re.finditer(r'(?i)<([a-z][a-z0-9]*)\b((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>', bare):
         if t.group(1).lower() not in ('html', 'head', 'body', 'meta', 'title', 'link', 'br', 'hr', 'form') and not re.search(r'(?i)\sid\s*=', t.group(2)):
-            facts = re.findall(r'(?i)\s(?:data-[\w-]+|name|value|aria-label)\s*=\s*["\']?([^"\'>]+)', t.group(2)); kinds = ' '.join(re.findall(r'(?i)\sclass\s*=\s*["\']([^"\']*)', t.group(2))).split()
+            facts = re.findall(r'(?i)\s(?:data-[\w-]+|name|value|aria-label|placeholder)\s*=\s*["\']?([^"\'>]+)', t.group(2)); kinds = ' '.join(re.findall(r'(?i)\sclass\s*=\s*["\']([^"\']*)', t.group(2))).split()
             text = re.sub(r'&[#\w]+;', '', re.match(r'[^<]*', bare[t.end():]).group(0)); tags.append((t.end(1), t.group(1).lower(), {_flat(x) for x in facts}, {_flat(x) for x in kinds}, _flat(text)))
     for x in gone:
         same = [y for y in dict.fromkeys(ids) if _flat(y) == _flat(x) and y not in asked]
@@ -210,6 +210,63 @@ def _give_ids(page):
                 break
     for s, e, text in sorted(edits, reverse=True):
         page = page[:s] + text + page[e:]
+    return page
+
+
+_COUNTED = re.compile(r'(?i)minut|second|hour|number|amount|price|count|\bage|weight|height|width|length|size|money|cost|quantity|euro|dollar|budget|goal|limit|percent|people|person|celsius|fahrenheit|miles|steps|calorie|sekunde|stunde|zahl|betrag|preis|alter|gewicht|geld|kosten')
+
+
+def _called(x):
+    """startBtn -> Start, taskInput -> Task: what the owner reads on a part that is added."""
+    text = re.sub(r'(?i)[-_]?(?:input|field|feld|button|btn|element|el|box|display)$', '', x) or x
+    text = re.sub(r'(?<=[a-z0-9])(?=[A-Z])|[-_]+', ' ', text).strip().lower()
+    return text[:1].upper() + text[1:]
+
+
+def _give_parts(page):
+    """Her script works with a part that is not in the page at all: a field that it reads, a button that it listens to, a line that it writes. The part is added; without it the script stops there."""
+    blank = lambda m: re.sub(r'[^\n]', ' ', m.group(0)); bare = re.sub(r'(?is)<!--.*?-->|<(script|style|title)\b.*?</\1\s*>', blank, page)      # noqa: E731
+    seen = _scripts(page); code = '\n'.join(c for _a, c, _m in seen); there = set(re.findall(r'(?i)\sid\s*=\s*["\']?([\w-]+)', bare)) | set(re.findall(r"""\bid\s*[=:]\s*\\?["'`]([\w-]+)""", code)) | set(re.findall(r"""setAttribute\(\s*["'`]id["'`]\s*,\s*["'`]([\w-]+)""", code))
+    if re.search(r"""\bid\s*=\s*\\?["'`]?[\w-]*(?:\$\{|\\?["'`]["'`]?\s*\+)|\.id\s*=\s*(?!=)[^"'`\s]|["'`]id["'`]\s*,\s*(?:[^"'`\s]|["'`][\w-]*(?:\$\{|["'`]\s*\+))""", code):
+        return page
+    adds, done, loose, free = [], set(), set(), set()
+    for t in re.finditer(r'(?i)<([a-z][a-z0-9]*)\b((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>([^<]*)', bare):                 # what stands there without an id: when it could be meant, nobody can know which
+        if not re.search(r'(?i)\sid\s*=', t.group(2)):
+            loose |= {_flat(w) for w in [t.group(3)] + re.findall(r'(?i)\s(?:data-[\w-]+|name|value|aria-label|placeholder)\s*=\s*["\']?([^"\'>]+)', t.group(2)) + ' '.join(re.findall(r'(?i)\sclass\s*=\s*["\']([^"\']*)', t.group(2))).split()}
+            free.add({'textarea': 'input', 'select': 'input'}.get(t.group(1).lower(), t.group(1).lower()) if not re.search(r'(?i)\son\w+\s*=', t.group(2)) else '')
+    for _a, c, m in seen:
+        every = _functions(m, c)
+        for f in _ASKED.finditer(c):
+            x = f.group(1); held = re.search(r'(%s)\s*=\s*document\s*\.\s*$' % _NAME, m[:f.start()]); v = re.escape(held.group(1)) if held else ''
+            if x in there or x in done or not re.search(r'document\s*\.\s*$', m[:f.start()]) or (v and re.search(r'(?:if|while)\s*\([^()]*(?<![\w$.])%s\s*(?:[)&|]|[!=]==?\s*null)|!\s*%s(?![\w$])|(?<![\w$.])%s\s*(?:&&|\?)' % (v, v, v), m)) or re.match(r'\s*(?:\?|&&|\|\|)', m[f.end():]):
+                continue                                                                                   # it is there, or she knows that it may be missing
+            after = [m[f.end():f.end() + 60]] if not held else [m[u.end():u.end() + 60] for u in re.finditer(r'(?<![\w$.])%s(?![\w$])' % v, m)]; texts = [c[f.end():f.end() + 60]] if not held else [c[u.end():u.end() + 60] for u in re.finditer(r'(?<![\w$.])%s(?![\w$])' % v, m)]
+            does = {u.group(1) for t in after for u in [re.match(r'\s*\.\s*([\w$]+)', t)] if u}; heard = ' '.join(u.group(1) for t in texts for u in [re.match(r"""\s*\.\s*addEventListener\(\s*["'`](\w+)""", t)] if u)
+            if not does and not f.group(2):
+                continue
+            name = _called(x); number = _COUNTED.search(name) or re.search(r'(?:parseInt|parseFloat|Number)\s*\(\s*(?:%s\s*\.\s*value|document\s*\.\s*getElementById\(\s*["\'`]%s["\'`])' % (v or '(?!)', re.escape(x)), c)
+            if 'getContext' in does or f.group(2):
+                part = '<canvas id="%s" width="360" height="480"></canvas>' % x
+            elif 'checked' in does:
+                part = '<label><input type="checkbox" id="%s"> %s</label>' % (x, name)
+            elif 'value' in does or re.search(r'\b(?:input|change|key\w+)\b', heard):
+                part = '<input id="%s" type="%s" placeholder="%s">' % (x, 'number' if number else 'date' if re.search(r'(?i)\b(?:date|datum)\b', name) else 'text', name)
+            elif 'onclick' in does or 'click' in heard:
+                part = '<button id="%s">%s</button>' % (x, name)
+            else:
+                part = '<div id="%s"></div>' % x
+            if {_flat(x), _flat(name)} & loose or re.match(r'<(?:label><)?(\w+)', part).group(1) in free - {'div'}:
+                continue
+            around = next((g[0] for g in every if g[2] <= f.start() < g[3]), ''); at = -1
+            if around and part.startswith(('<input', '<label')):                                           # a field stands before the button that needs it
+                tag = re.search(r'(?i)<[a-z][^<>]*\son\w+\s*=\s*["\'][^"\'<>]*(?<![\w$])%s\s*\(' % re.escape(around), bare); by = re.search(r"""getElementById\(\s*["'`]([\w-]+)["'`]\s*\)\s*\.\s*(?:addEventListener\(\s*["'`]\w+["'`]\s*,\s*|on\w+\s*=\s*)%s(?![\w$])""" % re.escape(around), c)
+                tag = tag or by and re.search(r'(?i)<[a-z][^<>]*\sid\s*=\s*["\']?%s(?![\w-])' % re.escape(by.group(1)), bare); at = tag.start() if tag else -1
+            if at < 0:
+                end = re.search(r'(?i)</body', bare); end = end.start() if end else len(bare); first = re.search(r'(?i)<script\b(?![^>]*\bdata-block)', page[:end]); inside = first and re.search(r'(?i)<body\b', page[:first.start()])
+                end = first.start() if inside and not bare[first.start():end].strip() else end; shut = re.search(r'(?i)</(?:div|main|section)\s*>\s*$', bare[:end]); at = shut.start() if shut else end
+            done.add(x); adds.append((at, len(adds), part))
+    for at, _n, part in sorted(adds, reverse=True):
+        page = page[:at] + part + '\n' + page[at:]
     return page
 
 
@@ -411,7 +468,7 @@ def lacks(page):
 
 def fit(page):
     """(page, names): ready functions in the place of copies, empty functions filled where their name says with what, and the names of those that stay empty."""
-    page = _shadows(_place(_handlers(_give_ids(_to_the_end(phone.points(page))))))
+    page = _shadows(_place(_handlers(_give_parts(_give_ids(_to_the_end(phone.points(page)))))))
     for a, c, m in reversed(_scripts(page)):
         page = page[:a] + loosen(c, m) + page[a + len(c):]
     seen = _scripts(page)
