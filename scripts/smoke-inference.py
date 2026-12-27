@@ -53,7 +53,7 @@ def find_in_chat(text,tries=10):
     for _ in range(tries):
         try:
             root=tree()
-            if any(n.get('text')==text for n in root.iter('node')):return True
+            if any((n.get('text') or '').strip()==text or n.get('content-desc')==text for n in root.iter('node')):return True   # a sign may stand before the words
             for n in root.iter('node'):
                 b=list(map(int,re.findall(r'\d+',n.get('bounds',''))))
                 if n.get('class')=='android.widget.ScrollView' and len(b)==4 and b[3]-b[1]>60:

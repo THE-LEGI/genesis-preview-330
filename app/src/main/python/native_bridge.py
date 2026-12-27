@@ -353,7 +353,10 @@ def _forget_notes(ids):
 def _identity_reply(text):
     if not isinstance(text,str) or not text.strip() or len(text)>2000 or text.lstrip().startswith(('"',"'",'“','`')) or "\n" in text or "\r" in text:return None
     # Update 78: "Are you conscious?" gets what is open, and what goes on in her right now, measured.
-    if research is not None and _talk().asked(text)=='inside':return {'answer':_talk().inside(_core,_de(text),_model_name()),'origin':_talk().ORIGIN}
+    if research is not None:
+        about=_talk().asked(text)
+        if about=='inside':return {'answer':_talk().inside(_core,_de(text),_model_name()),'origin':_talk().ORIGIN}
+        if about=='us':return {'answer':_talk().US['de' if _de(text) else 'en'],'origin':_talk().ORIGIN}
     if research is not None and _team().about(text):return {'answer':_team().told(_core,_de(text)),'origin':'My team · counted on this phone'}   # Update 78: who works for her, and who is better at what
     kind=identity.intent(intents.key(text))
     if kind=='review':
@@ -361,7 +364,7 @@ def _identity_reply(text):
         answer=identity.self_review(c['version'],c['web_enabled'],c['model_installed'],cloud.configured(_root),_cloud_mode in cloud.MODELS or _free_auto(),_native_history(32))
         answer+='\n\n'+cognition.improvement_plan(_core)['answer']
     elif kind:
-        answer=identity.report(kind,_core.VERSION)
+        answer=identity.report(kind,_core.VERSION,_de(text))
         if kind=='relationship' and intents.key(text) in {'who created you','who made you','who developed you'}:answer='I am GENESIS '+_core.VERSION+'. '+answer
     else:return None
     return {'answer':answer,'origin':'GENESIS bundled identity and self-model'}
@@ -501,7 +504,7 @@ def _research_route(text):
         return {'research_action':'dossier_learn','research_topic':research.query_text(_core,objective[1]),'objective_id':objective[0]}
     action=intents.research_intent(text)
     # Update 42: with Web on she also offers a search herself when a question asks for something current, in every mode.
-    if not action and (_cloud_mode in cloud.MODELS or _free_auto() or _core.online_enabled()) and cloud.fresh_question(text):
+    if not action and (_cloud_mode in cloud.MODELS or _free_auto() or _core.online_enabled()) and cloud.fresh_question(text) and not _talk().asked(text) and not intents.between_us(text):
         # Preview only: user still has to approve the exact public query.
         try:action=('search',research.query_text(_core,text))
         except ValueError:return None

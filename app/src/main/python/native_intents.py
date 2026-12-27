@@ -8,7 +8,7 @@ def key(text):
     if s in {'hello genesis','hi genesis','hey genesis','hallo genesis'}:return s
     return re.sub(r'^(?:hey|hi|hello|hallo|please|bitte)\s+(?:genesis\s+)?','',s).removesuffix(' please').removesuffix(' bitte')
 
-_ID={'who are you','who are','who r u','who are u','who r you','who ar you','who are yuo','what are you','what is your name','whats your name','what s your name','who are you genesis','introduce yourself','tell me about yourself','wer bist du','was bist du','wie heißt du','stell dich vor','wer hat dich entwickelt','who created you','who made you','who developed you','are you claude','are you chatgpt','are you made by anthropic'}
+_ID={'who are you','who are','who r u','who are u','who r you','who ar you','who are yuo','what are you','what is your name','whats your name','what s your name','who are you genesis','introduce yourself','tell me about yourself','tell me something about yourself','erzähl mir etwas über dich','erzähl mir was über dich','erzähl etwas über dich','erzähl was über dich','erzähl mir von dir','erzähle mir etwas über dich','erzähle mir von dir','wer bist du','was bist du','wie heißt du','stell dich vor','wer hat dich entwickelt','who created you','who made you','who developed you','are you claude','are you chatgpt','are you made by anthropic'}
 _CAP={'what can you do','what are your capabilities','what can you currently do','what are you currently capable of','was kannst du','was kannst du alles','what tools do you have','which tools can you use','welche werkzeuge hast du'}
 _WEB={'can you access the internet','can you use the internet','can you search the internet','can you search the web','do you have internet access','do you have access to the internet','are you online','is the internet on','is web on','can you browse','can you browse the web','can you use external tools','kannst du ins internet','hast du internetzugang','kannst du im internet suchen','bist du online','now i turned the internet on','now i turned the interent on','i turned the internet on','i turned on the internet','internet is on now','jetzt ist das internet an','internet ist an'}
 _SOURCE_FOLLOW={'what did you find','show sources','show me the sources','sources','your sources','what are your sources','what sources did you use','welche quellen','zeige die quellen','was hast du gefunden'}
@@ -39,6 +39,24 @@ def self_intent(text):
     if len(k)<=140 and _GAPS.search(k):return 'gaps'
     if len(k)<=80 and _ABLE.fullmatch(k):return 'capabilities'
     return None
+
+# Update 78: "How are you doing today?" and "What did I tell you yesterday?" hold a word like "today", but no website can answer them. They stay between the two.
+_US = re.compile(r"(?:(?:and|so|well|ok|okay|gen|genesis|und|also|na) )*(?:"
+    r"(?:what|when|where|how|why|who|which(?: \w+)?)(?: \w+){0,2}? (?:are|were|have|did|will|would|do) you|(?:what|when|where|how|who|which(?: \w+)?)(?: \w+)? ?(?:is|are|was|were|s) (?:your|my|our)|(?:are|were|have|did|do|will) you|(?:is|are|was|were) (?:your|my|our)"
+    r"|(?:what|when|where|how|why|who|which(?: \w+)?)(?: \w+){0,2}? (?:did|have|had|was|am|were) (?:i|we)|(?:did|have|had|was|am|were) (?:i|we)|(?:what|which(?: \w+)?) do (?:i|we) have"
+    r"|(?:was|wann|wo|wie|warum|wer|welche\w*(?: \w+)?)(?: \w+){0,2}? (?:bist|warst|hast|hattest|wirst|fühlst|machst|tust|willst|möchtest|planst|arbeitest|lernst|denkst) du|(?:bist|warst|hast|hattest|wirst|fühlst) du"
+    r"|(?:was|wann|wo|wie|warum|wer|welche\w*(?: \w+)?)(?: \w+){0,2}? (?:habe|hab|hatte|war|bin|haben|hatten|waren) (?:ich|wir)|(?:habe|hab|hatte|war|bin|haben|hatten|waren) (?:ich|wir)"
+    r"|(?:was|wann|wo|wie|wer|welche\w*)(?: \w+)? (?:ist|sind|war|waren) (?:dein|mein|unser)\w*|wie (?:geht|gehts|läuft|läufts)(?: es| s)? (?:dir|bei dir))\b")
+_WORLD = re.compile(r"\b(?:weather|forecast|temperatures?|news|headlines|pric\w*|cost\w*|pay|buy|bring|wear|submit|declare|stocks?|shares?|rates?|scores?|match\w*|election\w*|laws?|rules?|tax\w*|visa|passport|flights?|trains?|bus|open|closed|opening|movies?|films?|series|songs?|iphone|samsung|hear|heard|read|see|seen|watch\w*|know"
+    r"|recommend\w*|suggest\w*|allowed|supposed|able|required|permitted|eligible|entitled|near|nearest|local|team|club|country|city|government|president|chancellor|minister|king|queen|pope|capital|(?:about|of|on) (?!you\b|yourself\b|me\b|us\b|my\b|our\b|your\b|right now|today|now\b|this\b)\w+"
+    r"|wetter\w*|vorhersage|temperatur\w*|nachrichten|schlagzeilen|preis\w*|kost\w*|zahlen|bezahlen|kaufen|mitbringen|aktien?\w*|kurse?|spiele?|wahl\w*|gesetz\w*|regeln?|steuer\w*|visum|reisepass|flug\w*|zug|züge|gehört|gelesen|gesehen|weißt|kennst|empfiehl\w*|empfehl\w*|erlaubt|darf|muss|geöffnet|geschlossen|serien?|lied\w*|mannschaft|verein|land|stadt|regierung|präsident\w*|kanzler\w*|minister\w*|könig\w*|papst|hauptstadt|über (?!dich\b|mich\b|uns\b)\w+)\b")
+
+
+def between_us(text):
+    """A question about her, or about what the owner or both of them said, did or have. It never goes to a search engine."""
+    k = key(text) if isinstance(text, str) and len(text) <= 180 else ''
+    return bool(k and _US.match(k) and not _WORLD.search(k))
+
 
 def is_follow(text):return key(text) in _FOLLOW
 def is_source_follow(text):return key(text) in _SOURCE_FOLLOW

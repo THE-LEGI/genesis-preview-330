@@ -1582,7 +1582,7 @@ public class MainActivity extends Activity {
         body.addView(answerActions(t));
     }
     /** What is not right with an answer: before a wrong sum, below everything else. */
-    private void noted(String words){TextView v=label("",14);v.setText(Icons.line(this,R.drawable.ic_warning_circle,0f,words));v.setTextColor(problemColor());v.setPadding(0,dp(4),0,dp(4));body.addView(v);}
+    private void noted(String words){TextView v=label("",14);v.setText(Icons.line(this,R.drawable.ic_warning_circle,0f,words));v.setContentDescription(words);v.setTextColor(problemColor());v.setPadding(0,dp(4),0,dp(4));body.addView(v);}
     /** Update 78: how sure she was of a fact from her own head, and what came out when she looked it up. A tap shows the pages. */
     private void sureness(final JSONObject t){
         final JSONObject seen=t.optJSONObject("checked");final String r=seen==null?"":seen.optString("r");final int ten=t.optInt("unsure");final boolean fits=r.equals("fits"),wrong=r.equals("wrong");

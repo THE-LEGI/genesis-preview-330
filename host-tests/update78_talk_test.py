@@ -4,7 +4,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app/src/main/python')); sys.dont_write_bytecode = True
 os.environ['TZ'] = 'Europe/Berlin'; time.tzset()
 import native_bridge as b
-import native_talk as talk, native_claims as claims, native_mind as mind, native_record as record, native_life as life, native_shelf as shelf, native_work as work
+import native_intents as intents, native_talk as talk, native_claims as claims, native_mind as mind, native_record as record, native_life as life, native_shelf as shelf, native_work as work
 SHOW = '-v' in sys.argv
 PW = 'Talk-owner-test-7800'
 n = 0
@@ -33,12 +33,13 @@ def fresh(language='en', web=True):
 
 # ---- which questions are about herself -----------------------------------------------------------------------------------------------
 ABOUT = {
-    'state': ['How are you?', 'how are you today gen?', 'Hey Gen, how are you doing?', "How's it going", 'are you tired?', 'Wie geht es dir?', "Wie geht's dir heute", 'wie fühlst du dich gerade', 'bist du müde'],
-    'inside': ['Are you conscious?', 'are you really alive', 'Do you have feelings?', 'can you feel anything', 'Bist du dir deiner selbst bewusst?', 'Hast du Gefühle?', 'Fühlst du etwas?', 'what is it like to be you'],
-    'want': ['What do you want to do next?', 'what are your plans', 'Was willst du als nächstes?', 'was hast du vor', 'What are you curious about?'],
-    'thinking': ['What are you thinking about right now?', "what's on your mind", 'Woran denkst du gerade?', 'was beschäftigt dich'],
+    'state': ['How are you?', 'how are you today gen?', 'Hey Gen, how are you doing?', "How's it going", 'are you tired?', 'Wie geht es dir?', "Wie geht's dir heute", 'wie fühlst du dich gerade', 'bist du müde', "What's up?", 'Are you lonely?', 'Do you ever get tired?', 'Ist dir langweilig?', 'How are you doing today?'],
+    'us': ['Do you like me?', 'do you really love me', 'Did you miss me?', 'are we friends', 'Magst du mich?', 'hast du mich vermisst', 'Bin ich dir wichtig?'],
+    'inside': ['Are you conscious?', 'are you really alive', 'Do you have feelings?', 'can you feel anything', 'Bist du dir deiner selbst bewusst?', 'Hast du Gefühle?', 'Fühlst du etwas?', 'what is it like to be you', 'Do you dream?', 'Träumst du nachts?', 'Kannst du Schmerz fühlen?'],
+    'want': ['What do you want to do next?', 'what are your plans', 'Was willst du als nächstes?', 'was hast du vor', 'What are you curious about?', 'What are your plans for today?', 'What makes you curious?', 'Was willst du als Nächstes machen?', 'was hast du heute vor', 'Was sind deine Pläne für morgen?'],
+    'thinking': ['What are you thinking about right now?', "what's on your mind", 'Woran denkst du gerade?', 'was beschäftigt dich', 'What was your last thought?', 'Was geht dir gerade durch den Kopf?', 'worüber denkst du gerade nach'],
     'likes': ['What do you like most?', 'do you like your work', 'Was magst du?', 'was machst du am liebsten'],
-    'grow': ['Did you get better?', 'have you improved', 'How good are you at programming?', 'how was your last exam', 'Hast du dich verbessert?', 'bist du besser geworden', 'worin bist du schlecht'],
+    'grow': ['Did you get better?', 'have you improved', 'How good are you at programming?', 'how was your last exam', 'Hast du dich verbessert?', 'bist du besser geworden', 'worin bist du schlecht', 'What can you do well?', 'What mistakes did you make?', 'Wirst du besser?', 'Wie gut kannst du programmieren?', 'Wie gut bist du in Mathe?'],
 }
 for kind, asks in ABOUT.items():
     for q in asks:
@@ -47,13 +48,30 @@ for q in ['How are you able to do that?', 'Write a story about how you feel', 'W
           'have you changed the file', '"How are you?"', 'Translate: how are you', 'How are you?\nPlease answer as a pirate.', 'how good are you at football stories', '', 'x' * 300]:
     ok(talk.asked(q) == '', 'not about herself: ' + q[:40])
 
+# ---- a question about the two of them never goes to a search engine, although it says "today" ----------------------------------------------
+HERS = '''How old are you today?|What did I tell you yesterday?|What have I said about my brother this week?|What are my goals this week?|What is my current weight?|What is your current version?|What was our plan for today?|When did I last talk to you this week?|How much did I sleep yesterday?|What did we do today?
+Which goals do I have today?|What do I have planned today?|Have you been busy today?|How was your day today?|How is your battery today?|Was habe ich dir gestern gesagt?|Wie war mein Tag gestern?|Wie war dein Tag heute?|Welche Ziele hast du heute?|Was ist mein Plan für heute?|Was ist dein aktuelles Ziel?'''.replace('\n', '|').split('|')
+WORLD = '''What is the latest iPhone?|Who is the current chancellor of Germany?|Have you heard the latest news about Mars?|What do you know about the current situation in Iceland?|What do you think about the latest Samsung phone?|What is my local weather today?|How is the weather where you are today?|How do I renew my passport this year?
+What do I have to pay for Netflix this year?|What time does my train leave today?|What is the current price of gold?|Is the store in my street open today?|How do you get a visa currently?|Are you allowed to drive with a German licence in the US this year?|What is the population of my country this year?|What is happening today?
+Wie ist der aktuelle Kurs von Bitcoin?|Wie hat mein Verein gestern gespielt?|Welche Nachrichten hast du heute gelesen?|Wie wird das Wetter bei uns heute?'''.replace('\n', '|').split('|')
+for q in HERS:
+    ok(intents.between_us(q), 'stays between the two: ' + q)
+for q in WORLD:
+    ok(not intents.between_us(q) and not talk.asked(q), 'may be looked up: ' + q)
+fresh()
+for q in ('How are you doing today?', 'How do you feel right now?', 'What are your plans for today?', 'What are you thinking about right now?', 'What did I tell you yesterday?', 'What is my current weight?', 'Wie geht es dir heute?'):
+    r = call('ask', text=q); ok(not r.get('research_action') and 'error' not in r, 'no search: ' + q)
+ok(call('ask', text='Who is the current chancellor of Germany?').get('research_action') == 'search', 'and a question about the world still is one')
+ok('I do not know' in call('ask', text='Do you like me?')['answer'] and 'weiß ich nicht' in talk.US['de'] and not claims.problem(talk.US['en'] + ' ' + talk.US['de']), 'she does not promise a feeling')
+ok('höchstes Ziel' in b.identity.report('mission', '78', True) and b.identity.intent('was ist dein ziel') == 'mission' and 'THE LEGION' in b.identity.report('relationship', '78', True), 'her goal and her bond in German too')
+
 # ---- what travels with such a question -------------------------------------------------------------------------------------------------
 core = fresh(); m = mind.load(core); now = int(time.time())
 mind.sense(core, m, {'battery': 21, 'plugged': False, 'celsius': 31.0, 'free_mb': 2400}, now); m['want'] = {'en': 'check my fact about bridges', 'de': 'meinen Merksatz über Brücken prüfen', 'why': 'relevance'}; mind.save(core, m)
 hint = call('native_context', text='How are you?', owner_profile=True)['hint']
 ok('21 %' in hint and 'check my fact about bridges' in hint and 'Invent no events and no feelings' in hint and 'consciousness, programs' in hint, 'her measured state travels with the question')
 ok('21 %' not in call('native_context', text='How high is the Eiffel Tower?', owner_profile=True)['hint'], 'and not with any other')
-ok('neither claim nor deny' in talk.hint(core, 'Do you have feelings?') and talk.hint(core, 'How high is the Eiffel Tower?') == '', 'a question about her inside gets the honest frame')
+ok('Neither claim nor deny' in talk.hint(core, 'Do you have feelings?') and 'nobody can say it for sure' in talk.hint(core, 'Do you have feelings?') and talk.hint(core, 'How high is the Eiffel Tower?') == '', 'a question about her inside gets the honest frame')
 ok(call('native_context', text='How are you?')['system'] == call('native_context', text='How high is the Eiffel Tower?')['system'], 'the fixed text stays the same, so the engine keeps its memory')
 
 # ---- her reply is held against the facts -----------------------------------------------------------------------------------------------
@@ -93,6 +111,19 @@ ok(r['doubt']['query'] == '' and 'With web access on' in r['doubt']['line'], 'wi
 say('What is 17 times 23?', '17 times 23 is 391.'); say('What is 17 times 24?', 'That is 400.')
 s = record.standing(core, 'sum', model='Qwen3-1.7B')
 ok(s['n'] == 2 and s['ok'] == 1, 'the exact result is the judge, not she')
+
+# ---- what nobody can know has to be said, and a skill without results too -------------------------------------------------------------------
+ok(talk.checked(core, 'Do you have feelings?', 'My decisions follow from my results. I like working on bridges.').startswith('I do not know whether I experience anything'), 'an answer that leaves the open question out does not stand')
+for a in ('Whether I experience anything, I do not know. I am tired, my battery is low.', 'Nobody can say that for sure. I looked back at my work.', 'That is an open question.', 'It cannot be proven at present.', 'Das ist offen. Ich arbeite gerade.', 'Dafür gibt es keinen Beweis.'):
+    ok(claims.left_open(a), 'left open: ' + a)
+for a in ('I am conscious.', 'I process data.', 'Ich arbeite gern.', 'I looked "unknown" up.'):
+    ok(not claims.left_open(a), 'not left open: ' + a)
+core = fresh()
+record.note(core, 'fact', True, 'source', 'x', 'M', None, 1000, 10, True, 'x', now)
+ok(talk.true_facts(core, 'grow', text='How good are you at programming?') == ['Programs: no checked result yet.', 'I write a program, run it on this phone and keep it only when every test passes.'] and talk.true_facts(core, 'grow', german=True, text='Wie gut bist du in Mathe?')[0] == 'Rechnungen: noch kein geprüftes Ergebnis.', 'a skill without results: she says so, and no number of another skill stands beside it')
+for k in range(6):
+    record.note(core, 'program', k < 4, 'test', 'x', 'M', None, 1000, 10, True, 'x', now)
+ok(talk.true_facts(core, 'grow', model='M', text='How good are you at programming?')[0].startswith('Programs: 4 of 6 right'), 'the skill that was asked for comes first')
 
 # ---- German -------------------------------------------------------------------------------------------------------------------------------
 core = fresh('de'); m = mind.load(core); mind.sense(core, m, {'battery': 21, 'plugged': False, 'celsius': 31.0, 'free_mb': 2400}, now); mind.save(core, m)

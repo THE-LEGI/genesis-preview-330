@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory() as d:
     M.save(core, m); m = M.load(core)
     page = M.show(core, m, False, False, T + 20200); ok(page['mood']['key'] == 'hot' and page['focus']['text'] == 'look up how tides work' and page['want']['text'] and len(page['needs']) >= 5 and page['thoughts'][0]['text'].startswith('I turn to this') and page['changes'][-1]['text'].startswith('From today on') and page['surprises'][0]['text'] == 'my program failed its tests' and page['days'] == 1, 'her page: ' + json.dumps(page)[:300])
     de = M.show(core, m, False, True, T + 20200); ok(de['mood']['word'] == 'Zu warm' and de['focus']['text'] == 'nachsehen, wie Gezeiten entstehen' and de['focus']['when'] == 'vor 6 Stunden', 'her page in German: ' + de['focus']['when'])
-    lines = M.facts(core, m, T + 20200); ok(lines[0] == 'My body (the phone): battery 80 %, 41 °C.' and lines[1].startswith('How I am: too warm, because: 41 °C') and len(lines) <= 6, 'the true sentences about herself: ' + str(lines))
+    lines = M.facts(core, m, T + 20200); ok(lines[0] == 'My body (the phone): battery 80 %, 41 °C.' and lines[1] == 'Right now I am too warm. The reason: 41 °C.' and len(lines) <= 6, 'the true sentences about herself: ' + str(lines))
     raw = open(core.DB, 'rb').read(); ok(b'tides' not in raw and b'Gezeiten' not in raw, 'her inner log is sealed')
     old = M.LOG_MAX['thought']; M.LOG_MAX['thought'] = 20
     for i in range(90): M.think(core, m, 'thought %d' % i, '', '', T + i)

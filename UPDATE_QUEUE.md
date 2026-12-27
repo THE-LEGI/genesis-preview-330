@@ -306,6 +306,11 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 42. Media tools are one new window: change a picture with a live preview, take a picture out of a video, even out a sound, read the facts of a file.
 43. The bell counts only what she wrote and news about updates. Websites that refused her stand in one list with the reason in plain words. "Search the internet" has one switch.
 44. The last old windows (games, new document, new video, passwords, picture model, research question) have the new look and both languages, and notes under an answer are in plain words.
+45. All plugins stand on one screen without scrolling, and the sign at the end says what is loaded.
+46. The Discord bot has a new window: a switch, the invitation, the code for the music control, the token and six steps.
+47. Notices on the phone use the name Gen, and the state of an online build is in plain words.
+48. When she compares things from web pages ("Which bridge is the highest?"), she no longer takes a length for a height, and she looks up the right figure by herself.
+49. Personal questions ("How are you today?", "What did I tell you yesterday?") never start a web search, and she understands many more ways to ask them, in both languages.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.
