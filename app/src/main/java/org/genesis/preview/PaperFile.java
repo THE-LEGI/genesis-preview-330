@@ -45,6 +45,18 @@ final class PaperFile {
         return !t.startsWith("image/") && !t.startsWith("audio/") && !t.startsWith("video/") && name != null && ENDING.matcher(name.trim()).find();
     }
 
+    /** Words of a document that a website sent, as a small web page: her research reads it like any other page. */
+    static String web(String title, String text) {
+        StringBuilder b = new StringBuilder("<html><head><title>").append(marks(title)).append("</title></head><body><article>"); for (String p : text.split("\\s*\\n\\s*")) if (!p.isEmpty()) b.append("<p>").append(marks(p)).append("</p>"); return b.append("</article></body></html>").toString();
+    }
+    private static String marks(String t) { return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"); }
+    /** Does a website send a document instead of a page? By its type; many servers call every file "octet-stream", then the address tells. */
+    static boolean sent(String type, String url) {
+        String t = type == null ? "" : type.toLowerCase(java.util.Locale.ROOT).trim(); return !t.isEmpty() && !t.startsWith("text/html") && !t.startsWith("text/plain") && !t.startsWith("application/xhtml") && readable(t, last(url));
+    }
+    /** The name of the file an address ends with. */
+    static String last(String url) { String p = url == null ? "" : url.replaceAll("[?#].*$", ""); return p.substring(p.lastIndexOf('/') + 1); }
+
     // ------------------------------------------------------------------------------------------ pages
 
     /** Takes a page as the core gave it. A page her eyes have read takes the place of the picture. False when it does not belong here. */

@@ -145,7 +145,7 @@ jobs:
           javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-ears-tests app/src/main/java/org/genesis/preview/{EarsRules,Transcript}.java host-tests/EarsTest.java
           java -cp /tmp/genesis-ears-tests:/tmp/json.jar org.genesis.preview.EarsTest
           mkdir -p /tmp/genesis-papers-tests
-          javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-papers-tests app/src/main/java/org/genesis/preview/{PaperFile,PaperPicture,SealedRows,Transcript,Lang,UiGerman}.java host-tests/PaperTest.java
+          javac -encoding UTF-8 -cp /tmp/json.jar -d /tmp/genesis-papers-tests app/src/main/java/org/genesis/preview/{PaperFile,PaperPicture,SealedRows,Transcript,LightRead,Lang,UiGerman}.java host-tests/PaperTest.java
           java -cp /tmp/genesis-papers-tests:/tmp/json.jar org.genesis.preview.PaperTest
       - name: Verify encrypted backup, access mode, routing and context
         run: |

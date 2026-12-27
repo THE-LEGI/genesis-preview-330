@@ -21,7 +21,7 @@ public final class PaperTest {
     private static final SecretKey PHONE = new SecretKeySpec(new byte[32], "AES"), OTHER = new SecretKeySpec(new byte[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, "AES");
 
     public static void main(String[] args) throws Exception {
-        rows(); damaged(); pages(); goesOn(); notes(); shown(); search(); names(); files(); pictures(); sheets();
+        rows(); damaged(); pages(); goesOn(); notes(); shown(); search(); names(); files(); pictures(); sheets(); web();
         System.out.println("PaperTest: " + passed + " checks passed");
     }
     private static File file() throws IOException { File f = File.createTempFile("paper", ".paper"); f.delete(); f.deleteOnExit(); return f; }
@@ -151,6 +151,13 @@ public final class PaperTest {
             check(in == 1, "a line stands whole in one piece: " + in + " (tilt " + a + ", cell " + cell + ", most " + most + ", line " + l[3] + ")");
         }
         PaperPicture.Piece p = all.get(0); byte[] rgb = new byte[p.w * p.h * 3]; for (int y = 0; y < p.h; y++) Arrays.fill(rgb, y * p.w * 3, (y + 1) * p.w * 3, (byte) y); PaperPicture.rims(rgb, p); check(rgb[0] == (byte) p.from && rgb[rgb.length - 1] == (byte) (p.to - 1), "above and below nothing of the next piece is seen");
+    }
+    /** A PDF from a website goes the same way as a page of it: through LightRead. */
+    private static void web() {
+        StringBuilder t = new StringBuilder(); for (int i = 0; i < 40; i++) t.append("Absatz ").append(i).append(": 3 < 5 & 7 > 2, „so“ steht es da.\n\n"); String page = PaperFile.web("Satzung & <Regeln>", t.toString());
+        check(LightRead.title(page).equals("Satzung & <Regeln>") && LightRead.text(page).equals(t.toString().replaceAll("\\n+", "\n").trim()) && !LightRead.signIn(page), "the words come through as they are"); check(LightRead.text(PaperFile.web("", "<script>x</script> <input type=password> [1]\n<b>fett</b>")).equals("<script>x</script> <input type=password> [1]\n<b>fett</b>") && !LightRead.signIn(PaperFile.web("", "<input type=password>")), "what looks like code is only text");
+        check(PaperFile.sent("application/pdf", "https://a.de/x") && PaperFile.sent("Application/PDF; charset=binary", "https://a.de/x?y=1") && PaperFile.sent("application/octet-stream", "https://a.de/dir/Satzung.PDF?dl=1") && PaperFile.sent("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "https://a.de/"), "documents");
+        check(!PaperFile.sent("text/html; charset=utf-8", "https://a.de/x.pdf") && !PaperFile.sent("text/plain", "https://a.de/x.txt") && !PaperFile.sent("image/png", "https://a.de/x.pdf") && !PaperFile.sent("application/octet-stream", "https://a.de/x.zip") && !PaperFile.sent("application/octet-stream", "https://a.de/?file=x.pdf") && !PaperFile.sent(null, "https://a.de/x.pdf") && !PaperFile.sent("application/zip", null), "no documents"); check(PaperFile.last("https://a.de/b/c.pdf?d=/e.f#g").equals("c.pdf") && PaperFile.last(null).isEmpty(), "the name of the file");
     }
     private static void sheets() {
         PaperPicture.Words s = PaperPicture.Words.of("1\t97\t120\n# Rechnung\n449,50 €"); check(s.whole && s.sure == 97 && s.text.equals("# Rechnung\n449,50 €"), "what the engine says about a page"); PaperPicture.Words two = PaperPicture.Words.of(Arrays.asList(s, new PaperPicture.Words(" ", true, 99), new PaperPicture.Words("Ende\n", false, 60))); check(two.text.equals("# Rechnung\n449,50 €\n\nEnde") && !two.whole && two.sure == 60, "the pieces of a page, one below the other"); check(!PaperPicture.Words.of("0\t40\t2\n").whole && PaperPicture.Words.of("0\t40\t2\n").text.isEmpty(), "a page that was cut off");

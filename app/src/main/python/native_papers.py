@@ -14,6 +14,7 @@ import json
 import math
 import os
 import re
+import time
 import zipfile
 
 import native_amounts as amounts
@@ -1676,14 +1677,42 @@ def _shut():
     _file = None
 
 
+def _handed(data):
+    source = data.get('path') if isinstance(data.get('path'), str) else data.get('fd') if type(data.get('fd')) is int else None
+    if source is None:
+        raise ValueError('This file is broken and cannot be opened.')
+    return source
+
+
+def _web(data):
+    """A document that a website sent for her research: the words of its next pages. About a second of work at a time, because nothing else gets an answer meanwhile."""
+    at, end, pages, title = _number(data.get('from', 0), 1 << 30), time.monotonic() + 1, [], ''
+    try:
+        file = File('', _handed(data), str(data.get('name') or ''), '')
+    except pdf.Locked:
+        return {'title': '', 'text': '', 'next': -1}
+    try:
+        about = file.about()
+        while at + len(pages) < about['pages'] and time.monotonic() < end:
+            page = file.page(at + len(pages))
+            pages.append([] if page.get('scan') else page['parts'])
+    finally:
+        file.close()
+    pages = [[p for p in page if p['k'] != 'e'] for page in layout.settle(pages)]
+    if at == 0:
+        title = about['title'] or next((p['t'] for page in pages[:1] for p in page if p['k'] == 'h'), '')
+    text = '\n\n'.join(t for t in (layout.text([{**p, 'k': 'p'} if p['k'] == 'h' else p for p in page]) for page in pages) if t)
+    return {'title': ' '.join(title.split())[:200], 'text': text, 'next': at + len(pages) if at + len(pages) < about['pages'] else -1}
+
+
 def run(core, command, data):
     global _file, _paper
     ident = str(data.get('id') or '')
+    if command == 'paper_web':
+        return _web(data)
     if command == 'paper_open':
         _shut()
-        source = data.get('path') if isinstance(data.get('path'), str) else data.get('fd') if type(data.get('fd')) is int else None
-        if source is None:
-            raise ValueError('This file is broken and cannot be opened.')
+        source = _handed(data)
         try:
             _file = File(ident, source, str(data.get('name') or ''), str(data.get('password') or ''))
         except pdf.Locked as e:
