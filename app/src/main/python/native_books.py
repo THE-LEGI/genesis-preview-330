@@ -514,7 +514,8 @@ def look_up(core, text, language='', room=ROOM, names=()):
             return {'rows': steps, 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, 'called': called, **({'answer': _guide_text(one, hits[0]) + _more(hits, hits[0], whole.german, True)} if own else {})}
         if one.kind == 'wikibooks' and (found := _recipe(one, hits, room)):
             return {'rows': found[0], 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, 'called': called, **({'answer': _recipe_text(one, found[1]) + _more(hits, found[1], whole.german)} if own else {})}
-    return {'rows': _rows(one, question_of, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, 'called': called}
+    manual = one.kind == 'devdocs' and bool(_tongue(one).search(whole.text) or re.search(r'\w\.\w', whole.text))          # "… in Python?", "asyncio.gather"
+    return {'rows': _rows(one, question_of, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, 'called': called, 'manual': manual}
 
 
 def _word(core, text):
@@ -635,7 +636,7 @@ def chat_plan(core, data, language, turns=()):
     if not has_books(core) or not wanted(text) and not bookwords.asked(text):
         return {'wanted': False}
     question = len(find.core_of(text)) < len(' '.join(text.split())) - 3 or bool(_ASKING.search(text) or _GUIDE.match(find.core_of(text)))
-    if turns and not bookwords.asked(text) and (turn.goes_on(text) or not question and turn.answers(text, turns[-1].get('answer'))):
+    if turns and not bookwords.asked(text) and (turn.goes_on(text) or turn.about(text, turns[-1].get('answer')) or not question and turn.answers(text, turns[-1].get('answer'))):
         return {'wanted': False}                         # "How much does it cost?" belongs to the talk, and only the model knows the talk
     asked = data.get('titles')
     names = titles_parse(asked) if isinstance(asked, str) else ()
@@ -643,6 +644,9 @@ def chat_plan(core, data, language, turns=()):
     if asked is None and 'answer' not in found and question and (found.get('known', True) if not found['rows'] else found['points'] < CLEAR and _NAME_ASKED.search(text)):
         return {'wanted': True, 'titles_prompt': titles_prompt(text, 'de' if any(b.language() == 'de' for b in shelf(core)) else 'en')}
     if not found['rows'] or not question and not found.get('called', True):          # only a name, and no page is called like it: she answers as before
+        return {'wanted': True}
+    # In a talk a page that may fit is not enough: her model knows what it is about. A question that names the language of a manual is clear.
+    if turns and 'answer' not in found and found['points'] < CLEAR and not found.get('manual'):
         return {'wanted': True}
     import native_research as research
     rows, german = found['rows'], language == 'de'

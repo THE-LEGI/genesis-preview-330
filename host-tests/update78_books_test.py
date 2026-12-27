@@ -469,6 +469,16 @@ def chat():
     ok('512' not in out.get('answer', '') and (out.get('again') or out.get('nothing')), 'a figure that stands nowhere never reaches the owner: ' + str(out)[:200])
     r = call('book_answer', text='Wie hoch ist der Eiffelturm?')
     ok(call('research_synthesis', text='Wie hoch ist der Eiffelturm?', topic=r['topic'], answer='Die Seiten beantworten die Frage nicht.') == {'nothing': True}, 'when the book does not say it, the app goes on without the book')
+    # In a talk a page that only may fit is not used. A manual whose language the question names is clear.
+    real, one = books.look_up, 'Wie hoch ist der Eiffelturm?'
+    whole = real(None, one, 'de')
+    try:
+        for points, manual, used in ((3.9, False, False), (4.3, False, True), (3.5, True, True)):
+            books.look_up = lambda *a, **k: {**whole, 'points': points, 'manual': manual}
+            ok(('synthesis_prompt' in books.chat_plan(None, {'text': one}, 'de', [{'answer': 'Gern geschehen.'}])) == used, 'in a talk, %.1f points, manual %s: page used %s' % (points, manual, used))
+            ok('synthesis_prompt' in books.chat_plan(None, {'text': one}, 'de'), 'as a first message the page is used')
+    finally:
+        books.look_up = real
     # What the real language model wrote when a page did not fit: long answers that only say so. They must not stand in the chat.
     more = ' The pages discuss other things in detail, for example how a word is used and where it comes from.' * 6
     r = call('book_answer', text='Wie hoch ist der Eiffelturm?')
@@ -568,7 +578,7 @@ def talk():
     import native_bookturn as turn
     for text in ('How much does it cost?', 'Is there a game about it?', 'How do I fix this?', 'What does that mean?', 'Is that a real number?', 'Why is that?', 'Any other recommendations?', 'What other alternatives are there?', 'How can I be more specific?',
                  'Give me a shortened version', 'Will this work on Windows?', 'How often do they occur?', 'What about gold?', 'And in Germany?', 'ok but in summer?', 'Which one is better?', 'What is its capital?', "What's the capital?", 'Can it be used to cook?',
-                 'Is it bigger than Earth?', 'When did he die?', 'Who was his wife?', 'What happens when it freezes?', 'When did Einstein publish it?', 'Are you sure?', 'What more riches are there?', 'Do the same thing in red', 'What port does this run on?', "What's that in metres?", '2nd?', 'Is it similar for cats?', 'What are some basic examples?', 'How Much Does It Cost?', 'How much more water is needed?',
+                 'Is it bigger than Earth?', 'When did he die?', 'Who was his wife?', 'What happens when it freezes?', 'When did Einstein publish it?', 'Are you sure?', 'What more riches are there?', 'Do the same thing in red', 'What port does this run on?', "What's that in metres?", '2nd?', 'Is it similar for cats?', 'What are some basic examples?', 'How big is it in size?', 'What is it in metres?', 'Great, what about red wines?', 'Danke, wie sieht es im Winter aus?', 'Was besagt dieses Modell?', 'What does this word mean?', 'How Much Does It Cost?', 'How much more water is needed?',
                  'Und im Winter?', 'Was kostet das?', 'Wie funktioniert das genau?', 'Was ist mit Kindern?', 'Wie sieht es mit Hunden aus?', 'Und wie alt wurde er?', 'Was kann man damit machen?', 'Welche Nachteile gibt es?', 'Welche Symptome gibt es?',
                  'Wie lange hält so etwas?', 'Ist es gefährlich?', 'Wer hat das erfunden?', 'Warum ist das so?', 'Was davon ist nicht vegan?', 'Wo findet man sie?', 'Gibt es noch andere Möglichkeiten?', 'Wie heißt seine Frau?', 'Wie ist die Hauptstadt?', 'Wirklich?'):
         ok(turn.goes_on(text), 'needs what was said before: ' + text)
@@ -578,6 +588,15 @@ def talk():
                  'Wie lange dauert es ein Ei zu kochen?', 'Ist es gefährlich, Pilze zu sammeln?', 'Wie viele Planeten gibt es?', 'Was ist das größte Land der Welt?', 'Warum ist der Himmel blau?', 'Und wie hoch ist der Eiffelturm?',
                  'Warum schnurren Katzen, wenn sie schlafen?', 'Wer war Napoleon und wann starb er?', 'Wann wurde das Rad erfunden?', 'Wo liegt das Tote Meer?', 'Stimmt es, dass Katzen immer auf den Füßen landen?', 'Was passierte 1989?'):
         ok(not turn.goes_on(text), 'names its own thing: ' + text)
+    # A thing with "the" that she named herself in her last answer belongs to the talk. What a thing is, and the one sun, stand in a book.
+    story = 'The old captain hides a map under the floor. A warning is written on it: nobody may touch the treasure. In the inn there is a menu with three dishes. The moon shines, and the law of gravity holds.'
+    for text in ('Where is the map?', 'Explain the warning.', "What's on the menu?", 'Who hid the treasure?', 'Why does the captain hide the map?'):
+        ok(turn.about(text, story) and not turn.about(text, 'Paris is the capital of France.'), 'about a thing of her answer: ' + text)
+    import native_bookwords as dictionary
+    ok(not any(dictionary.asked(t) for t in ('Was besagt dieses Modell?', 'What does this word mean?', 'What does that symbol mean?')) and all(dictionary.asked(t) for t in ('Was bedeutet Empathie?', 'What does "that" mean?', 'What does the word this mean?')), 'a word that points back is no word for the dictionary')
+    for text in ('How big is the moon?', 'What is the law of gravity?', 'Who invented the telephone?', 'Why do cats purr?', 'How far is the moon from the captain?', 'What is a map?'):
+        ok(not turn.about(text, story), 'not only about a thing of her answer: ' + text)
+    ok(turn.about('Wie alt wurde der Kaiser?', 'Im Jahr 1871 wurde Wilhelm I. Kaiser.') and not turn.about('Was ist die Kettenregel?', 'Dafür gibt es die Kettenregel.') and not turn.about('Wie heiß ist die Sonne?', 'Die Sonne ist ein Stern.'), 'the same in German')
     # A word is no form of an everyday word because it only looks like one: heart – hear, linen – line, Sachsen – Sache, Ratten – Rat.
     for text in ('How does the heart work?', 'What is a heart?', 'How do hearts beat?', 'What is a latte?', 'What is linen?', 'What are runes?', 'What is a rat?', 'What is a newt?', 'What is iron?', 'What is the sun?', 'How do planes fly?', 'What is an adder?', 'Why do leaves fall?',
                  'Wo liegt Sachsen?', 'Was ist Fasten?', 'Was ist ein Bauer?', 'Was fressen Ratten?', 'Wie alt werden Ratten?', 'Was sind Seen?', 'Was ist Mate?', 'Wer sind die Finnen?', 'Was ist ein Sender?', 'Was ist Kunst?', 'Wie entsteht Regen?', 'Was ist der Mond?'):

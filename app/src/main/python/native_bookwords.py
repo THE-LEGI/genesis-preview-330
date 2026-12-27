@@ -90,6 +90,8 @@ def asked(text):
         named = _NAMED.search(said[:m.start('w')])                      # "die Abkürzung usw.", "the word it"
         if not 1 <= len(words) <= 4 or not re.search(r'[^\W\d_]', word) or not quoted and not named and all(w.lower() in (_POINTS if sure else find.LIGHT) for w in words):
             continue                             # "What does that mean?" asks about something said before
+        if not quoted and re.match(r'(?i)(?:this|that|these|those|diese[rmsn]?|jene[rmsn]?)\s+\w', word):
+            continue                             # and so does "Was besagt dieses Modell?", "What does this word mean?"
         if len(words) > 1 + (words[0].lower() == 'sich') and rule.pattern.startswith('(?i)^wie') and what == 'forms' and not named or re.match(r'(?i)wie\s+(?:steigert|wird)\b', said) and not named and word[:1].isupper():
             continue                             # "Wie steigert man Umsatz und Gewinn?"
         tongue = _SAID.get(m['l'].lower(), '') if 'l' in rule.groupindex and m['l'] else ''

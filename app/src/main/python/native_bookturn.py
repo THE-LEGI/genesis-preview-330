@@ -19,7 +19,7 @@ _ENGLISH = frozenset('''ok okay hi hey hello hallo code text link version app de
  once twice later soon ago here there hola yeah yep nope thanks thx cheers buddy bro dude mate friend assistant lol haha sad funny please also again item formal informal concise indepth depth detailed brief quick deep precise
  exact creative professional polite friendly serious casual academic technical readable natural catchy persuasive engaging emotional dramatic built made basic comment concern chance nevermind thanku crisp input output five bullet
  needed somehow somewhat bigger biggest easier easiest earlier happier funnier stopped running putting getting any so less least every someday'''.split())
-_GERMAN = frozenset('''ok okay hi hey hello hallo code text link version app detail tipp tip option alternative problem idee etc sicher richtig falsch wahr gut schlecht besser beste schlimm schön toll einfach leicht schwer schwierig möglich unmöglich
+_GERMAN = frozenset('''alt heiß kalt warm schwer leicht tief breit dick dünn weit nah stark schwach hart weich ok okay hi hey hello hallo code text link version app detail tipp tip option alternative problem idee etc sicher richtig falsch wahr gut schlecht besser beste schlimm schön toll einfach leicht schwer schwierig möglich unmöglich
  wichtig nötig notwendig interessant nützlich hilfreich häufig üblich beliebt besonders speziell allgemein anders andere ähnlich gleich selbe nächste letzte erste zweite dritte vorherige folgende ganz komplett vollständig kurz
  kürzer lang länger groß größer klein hoch höher niedrig schnell langsam billig günstig teuer teurer kostenlos gefährlich erlaubt verboten sinnvoll weg methode möglichkeit schritt teil punkt grund gründe ergebnis lösung auswahl
  vorteil nachteil risiko risiken zweck ziel empfehlung vorschlag vorschläge rat einzelheit quelle zusammenfassung liste tabelle satz sätze absatz programm zeile antwort frage nachricht erklärung beschreibung übersetzung titel
@@ -57,7 +57,7 @@ def names_a_thing(word, spoken=(False, True)):
 # "How does that work?" points back, "Is it true that cats …" does not.
 _THAT = re.compile(r"(?i)(^\W*|\b(?:(?:what|who|where|how|why|when)['’]s|is|was|are|were|does|did|do|would|will|can|could|should|has)\s+|\b(?:about|of|like|with|for|by|from|after|before|explain|mean|on|in|at|to|into|fix|use|make|translate|convert|improve|why|how|doing|say|said|give|rewrite|summari[sz]e)\s+(?!that\s+(?:the|an?|there|people|humans|we|he|she|they)\b))that\b")
 # "How long does it take to learn German?", "Is it true that …": the thing comes behind it.
-_IT_TO = re.compile(r"(?i)\bit(?:'s| is)?\s+((?:(?!used\b|able\b|going\b|needs?\b|wants?\b|has\b|have\b|supposed\b|similar\b|same\b|different\b|work\b)\w+\s+){0,3})(?=(?:to|like|in|for|until|that|when|if)\s+\w)")
+_IT_TO = re.compile(r"(?i)\bit(?:'s| is)?\s+((?:(?!used\b|able\b|going\b|needs?\b|wants?\b|has\b|have\b|supposed\b|similar\b|same\b|different\b|work\b)\w+\s+){0,3})(?=(?:to|like|in(?!\s+(?:size|length|height|width|depth|weight|total|general|detail|short|practice|theory|words|numbers|percent|metres?|meters?|feet|inches|miles|kilomet\w+|kilos?|grams?|pounds|euros?|dollars?|english|german)\b)|for|until|that|when|if)\s+\w)")
 _CLAUSE = re.compile(r"(?i)[,;:]\s|[.!?]+(?:\s|$)|\s[-–]\s|\b(?:and|but|because|when|while|if|that|whether|after|before|until|since|so (?:that|no)|und|aber|weil|wenn|dass|daß|ob|während|bis|nachdem|bevor|sodass|or (?=(?:is|are|was|were|does|do|did|can|will)\b))\b|(?<=\w )(?:who|where|to(?= \w))\b")
 _BACK = re.compile(r"(?i:\b(?:it|it's|this(?!\s+(?:universe|world|planet|\w+day)\b)|these|those(?!\s+who)|they|them|he|she|him|such(?!\s+(?:as|an? \w+ as))|the same (?:thing|task|topic|way|question|one|again|but)|the (?:above|former|latter|rest|others?|two)|(?:which|another|other|the \w+|last|next|first|second|better|best|right) ones?(?!\s+(?:is|was|has) the)|"
                    r"(?:any|some) (?:in|at|from|on|for|with)|(?<!is )(?<!are )(?<!was )(?<!were )(?<!will )(?<!can )(?<!has )(?<!have )(?<!out )(?<!be )there(?!'s|\s+(?:is|are|was|were|be|an?|any|no)\b)|"
@@ -72,7 +72,7 @@ _HAPPENED = re.compile(r'(?i)\b(?:happened|passier\w+|geschah|geschehen|los)\b.*
 # What it is about stands in the message itself: 'What language is this? "Bonne journée …"', "Solve the following: …".
 _WITHIN = re.compile(r'[„“"][^„“"]{8,}|:\s+(?:\S+\s+){2,}\S')
 # "What about gold?", "Und im Winter?", "Wie sieht es mit Kindern aus?": the question before counts again, for something else.
-_ONCE_MORE = re.compile(r"(?i)^\W*(?:(?:and|but|or|so|ok|okay|yes|no|und|aber|oder|ja|nein|also|gut)\W+)*(?:(?:what|how) about|was ist mit|wie (?:ist|sieht|wäre|steht) (?:es|das) (?:mit|bei|aus|in|im|um|für)\b)|"
+_ONCE_MORE = re.compile(r"(?i)^\W*(?:(?:and|but|or|so|ok|okay|yes|no|great|nice|cool|good|perfect|thanks|thank you|thx|wow|well|right|alright|interesting|und|aber|oder|ja|nein|also|gut|super|toll|prima|danke|schön|interessant)\W+)*(?:(?:what|how) about|was ist mit|wie (?:ist|sieht|wäre|steht) (?:es|das) (?:mit|bei|aus|in|im|um|für)\b)|"
                         r"^\W*(?:(?:ok|okay|yes|no|ja|nein|gut)\W+)?(?:and|und|or|oder|but|aber)\s+(?!(?:what|who|when|where|which|why|how|whose|is|are|was|were|did|does|do|can|wer|was|wann|wo|woher|wohin|wie|wieviel\w*|warum|wieso|weshalb|welche\w?|wem|wen|ist|sind|war|waren|hat|gibt|kann)\b)")
 # What can be asked about a thing. Alone it names none: "What is the capital?", "Welche Symptome gibt es?".
 _ASPECT = re.compile(r"(?i)\b(?:höhe|größe|länge|breite|tiefe|gewicht|alter|einwohner(?:zahl)?|bevölkerung|fläche|hauptstadt|währung|amtssprachen?|gründung|geschichte|ursprung|erfinder|entdecker|gründer|autor|präsident|symptome?|anzeichen|ursachen?|behandlung|therapie|dosierung|"
@@ -115,6 +115,32 @@ def goes_on(text):
 def answers(text, last):
     """Whether a message is the answer to a question of hers: "Which language?" – "Python"."""
     return '?' in str(last or '')[-300:] and '?' not in text
+
+
+# "Where is the map?", "What's on the menu?", "Wer war der Kaiser?": a thing with "the" that she named herself in her last answer.
+_THE = re.compile(r"(?i)\b(?:the|this|these|those|der|die|das|den|dem|des)\s+((?:[\w'’-]+\s*){1,4})")
+
+# "What is the Holocaust?", "Was ist die Kettenregel?" asks what a thing is, and there is only one sun: a book says it better.
+_WHAT_IS = re.compile(r"(?i)^\W*(?:(?:and|so|ok|und|also)\W+)?(?:what(?:['’]s| is| are| was| were)|who (?:is|was|were|are)|was (?:ist|sind|war|waren)) (?:the|der|die|das) (?:[\w'’-]+\s*){1,4}\W*$")
+_ONLY_ONE = re.compile(r'(?i)\b(?:sun|moon|earth|universe|solar system|milky way|internet|equator|sonne|mond|erde|universum|weltall|sonnensystem|milchstraße|äquator)\b')
+
+
+def about(text, last):
+    """Whether a message asks about a thing of her last answer: every thing it names stands there, and at least one of them has "the" in front."""
+    text, spoken = ' '.join(str(text or '').split()), _spoken(str(text or ''))
+    if _WHAT_IS.match(text) or _ONLY_ONE.search(text):
+        return False
+    things = [w for w in find.WORD.findall(text) if names_a_thing(w, spoken)]
+    if not things or len(things) > 3:
+        return False
+    there = {_short(w) for w in find.WORD.findall(str(last or '')[-6000:])}
+    known = {w for w in things if _short(w) in there}
+    return len(known) == len(things) and any(w in known for m in _THE.finditer(text) for w in find.WORD.findall(m[1]))
+
+
+def _short(word):
+    """"maps" and "map", "Bereiche" and "Bereich" are one word here."""
+    return re.sub(r"(?:'s|’s|es|en|er|[esn])$", '', word.lower()) if len(word) > 3 else word.lower()
 
 
 # ---- a name alone ----------------------------------------------------------------------------------------------------
