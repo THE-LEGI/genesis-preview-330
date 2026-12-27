@@ -54,7 +54,7 @@ def load(core):
         s = {}
     s['job'] = s['job'] if isinstance(s.get('job'), dict) else None
     for key, empty in (('n', 0), ('mail', []), ('parked', []), ('rest', {}), ('web', []), ('mine', []), ('depth', {}), ('days', {}), ('since', {}), ('shelf', {}),
-                       ('wonders', []), ('wishes', []), ('used', []), ('can', {}), ('model', '')):
+                       ('wonders', []), ('wishes', []), ('used', []), ('can', {}), ('model', ''), ('guests', []), ('leader', {})):
         if type(s.get(key)) is not type(empty):
             s[key] = empty
     return s
@@ -75,7 +75,9 @@ class Work:
         self.s = load(core)
         self.m = mind.load(core)
         if isinstance(can, dict):
-            self.s['can'] = {**{k: can.get(k) is True for k in ('ask', 'web', 'run')}, **{'lang:' + x: True for x in (can.get('langs') if isinstance(can.get('langs'), list) else []) if isinstance(x, str) and x in langs.LANGS}}
+            self.s['guests'] = team.guests(can.get('guests')); self.s['leader'] = team.known(can.get('leader')) or {}
+            self.s['can'] = {**{k: can.get(k) is True for k in ('ask', 'web', 'run')}, **{'lang:' + x: True for x in (can.get('langs') if isinstance(can.get('langs'), list) else []) if isinstance(x, str) and x in langs.LANGS},
+                             **{'guest:' + g['id']: True for g in self.s['guests']}}
         if model:
             self.s['model'] = str(model)[:120]
         self.model = self.s['model']
@@ -97,8 +99,8 @@ class Work:
     # ---- what the phone can do for her ----
 
     def able(self, what):
-        """ask: a model is there; web: a network she may use; run: a sealed page for her programs; lang:python: a language that is there or that she may load. A thing that just failed rests for a while."""
-        if not self.s['can'].get(what) or self.s['rest'].get(what, 0) > self.now:
+        """ask: a model is there; web: a network she may use; run: a sealed page for her programs; lang:python: a language that is there or that she may load; guest:id: another model of her team. A thing that just failed rests for a while."""
+        if not self.s['can'].get(what) or self.s['rest'].get(what, 0) > self.now or what.startswith('guest:') and not self.able('ask'):
             return False
         return what != 'web' or (self.core.online_enabled() and self.web_left() > 0)
 
@@ -113,13 +115,15 @@ class Work:
 
     # ---- the four kinds of steps ----
 
-    def ask(self, j, prompt, tokens, line, system=SYSTEM, grammar='', temperature=0.6, seed=0, think=0, history=None):
+    def ask(self, j, prompt, tokens, line, system=SYSTEM, grammar='', temperature=0.6, seed=0, think=0, history=None, guest=''):
         if j.get('tight'):                             # the last try ran out of time: a shorter answer is better than none
             tokens = max(64, int(tokens * 0.6 ** j['tight']))
         step = {'op': 'ask', 'prompt': prompt, 'system': system, 'grammar': grammar, 'tokens': int(tokens), 'seconds': int(180 + 1.4 * tokens + 1.4 * think),
                 'temperature': temperature, 'seed': int(seed), 'think': int(think), 'line': self.words(*line)}
         if history:
             step['history'] = history
+        if guest:                                      # another model of the team is asked, not the leader
+            step['who'] = 'guest'; step['guest'] = guest
         return step
 
     def web(self, queries, per_query, line=('Reading public pages as text…', 'Lese öffentliche Seiten als Text…')):
@@ -186,6 +190,15 @@ class Work:
         mind.finished(self.core, self.m, what, None, j['p'], 0, now=self.now)
         mind.think(self.core, self.m, 'I could not finish this now: ' + j['en'] + '. I will come back to it later.', 'Das konnte ich gerade nicht beenden: ' + j['de'] + '. Ich komme später darauf zurück.', 'open', self.now)
 
+    def without(self, j, why):
+        """A guest could not answer. That says nothing about her own model: the guest rests, and the job goes on without it or waits for it."""
+        need = 'guest:' + j.get('guest', '')
+        if why != 'time':
+            self.rest(need, 6 * 3600 if why == 'no_model' else 900)
+        go = WITHOUT.get(j['kind'])
+        if not go or not go(self, j, why):
+            self.park(need)
+
     def failed(self, j, why, detail=''):
         if why == 'pack' and detail in langs.LANGS:    # the language is not on the phone: the job waits, it did nothing wrong
             self.s['can'].pop('lang:' + detail, None); self.rest('lang:' + detail, 3600); self.park('lang:' + detail)
@@ -194,6 +207,9 @@ class Work:
             j['stops'] = j.get('stops', 0) + 1
             if j['stops'] >= STOPS:
                 j['stops'] = 0; self.rest(j['key'], 3600); self.park()
+            return
+        if j.get('guest') and why in ('memory', 'no_model', 'time') or why == 'time' and j['kind'] == 'team':
+            self.without(j, why)
             return
         if why == 'memory':
             self.rest('ask', 300)
@@ -253,12 +269,12 @@ def next_step(core, data, now=None, model=''):
         step = stage[0](w, j)
         if not step:
             continue                                    # this part needed no hands, or the job is over
-        needs = 'run' if step['op'] == 'open' else step['op']
+        needs = 'run' if step['op'] == 'open' else 'guest:' + step['guest'] if step.get('who') == 'guest' else step['op']
         if not w.able(needs):
             step = None; w.park(needs); continue
         if step['op'] == 'web':
             w.s['web'] += [w.now] * len(step['queries'])
-        j['step'] += 1
+        j['step'] += 1; j['guest'] = step.get('guest', '')
         step['id'] = '%d:%d' % (j['n'], j['step']); step['what'] = j['de'] if w.de else j['en']
         break
     w.save()
@@ -1204,6 +1220,8 @@ def agreed(w, message, text):
         return ''
     if not do or not message.get('question'):
         return ''
+    if do.get('do') == 'find' and (_YES.match(text) or _NO.match(text)):
+        return scout.answered(w, do, not _NO.match(text))
     if _NO.match(text) and not (do.get('do') == 'choice' and text.strip().casefold() in [str(o).strip().casefold() for o in (do.get('options') or {}).values()]):
         if do.get('do') in ('choice', 'example'):
             w.s['wishes'] = [x for x in w.s['wishes'] if x['id'] != do.get('id')]
@@ -1233,6 +1251,8 @@ def reply_think(w, j):
         said = agreed(w, _message(core, d['id']), text)
         if said:
             _answer(w, j, said, 'tool'); return None
+        if team.here(w, j):
+            return None                                                           # "are you sure?", "ask the others": her last answer is checked
         try:
             tool = _bridge('ask', {'text': text})
         except Exception:
@@ -1282,11 +1302,14 @@ def reply_thought(w, j, r):
     d = j['d']
     if claims.problem(text):                                                      # only what can be known about her leaves her
         text = claims.honest(mind.facts(w.core, w.m, w.now, w.de), w.de) if mine_asked(d['text']) else ' '.join(s for s in re.split(r'(?<=[.!?…])\s+', text) if not claims.problem(s)) or claims.honest([], w.de)
-    elif not d.get('read') and not mine_asked(d['text']) and w.able('web') and mind.doubtful(d['text'], r.get('sure'), w.model):
-        try:
-            d['queries'] = [research.query_text(w.core, d['text'])]; d['question'] = d['text']; d['first'] = text; j['stage'] = 'read'; return
-        except ValueError:
-            pass
+    elif not d.get('read') and not mine_asked(d['text']) and mind.doubtful(d['text'], r.get('sure'), w.model):
+        if w.able('web'):
+            try:
+                d['queries'] = [research.query_text(w.core, d['text'])]; d['question'] = d['text']; d['first'] = text; j['stage'] = 'read'; return
+            except ValueError:
+                pass
+        elif team.doubted(w, j, text):
+            return
     _answer(w, j, text, 'model')
 
 
@@ -1389,7 +1412,7 @@ def clear(core):
 # kind of job: {stage: (what the phone shall do, what to do with the outcome)}
 JOBS = {'goal': _STUDY, 'gap': _STUDY, 'check': _STUDY, 'project': {'plan': (project_plan, project_planned)}, 'result': {'write': (result_write, result_written)}, 'topic': {'ask': (topic_ask, topic_asked), 'take': (topic_take, None)},
         'idea': {'ask': (idea_ask, idea_asked)}, 'page': {'ask': (page_ask, page_asked)}, 'reflect': {'ask': (reflect_ask, reflect_asked)},
-        'reply': {'think': (reply_think, reply_thought), 'read': (reply_read, reply_pages), 'write': (reply_write, reply_written)}}
+        'reply': {'think': (reply_think, reply_thought), 'read': (reply_read, reply_pages), 'write': (reply_write, reply_written), 'team': (lambda w, j: team.quiet(w, j), lambda w, j, r: team.quiet_took(w, j, r))}}
 def _makes(w):
     return making.offers(w)
 
@@ -1412,11 +1435,17 @@ def _grows(w):
 
 
 JOBS['grow'] = {'go': (lambda w, j: growth.go(w, j), lambda w, j, r: growth.went(w, j, r)), 'advice': (lambda w, j: growth.advice_ask(w, j), lambda w, j, r: growth.advice_asked(w, j, r)), 'close': (lambda w, j: growth.close(w, j), None)}
+JOBS['team'] = {'go': (lambda w, j: team.go(w, j), lambda w, j, r: team.went(w, j, r)), 'close': (lambda w, j: team.close(w, j), None)}
+JOBS['opinion'] = {'go': (lambda w, j: team.ask_go(w, j), lambda w, j, r: team.quiet_took(w, j, r))}
+JOBS['scout'] = {'go': (lambda w, j: scout.go(w, j), lambda w, j, r: scout.went(w, j, r)), 'close': (lambda w, j: scout.close(w, j), None)}
+WITHOUT = {'team': lambda w, j, why: team.without(w, j, why), 'opinion': lambda w, j, why: team.ask_without(w, j, why), 'reply': lambda w, j, why: team.quiet_without(w, j, why)}      # what a job does when a model of the team cannot answer
 JOBS['make'] = {'go': (_make_go, _make_went), 'close': (lambda w, j: making.close(w, j), None)}
-ENDS = {'make': lambda w, j, why: making.ends(w, j, why), 'grow': lambda w, j, why: growth.ends(w, j, why), 'goal': _study_ends, 'gap': _study_ends, 'check': _study_ends, 'result': _project_ends, 'reply': _reply_ends}
+ENDS = {'make': lambda w, j, why: making.ends(w, j, why), 'grow': lambda w, j, why: growth.ends(w, j, why), 'team': lambda w, j, why: team.ends(w, j, why), 'opinion': lambda w, j, why: team.ask_ends(w, j, why), 'goal': _study_ends, 'gap': _study_ends, 'check': _study_ends, 'result': _project_ends, 'reply': _reply_ends}
 diary.LIMITED = False           # her work has no daily number any more, so nothing she says speaks of one
-JUDGED = {'goal': 'search', 'gap': 'search', 'check': 'fact', 'project': 'plan', 'result': 'write', 'reply': 'reply', 'grow': 'practice'}
-SOURCES = [_parked, _studies, _plans, _makes, _grows]
+JUDGED = {'goal': 'search', 'gap': 'search', 'check': 'fact', 'project': 'plan', 'result': 'write', 'reply': 'reply', 'grow': 'practice', 'team': 'exam'}
+SOURCES = [_parked, _studies, _plans, _makes, _grows, lambda w: team.offers(w), lambda w: scout.offers(w)]
 
-import native_making as making  # noqa: E402  (at the end: both build on everything above)
+import native_making as making  # noqa: E402  (at the end: all three build on everything above)
 import native_growth as growth  # noqa: E402
+import native_team as team  # noqa: E402
+import native_scout as scout  # noqa: E402

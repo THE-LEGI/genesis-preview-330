@@ -664,6 +664,29 @@ final class ErrorsGerman {
         m.put("I could not sum this up. Try again.", "Das konnte ich nicht zusammenfassen. Versuch es noch einmal.");
         m.put("I found nothing in this recording that is worth remembering.", "Ich habe in dieser Aufnahme nichts gefunden, das man sich merken sollte.");
         m.put("Ask in 2–300 characters.", "Frag mit 2–300 Zeichen.");
+        // Update 78: her team of models.
+        m.put("This is no model file.", "Das ist keine Modelldatei.");
+        m.put("This model file has a head that cannot be right.", "Der Anfang dieser Modelldatei kann nicht stimmen. Ich benutze sie nicht.");
+        m.put("This model file is not what its page says.", "Diese Modelldatei ist nicht das, was auf ihrer Seite steht. Ich benutze sie nicht.");
+        m.put("The engine of this app does not know this kind of model yet.", "Diese Art von Modell kennt die Engine dieser App noch nicht.");
+        m.put("This model comes in several parts. That does not work here.", "Dieses Modell besteht aus mehreren Teilen. Das geht hier nicht.");
+        m.put("This model cannot hold a conversation.", "Dieses Modell kann kein Gespräch führen.");
+        m.put("The engine of this app does not know how to talk to this model.", "Die Engine dieser App weiß nicht, wie sie mit diesem Modell reden soll.");
+        m.put("This model does not belong to the team.", "Dieses Modell gehört nicht zum Team.");
+        m.put("Unknown exam task.", "Diese Prüfungsaufgabe kenne ich nicht.");
+        m.put("This opinion is not there any more.", "Diese Meinung gibt es nicht mehr.");
+        m.put("Compare the answers first.", "Vergleiche zuerst die Antworten.");
+        m.put("The model gave no answer.", "Das Modell hat keine Antwort gegeben.");
+        m.put("Could not save the guest.", "Der Gast ließ sich nicht speichern.");
+        m.put("Not enough free storage to exchange the models.", "Zum Tauschen der Modelle ist zu wenig Speicher frei.");
+        m.put("The file of the current model is damaged. Nothing was changed.", "Die Datei des jetzigen Modells ist beschädigt. Es wurde nichts geändert.");
+        m.put("The file of this model is not here.", "Die Datei dieses Modells ist nicht da.");
+        m.put("Unknown model.", "Dieses Modell kenne ich nicht.");
+        m.put("Unsupported model.", "Dieses Modell geht hier nicht.");
+        m.put("Could not publish model.", "Das Modell ließ sich nicht an seinen Platz legen.");
+        m.put("Not a GGUF file.", "Das ist keine Modelldatei im GGUF-Format.");
+        m.put("Incomplete model header.", "Der Anfang dieser Modelldatei ist nicht vollständig.");
+        m.put("Unsupported GGUF header.", "Diese Art von GGUF-Datei kenne ich nicht.");
         // Update 78: what the hearing engine says when it cannot go on.
         m.put("The hearing model could not be read. Download it again or free some memory.", "Das Hörmodell lässt sich nicht lesen. Lade es noch einmal oder mach etwas Speicher frei.");
         m.put("The hearing model does not fit this version. Download it again.", "Das Hörmodell passt nicht zu dieser Version. Lade es noch einmal.");

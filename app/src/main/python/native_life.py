@@ -11,10 +11,11 @@ import native_making as making
 import native_mind as mind
 import native_record as record
 import native_shelf as shelf
+import native_team as team
 import native_work as work
 import native_workshop as workshop
 
-COMMANDS = ('work_next', 'work_result', 'work_saved', 'work_messages', 'work_told', 'work_heard', 'work_state', 'work_drop', 'work_wish', 'work_clear', 'make', 'mind', 'mind_facts', 'mind_clear', 'growth', 'programs')
+COMMANDS = ('work_next', 'work_result', 'work_saved', 'work_messages', 'work_told', 'work_heard', 'work_state', 'work_drop', 'work_wish', 'work_clear', 'make', 'mind', 'mind_facts', 'mind_clear', 'growth', 'programs', 'team', 'opinion')
 _ID = re.compile(r'[A-Za-z0-9_:-]{1,24}')
 
 
@@ -83,6 +84,10 @@ def run(core, command, data, model=''):
         return grow(core, data, model)
     if command == 'programs':
         return programs(core, data)
+    if command == 'team':
+        return team.run(core, data, model)
+    if command == 'opinion':
+        return team.opinion(core, data, model)
     raise ValueError('Unknown command.')
 
 
