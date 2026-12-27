@@ -192,6 +192,7 @@ Web search offered and understood, second round, My reports, self-knowledge, exi
 Real web search, tasks, self-test and error log, My files, full pictures behind previews, 89 German error messages.
 
 ## Ideas for later
+- She answers questions about her own app exactly: where a switch is, how to change the language, how to load a book (after Gen78).
 - A licensed natural voice (English).
 
 Block 3 (browser window), result so far: opening a website works. Wishes of the owner, built but not tested on a phone:
@@ -261,7 +262,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 78 — collecting (not released)
+## Update 78 — released (Gen78)
 1. Fixed answer form (llama.cpp grammar): the engine holds her to name, code and three tests, so an answer can no longer break off or run without end.
 2. Referee step: when one of her own tests disagrees with a program that ran cleanly, she first works out which of the two is right; the owner's examples are never changed.
 3. The workshop reads small-model answers tolerantly (quotes, other function names, line breaks, repeated tests).
