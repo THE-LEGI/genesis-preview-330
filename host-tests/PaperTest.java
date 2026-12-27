@@ -21,7 +21,7 @@ public final class PaperTest {
     private static final SecretKey PHONE = new SecretKeySpec(new byte[32], "AES"), OTHER = new SecretKeySpec(new byte[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}, "AES");
 
     public static void main(String[] args) throws Exception {
-        rows(); damaged(); pages(); goesOn(); notes(); shown(); search(); names(); files();
+        rows(); damaged(); pages(); goesOn(); notes(); shown(); search(); names(); files(); pictures(); sheets();
         System.out.println("PaperTest: " + passed + " checks passed");
     }
     private static File file() throws IOException { File f = File.createTempFile("paper", ".paper"); f.delete(); f.deleteOnExit(); return f; }
@@ -105,5 +105,56 @@ public final class PaperTest {
         for (String n : "Rechnung.pdf Vertrag.DOCX brief.doc alt.rtf buch.epub seite.html seite.xhtml mail.eml preise.csv preise.xlsx folien.pptx folien.ppsx notiz.md notiz.txt text.odt tabelle.ods vortrag.odp archiv.mht".split(" ")) check(PaperFile.readable("application/octet-stream", n) && PaperFile.readable(null, n) && PaperFile.readable("", " " + n + " "), n);
         for (String n : "update.gupdate modell.gguf bild.jpg lied.mp3 film.mp4 app.apk archiv.zip pdf Rechnung.pdf.zip .pdfx".split(" ")) check(!PaperFile.readable("application/octet-stream", n) && !PaperFile.readable(null, n), n);
         check(!PaperFile.readable("image/png", "Seite.pdf") && !PaperFile.readable("audio/mpeg", "a.txt") && !PaperFile.readable("video/mp4", null) && !PaperFile.readable("application/zip", null) && !PaperFile.readable(null, null), "pictures, sounds and films have pages of their own");
+    }
+
+    // ---------------------------------------------------------------------------------------- pages that are only pictures
+
+    private static final int W = 1000, H = 1414;
+    /** A made-up page: lines of strokes that are built like letters. Most are as tall as an "n", some reach up, few reach down. */
+    private static final class Made {
+        final byte[] grey = new byte[W * H]; final List<int[]> lines = new ArrayList<>();
+        Made(int n, int step, Random r) { Arrays.fill(grey, (byte) 240); for (int y = 140; y < 1000; y += step) line(130, y, 640 + r.nextInt(180), n, r); }
+        /** @param y the line the letters stand on */
+        void line(int x, int y, int wide, int n, Random r) {
+            lines.add(new int[]{x, y - 2 * n, x + wide, y + n / 2 + 1});
+            for (int end = x + wide; x + n < end; x += r.nextInt(6) == 0 ? 2 * n : n + 2) { int kind = r.nextInt(10), up = kind < 3 ? n + n * 6 / 10 : n, down = kind == 9 ? n / 2 : 0; box(x, y - up, 2, up + down); box(x + n - 3, y - n, 2, n); box(x, y - n, n - 1, 2); if (kind % 2 == 0) box(x, y - 2, n - 1, 2); }
+        }
+        void box(int x, int y, int w, int h) { for (int v = y; v < y + h; v++) for (int u = x; u < x + w; u++) if (u >= 0 && v >= 0 && u < W && v < H) grey[v * W + u] = 40; }
+    }
+    /** The page turned by some degrees around its middle; what lies outside is as light as "ground". */
+    private static byte[] turned(byte[] g, double degrees, int ground) {
+        byte[] out = new byte[W * H]; double r = Math.toRadians(degrees), c = Math.cos(r), s = Math.sin(r);
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { double u = x - W / 2.0, v = y - H / 2.0; int p = (int) Math.round(c * u + s * v + W / 2.0), q = (int) Math.round(c * v - s * u + H / 2.0); out[y * W + x] = p < 0 || q < 0 || p >= W || q >= H ? (byte) ground : g[q * W + p]; } return out;
+    }
+    private static byte[] quarter(byte[] g, int w, int h) { byte[] out = new byte[w * h]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) out[x * h + h - 1 - y] = g[y * w + x]; return out; }
+
+    private static void pictures() {
+        Random r = new Random(78); Made m = new Made(9, 26, r); PaperPicture.Look l = PaperPicture.look(m.grey, W, H);
+        check(!l.empty() && l.quarters == 0 && l.tilt == 0, "a level page: " + l.quarters + " " + l.tilt); check(Math.abs(l.letter - 9) <= 1, "how tall an n is: " + l.letter); check(l.left > 95 && l.left < 131 && l.top > 90 && l.top < 131 && l.right > 760 && l.right < 990 && l.bottom > 980 && l.bottom < 1040, "where the writing stands: " + l.left + " " + l.top + " " + l.right + " " + l.bottom);
+        for (double a : new double[]{-6.5, -3, -1.2, 0.8, 2.5, 5}) { PaperPicture.Look x = PaperPicture.look(turned(m.grey, a, 240), W, H); check(x.quarters == 0 && Math.abs(x.tilt - a) < 0.2, "tilted by " + a + ": " + x.tilt); }
+        byte[] g = m.grey; int w = W, h = H; for (int q = 1; q < 4; q++) { g = quarter(g, w, h); int k = w; w = h; h = k; PaperPicture.Look x = PaperPicture.look(g, w, h); check(x.quarters == 4 - q, "turned " + q + " times: " + x.quarters); }
+        byte[] dust = m.grey.clone(); for (int i = 0; i < 400; i++) { int x = r.nextInt(W - 4), y = r.nextInt(H - 4); for (int k = 0; k < 7; k++) dust[(y + k / 3) * W + x + k % 3] = 20; } for (int x = 0; x < W; x++) dust[700 * W + x] = dust[701 * W + x] = 20; PaperPicture.Look d = PaperPicture.look(dust, W, H);
+        check(d.quarters == 0 && Math.abs(d.tilt) < 0.2 && Math.abs(d.left - l.left) < 50 && Math.abs(d.right - l.right) < 50 && Math.abs(d.top - l.top) < 50 && Math.abs(d.bottom - l.bottom) < 50, "dust and a scratch: " + d.left + " " + d.top + " " + d.right + " " + d.bottom);
+        byte[] table = new byte[W * H]; Arrays.fill(table, (byte) 60); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int u = (x - 120) * 5 / 4, v = (y - 120) * 5 / 4; if (u >= 0 && v >= 0 && u < W && v < H) table[y * W + x] = (byte) ((m.grey[v * W + u] & 255) * (H - y / 3) / H); } PaperPicture.Look p = PaperPicture.look(table, W, H);
+        check(p.quarters == 0 && p.left > 180 && p.left < 235 && p.top > 180 && p.right < 960 && p.bottom < 980, "a letter on a dark table, with a shadow: " + p.left + " " + p.top + " " + p.right + " " + p.bottom);
+        byte[] none = new byte[W * H]; Arrays.fill(none, (byte) 235); check(PaperPicture.look(none, W, H).empty() && PaperPicture.pieces(none, W, H, 9, 28, 640, 2600).isEmpty(), "an empty page"); Arrays.fill(none, (byte) 0); check(PaperPicture.look(none, W, H).empty(), "a black page"); check(PaperPicture.look(new byte[1], 1, 1).empty() && PaperPicture.look(new byte[40], 40, 1).empty(), "nearly nothing");
+        for (int i = 0; i < 12; i++) { byte[] any = new byte[200 * 150]; r.nextBytes(any); for (PaperPicture.Piece x : PaperPicture.pieces(any, 200, 150, 9, 28, 640, 2600)) check(x.w > 0 && x.h > 0 && x.w * x.h < 4_000_000, "noise breaks nothing"); }
+        m.line(420, 1330, 60, 9, r); for (int most : new int[]{300, 640}) for (int cell : new int[]{28, 32}) for (double a : new double[]{0, 2.5}) whole(m, a, cell, most);
+    }
+    /** Every line stands in exactly one piece, whole and not cut; the pieces fit the steps of the model. */
+    private static void whole(Made m, double a, int cell, int most) {
+        List<PaperPicture.Piece> all = PaperPicture.pieces(turned(m.grey, a, 240), W, H, 9, cell, most, 2600); int steps = 0, last = 0; double r = Math.toRadians(a), c = Math.cos(r), s = Math.sin(r); check(all.size() > 1, "more than one piece");
+        for (PaperPicture.Piece p : all) { check(p.w % cell == 0 && p.h % cell == 0 && p.from >= 0 && p.from < p.to && p.to <= p.h, "steps"); check(p.w / cell * (p.h / cell) <= most * 1.25, "not too large: " + p.w + "x" + p.h); steps += p.w / cell * (p.h / cell); }
+        check(steps < 2600, "a large gap is not shown: " + steps);
+        for (int[] l : m.lines) {
+            int in = 0; for (int k = 0; k < all.size(); k++) { PaperPicture.Piece p = all.get(k); boolean good = true; for (int e = 0; e < 4; e++) { double u = l[e % 2 * 2] - W / 2.0, v = l[1 + e / 2 * 2] - H / 2.0, x = c * u - s * v + W / 2.0, y = s * u + c * v + H / 2.0, px = p.a * x + p.c * y + p.e, py = p.b * x + p.d * y + p.f; good &= px > -3 && px < p.w + 3 && py > p.from - 4 && py < p.to + 4; } if (good) { in++; check(k >= last, "from the top to the bottom"); last = k; } }
+            check(in == 1, "a line stands whole in one piece: " + in + " (tilt " + a + ", cell " + cell + ", most " + most + ", line " + l[3] + ")");
+        }
+        PaperPicture.Piece p = all.get(0); byte[] rgb = new byte[p.w * p.h * 3]; for (int y = 0; y < p.h; y++) Arrays.fill(rgb, y * p.w * 3, (y + 1) * p.w * 3, (byte) y); PaperPicture.rims(rgb, p); check(rgb[0] == (byte) p.from && rgb[rgb.length - 1] == (byte) (p.to - 1), "above and below nothing of the next piece is seen");
+    }
+    private static void sheets() {
+        PaperPicture.Words s = PaperPicture.Words.of("1\t97\t120\n# Rechnung\n449,50 €"); check(s.whole && s.sure == 97 && s.text.equals("# Rechnung\n449,50 €"), "what the engine says about a page"); PaperPicture.Words two = PaperPicture.Words.of(Arrays.asList(s, new PaperPicture.Words(" ", true, 99), new PaperPicture.Words("Ende\n", false, 60))); check(two.text.equals("# Rechnung\n449,50 €\n\nEnde") && !two.whole && two.sure == 60, "the pieces of a page, one below the other"); check(!PaperPicture.Words.of("0\t40\t2\n").whole && PaperPicture.Words.of("0\t40\t2\n").text.isEmpty(), "a page that was cut off");
+        for (String bad : new String[]{"", "1", "text without a head"}) try { PaperPicture.Words.of(bad); check(false, "refused: " + bad); } catch (IllegalStateException e) { check(true, ""); }
+        check(Arrays.equals(PaperPicture.half(new int[]{0xFF000000, 0xFFFFFFFF, 0xFF000000, 0xFFFFFFFF}, 2, 2), new byte[]{(byte) 128, (byte) 128, (byte) 128}), "the middle of four points"); check(PaperPicture.grey(new byte[]{(byte) 255, 0, 0})[0] == 76, "red as grey");
     }
 }

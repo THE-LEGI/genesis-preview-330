@@ -172,24 +172,39 @@ final class Papers {
     /** The document that is being read right now, or null. */
     static Run running() { Run r = now; return r != null && r.busy() ? r : null; }
 
-    /** Begins to read, or goes on where she stopped. Another document that is being read ends; what was read of it is kept. Main thread. The source is closed at the end. */
-    static Run read(Context c, String id, Source from, String title, PaperFile before, String password) {
-        Run last = running(); if (last != null) last.stop(); Run r = new Run(c.getApplicationContext(), id, from, title, before, password, last); now = r; new Thread(r::work, "genesis-papers").start(); return r;
+    /** So many pages that are only pictures are read without asking; more of them take a while, so the owner decides. */
+    static final int FEW = 3;
+    /** Begins to read, or goes on where she stopped. Another document that is being read ends; what was read of it is kept. Main thread. The source is closed at the end. @param look the owner wants the pages that are only pictures too, however many there are */
+    static Run read(Context c, String id, Source from, String title, PaperFile before, String password, boolean look) {
+        Run last = running(); if (last != null) last.stop(); Run r = new Run(c.getApplicationContext(), id, from, title, before, password, look, last); now = r; new Thread(r::work, "genesis-papers").start(); return r;
     }
+    /** What her eyes see on a page. A test puts made-up ones in their place. */
+    interface Eyes { boolean able(); boolean ready(Context c); void take(Context c) throws IOException; void halt(); void free(); boolean guest(); boolean hot(Context c); PaperPicture.Words read(Context c, Sheets from, int page, PaperEyes.Watch watch) throws IOException; }
+    static Eyes eyes = new Eyes() {
+        @Override public boolean able() { return NativeReader.available(); } @Override public boolean ready(Context c) { return PaperEyes.ready(c); } @Override public void take(Context c) throws IOException { PaperEyes.take(c); } @Override public void halt() { NativeReader.cancel(); } @Override public void free() { PaperEyes.free(); } @Override public boolean guest() { return PaperEyes.guest(); } @Override public boolean hot(Context c) { return PaperEyes.hot(c); }
+        @Override public PaperPicture.Words read(Context c, Sheets from, int page, PaperEyes.Watch watch) throws IOException { return PaperEyes.read(c, from, page, watch); }
+    };
 
     /** One document and what was read of it so far. */
     static final class Run {
-        static final int OPENS = 0, READS = 1, STOPPED = 2, DONE = 3, FAILED = 4, LOCKED = 5;
-        final String id, title; private final Context app; private final Source from; private final String password; private Run before; volatile PaperFile paper;
-        volatile int state = OPENS; volatile String error = ""; private volatile boolean stop, over;
+        static final int OPENS = 0, READS = 1, STOPPED = 2, DONE = 3, FAILED = 4, LOCKED = 5, LOOKS = 6;
+        final String id, title; private final Context app; private final Source from; private final String password; final boolean look; private Run before; volatile PaperFile paper;
+        volatile int state = OPENS; volatile String error = ""; private volatile boolean stop, over, lacks;
         /** The parts of the pages in order, as far as they are read; a new list every time. They cover the first "shown" pages. */
         volatile List<PaperFile.Part> parts = Collections.emptyList(); volatile int shown;
+        /** While her eyes read: the page they are at, 0 to 1000 of it, and how long all of them will still take (in milliseconds, -1 = not known yet). An answer goes first · the phone is too hot and gets a break. */
+        volatile int at, part; volatile long left = -1; volatile boolean waits, rests; private long told; private boolean held;
         final List<Watcher> watchers = new CopyOnWriteArrayList<>();
 
-        Run(Context app, String id, Source from, String title, PaperFile kept, String password, Run before) { this.app = app; this.id = id; this.from = from; this.title = title; paper = kept; this.password = password; this.before = before; }
-        boolean busy() { return state == OPENS || state == READS; }
-        /** Ends the reading after the page she is at. */
-        void stop() { stop = true; }
+        Run(Context app, String id, Source from, String title, PaperFile kept, String password, boolean look, Run before) { this.app = app; this.id = id; this.from = from; this.title = title; paper = kept; this.password = password; this.look = look; this.before = before; }
+        boolean busy() { return state == OPENS || state == READS || state == LOOKS; }
+        /** Ends the reading: after the page she is at, or at once while her eyes are at a page, because that would take too long. */
+        void stop() { stop = true; if (state != LOOKS) return; eyes.halt(); synchronized (bell) { bell.notifyAll(); } }
+        private final Object bell = new Object();
+        /** Waits, but not when she shall stop. */
+        private void pause(long ms) { synchronized (bell) { if (!stop) try { bell.wait(ms); } catch (InterruptedException e) { stop = true; } } }
+        /** Android reports that the memory runs out. What was read is saved; the owner sees why she stopped. */
+        void lacks() { if (state != LOOKS) return; lacks = true; stop(); }
         private void say(int state) { this.state = state; MAIN.post(() -> { for (Watcher w : watchers) w.read(this); }); }
 
         private void work() {
@@ -201,11 +216,12 @@ final class Papers {
                     if (about.optBoolean("locked")) { error = ErrorsGerman.of(about.optString("text")); end = LOCKED; return; }
                     open = true; if (paper == null || paper.count != about.optInt("pages")) paper = new PaperFile(title, about);
                 }
-                if (!stop) { say(READS); if (pages()) end = DONE; }
+                if (!stop) { say(READS); if (pages() && (paper.next(0, PaperFile.PICTURE) < 0 || !look && paper.how(PaperFile.PICTURE) > FEW || !eyes.ready(app) || pictures())) end = DONE; }
             } catch (Stopped e) { end = STOPPED; } catch (Exception | OutOfMemoryError e) { if (!stop) { end = FAILED; error = said(e); } }
             finally {
+                if (lacks && end == STOPPED) { end = FAILED; error = Lang.t("The phone is running out of memory, so I stopped. Close other apps and try again.", "Dem Handy geht der Speicher aus, deshalb habe ich aufgehört. Schließe andere Apps und versuch es noch einmal."); }
                 try { if (paper != null) paper.keep(file(app, id), phone); } catch (IOException | RuntimeException e) { if (end == DONE) { end = FAILED; error = Lang.t("I could not save what I have read. Is there enough free space?", "Ich konnte nicht speichern, was ich gelesen habe. Ist noch genug Platz frei?"); } }
-                if (open) try { ask("paper_close", new JSONObject().put("id", id)); } catch (Exception ignored) {} from.close(); over = true; say(end);
+                if (open) try { ask("paper_close", new JSONObject().put("id", id)); } catch (Exception ignored) {} from.close(); over = true; MAIN.post(() -> { if (held && Ears.running() == null) WorkService.leave(app); }); say(end);
             }
         }
         /** Reads every page that is not read yet. True at the end of the document. */
@@ -217,6 +233,35 @@ final class Papers {
                 int read = paper.read(); if (t - looked > 1200 && read >= Math.max(4, 2 * shown) && read < paper.count) { order(this, read); looked = SystemClock.elapsedRealtime(); say(READS); told = looked; } else if (t - told > 250) { told = t; say(READS); }
             }
             order(this, paper.count); return !stop;
+        }
+
+        /** Her eyes read the pages that are only pictures, one after the other, a minute or more each. Every page is saved at once. A page they cannot read stays a picture; the others are read all the same. */
+        private boolean pictures() throws Exception {
+            say(LOOKS); MAIN.post(this::hold); Sheets s; try { s = drawer.open(from, paper.kind, password); } catch (IOException | RuntimeException e) { throw new IOException(Lang.t("I cannot look at the pages of this file.", "Die Seiten dieser Datei kann ich mir nicht ansehen."), e); } if (s == null) return true; boolean took = false; long worked = 0; int done = 0; IOException last = null;
+            try {
+                for (int n = -1; !stop && (n = paper.next(n + 1, PaperFile.PICTURE)) >= 0; ) {
+                    at = n; part = 0; if (!room(took)) { took = false; if (stop) break; }
+                    say(LOOKS); if (!took) { took = true; eyes.take(app); } final long began = SystemClock.elapsedRealtime(), before = worked; final int over = done, rest = paper.how(PaperFile.PICTURE); PaperPicture.Words got;
+                    try { got = eyes.read(app, s, n, now -> look(now, over, rest, before, began)); } catch (IOException e) { last = e; continue; }
+                    if (got == null) { n--; continue; }      // something went first: this page once more
+                    JSONObject page = ask("paper_scan", new JSONObject().put("n", n).put("text", got.text)); page.put("sure", got.sure); if (!got.whole) page.put("late", true); if (!paper.put(page)) throw new IOException(Lang.t("This page could not be read.", "Diese Seite konnte nicht gelesen werden."));
+                    paper.keep(file(app, id), phone); worked += SystemClock.elapsedRealtime() - began; done++; order(this, paper.count); say(LOOKS);
+                }
+                if (last != null && done == 0) throw last;
+            } finally { if (took) eyes.free(); s.close(); left = -1; }
+            return !stop;
+        }
+        /** The small notice keeps her reading when the owner leaves the app. Her ears may have used it meanwhile. */
+        private void hold() { if (state == LOOKS && Ears.running() == null) held = WorkService.join(app, this::stop); }
+        /** An answer in the chat goes first, and a phone that is too hot gets a break. False when the model had to leave the memory for that. */
+        private boolean room(boolean took) {
+            if (!eyes.guest() && !eyes.hot(app)) return true; if (took) eyes.free();
+            while (!stop && ((waits = eyes.guest()) | (rests = !waits && eyes.hot(app)))) { say(LOOKS); pause(rests ? 30_000 : 500); } waits = rests = false; MAIN.post(this::hold); return false;
+        }
+        /** Real numbers only: how far she is with this page, and how long the rest takes at the speed she had until now. True when she shall stop. */
+        private boolean look(int now, int over, int rest, long before, long began) {
+            part = now; long t = SystemClock.elapsedRealtime(); if (over > 0 || now > 150) left = Math.round((before + t - began) / (over + now / 1000.0) * (rest - now / 1000.0));
+            if (t - told > 300) { told = t; if (held) WorkService.progress(app, Lang.t("Reading", "Lese"), now); say(LOOKS); } return stop || eyes.guest();
         }
     }
     private static final class Stopped extends IOException {}

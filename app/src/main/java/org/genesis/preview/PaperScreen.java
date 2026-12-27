@@ -112,9 +112,9 @@ final class PaperScreen {
     static final class Page implements PaperSheet.Book {
         final Activity a; final Dialog dialog; final Motion.Look k; final int ground; final FrameLayout frame, middle; final Handler ui = new Handler(Looper.getMainLooper());
         private final Uri uri; private final File file; private String title, password = ""; private final Runnable closed; private final boolean nameless;
-        final SearchExpand search; final ListView list; final Rows rows = new Rows(); private final LinearLayout head, tools, panel, status; private final HorizontalScrollView toolRow; private final TextView name, detail, says, act, found; private final ImageView menu, send; private final EditText ask; private final View grows; private final TextView[] tool = new TextView[3]; private View message; private final View wait;
+        final SearchExpand search; final ListView list; final Rows rows = new Rows(); private final LinearLayout head, tools, panel, status; private final HorizontalScrollView toolRow; private final TextView name, detail, says, found; final TextView act; private final ImageView menu, send; private final EditText ask; private final View grows; private final TextView[] tool = new TextView[3]; private View message; private final View wait;
         String id = ""; PaperFile paper; Papers.Run run; private boolean gone, known; private String fault = "";
-        List<PaperFile.Part> parts = Collections.emptyList(); private int shown; private int[] ends = new int[0]; private Map<Integer, List<PaperFile.Hit>> hits = new HashMap<>(); private int hitCount, tables, letters, lit = -1;
+        List<PaperFile.Part> parts = Collections.emptyList(); int shown; private int[] ends = new int[0]; private Map<Integer, List<PaperFile.Hit>> hits = new HashMap<>(); private int hitCount, tables, letters, lit = -1;
 
         Page(Activity a, Dialog dialog, Uri uri, File file, String title, Runnable closed) {
             this.a = a; this.dialog = dialog; this.uri = uri; this.file = file; nameless = title == null || title.trim().isEmpty(); this.title = nameless ? file != null ? file.getName() : Lang.t("Document", "Dokument") : title.trim(); this.closed = closed;
@@ -166,21 +166,29 @@ final class PaperScreen {
 
         /** Looks whether this document was read before, and begins to read when it was not. */
         void begin() {
-            new Thread(() -> {
+            StudioService.JOBS.listen(loads); new Thread(() -> {
                 final String called = nameless && uri != null ? StorageArchive.displayName(a, uri) : ""; if (!called.isEmpty() && !called.equals("resource")) ui.post(() -> { title = called; name.setText(called); });
                 String found = "", why = ""; PaperFile kept = null; Papers.Source s = null; try { s = Papers.Source.open(a, uri, file); found = s.id(); kept = Papers.kept(a, found); } catch (IOException | RuntimeException e) { why = e instanceof IOException && e.getMessage() != null ? e.getMessage() : Lang.t("The document could not be opened.", "Das Dokument konnte nicht geöffnet werden."); }
                 final String f = found, w = why; final PaperFile p = kept; final Papers.Source from = s; ui.post(() -> { if (gone) { if (from != null) from.close(); } else known(f, p, from, w); });
             }, "genesis-papers-open").start();
         }
         void known(String id, PaperFile kept, Papers.Source from, String why) {
-            this.id = id; known = true; fault = why; paper = kept; source = from; Papers.Run now = Papers.running(); if (now != null && now.id.equals(id)) { follow(now); if (now.paper != null) paper = now.paper; if (!now.parts.isEmpty()) arrange(now.parts, now.shown); } else if (why.isEmpty()) { if (kept == null || kept.next(0, PaperFile.NEW) >= 0) read(); else order(); }
+            this.id = id; known = true; fault = why; paper = kept; source = from; Papers.Run now = Papers.running(); if (now != null && now.id.equals(id)) { follow(now); if (now.paper != null) paper = now.paper; if (!now.parts.isEmpty()) arrange(now.parts, now.shown); } else if (why.isEmpty()) { if (kept == null || kept.next(0, PaperFile.NEW) >= 0 || few()) read(); else order(); }
             cards(); draw(); refresh();
         }
+        /** Are there a few pages that are only pictures, and can she read them now? Then she does it without being asked. */
+        private boolean few() { int n = paper == null ? 0 : paper.how(PaperFile.PICTURE); return n > 0 && n <= Papers.FEW && Papers.eyes.ready(a); }
+        /** Her eyes are being loaded for this page: when they are there she reads on. The load that failed last was told already. */
+        private boolean asked; private long failed;
+        private final StudioJobs.Listener loads = j -> ui.post(() -> loads(j));
+        private void loads(StudioJobs.Job j) { if (gone || !StudioJobs.DOWNLOAD.equals(j.kind)) return; if (asked && Papers.eyes.ready(a) && (run == null || !run.busy())) { asked = false; read(true); } else refresh(); }
         private void follow(Papers.Run r) { if (run != null) run.watchers.remove(watcher); run = r; if (r != null) r.watchers.add(watcher); }
         /** Begins, or goes on where she stopped. */
-        private void read() {
+        private void read() { read(false); }
+        /** @param look the pages that are only pictures too, however many there are */
+        private void read(boolean look) {
             fault = ""; if (paper != null && paper.next(0, PaperFile.NEW) > 0) order(); final Papers.Source mine; try { mine = source.twin(); } catch (IOException e) { fault = Lang.t("The document could not be opened.", "Das Dokument konnte nicht geöffnet werden."); refresh(); return; }
-            follow(Papers.read(a, id, mine, title, paper, password)); refresh();
+            follow(Papers.read(a, id, mine, title, paper, password, look)); refresh();
         }
         private void again() { Papers.forget(a, id); paper = null; arrange(Collections.<PaperFile.Part>emptyList(), 0); head.removeAllViews(); read(); }
         /** The pages are there already; the core puts them in order. */
@@ -196,14 +204,30 @@ final class PaperScreen {
 
         /** Shows what is true right now. */
         void refresh() {
-            if (gone) return; boolean busy = run != null && run.busy(), words = !parts.isEmpty(), whole = paper != null && paper.next(0, PaperFile.NEW) < 0, searches = search.isOpen() && !search.query().isEmpty(); int read = paper == null ? 0 : paper.read();
+            if (gone) return; boolean busy = run != null && run.busy(), words = !parts.isEmpty(), whole = paper != null && paper.next(0, PaperFile.NEW) < 0, searches = search.isOpen() && !search.query().isEmpty(); int read = paper == null ? 0 : paper.read(), left = whole ? paper.how(PaperFile.PICTURE) : 0;
             found.setText(hitCount == 1 ? Lang.t("Found in 1 place", "An 1 Stelle gefunden") : Lang.t("Found in " + hitCount + " places", "An " + hitCount + " Stellen gefunden")); found.setVisibility(searches && hitCount > 0 ? View.VISIBLE : View.GONE);
             detail.setText(paper == null ? "" : paper.size() + (paper.torn ? Lang.t(" · a part of this file is missing", " · von dieser Datei fehlt ein Stück") : "")); detail.setVisibility(detail.length() == 0 ? View.GONE : View.VISIBLE); menu.setVisibility(paper != null && !busy ? View.VISIBLE : View.INVISIBLE); search.setVisibility(words ? View.VISIBLE : View.INVISIBLE);
-            boolean ready = words && !busy && !thinks; for (TextView t : tool) t.setAlpha(ready ? 1f : 0.45f); send.setAlpha(ready ? 1f : 0.45f); grows.setVisibility(busy && words && !searches ? View.VISIBLE : View.GONE); head.setVisibility(searches ? View.GONE : View.VISIBLE); toolRow.setVisibility(searches ? View.GONE : View.VISIBLE); panel.setVisibility(known && fault.isEmpty() && (words || busy) && lockedOut() == null ? View.VISIBLE : View.GONE);
-            if (busy) state(paper == null || paper.count < 2 ? Lang.t("I am reading …", "Ich lese …") : Lang.t("I am reading: ", "Ich lese: ") + read + Lang.t(" of ", " von ") + paper.size(), Lang.t("Stop", "Stopp"), v -> { run.stop(); act.setEnabled(false); });
-            else if (run != null && run.state == Papers.Run.FAILED) state(run.error, Lang.t("Try again", "Noch einmal"), v -> read());
-            else if (paper != null && !whole) state(Lang.t("I have read ", "Ich habe ") + read + Lang.t(" of ", " von ") + paper.size() + Lang.t(".", " gelesen."), Lang.t("Go on", "Weiter"), v -> read()); else state("", "", null);
+            boolean ready = words && !busy && !thinks; for (TextView t : tool) t.setAlpha(ready ? 1f : 0.45f); send.setAlpha(ready ? 1f : 0.45f); grows.setVisibility(busy && words && !searches ? View.VISIBLE : View.GONE); head.setVisibility(searches ? View.GONE : View.VISIBLE); toolRow.setVisibility(searches ? View.GONE : View.VISIBLE); panel.setVisibility(known && fault.isEmpty() && (words || busy || left > 0) && lockedOut() == null ? View.VISIBLE : View.GONE);
+            if (busy && run.state == Papers.Run.LOOKS) state(looks(), Lang.t("Stop", "Stopp"), v -> { run.stop(); act.setEnabled(false); });
+            else if (busy) state(paper == null || paper.count < 2 ? Lang.t("I am reading …", "Ich lese …") : Lang.t("I am reading: ", "Ich lese: ") + read + Lang.t(" of ", " von ") + paper.size(), Lang.t("Stop", "Stopp"), v -> { run.stop(); act.setEnabled(false); });
+            else if (run != null && run.state == Papers.Run.FAILED) state(run.error, Lang.t("Try again", "Noch einmal"), v -> read(run.look));
+            else if (paper != null && !whole) state(Lang.t("I have read ", "Ich habe ") + read + Lang.t(" of ", " von ") + paper.size() + Lang.t(".", " gelesen."), Lang.t("Go on", "Weiter"), v -> read()); else if (left > 0) pictures(left); else state("", "", null);
             middle(busy, words, searches);
+        }
+        /** What her eyes do right now. */
+        private String looks() {
+            if (run.waits) return Lang.t("Something else goes first. Then I read on.", "Erst kommt etwas anderes dran. Dann lese ich weiter."); if (run.rests) return Lang.t("The phone is too hot. I take a short break and then go on.", "Das Handy ist zu heiß. Ich mache eine kurze Pause und lese dann weiter.");
+            return Lang.t("I am looking at ", "Ich sehe mir ") + (paper.count > 1 ? paper.name(run.at) : Lang.t("it", "das Bild")) + Lang.t("", " an") + (run.part > 0 ? ": " + run.part / 10 + Lang.t("%", " %") : " …") + (run.left < 0 ? "" : "\n" + left(run.left));
+        }
+        private static String left(long ms) { long s = ms / 1000; return s < 50 ? Lang.t("less than a minute left", "noch weniger als eine Minute") : s < 90 ? Lang.t("about a minute left", "noch etwa eine Minute") : s < 5400 ? Lang.t("about ", "noch etwa ") + Math.round(s / 60.0) + Lang.t(" minutes left", " Minuten") : Lang.t("about ", "noch etwa ") + Math.round(s / 3600.0) + Lang.t(" hours left", " Stunden"); }
+        /** Pages that are only pictures are left: she can read them, or she needs her eyes first. */
+        private void pictures(int n) {
+            String what = n == 1 ? paper.count == 1 ? Lang.t("This is only a picture.", "Das ist nur ein Bild.") : Lang.t("One page is only a picture.", "Eine Seite ist nur ein Bild.") : n + Lang.t(" pages are only pictures.", " Seiten sind nur Bilder.");
+            if (Papers.eyes.ready(a)) { state(what + " " + (n == 1 ? Lang.t("I can read it.", "Ich kann sie lesen.") : Lang.t("I can read them. That takes a while.", "Ich kann sie lesen. Das dauert eine Weile.")), Lang.t("Read", "Lesen"), v -> read(true)); return; }
+            if (!Papers.eyes.able()) { state(what + " " + Lang.t("I cannot read pictures on this phone.", "Bilder kann ich auf diesem Handy nicht lesen."), "", null); return; }
+            final ImageCatalog.Pack eyes = PaperEyes.wanted(); final StudioJobs.Job j = Loads.now(eyes.id); if (j != null) { state(Loads.waits(a, j) ? Lang.t("My eyes wait for Wi-Fi.", "Meine Augen warten auf WLAN.") : Lang.t("I am loading my eyes", "Ich lade meine Augen") + (j.progress > 0 ? ": " + (int) (100 * j.progress) + Lang.t("%", " %") : " …"), Lang.t("Stop", "Stopp"), v -> { asked = false; StudioService.cancel(j.id); }); asked = true; return; }
+            StudioJobs.Job last = Loads.last(eyes.id); if (last != null && last.state == StudioJobs.State.FAILED && !last.error.isEmpty() && last.id != failed) { failed = last.id; toast(last.error); } final long missing = new ImageModels(StudioService.modelDir(a)).missingBytes(eyes);
+            state(what + " " + Lang.t("To read it I need my eyes (", "Zum Lesen brauche ich meine Augen (") + Lang.size(missing) + ").", Lang.t("Load", "Laden"), v -> Loads.ask(a, () -> DialogStyle.builder(a), missing, mobile -> { asked = true; if (Loads.begin(a, eyes.id, mobile) == null) toast(Lang.t("Too much is waiting already. Try again later.", "Es wartet schon zu viel. Versuch es später noch einmal.")); refresh(); }));
         }
         private String lockedOut() { return run != null && run.state == Papers.Run.LOCKED ? run.error : null; }
         private void state(String words, String key, View.OnClickListener tap) {
@@ -307,6 +331,7 @@ final class PaperScreen {
             @Override public int getSectionForPosition(int position) { int s = java.util.Arrays.binarySearch(starts, position - 1); return Math.max(0, s >= 0 ? s : -s - 2); }
         }
 
+        private boolean blank(int n) { for (PaperFile.Part p : parts) if (p.page == n) return false; return shown > n; }
         /** The head of a page: its small picture and its name. */
         private final class HeadView extends LinearLayout {
             private final ImageView picture; private final TextView name, more; private final ImageView sign; private int page = -1;
@@ -315,7 +340,7 @@ final class PaperScreen {
                 LinearLayout w = new LinearLayout(a); w.setOrientation(VERTICAL); addView(w, new LayoutParams(0, -2, 1f)); name = Cards.text(a, "", Cards.READ, k.text); name.setTypeface(Cards.medium()); w.addView(name); more = Cards.text(a, "", Cards.DETAIL, k.soft); w.addView(more); sign = Icons.view(a, R.drawable.ic_arrows_out, k.soft, Icons.MID); addView(sign, new LayoutParams(px(48), px(48)));
             }
             void set(int n) {
-                page = n; boolean seen = pictures(); setPadding(0, px(n == 0 ? 8 : 22), 0, px(8)); setMinimumHeight(seen ? 0 : px(48)); picture.setVisibility(seen ? VISIBLE : GONE); sign.setVisibility(seen ? VISIBLE : GONE); name.setText(Page.this.name(n)); String s = paper == null ? "" : paper.late(n) ? Lang.t("I could not read all of this page.", "Diese Seite konnte ich nicht ganz lesen.") : paper.state(n) == PaperFile.PICTURE ? Lang.t("This page is only a picture.", "Diese Seite ist nur ein Bild.") : "";
+                page = n; boolean seen = pictures(); setPadding(0, px(n == 0 ? 8 : 22), 0, px(8)); setMinimumHeight(seen ? 0 : px(48)); picture.setVisibility(seen ? VISIBLE : GONE); sign.setVisibility(seen ? VISIBLE : GONE); name.setText(Page.this.name(n)); String s = paper == null ? "" : paper.late(n) ? Lang.t("I could not read all of this page.", "Diese Seite konnte ich nicht ganz lesen.") : paper.state(n) == PaperFile.PICTURE ? Lang.t("This page is only a picture.", "Diese Seite ist nur ein Bild.") : paper.state(n) == PaperFile.SEEN ? blank(n) ? Lang.t("I see no writing here.", "Hier sehe ich keine Schrift.") : Lang.t("Read from a picture", "Von einem Bild gelesen") : "";
                 more.setText(s); more.setVisibility(s.isEmpty() ? GONE : VISIBLE); setContentDescription(name.getText() + (s.isEmpty() ? "" : ". " + s) + (seen ? ". " + Lang.t("Tap to see it large.", "Tippen, um sie groß zu sehen.") : "")); setFocusable(seen); setBackground(null);
                 if (!seen) { setOnClickListener(null); setClickable(false); return; } setOnClickListener(v -> show(page, null)); LayoutParams p = (LayoutParams) picture.getLayoutParams(); int h = Math.min(px(120), Math.max(px(24), Math.round(px(60) * shape(n)))); if (p.height != h) { p.height = h; picture.setLayoutParams(p); } Bitmap b = small.get(n); picture.setImageBitmap(b); if (b == null) small(n);
             }
@@ -527,7 +552,7 @@ final class PaperScreen {
         }
 
         void end() {
-            gone = true; ui.removeCallbacksAndMessages(null); if (thinks) { stopped = true; if (host != null) host.stop(); } final Papers.Run r = run; if (r != null) r.watchers.remove(watcher); final boolean reads = r != null && r.busy();
+            gone = true; ui.removeCallbacksAndMessages(null); StudioService.JOBS.unlisten(loads); if (thinks) { stopped = true; if (host != null) host.stop(); } final Papers.Run r = run; if (r != null) r.watchers.remove(watcher); final boolean reads = r != null && r.busy();
             // What draws the pages is closed by the thread that uses it; then nobody needs the file any more, unless she reads on.
             pen.ask(Long.MAX_VALUE, () -> true, () -> { if (book != null) book.close(); book = null; if (source != null) source.close(); ui.post(pen::close); }); if (!reads && !id.isEmpty()) Papers.away(id);
             if (closed == null) return; if (!reads) { closed.run(); return; } r.watchers.add(new Papers.Watcher() { @Override public void read(Papers.Run x) { if (!x.busy()) { x.watchers.remove(this); closed.run(); } } });

@@ -555,8 +555,13 @@ call('lock')
 ok(papers._paper is None and papers._file is None and 'error' in call('paper_view', id='a', **{'from': 0, 'to': 1}), 'locked: the document is gone from the memory')
 java = ''.join((ROOT / 'app/src/main/java/org/genesis/preview' / f).read_text(encoding='utf-8') for f in ('PaperFile.java', 'PaperScreen.java', 'Papers.java'))
 used = set(re.findall(r'"(paper_[a-z]+)"', java)) | {'paper_' + w for w in re.findall(r'"(ask|summary|todo|remember|keep|words)"', java)}
-ok(set(b._PAPERS) - {'paper_scan', 'paper_todo'} <= used and used - {'paper_'} <= set(b._PAPERS), 'the page and the core know the same commands: %s' % sorted(set(b._PAPERS) ^ used))
+ok(set(b._PAPERS) - {'paper_todo'} <= used and used - {'paper_'} <= set(b._PAPERS), 'the page and the core know the same commands: %s' % sorted(set(b._PAPERS) ^ used))
 kinds = set(re.findall(r'"([^"]+/[^"]+)"', re.search(r'TYPES = \{(.*?)\};', java, re.S)[1]))
 offered = [l for l in (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8').split('\n') if 'intent.action.VIEW"/><category' in l and 'intent.action.SEND"/>' in l]
 ok(len(offered) == 1 and set(re.findall(r'mimeType="([^"]+)"', offered[0])) == kinds and len(kinds) == 21, 'Android offers Gen for the kinds of files the page can open, and for no others')
+# ---- her eyes: whatever the engine says when it cannot go on is said in the language of the owner --------------------------------------------------------------------
+native = (ROOT / 'app/src/main/cpp/native_reader.cpp').read_text(encoding='utf-8'); errors = (ROOT / 'app/src/main/java/org/genesis/preview/ErrorsGerman.java').read_text(encoding='utf-8')
+reasons = set(re.findall(r'"([A-Z][^"\n]{8,}\.)"', native)) | set(re.findall(r'IllegalStateException\("([^"]+)"', ''.join((ROOT / 'app/src/main/java/org/genesis/preview' / f).read_text(encoding='utf-8') for f in ('NativeReader.java', 'PaperPicture.java'))))
+ok(len(reasons) >= 13 and all('m.put("%s", "' % x in errors for x in reasons), 'every reason of the reading engine has its German words: %s' % sorted(x for x in reasons if 'm.put("%s", "' % x not in errors))
+ok('fopen' not in native and 'ofstream' not in native and '__android_log' not in native and native.count('log_set([]') == 2, 'the picture of a letter is written nowhere, and nothing about it goes into the log')
 print('PASS papers:', n, 'checks')
