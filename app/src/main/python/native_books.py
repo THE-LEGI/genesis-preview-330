@@ -281,6 +281,7 @@ def _rows(one, question, chosen):
 _GUIDE = re.compile(r'(?i)^\W*(?:(?:[\w-]+ ){0,3}(?:rezepte?|recipes?)(?: (?:for|für|mit|with|of|von) .{2,60})?|.{3,60} (?:tauschen|wechseln|austauschen|ersetzen|reparieren|zerlegen|ausbauen|replacement|repair|teardown))\W*$')
 # Questions that want the whole way to do something.
 _WHOLE = re.compile(r"(?i)^\W*(?:wie (?:\w+ )?(?:ich|man|wir)\b|how (?:to|do|can|should|would)\b|was brauche ich|what do i need)|\b(?:rezepte?|recipes?|anleitung|guide|tutorial)\b")
+_THINGS = re.compile(r'(?i)\b(?:zutaten|ingredients)\b')
 _STEP = re.compile(r'(?:Schritt|Step) (\d{1,3})$')
 
 
@@ -400,6 +401,12 @@ def _recipe_text(one, hit, limit=6000):
     return '\n'.join(out)
 
 
+def _more(hits, shown, german):
+    """The names of other recipes that fit: who asks for pancakes may not mean corn pancakes."""
+    names = [h.title[find.SHELF.match(h.title).end():] for h in hits if h is not shown and h.fit > 0 and h.points >= 2.9 and find.SHELF.match(h.title) and any(_THINGS.search(p.chapter or '') for p in h.parts)]
+    return ('\n\nWeitere Rezepte in diesem Buch: ' if german else '\n\nMore recipes in this book: ') + ', '.join(names[:5]) + '.' if names else ''
+
+
 def _short(text, most):
     """The beginning of a text, cut behind a sentence when one ends in time, else behind a word."""
     if len(text) <= most:
@@ -414,7 +421,7 @@ def _short(text, most):
 
 def _recipe(one, hits, room):
     """A page of a cook book for the prompt: what to take and what to do, from the top and in its order. Half a recipe is of no use, and a list of recipes is none."""
-    hit = next((h for h in hits if h.points >= max(ENOUGH, hits[0].points - 3) and find.SHELF.match(h.title) and any(re.search(r'(?i)\b(?:zutaten|ingredients)\b', p.chapter or '') for p in h.parts)), None)
+    hit = next((h for h in hits if h.points >= max(ENOUGH, hits[0].points - 3) and find.SHELF.match(h.title) and any(_THINGS.search(p.chapter or '') for p in h.parts)), None)
     if hit is None:
         return None
     part = find.SHELF.match(hit.title)
@@ -479,7 +486,7 @@ def look_up(core, text, language='', room=ROOM, names=()):
         if one.kind == 'ifixit' and (steps := _steps(one, hits[0], room)):
             return {'rows': steps, 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, **({'answer': _guide_text(one, hits[0])} if own else {})}
         if one.kind == 'wikibooks' and (found := _recipe(one, hits, room)):
-            return {'rows': found[0], 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, **({'answer': _recipe_text(one, found[1])} if own else {})}
+            return {'rows': found[0], 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, **({'answer': _recipe_text(one, found[1]) + _more(hits, found[1], whole.german)} if own else {})}
     return {'rows': _rows(one, question_of, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name}
 
 

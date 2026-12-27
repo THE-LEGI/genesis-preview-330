@@ -342,7 +342,8 @@ def kinds():
     plan = lambda q, language='de': books.chat_plan(None, {'text': q}, language)
     p = plan('Kannst du mir bitte ein Rezept für Pfannkuchen geben?')
     ok(p['wanted'] and 'synthesis_prompt' not in p and p['answer'].startswith('**Eierpfannkuchen**\n\nEierpfannkuchen heißen oft nur Pfannkuchen. Es ist ein einfaches Rezept.\n\n**Zutaten**\n- 6 Eier\n- 500 g Mehl\n- 500 ml Milch\n- 1 Prise Salz\n\n**Zubereitung**\n'
-                                                                               '1. Alle Zutaten verrühren.\n2. Den Teig 20 Minuten ruhen lassen.\n3. Dünn in einer heißen Pfanne ausbacken.\n\nQuellen:\n[1] Eierpfannkuchen'), 'a recipe with its list and its steps: %r' % p.get('answer'))
+                                                                               '1. Alle Zutaten verrühren.\n2. Den Teig 20 Minuten ruhen lassen.\n3. Dünn in einer heißen Pfanne ausbacken.\n\nWeitere Rezepte in diesem Buch: Berliner Pfannkuchen.\n\nQuellen:\n[1] Eierpfannkuchen'), 'a recipe with its list and its steps, and the names of the others: %r' % p.get('answer'))
+    ok('More recipes' not in books._more([hit], hit, False) and plan('Rezept für Berliner Pfannkuchen')['answer'].split('\n\nQuellen')[0].endswith('Weitere Rezepte in diesem Buch: Eierpfannkuchen.'), 'the one that was asked for, and the other one by name')
     p = plan('Wie wechsle ich den Akku beim Testfon 12?')
     ok(p['answer'].startswith('**Testfon 12 Akku tauschen**\n\nMit dieser Anleitung') and '**Werkzeuge:** Spudger, Pinzette' in p['answer'] and '\n3. Erwärme die Unterkante 90 Sekunden lang (bzw. bis sie handwarm ist). Hebe das Display mit einem Saugheber an.\n4. Ziehe' in p['answer']
        and 'gekürzt' not in p['answer'] and 'seals' not in p['answer'] and p['answer'].endswith('/Testfon+12+Akku+tauschen/1') and p['origin'].endswith('without internet'), 'every step of the guide, and where it stands: ' + p['answer'])
