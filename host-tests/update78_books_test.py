@@ -351,6 +351,12 @@ def kinds():
     p = plan('Wie wechsle ich den Akku beim Testfon?')
     ok(p['answer'].startswith('**Testfon 12') and re.search(r'\n\nWeitere Anleitungen in diesem Buch: Testfon 12 [^\n]{0,8}Akku tauschen\.\n\nQuellen:', p['answer']), 'no model was named: she names the other guide too: ' + p.get('answer', ''))
     import copy
+    new = copy.copy(hit)
+    new.title, new.parts = 'Testphone 12 Battery Replacement', [find.Part(i, chapter, kind, text, 0.0) for i, (chapter, kind, text) in enumerate((('', 'p', 'Somebody'), ('', 'p', 'Time Required: 1 - 2 hours'), ('', 'p', 'Difficulty: Moderate'), ('', 'p', 'Featured Guide'),
+        ('Introduction', 'p', 'Go to step 1 ↓'), ('Introduction', 'p', 'Use this guide to replace the battery.'), ('What you need – Parts', 'l', 'Battery'), ('What you need – Tools', 'l', 'Spudger'), ('Step 1', 'l', 'Switch it off.'), ('Step 2', 'l', 'Open it.')))]
+    class English:
+        language = staticmethod(lambda: 'en')
+    ok(books._guide_text(English, new) == '**Testphone 12 Battery Replacement**\n\nTime Required: 1 - 2 hours · Difficulty: Moderate\n\nUse this guide to replace the battery.\n\n**Tools:** Spudger\n\n**Parts:** Battery\n\n1. Switch it off.\n2. Open it.', 'the newest English guides: ' + books._guide_text(English, new))
     big = copy.copy(hit)
     big.parts = [copy.copy(p) for p in hit.parts]
     for part in big.parts:

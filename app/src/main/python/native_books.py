@@ -356,10 +356,12 @@ def _guide_text(one, hit, limit=15000):          # the chat keeps answers up to 
             continue
         elif p.kind == 'l' and (m := re.search(r'(?i)(werkzeuge?|tools?)$|(teile?|parts?)$', p.chapter)):
             (tools if m[1] else spare).append(p.text)
-        elif p.kind == 'p':
+        elif p.kind == 'p' and not re.match(r'(?i)(?:go to step|(?:gehe |weiter )?zu schritt) \d+\W*$', p.text):
             before.append(p.text)
     out = ['**' + hit.title + '**']
-    info = [t + ': ' + top[i + 1] for i, t in enumerate(top[:-1]) if t.rstrip(':') in ('Schwierigkeitsgrad', 'Zeitaufwand', 'Difficulty', 'Time Required')]
+    # Older books say "Difficulty" and "Moderate" in two lines, the newest in one.
+    known = r'(?:Schwierigkeitsgrad|Schwierigkeit|Zeitaufwand|Difficulty|Time Required)'
+    info = [t if re.match(known + r': \S', t) else t.rstrip(':') + ': ' + top[i + 1] for i, t in enumerate(top) if re.match(known + r': \S.{0,40}$', t) or i + 1 < len(top) and re.fullmatch(known + ':?', t)]
     if info:
         out.append(' · '.join(info))
     if before:
