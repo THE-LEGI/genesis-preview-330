@@ -41,7 +41,7 @@ final class FaceView extends View {
     private final Motion.Look look; private final Machine face = new Machine(); private final Motion.Loop loop = new Motion.Loop(this, this::advance);
     private final Paint head = Motion.paint(), rim = Motion.stroke(1f), eye = Motion.paint(), plain = Motion.paint(), line = Motion.stroke(1f), lash = Motion.paint(), brow = Motion.stroke(1f);
     private final MotionMath.Spring tint = new MotionMath.Spring(0f, 9f, 1f, 0.004f), ring = new MotionMath.Spring(0f, 9f, 1f, 0.002f);
-    private final Path path = new Path(); private final RectF box = new RectF(); private final float[] o = new float[Machine.EYE], leaves = new float[Machine.LEAVES], arch = new float[6]; private final Random random = new Random();
+    private final Path path = new Path(); private final RectF box = new RectF(); private final float[] o = new float[Machine.EYE], leaves = new float[Machine.LEAVES], arch = new float[6], mid = new float[8]; private final Random random = new Random();
     private final Runnable blink = this::blinkNow, glance = this::glanceNow, back = this::backNow, talk = this::talkNow;
     private int signal, base = READY; private boolean counting, visible, away; private long news, heard; private float size;
     /** Update 79: the sign on the badge, its size (it pops in and out) and the turn of the hourglass. */
@@ -165,15 +165,14 @@ final class FaceView extends View {
         plain.setColor(signal); plain.setAlpha(Math.round(255f * t));
         lash.setColor(MotionMath.mixColor(lashColour(look), signal, t)); brow.setColor(MotionMath.mixColor(browColour(look), signal, t)); brow.setStrokeWidth(Machine.BROW * s);
         for (int i = -1; i <= 1; i += 2) {
-            Machine.eye(v, i, s, o); Machine.lashes(v, i, s, o, leaves);
-            c.save(); c.translate(o[0], o[1]);
+            Machine.eye(v, i, s, o); Machine.lashes(v, i, s, o, leaves); Machine.brow(v, i, s, o, arch);
+            Machine.turn(v, s, o, 2, 38, o[0], o[1]); Machine.turn(v, s, leaves, 0, Machine.LEAVES, o[0], o[1]); Machine.turn(v, s, arch, 0, 6, 0f, 0f);
             for (int n = 0; n < Machine.LEAVES; n += 10) { path.rewind(); path.moveTo(leaves[n], leaves[n + 1]); path.quadTo(leaves[n + 2], leaves[n + 3], leaves[n + 4], leaves[n + 5]); path.quadTo(leaves[n + 6], leaves[n + 7], leaves[n + 8], leaves[n + 9]); path.close(); c.drawPath(path, lash); }
-            c.restore();
-            Machine.brow(v, i, s, o, arch); path.rewind(); path.moveTo(arch[0], arch[1]); path.quadTo(arch[2], arch[3], arch[4], arch[5]); c.drawPath(path, brow);
+            path.rewind(); path.moveTo(arch[0], arch[1]); path.quadTo(arch[2], arch[3], arch[4], arch[5]); c.drawPath(path, brow);
             path.rewind(); path.moveTo(o[2], o[3]);
             path.cubicTo(o[4], o[5], o[6], o[7], o[8], o[9]); path.quadTo(o[10], o[11], o[12], o[13]); path.cubicTo(o[14], o[15], o[16], o[17], o[18], o[19]); path.lineTo(o[20], o[21]);
             path.cubicTo(o[22], o[23], o[24], o[25], o[26], o[27]); path.quadTo(o[28], o[29], o[30], o[31]); path.cubicTo(o[32], o[33], o[34], o[35], o[36], o[37]); path.close();
-            c.save(); c.translate(o[0], o[1]); if (t < 1f) c.drawPath(path, eye); if (t > 0f) c.drawPath(path, plain); c.restore();
+            if (t < 1f) c.drawPath(path, eye); if (t > 0f) c.drawPath(path, plain);
         }
         mouth(c, s, v, MotionMath.mixColor(mouthColour(look), signal, t)); c.restore();
         badge(c, s, edge, colour); c.restore();
@@ -233,13 +232,16 @@ final class FaceView extends View {
     }
     private void mouth(Canvas c, float s, MotionMath.Spring[] v, int colour) {
         float w = v[Machine.MOUTH].at * s * Machine.SMALL, thick = Machine.LINE * s * Machine.THIN, open = v[Machine.SPEAK].at, h = (w - thick) / 2f;
-        float x = (v[Machine.SHIFT].at + v[Machine.GAZE_X].at * 0.055f) * s, y = (Machine.MOUTH_Y + v[Machine.RISE].at * 0.8f + v[Machine.GAZE_Y].at * 0.045f) * s;
+        float x = v[Machine.SHIFT].at * s, y = (Machine.MOUTH_Y + v[Machine.RISE].at * 0.8f) * s;
         if (open > 0.15f) {
             float high = MotionMath.mix(thick, 0.17f * s, MotionMath.part(open, 0.15f, 1f)), r = Math.min(w, high) / 2f;
+            mid[0] = x; mid[1] = y; Machine.turn(v, s, mid, 0, 2, 0f, 0f); x = mid[0]; y = mid[1];
             plain.setColor(colour); box.set(x - w / 2f, y - high / 2f, x + w / 2f, y + high / 2f); c.drawRoundRect(box, r, r, plain); return;
         }
         float flat = 1f - MotionMath.part(open, 0f, 0.15f), q = MotionMath.clamp(v[Machine.SMILE].at, -1f, 1f) * Math.min(0.085f * s, 0.26f * w) * flat, k = v[Machine.SKEW].at * 0.045f * s * flat;
-        path.rewind(); path.moveTo(x - h, y - q * 0.5f - k); path.cubicTo(x - h * 0.42f, y + q * 0.86f - k * 0.4f, x + h * 0.42f, y + q * 0.86f + k * 0.4f, x + h, y - q * 0.5f + k);
+        float[] m = mid; m[0] = x - h; m[1] = y - q * 0.5f - k; m[2] = x - h * 0.42f; m[3] = y + q * 0.86f - k * 0.4f; m[4] = x + h * 0.42f; m[5] = y + q * 0.86f + k * 0.4f; m[6] = x + h; m[7] = y - q * 0.5f + k;
+        Machine.turn(v, s, m, 0, 8, 0f, 0f);
+        path.rewind(); path.moveTo(m[0], m[1]); path.cubicTo(m[2], m[3], m[4], m[5], m[6], m[7]);
         line.setColor(colour); line.setStrokeWidth(thick); c.drawPath(path, line);
     }
 
@@ -322,8 +324,8 @@ final class FaceView extends View {
             int r = i > 0 ? 1 : 0;
             float k = v[SIZE].at, shut = v[SHUT].at;   // Update 79: both eyes keep one size; an eye that grew when she looked aside looked odd
             float w = EYE_W * s * k * (1f + 0.18f * shut), h = EYE_H * s * k * v[OPEN].at, line = LINE * s;
-            o[0] = (i * EYE_X + v[GAZE_X].at * 0.085f) * s;
-            o[1] = (EYE_Y + v[RISE].at + v[GAZE_Y].at * 0.075f) * s;
+            o[0] = i * EYE_X * s;   // Update 79: where she looks comes from turn(), like a real face that turns, not from a shift
+            o[1] = (EYE_Y + v[RISE].at) * s;
             float up = v[UP_L + r].at, low = v[LOW_L + r].at, seen = Math.max(0f, 1f - up - low) * (1f - shut);
             float closed = MotionMath.part(0.36f - seen, 0f, 0.30f), yt = -h / 2f + h * (up + (1f - up - low) * 0.62f * shut), yb = yt + h * seen, mid = (yt + yb) / 2f;
             if (yb - yt < line) { yt = mid - line / 2f; yb = mid + line / 2f; }
@@ -370,6 +372,16 @@ final class FaceView extends View {
             o[n + 4] = bx + nx * l; o[n + 5] = by + ny * l - 0.25f * l;
             o[n + 6] = bx + nx * l * 0.45f - px * wd * 0.3f * i; o[n + 7] = by + ny * l * 0.45f - py * wd * 0.3f * i - 0.02f * l;
             o[n + 8] = bx - px * wd / 2f; o[n + 9] = by - py * wd / 2f;
+        }
+        /** Update 79: her head as a ball of the face's radius that turns where she looks. Points p[from..to) (x, y pairs, relative to ox, oy)
+         * become points on the turned face: parts near the edge get narrower and never leave her head, and lashes, brows and mouth stay where they belong. */
+        static final float TURN_X = 10f, TURN_Y = 9f;
+        static void turn(MotionMath.Spring[] v, float s, float[] p, int from, int to, float ox, float oy) {
+            double a = Math.toRadians(v[GAZE_X].at * TURN_X), b = Math.toRadians(v[GAZE_Y].at * TURN_Y); float ca = (float) Math.cos(a), sa = (float) Math.sin(a), cb = (float) Math.cos(b), sb = (float) Math.sin(b), r = 0.5f * s;
+            for (int k = from; k + 1 < to; k += 2) {
+                float x = ox + p[k], y = oy + p[k + 1], z = (float) Math.sqrt(Math.max(0f, r * r - x * x - y * y)), x1 = x * ca + z * sa, z1 = z * ca - x * sa;
+                p[k] = x1; p[k + 1] = y * cb + z1 * sb;
+            }
         }
         /** Update 79: one thin arched brow in face coordinates (start, bend, end), after {@link #eye} filled o. Sad lids lift its inner end; over a closed eye it moves down, over a happy arch up. */
         static void brow(MotionMath.Spring[] v, int i, float s, float[] o, float[] out) {
