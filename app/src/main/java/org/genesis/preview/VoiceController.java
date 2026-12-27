@@ -26,6 +26,9 @@ import java.util.Set;
 /** Foreground-only speech coordinator. No recording files, no GENESIS network calls,
  * no cloud recognition fallback. Android speech providers are a separate trust boundary. */
 final class VoiceController {
+    /** The two messages the main window reacts to: she has finished speaking, and she heard no words. */
+    static final String FINISHED="Speech finished.";
+    static String silence(){return Lang.t("I did not hear any words. Tap the microphone and try again.","Ich habe keine Worte gehört. Tippe auf das Mikrofon und versuch es noch einmal.");}
     interface Host {
         boolean available();
         void state(String message,boolean error);
@@ -60,7 +63,7 @@ final class VoiceController {
     private void fail(int token,String message){if(token!=epoch)return;stop();if(host.available())host.state(message,true);}
     private boolean takeFocus(int token){
         AudioManager am=(AudioManager)activity.getSystemService(Context.AUDIO_SERVICE);if(am==null)return false;
-        focus=change->{if(change<0)main.post(()->{if(token==epoch){stop();if(host.available())host.state("Voice interrupted by another audio session. Tap to resume.",true);}});};
+        focus=change->{if(change<0)main.post(()->{if(token==epoch){stop();if(host.available())host.state(Lang.t("Another sound started, so I stopped.","Ein anderer Ton kam dazwischen, darum habe ich aufgehört."),true);}});};
         try{return am.requestAudioFocus(focus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;}catch(RuntimeException e){return false;}
     }
     /** Owner choice (Update 30): also offer voices that need the internet (higher quality on many phones). */
@@ -77,36 +80,36 @@ final class VoiceController {
     }
     private void init(int token,String engine,java.util.function.Consumer<TextToSpeech> ready){
         boolean neural=NeuralVoicePolicy.ENGINE.equals(engine);
-        if(neural&&!trustedNeuralProvider(activity)){fail(token,"Official signed Pocket TTS engine missing or signature unrecognized. Tap Voice → Set up / change voice. No fallback.");return;}
-
-        timeout(token,15000,"Voice provider did not initialize. Check installed offline voice settings and retry.");
+        if(neural&&!trustedNeuralProvider(activity)){fail(token,Lang.t("Pocket TTS is missing on this phone, or its signature is not the official one.","Pocket TTS fehlt auf diesem Handy, oder die Signatur ist nicht die offizielle."));return;}
+        timeout(token,15000,Lang.t("The speech output of your phone does not answer. Please try again.","Die Sprachausgabe deines Handys antwortet nicht. Versuch es bitte noch einmal."));
         TextToSpeech.OnInitListener listener=result->main.post(()->{
             if(!valid(token)){if(token==epoch)stop();return;}
-            if(result!=TextToSpeech.SUCCESS||tts==null){fail(token,"Voice provider unavailable. Install or select an offline Android speech engine.");return;}
-            clearDeadline();try{if(neural&&(!trustedNeuralProvider(activity)||!NeuralVoicePolicy.ENGINE.equals(tts.getDefaultEngine()))){fail(token,"Select the official Pocket TTS engine as Android preferred TTS provider. No fallback.");return;}ready.accept(tts);}catch(RuntimeException e){fail(token,"Voice provider could not complete the request. Check offline voice settings.");}
+            if(result!=TextToSpeech.SUCCESS||tts==null){fail(token,Lang.t("Your phone has no speech output that works. Choose one in Android's settings for text-to-speech.","Dein Handy hat keine Sprachausgabe, die geht. Wähle eine in Androids Einstellungen für Text-in-Sprache."));return;}
+            clearDeadline();try{if(neural&&(!trustedNeuralProvider(activity)||!NeuralVoicePolicy.ENGINE.equals(tts.getDefaultEngine()))){fail(token,Lang.t("Choose Pocket TTS as the preferred speech output in Android's settings first.","Wähle zuerst Pocket TTS als bevorzugte Sprachausgabe in Androids Einstellungen."));return;}ready.accept(tts);}catch(RuntimeException e){fail(token,Lang.t("The speech output of your phone could not do this. Please try again.","Die Sprachausgabe deines Handys konnte das nicht. Versuch es bitte noch einmal."));}
         });
-        try{tts=engine==null||engine.isEmpty()?new TextToSpeech(activity,listener):new TextToSpeech(activity,listener,engine);}catch(RuntimeException e){fail(token,"Could not start the Android speech provider.");}
+        try{tts=engine==null||engine.isEmpty()?new TextToSpeech(activity,listener):new TextToSpeech(activity,listener,engine);}catch(RuntimeException e){fail(token,Lang.t("The speech output of your phone did not start.","Die Sprachausgabe deines Handys ist nicht gestartet."));}
     }
     void listVoices(String lang,String engine){
-        stop();if(!host.available())return;int token=epoch;host.state("Checking installed offline voices…",false);
-        init(token,engine,t->{List<Voice> voices=availableVoices(t,lang);if(NeuralVoicePolicy.ENGINE.equals(engine))voices.removeIf(v->!NeuralVoicePolicy.idValid(v.getName()));stop();if(!host.available())return;if(voices.isEmpty())host.state("No installed offline "+lang+" voice. Install one in Android text-to-speech settings.",true);else{host.state("Select an installed voice.",false);host.voices(voices);}});
+        stop();if(!host.available())return;int token=epoch;host.state(Lang.t("I look for voices…","Ich suche nach Stimmen…"),false);
+        init(token,engine,t->{List<Voice> voices=availableVoices(t,lang);if(NeuralVoicePolicy.ENGINE.equals(engine))voices.removeIf(v->!NeuralVoicePolicy.idValid(v.getName()));stop();if(!host.available())return;if(voices.isEmpty()&&NeuralVoicePolicy.ENGINE.equals(engine))host.state(Lang.t("Pocket TTS has no voice of yours for this language yet.","Pocket TTS hat noch keine Stimme von dir für diese Sprache."),true);else{host.state("",false);host.voices(voices);}});
     }
     void speak(String text,String lang,String engine,String preferred,int rate,int pitch,int loudness){speak(text,lang,engine,preferred,rate,pitch,loudness,true,"",100);}
     /** Update 32: natural speech plan (pauses, spoken numbers, owner pronunciations); all sentences are queued at once
      *  so the engine prepares the next sentence while the current one plays, and pauses are exact silences. */
     void speak(String text,String lang,String engine,String preferred,int rate,int pitch,int loudness,boolean natural,String dictionary,int pausePercent){
         stop();if(!host.available())return;int token=epoch;
-        if(text==null||text.trim().isEmpty()||text.length()>VoicePolicy.MAX_TEXT){host.state("No readable answer or speech text exceeds 24,000 characters.",true);return;}
+        if(text==null||text.trim().isEmpty()||text.length()>VoicePolicy.MAX_TEXT){host.state(Lang.t("There is nothing to read aloud, or the text is too long.","Es gibt nichts vorzulesen, oder der Text ist zu lang."),true);return;}
         boolean neural=NeuralVoicePolicy.ENGINE.equals(engine);neuralSpeech=neural;
-        if(neural&&!NeuralVoicePolicy.idValid(preferred)){host.state("Choose an exact reference voice in Voice → Set up / change voice first. No fallback.",true);return;}
-        host.state(neural?"Preparing selected neural voice…":"Preparing offline device speech…",false);volume=VoicePolicy.bounded(loudness,0,100)/100f;
+        if(neural&&!NeuralVoicePolicy.idValid(preferred)){host.state(Lang.t("Choose your reference voice in the voice laboratory first.","Wähle zuerst deine Referenzstimme im Stimmlabor."),true);return;}
+        host.state(Lang.t("I prepare my voice…","Ich bereite meine Stimme vor…"),false);volume=VoicePolicy.bounded(loudness,0,100)/100f;
         init(token,engine,t->{
             List<Voice> all=availableVoices(t,lang);Voice chosen=null;
             if(preferred!=null&&!preferred.isEmpty()){for(Voice v:all)if(preferred.equals(v.getName())){chosen=v;break;}}
-            else if(!all.isEmpty())chosen=all.get(0);
-            if(chosen==null){fail(token,"Selected offline voice is unavailable. Choose another installed voice in Voice settings.");return;}
-            if(t.setVoice(chosen)!=TextToSpeech.SUCCESS||!eligible(t.getVoice(),lang)||!chosen.getName().equals(t.getVoice().getName())){fail(token,Lang.t("The speech engine did not select the requested voice. Choose another voice in Voice settings.","Die Sprachausgabe hat die gewünschte Stimme nicht gewählt. Wähle eine andere Stimme in den Spracheinstellungen."));return;}
-            if(t.setSpeechRate(VoicePolicy.bounded(rate,60,150)/100f)!=TextToSpeech.SUCCESS||t.setPitch(VoicePolicy.bounded(pitch,70,150)/100f)!=TextToSpeech.SUCCESS){fail(token,"Voice provider rejected speed or pitch. Select a different voice.");return;}
+            // A phone voice that is gone (removed, or it needs the internet and that is off now) gives its place to the best one there is. The reference voice is never replaced.
+            if(chosen==null&&!all.isEmpty()&&!(neural&&preferred!=null&&!preferred.isEmpty()))chosen=all.get(0);
+            if(chosen==null){fail(token,neural?Lang.t("Your reference voice is not there any more. Choose it again in the voice laboratory.","Deine Referenzstimme ist nicht mehr da. Wähle sie im Stimmlabor neu."):Lang.t("Your phone has no voice for this language yet. This shows the way: Settings → Voice and conversation → My voice.","Dein Handy hat noch keine Stimme für diese Sprache. Den Weg zeigt: Einstellungen → Stimme und Gespräch → Meine Stimme."));return;}
+            if(t.setVoice(chosen)!=TextToSpeech.SUCCESS||!eligible(t.getVoice(),lang)||!chosen.getName().equals(t.getVoice().getName())){fail(token,Lang.t("Your phone did not take this voice. Choose another one: Settings → Voice and conversation → My voice.","Dein Handy hat diese Stimme nicht angenommen. Wähle eine andere: Einstellungen → Stimme und Gespräch → Meine Stimme."));return;}
+            if(t.setSpeechRate(VoicePolicy.bounded(rate,60,150)/100f)!=TextToSpeech.SUCCESS||t.setPitch(VoicePolicy.bounded(pitch,70,150)/100f)!=TextToSpeech.SUCCESS){fail(token,Lang.t("This voice does not take my speed or pitch. Choose another voice.","Diese Stimme nimmt mein Tempo oder meine Tonhöhe nicht an. Wähle eine andere Stimme."));return;}
             t.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
             int limit=Math.min(neural?500:1000,TextToSpeech.getMaxSpeechInputLength());
             List<SpeechText.Segment> planned=new ArrayList<>();
@@ -114,27 +117,27 @@ final class VoiceController {
                 if(natural)planned=SpeechText.segments(text,lang,SpeechText.dictionary(dictionary),pausePercent,limit,VoicePolicy.bounded(rate,60,150));
                 else for(String c:VoicePolicy.chunks(text,limit))planned.add(new SpeechText.Segment(c,0));
             }catch(IllegalArgumentException e){fail(token,Lang.t("Nothing in this answer can be read aloud.","In dieser Antwort gibt es nichts zum Vorlesen."));return;}
-            if(!takeFocus(token)){fail(token,"Audio is unavailable. Close competing audio or retry while GENESIS is foreground.");return;}
+            if(!takeFocus(token)){fail(token,Lang.t("Another app uses the sound right now. Please try again.","Eine andere App benutzt gerade den Ton. Versuch es bitte noch einmal."));return;}
             final List<SpeechText.Segment> plan=planned;chunks=plan;part=0;
             final String last=utterance(token,plan.size()-1);
             int listenerResult=t.setOnUtteranceProgressListener(new UtteranceProgressListener(){
                 @Override public void onStart(String id){main.post(()->{int i=index(token,id);if(i>=0&&valid(token)){part=i;progress(token);}});}
-                @Override public void onDone(String id){main.post(()->{if(token!=epoch)return;if(!host.available()){stop();return;}if(last.equals(id)){stop();host.state("Speech finished.",false);}else if(owned(token,id))progress(token);});}
-                @Override public void onError(String id){main.post(()->{if(token==epoch&&owned(token,id))fail(token,"Offline speech playback failed. Check voice installation or retry.");});}
-                @Override public void onStop(String id,boolean interrupted){main.post(()->{if(token==epoch&&owned(token,id))fail(token,"Speech stopped by the provider. Restart voice conversation or read aloud.");});}
+                @Override public void onDone(String id){main.post(()->{if(token!=epoch)return;if(!host.available()){stop();return;}if(last.equals(id)){stop();host.state(FINISHED,false);}else if(owned(token,id))progress(token);});}
+                @Override public void onError(String id){main.post(()->{if(token==epoch&&owned(token,id))fail(token,Lang.t("Reading aloud did not work. Please try again or choose another voice.","Das Vorlesen hat nicht geklappt. Versuch es noch einmal oder wähle eine andere Stimme."));});}
+                @Override public void onStop(String id,boolean interrupted){main.post(()->{if(token==epoch&&owned(token,id))fail(token,Lang.t("Your phone stopped my voice. Please start it again.","Dein Handy hat meine Stimme angehalten. Starte sie bitte neu."));});}
             });
-            if(listenerResult!=TextToSpeech.SUCCESS){fail(token,"Voice provider does not support playback callbacks.");return;}
+            if(listenerResult!=TextToSpeech.SUCCESS){fail(token,Lang.t("The speech output of your phone could not do this. Please try again.","Die Sprachausgabe deines Handys konnte das nicht. Versuch es bitte noch einmal."));return;}
             if(!providerTrusted(token))return;
             Bundle params=new Bundle();params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,volume);
             try{
                 for(int i=0;i<plan.size();i++){
                     SpeechText.Segment g=plan.get(i);
                     // The rate is copied into each queued request, so every sentence keeps its own gentle tempo.
-                    if(t.setSpeechRate(VoicePolicy.bounded(rate,60,150)*VoicePolicy.bounded(g.ratePercent,94,106)/10000f)!=TextToSpeech.SUCCESS){fail(token,"Voice provider rejected speed or pitch. Select a different voice.");return;}
-                    if(t.speak(g.text,i==0?TextToSpeech.QUEUE_FLUSH:TextToSpeech.QUEUE_ADD,params,utterance(token,i))!=TextToSpeech.SUCCESS){fail(token,"Offline speech could not play this part.");return;}
-                    if(g.pauseMs>0&&i<plan.size()-1&&t.playSilentUtterance(g.pauseMs,TextToSpeech.QUEUE_ADD,pause(token,i))!=TextToSpeech.SUCCESS){fail(token,"Offline speech could not add a pause.");return;}
+                    if(t.setSpeechRate(VoicePolicy.bounded(rate,60,150)*VoicePolicy.bounded(g.ratePercent,94,106)/10000f)!=TextToSpeech.SUCCESS){fail(token,Lang.t("This voice does not take my speed or pitch. Choose another voice.","Diese Stimme nimmt mein Tempo oder meine Tonhöhe nicht an. Wähle eine andere Stimme."));return;}
+                    if(t.speak(g.text,i==0?TextToSpeech.QUEUE_FLUSH:TextToSpeech.QUEUE_ADD,params,utterance(token,i))!=TextToSpeech.SUCCESS){fail(token,Lang.t("Reading aloud did not work. Please try again or choose another voice.","Das Vorlesen hat nicht geklappt. Versuch es noch einmal oder wähle eine andere Stimme."));return;}
+                    if(g.pauseMs>0&&i<plan.size()-1&&t.playSilentUtterance(g.pauseMs,TextToSpeech.QUEUE_ADD,pause(token,i))!=TextToSpeech.SUCCESS){fail(token,Lang.t("Reading aloud did not work. Please try again or choose another voice.","Das Vorlesen hat nicht geklappt. Versuch es noch einmal oder wähle eine andere Stimme."));return;}
                 }
-            }catch(RuntimeException e){fail(token,"Offline speech interrupted. Try another installed voice.");return;}
+            }catch(RuntimeException e){fail(token,Lang.t("Reading aloud did not work. Please try again or choose another voice.","Das Vorlesen hat nicht geklappt. Versuch es noch einmal oder wähle eine andere Stimme."));return;}
             progress(token);
         });
     }
@@ -144,7 +147,7 @@ final class VoiceController {
     private int index(int token,String id){String prefix="genesis-voice-"+token+"-";if(id==null||!id.startsWith(prefix))return -1;try{return Integer.parseInt(id.substring(prefix.length()));}catch(NumberFormatException e){return -1;}}
     private boolean providerTrusted(int token){
         if(!neuralSpeech)return true;
-        try{if(!trustedNeuralProvider(activity)||tts==null||!NeuralVoicePolicy.ENGINE.equals(tts.getDefaultEngine())){fail(token,"Neural provider changed. Speech stopped; no fallback.");return false;}}catch(RuntimeException e){fail(token,"Neural provider check failed. Speech stopped; no fallback.");return false;}
+        try{if(!trustedNeuralProvider(activity)||tts==null||!NeuralVoicePolicy.ENGINE.equals(tts.getDefaultEngine())){fail(token,Lang.t("Pocket TTS changed, so I stopped.","Pocket TTS hat sich geändert, darum habe ich aufgehört."));return false;}}catch(RuntimeException e){fail(token,Lang.t("Pocket TTS changed, so I stopped.","Pocket TTS hat sich geändert, darum habe ich aufgehört."));return false;}
         return true;
     }
     /** Every started sentence or pause renews the deadline; a stalled provider still ends after three minutes. */
@@ -152,8 +155,8 @@ final class VoiceController {
         if(!valid(token)){if(token==epoch)stop();return;}
         if(chunks==null)return;
         if(!providerTrusted(token))return;
-        host.state((neuralSpeech?"Neural voice · ":"Device voice · ")+(Math.min(part,chunks.size()-1)+1)+" / "+chunks.size(),false);
-        timeout(token,180000,"Speech playback timed out. Retry or select a different offline voice.");
+        host.state(Lang.t("I read aloud · ","Ich lese vor · ")+(Math.min(part,chunks.size()-1)+1)+" / "+chunks.size(),false);
+        timeout(token,180000,Lang.t("My voice got stuck. Please try again.","Meine Stimme ist hängen geblieben. Versuch es bitte noch einmal."));
     }
     /** Speech becomes text on the phone itself: with her own ears (Update 78) or with the phone's recognizer. */
     static boolean recognitionAvailable(Activity a){return ownEars(a)||phoneRecognition(a);}
@@ -161,34 +164,36 @@ final class VoiceController {
     static boolean phoneRecognition(Activity a){try{return Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(a);}catch(RuntimeException e){return false;}}
     private Intent recognitionIntent(String tag){return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,tag).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);}
     private String defaultTag(String lang){return "de".equals(lang)?"de-DE":"en-US";}
-    // Explicit, foreground-only download request. Never reports a download as completed.
+    /** "German" for de-DE, in the language of Gen. */
+    private static String named(String tag){return java.util.Locale.forLanguageTag(tag).getDisplayLanguage(Lang.german()?java.util.Locale.GERMAN:java.util.Locale.ENGLISH);}
+    // Explicit, foreground-only download request. Only Android says when a language is ready. A message that ends with "…" or "%" is not the last one.
     void requestLanguage(String lang){
         stop();if(!host.available())return;int token=epoch;
-        if(Build.VERSION.SDK_INT<33||!phoneRecognition(activity)){host.state("Language installation through GENESIS is unavailable. Use Android offline speech settings.",true);return;}
+        if(Build.VERSION.SDK_INT<33||!phoneRecognition(activity)){host.state(Lang.t("Your phone cannot load the language for me. Android's settings for speech recognition can do it.","Dein Handy kann die Sprache nicht für mich laden. Androids Einstellungen für die Spracherkennung können es."),true);return;}
         try{recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(activity);Intent intent=recognitionIntent(defaultTag(lang));
-            host.state("Checking language availability…",false);timeout(token,20000,"Language check timed out. Use Android offline speech settings.");
+            host.state(Lang.t("I check the language…","Ich prüfe die Sprache…"),false);timeout(token,20000,Lang.t("The recognition of your phone does not answer. Please try again later.","Die Erkennung deines Handys antwortet nicht. Versuch es bitte später noch einmal."));
             recognizer.checkRecognitionSupport(intent,activity.getMainExecutor(),new RecognitionSupportCallback(){
                 public void onSupportResult(RecognitionSupport support){if(!valid(token))return;
                     String installed=VoicePolicy.installedLocale(support.getInstalledOnDeviceLanguages(),lang);
-                    if(!installed.isEmpty()){stop();host.state("Offline language installed: "+installed+". Tap Microphone.",false);return;}
+                    if(!installed.isEmpty()){stop();host.state(Lang.t("It is on your phone: ","Sie ist auf deinem Handy: ")+named(installed),false);return;}
                     String pending=VoicePolicy.installedLocale(support.getPendingOnDeviceLanguages(),lang);
-                    if(!pending.isEmpty()){stop();host.state("Language download pending: "+pending+". Retry after installation.",false);return;}
+                    if(!pending.isEmpty()){stop();host.state(Lang.t("Android loads it already: ","Android lädt sie schon: ")+named(pending),false);return;}
                     String supported=VoicePolicy.installedLocale(support.getSupportedOnDeviceLanguages(),lang);
-                    if(supported.isEmpty()){fail(token,"Provider does not list this offline language. Try Android offline speech settings or another provider.");return;}
+                    if(supported.isEmpty()){fail(token,Lang.t("The recognition of your phone does not offer this language.","Die Erkennung deines Handys bietet diese Sprache nicht an."));return;}
                     try{
                         Intent download=recognitionIntent(supported);
-                        if(Build.VERSION.SDK_INT>=34){host.state("Requesting offline model: "+supported,false);timeout(token,180000,"Language download status timed out. Android may continue installation; recheck later.");
+                        if(Build.VERSION.SDK_INT>=34){host.state(Lang.t("Android loads the language…","Android lädt die Sprache…"),false);timeout(token,180000,Lang.t("It takes long. Android may go on by itself. Look again later.","Es dauert lange. Vielleicht macht Android allein weiter. Sieh später noch einmal nach."));
                             recognizer.triggerModelDownload(download,activity.getMainExecutor(),new ModelDownloadListener(){
-                                public void onProgress(int percent){if(valid(token))host.state("Language download · "+VoicePolicy.bounded(percent,0,100)+"%",false);}
-                                public void onScheduled(){if(valid(token)){stop();host.state("Android scheduled the offline language. Recheck after installation.",false);}}
-                                public void onSuccess(){if(valid(token)){stop();host.state("Android reports language ready: "+supported+". Tap Microphone.",false);}}
-                                public void onError(int code){fail(token,"Language download status error ("+code+"). Recheck installation or use Android speech settings.");}
+                                public void onProgress(int percent){if(valid(token))host.state(Lang.t("Android loads the language · ","Android lädt die Sprache · ")+VoicePolicy.bounded(percent,0,100)+"%",false);}
+                                public void onScheduled(){if(valid(token)){stop();host.state(Lang.t("Android loads the language later by itself.","Android lädt die Sprache später von selbst."),false);}}
+                                public void onSuccess(){if(valid(token)){stop();host.state(Lang.t("It is ready: ","Sie ist bereit: ")+named(supported),false);}}
+                                public void onError(int code){fail(token,Lang.t("Android could not load the language (error ","Android konnte die Sprache nicht laden (Fehler ")+code+").");}
                             });
-                        }else{recognizer.triggerModelDownload(download);clearDeadline();host.state("Language download requested: "+supported+". Android may require network or confirmation; recheck after installation.",false);main.postDelayed(()->{if(valid(token)){stop();host.state("Language request sent. Recheck installation before dictating.",false);}},2000);}
-                    }catch(RuntimeException e){fail(token,"Provider could not request language download. Use Android offline speech settings.");}}
-                public void onError(int code){fail(token,"Offline language check unavailable ("+code+"). Use Android offline speech settings.");}
+                        }else{recognizer.triggerModelDownload(download);clearDeadline();host.state(Lang.t("I ask Android for the language…","Ich bitte Android um die Sprache…"),false);main.postDelayed(()->{if(valid(token)){stop();host.state(Lang.t("Android loads the language now. Look here again in a few minutes.","Android lädt die Sprache jetzt. Sieh in ein paar Minuten noch einmal nach."),false);}},2000);}
+                    }catch(RuntimeException e){fail(token,Lang.t("Android did not take my request for the language.","Android hat meine Bitte um die Sprache nicht angenommen."));}}
+                public void onError(int code){fail(token,Lang.t("Your phone could not check the language (error ","Dein Handy konnte die Sprache nicht prüfen (Fehler ")+code+").");}
             });
-        }catch(RuntimeException e){fail(token,"Could not initialize offline language installation.");}
+        }catch(RuntimeException e){fail(token,Lang.t("The recognition of your phone did not start.","Die Erkennung deines Handys ist nicht gestartet."));}
     }
     private void beginListening(int token,Intent intent,boolean system){if(!valid(token))return;host.state(system?Lang.t("Starting the phone's speech service…","Starte den Sprachdienst des Telefons…"):Lang.t("Starting on-device microphone…","Starte Mikrofon (auf dem Gerät)…"),false);timeout(token,45000,Lang.t("Microphone session timed out. Tap the microphone to try again.","Mikrofon-Zeit abgelaufen. Tippe erneut auf das Mikrofon."));try{recognizer.startListening(intent);}catch(RuntimeException e){fail(token,Lang.t("Microphone failed to start. Check the microphone permission.","Mikrofon konnte nicht starten. Prüfe die Mikrofon-Berechtigung."));}}
     /** The regular Android speech service (Google or Samsung). It may process audio online under its own terms. */
@@ -248,14 +253,14 @@ final class VoiceController {
     /** The phone's own recogniser is another provider: it takes over only when the owner has agreed to it before. */
     private boolean otherWay(boolean systemAllowed){return phoneRecognition(activity)&&(systemAllowed||activity.getPreferences(Context.MODE_PRIVATE).getBoolean("microphone-offline-approved",false))||systemAllowed&&systemRecognitionAvailable(activity);}
     private void understood(String text){
-        if(text==null||text.trim().isEmpty()){host.state(Lang.t("No words recognized. Try again.","Keine Wörter erkannt. Versuch es noch einmal."),true);return;}
+        if(text==null||text.trim().isEmpty()){host.state(silence(),true);return;}
         if(text.length()>VoicePolicy.MAX_DICTATION){host.state(Lang.t("Dictation is longer than the message limit. Speak a shorter message.","Das Diktat ist länger als eine Nachricht sein darf. Sprich eine kürzere Nachricht."),true);return;}
         host.transcript(text);
     }
     private void listenPhone(int token,String lang,boolean systemAllowed){
         if(!phoneRecognition(activity)){
             if(systemAllowed){startSystem(token,lang);return;}
-            host.state(Lang.t("On-device speech recognition is not available. Allow the phone's speech service in Voice settings, or type your message.","Spracherkennung auf dem Gerät ist nicht verfügbar. Erlaube den Sprachdienst des Telefons in den Spracheinstellungen oder tippe deine Nachricht."),true);return;}
+            host.state(Lang.t("I cannot hear you yet. This shows the ways: Settings → Voice and conversation → How I listen.","Ich kann dich noch nicht hören. Die Wege zeigt: Einstellungen → Stimme und Gespräch → Wie ich zuhöre."),true);return;}
         try{
             recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(activity);
             recognizer.setRecognitionListener(listener(token,lang,false,systemAllowed));
@@ -266,7 +271,7 @@ final class VoiceController {
                         if(!tag.isEmpty()){beginListening(token,recognitionIntent(tag),false);return;}
                         if(systemAllowed){startSystem(token,lang);return;}
                         if(!VoicePolicy.installedLocale(support.getPendingOnDeviceLanguages(),lang).isEmpty()){fail(token,Lang.t("Offline language installation pending. Retry after Android finishes.","Offline-Sprache wird noch installiert. Versuch es, wenn Android fertig ist."));return;}
-                        fail(token,Lang.t("Offline "+lang+" language not installed. Open Voice → Voice settings to install it, or allow the phone's speech service.","Offline-Sprache "+lang+" ist nicht installiert. Installiere sie unter Stimme → Spracheinstellungen oder erlaube den Sprachdienst des Telefons."));}
+                        fail(token,Lang.t("Your phone does not understand this language without the internet yet. This shows the ways: Settings → Voice and conversation → How I listen.","Dein Handy versteht diese Sprache ohne Internet noch nicht. Die Wege zeigt: Einstellungen → Stimme und Gespräch → Wie ich zuhöre."));}
                     public void onError(int code){if(valid(token))beginListening(token,intent,false);} // provider may not implement support query; still on-device
                 });
             }else beginListening(token,intent,false);
@@ -275,9 +280,9 @@ final class VoiceController {
     private static String recognitionError(int e,boolean system,boolean fallback){switch(e){
         case SpeechRecognizer.ERROR_AUDIO:return Lang.t("Microphone audio unavailable. Check that no other app is recording.","Kein Mikrofon-Ton. Prüfe, ob eine andere App aufnimmt.");
         case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:return Lang.t("Microphone access denied. Enable it in Android app permissions.","Mikrofon-Zugriff verweigert. Erlaube ihn in den Android-App-Berechtigungen.");
-        case SpeechRecognizer.ERROR_NO_MATCH:case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:return Lang.t("No speech recognized. Tap the microphone and try again.","Keine Sprache erkannt. Tippe auf das Mikrofon und versuch es erneut.");
+        case SpeechRecognizer.ERROR_NO_MATCH:case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:return silence();
         case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:return Lang.t("The speech recognizer is busy. Wait a moment and retry.","Die Spracherkennung ist beschäftigt. Warte kurz und versuch es erneut.");
         case SpeechRecognizer.ERROR_NETWORK:case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:return Lang.t("The phone's speech service needs a network connection right now. Check the connection or type.","Der Sprachdienst des Telefons braucht gerade eine Internetverbindung. Prüfe die Verbindung oder tippe.");
-        case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:return system?Lang.t("The phone's speech service does not support this language.","Der Sprachdienst des Telefons unterstützt diese Sprache nicht."):fallback?Lang.t("Offline language unavailable.","Offline-Sprache nicht verfügbar."):Lang.t("Offline recognition language unavailable. Install it in Voice settings or allow the phone's speech service.","Offline-Sprache nicht verfügbar. Installiere sie in den Spracheinstellungen oder erlaube den Sprachdienst des Telefons.");
+        case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:return system?Lang.t("The phone's speech service does not support this language.","Der Sprachdienst des Telefons unterstützt diese Sprache nicht."):fallback?Lang.t("Offline language unavailable.","Offline-Sprache nicht verfügbar."):Lang.t("Your phone does not understand this language without the internet yet. This shows the ways: Settings → Voice and conversation → How I listen.","Dein Handy versteht diese Sprache ohne Internet noch nicht. Die Wege zeigt: Einstellungen → Stimme und Gespräch → Wie ich zuhöre.");
         default:return (system?Lang.t("Phone speech service failed (","Sprachdienst des Telefons fehlgeschlagen ("):Lang.t("On-device recognition failed (","Erkennung auf dem Gerät fehlgeschlagen ("))+e+").";}}
 }

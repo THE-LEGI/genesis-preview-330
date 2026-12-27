@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
     /** Update 47: the passphrase was typed correctly once since unlocking, so action dialogs stop asking until she is locked. */
     private volatile boolean actionSessionOk;
     /** Update 78: everything she does on her own beside the open window goes through GenSide, the same loop as behind other apps. Only with the owner's switch. */
-    private volatile boolean selfStudy;private boolean leftOver;private GenSide side;private GenWindows windows;private MemoryWindows memories;private LifeWindows life;private StoreWindows store;private PluginWindows plug;private GenPage genPage;private android.widget.ScrollView genScroll;
+    private volatile boolean selfStudy;private boolean leftOver;private GenSide side;private GenWindows windows;private MemoryWindows memories;private LifeWindows life;private StoreWindows store;private PluginWindows plug;private SetupWindows setup;private GenPage genPage;private android.widget.ScrollView genScroll;
     /** Update 73: the visible notice is up, so she may go on while Gen is in the background (still in the list of open apps). */
     private boolean studyStandby;
     /** Update 73: an unsent text in the chat box does not hold her back. She only waits while the owner is typing right now (last key under a minute ago, Gen on screen), so the keyboard is not taken away mid-word. */
@@ -123,7 +123,7 @@ public class MainActivity extends Activity {
             if(info==null||!new android.content.ComponentName(this,GenesisWidget.class).equals(info.provider))widget=-1;
             i.removeExtra(CreatorService.WIDGET);
         }
-        if(!creatorSessionRequested||widget>0){creatorSessionRequested=true;if(!CreatorService.start(this,widget))status.setText("Background session unavailable. Local work remains available in the app.");}
+        if(!creatorSessionRequested||widget>0){creatorSessionRequested=true;if(!CreatorService.start(this,widget))status.setText(Lang.t("I cannot work in the background now. Inside the app everything works.","Ich kann gerade nicht im Hintergrund arbeiten. In der App geht alles."));}
         if(i!=null&&i.getBooleanExtra(CreatorService.OPEN_RESULT,false)){i.removeExtra(CreatorService.OPEN_RESULT);showCreatorStatus();}
     }
     private String documentMode="document summary";
@@ -154,79 +154,76 @@ public class MainActivity extends Activity {
     private File cloudSpeechFile(){return new File(new File(getFilesDir(),"genesis-preview"),"native-cloud-speech.wav");}
     private void stopCloudPlayback(){android.media.MediaPlayer p=cloudPlayer;cloudPlayer=null;if(p!=null)try{p.release();}catch(RuntimeException ignored){}if(cloudAudioFocus!=null){android.media.AudioManager am=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);if(am!=null)try{am.abandonAudioFocus(cloudAudioFocus);}catch(RuntimeException ignored){}cloudAudioFocus=null;}cloudSpeechFile().delete();}
     private void playCloudSpeech(){if(!voiceReady()||"local".equals(cloudMode)){cloudSpeechFile().delete();return;}
-        File file=cloudSpeechFile();if(!file.isFile()||file.length()<44||file.length()>13L*1024*1024){file.delete();error("Neural preview audio is unavailable.");return;}
-        android.media.AudioManager am=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);cloudAudioFocus=change->{if(change<0)runOnUiThread(()->{stopCloudPlayback();voiceState("Online speech interrupted.",false);});};
-        if(am==null||am.requestAudioFocus(cloudAudioFocus,android.media.AudioManager.STREAM_MUSIC,android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)!=android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED){stopCloudPlayback();error("Audio focus unavailable.");return;}
-        try{android.media.MediaPlayer player=new android.media.MediaPlayer();cloudPlayer=player;player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());player.setDataSource(file.getAbsolutePath());player.setOnPreparedListener(x->{if(cloudPlayer==x&&voiceReady()){x.start();voiceState("Speaking · online English preview (not reference voice)",false);voiceStop.setVisibility(View.VISIBLE);}else stopCloudPlayback();});player.setOnCompletionListener(x->{stopCloudPlayback();voiceState("Online neural speech complete.",false);});player.setOnErrorListener((x,a,b)->{stopCloudPlayback();error("Online speech playback failed.");return true;});player.prepareAsync();voiceState("Preparing generated audio…",false);voiceStop.setVisibility(View.VISIBLE);}
-        catch(Exception e){stopCloudPlayback();error("Could not play generated audio.");}
+        File file=cloudSpeechFile();if(!file.isFile()||file.length()<44||file.length()>13L*1024*1024){file.delete();error(Lang.t("Reading aloud did not work. Please try again.","Das Vorlesen hat nicht geklappt. Versuch es bitte noch einmal."));return;}
+        android.media.AudioManager am=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);cloudAudioFocus=change->{if(change<0)runOnUiThread(()->{stopCloudPlayback();voiceState(Lang.t("Another sound started, so I stopped.","Ein anderer Ton kam dazwischen, darum habe ich aufgehört."),false);});};
+        if(am==null||am.requestAudioFocus(cloudAudioFocus,android.media.AudioManager.STREAM_MUSIC,android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)!=android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED){stopCloudPlayback();error(Lang.t("Another app uses the sound right now. Please try again.","Eine andere App benutzt gerade den Ton. Versuch es bitte noch einmal."));return;}
+        try{android.media.MediaPlayer player=new android.media.MediaPlayer();cloudPlayer=player;player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());player.setDataSource(file.getAbsolutePath());player.setOnPreparedListener(x->{if(cloudPlayer==x&&voiceReady()){x.start();voiceState(Lang.t("I read aloud with an online voice.","Ich lese mit einer Online-Stimme vor."),false);voiceStop.setVisibility(View.VISIBLE);}else stopCloudPlayback();});player.setOnCompletionListener(x->{stopCloudPlayback();voiceState(VoiceController.FINISHED,false);});player.setOnErrorListener((x,a,b)->{stopCloudPlayback();error(Lang.t("Reading aloud did not work. Please try again.","Das Vorlesen hat nicht geklappt. Versuch es bitte noch einmal."));return true;});player.prepareAsync();voiceState(Lang.t("I prepare the sound…","Ich bereite den Ton vor…"),false);voiceStop.setVisibility(View.VISIBLE);}
+        catch(Exception e){stopCloudPlayback();error(Lang.t("Reading aloud did not work. Please try again.","Das Vorlesen hat nicht geklappt. Versuch es bitte noch einmal."));}
     }
-    private void onlineVoice(String original){if(!voiceReady())return;if("local".equals(cloudMode)||!online){error("Authorize advanced AI before using online neural speech.");return;}
-        EditText text=input("English text · up to 900 characters",false);String excerpt=original==null?"Hello. I am Genesis. This is a new neural voice preview.":original;if(excerpt.length()>900)excerpt=excerpt.substring(0,899)+"…";text.setText(excerpt);text.setMaxLines(5);
-        new PrivateDialogBuilder(this).setTitle("Online English neural speech · not your reference").setMessage("The editable text below is sent to Groq only after you select a voice. This preview model is English only, may incur charges, and does not clone your recording. Longer answers are read as an excerpt. No automatic upload.").setView(text).setNegativeButton("Cancel",null).setPositiveButton("Choose voice",(d,w)->{String value=text.getText().toString().trim();text.setText("");if(value.isEmpty()||value.length()>900){error("Use 1–900 characters.");return;}
-            new PrivateDialogBuilder(this).setTitle("Send text & generate English audio").setItems(new String[]{"Autumn","Diana","Hannah"},(a,i)->{if(!voiceReady()||"local".equals(cloudMode))return;String name=new String[]{"autumn","diana","hannah"}[i];IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");submit(()->call("cloud_speak",args("text",value).put("voice",name).put("confirmed",true)),r->playCloudSpeech());status.setText("Generating neural speech…");stop.setVisibility(View.VISIBLE);}).setNegativeButton("Cancel",null).show();}).show();
+    private void onlineVoice(String original){if(!voiceReady())return;if("local".equals(cloudMode)||!online){sayBriefly(Lang.t("For this I need online help: Settings → Thinking and online help.","Dafür brauche ich die Online-Hilfe: Einstellungen → Denken und Online-Hilfe."));return;}
+        EditText text=input(Lang.t("English text, up to 900 characters","Englischer Text, bis 900 Zeichen"),false);String excerpt=original==null?"Hi, I'm Gen. This is how I sound with an online voice.":original;if(excerpt.length()>900)excerpt=excerpt.substring(0,899)+"…";text.setText(excerpt);text.setMaxLines(5);
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Read with an online voice","Mit einer Online-Stimme vorlesen")).setMessage(Lang.t("This voice speaks only English. The text below goes to Groq as soon as you choose a voice. That can cost money there.",
+                "Diese Stimme spricht nur Englisch. Der Text unten geht an Groq, sobald du eine Stimme wählst. Das kann dort Geld kosten.")).setView(text).setNegativeButton(Windows.cancel(),null).setPositiveButton(Lang.t("Choose a voice","Stimme wählen"),(d,w)->{String value=text.getText().toString().trim();text.setText("");if(value.isEmpty()||value.length()>900){sayBriefly(Lang.t("The text must have 1 to 900 characters.","Der Text muss 1 bis 900 Zeichen haben."));return;}
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Which voice?","Welche Stimme?")).setItems(new String[]{"Autumn","Diana","Hannah"},(a,i)->{if(!voiceReady()||"local".equals(cloudMode))return;String name=new String[]{"autumn","diana","hannah"}[i];IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");submit(()->call("cloud_speak",args("text",value).put("voice",name).put("confirmed",true)),r->playCloudSpeech());status.setText(Lang.t("I make the sound…","Ich mache den Ton…"));stop.setVisibility(View.VISIBLE);}).setNegativeButton(Windows.cancel(),null).show();}).show();
     }
     private AlertDialog cloudRecordingDialog;
     private final Runnable cloudRecordLimit=()->finishCloudRecording(true);
     private File cloudRecordingFile(){return new File(new File(getFilesDir(),"genesis-preview"),"native-dictation.m4a");}
     public interface CloudProgress {void update(String text);}
     private void cloudOff(){cloudMode="local";nexusChatMode="off";updateNexusChatLabel();updateEngineLabel();if(bridge!=null)try{bridge.callAttr("cloud_revoke");}catch(Exception ignored){}}
-    private void intelligenceMenu(){if(!unlocked||busy)return;
-        submit(()->call("cloud_status",new JSONObject()),r->{String mode=r.optString("mode","local");JSONObject last=r.optJSONObject("last");
-            String summary="Current engine: "+mode+"\nAPI key: "+(r.optBoolean("configured")?"saved locally":"not configured")+"\nWeb permission: "+(r.optBoolean("web_enabled")?"allowed":"off")+"\nOnline requests require your explicit approval or your standing Groq automatic rule. Notes, files and research excerpts are never sent automatically.\nRouting: "+("smart".equals(routePolicy)?"smart (local model first)":"all model questions online")+"\nOnline context: "+("chat".equals(cloudContext)?"recent messages of this chat (up to 8 exchanges)":"earlier online exchanges only (up to 3)")+"\n";
-            if(last!=null)for(java.util.Iterator<String> it=last.keys();it.hasNext();){String k=it.next();summary+="\n"+k+": "+last.optString(k);}
-            LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(18),dp(8),dp(18),dp(8));panel.addView(label(summary,14));ScrollView reader=new ScrollView(this);reader.addView(panel);
-            AlertDialog dialog=new PrivateDialogBuilder(this).setTitle("Intelligence & capabilities").setView(reader).setNegativeButton("Close",null).create();
-            panel.addView(button("Configure / replace Groq API key",v->{dialog.dismiss();configureCloudKey(false);}));
-            panel.addView(button("Groq automatic · free-tier preference",v->{dialog.dismiss();enableFreeAuto();}));
-            panel.addView(button("Smart routing & online context",v->{dialog.dismiss();routingMenu();}));
-            panel.addView(button("Advanced AI · fast (20B)",v->{dialog.dismiss();enableCloud("fast");}));
-            panel.addView(button("Advanced AI · quality (120B)",v->{dialog.dismiss();enableCloud("quality");}));
-            panel.addView(button("Use local only",v->{dialog.dismiss();disableNexusAuto(()->{cloudOff();status.setText("Local only · cloud session ended.");});}));
-            panel.addView(button("Check provider model access",v->{dialog.dismiss();if("local".equals(cloudMode)){error("Authorize an advanced mode first.");return;}IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");submit(()->call("cloud_models",new JSONObject()),x->showDevelopmentReport("Provider model access",x));stop.setVisibility(View.VISIBLE);}));
-            panel.addView(button("Test online intelligence (one fixed calculation)",v->{dialog.dismiss();if("local".equals(cloudMode)){error("Authorize an advanced mode first.");return;}IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");submit(()->call("cloud_probe",new JSONObject()),x->showDevelopmentReport("Online intelligence probe",x));stop.setVisibility(View.VISIBLE);}));
-            panel.addView(button("Local generation speed settings",v->{dialog.dismiss();performanceMenu();}));
-            panel.addView(button("Speech & microphone setup",v->{dialog.dismiss();speechSetup();}));
-            panel.addView(button("System diagnostics",v->{dialog.dismiss();systemDiagnostics();}));
-            if(r.optBoolean("configured"))panel.addView(button("Remove API key",v->{dialog.dismiss();configureCloudKey(true);}));
-            dialog.show();
-        });
-    }
+    private void intelligenceMenu(){if(unlocked&&!closed&&hostReady)setup.mind();}
+    /** Something about the way to her answers has changed: the card, the windows and the pages show it at once. */
+    private void engineChanged(){updateEngineLabel();refreshStatusCard();Windows.fresh();}
+    /** Goes on after a job that a window started: what opens now leads back to that window. */
+    private void goOn(AlertDialog from,Runnable then){if(from!=null&&dialogs.contains(from)&&from.isShowing())leadsBack(from,then);else then.run();}
+    private void webFirst(){sayBriefly(Lang.t("First turn on: Settings → Search the internet.","Schalte zuerst ein: Einstellungen → Im Internet suchen."));}
+    /** What was typed stays in the window until her core has really kept the key. */
     private void configureCloudKey(boolean remove){
-        EditText password=actionPassword(),key=input("Groq API key (gsk_…)",true);LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(18),0,dp(18),0);
+        EditText password=actionPassword(),key=input("gsk_…",true);LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(18),0,dp(18),0);
         if(!remove)fields.addView(key);fields.addView(password);if(android.os.Build.VERSION.SDK_INT>=26){key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);}
-        new PrivateDialogBuilder(this).setTitle(remove?"Remove online key":"Configure Groq key").setMessage(remove?"Remove the saved credential and end the online session.":"Enter your own Groq API key from console.groq.com/keys. It is encrypted locally and excluded from portable backups and GitHub source updates. Provider quotas and charges may apply. Never share your key in chat.").setView(fields).setNegativeButton("Cancel",(d,w)->{key.setText("");password.setText("");}).setPositiveButton(remove?"Remove":"Save",(d,w)->{String k=key.getText().toString().trim(),pass=password.getText().toString();key.setText("");password.setText("");cloudOff();submit(()->call(remove?"cloud_remove":"cloud_key",args("password",pass).put("key",k).put("confirmed",true)),r->{status.setText(remove?"API key removed.":"API key saved. Authorize an advanced AI mode to use it.");});}).show();
+        AlertDialog.Builder b=new PrivateDialogBuilder(this).step().setTitle(remove?Lang.t("Remove the key for Groq?","Schlüssel für Groq entfernen?"):Lang.t("Key for Groq","Schlüssel für Groq"))
+            .setMessage(remove?Lang.t("I delete the key from this phone, and the online help ends.","Ich lösche den Schlüssel von diesem Handy, und die Online-Hilfe endet."):Lang.t("You get a key for free at console.groq.com/keys. It stays encrypted on this phone and is not in the copies of my memory. Groq has its own limits, and more than those can cost money.\n\nNever write the key into the chat.",
+                "Einen Schlüssel bekommst du kostenlos auf console.groq.com/keys. Er bleibt verschlüsselt auf diesem Handy und ist nicht in den Kopien meines Gedächtnisses. Groq hat eigene Grenzen, und mehr als das kann Geld kosten.\n\nSchreib den Schlüssel nie in den Chat."))
+            .setView(fields).setNegativeButton(Windows.cancel(),(d,w)->{key.setText("");password.setText("");});
+        if(remove){b.setPositiveButton(Lang.t("Remove","Entfernen"),(d,w)->{String pass=password.getText().toString();password.setText("");cloudOff();submit(()->call("cloud_remove",args("password",pass).put("confirmed",true)),r->{engineChanged();sayBriefly(Lang.t("The key is gone. I answer with my own model.","Der Schlüssel ist weg. Ich antworte mit meinem eigenen Modell."));});}).show();return;}
+        final AlertDialog window=b.setPositiveButton(Lang.t("Save","Speichern"),null).show();Windows.needs(window,key,20,"");
+        Windows.saves(window,()->{final String k=key.getText().toString().trim(),pass=password.getText().toString();cloudOff();submit(()->call("cloud_key",args("password",pass).put("key",k).put("confirmed",true)),r->{key.setText("");password.setText("");window.dismiss();engineChanged();sayBriefly(Lang.t("The key is saved. Now choose who answers.","Der Schlüssel ist gespeichert. Wähle jetzt, wer antwortet."));});});
     }
     private void enableCloud(String mode){
-        if("auto".equals(nexusChatMode)||"free".equals(nexusChatMode)){disableNexusAuto(()->enableCloud(mode));return;}
-        if(!online){error("Web access is off. Tap Web off, enable internet access, then authorize advanced AI.");return;}
+        if("auto".equals(nexusChatMode)||"free".equals(nexusChatMode)){final AlertDialog from=leading;disableNexusAuto(()->goOn(from,()->enableCloud(mode)));return;}
+        if(!online){webFirst();return;}
         EditText password=actionPassword();if(android.os.Build.VERSION.SDK_INT>=26)password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        new PrivateDialogBuilder(this).setTitle("Authorize online intelligence for this session?").setMessage("For the rest of this foreground session, non-tool chat messages you submit will be sent to Groq with "+onlineContextText()+". Saved notes, files, research excerpts and voice reference are never included automatically. Local exact tools still run locally. Public browser research and microphone audio each need separate approval. Provider limits, data policies and charges apply. Leaving GENESIS ends this permission. Choose local only whenever you wish.").setView(password).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Authorize",(d,w)->{String pass=password.getText().toString();password.setText("");submit(()->call("cloud_enable",args("password",pass).put("mode",mode).put("confirmed",true)),r->{if(!resumed||!unlocked||deviceLocked()){cloudOff();return;}cloudMode=r.optString("mode","local");updateEngineLabel();status.setText("Advanced AI · "+cloudMode+" · session authorized. Ask a question.");});}).show();
+        new PrivateDialogBuilder(this).step().setTitle(Lang.t("Use online help until you leave Gen?","Online-Hilfe nutzen, bis du Gen verlässt?")).setMessage(Lang.t("Until then your messages go to Groq, @. What I can calculate exactly I still do on your phone. Notes, files, sound and what I found in my research do not go there by themselves.\n\nGroq has its own limits and privacy terms, and it can cost money. You can go back to my own model at any time.",
+                "Bis dahin gehen deine Nachrichten an Groq, @. Was ich exakt berechnen kann, mache ich weiterhin auf deinem Handy. Notizen, Dateien, Ton und was ich bei Recherchen fand gehen nicht von selbst dorthin.\n\nGroq hat eigene Grenzen und Datenschutzregeln, und es kann Geld kosten. Du kannst jederzeit zu meinem eigenen Modell zurück.").replace("@",onlineContextText())).setView(password).setNegativeButton(Windows.cancel(),(d,w)->password.setText("")).setPositiveButton(Lang.t("Turn on","Einschalten"),(d,w)->{String pass=password.getText().toString();password.setText("");submit(()->call("cloud_enable",args("password",pass).put("mode",mode).put("confirmed",true)),r->{if(!resumed||!unlocked||deviceLocked()){cloudOff();return;}cloudMode=r.optString("mode","local");engineChanged();sayBriefly(Lang.t("Groq answers now, until you leave Gen.","Jetzt antwortet Groq, bis du Gen verlässt."));});}).show();
     }
-    private void speechSetup(){voiceMenu();}
-    private void cloudDictation(){if(!voiceReady())return;if("local".equals(cloudMode)||!online){error("Authorize advanced AI in Intelligence & capabilities before using online Whisper.");return;}
+    private void cloudDictation(){if(!voiceReady())return;if("local".equals(cloudMode)||!online){sayBriefly(Lang.t("For this I need online help: Settings → Thinking and online help.","Dafür brauche ich die Online-Hilfe: Einstellungen → Denken und Online-Hilfe."));return;}
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},600);return;}
-        stopSpeech();if(whisperStanding()){startCloudRecording();return;}new PrivateDialogBuilder(this).setTitle("Online Whisper dictation").setMessage("Record up to 15 seconds of speech. Recording stays in a private temporary file until you choose Send recording. Groq receives the audio only after that confirmation. GENESIS deletes its temporary recording after sending or cancellation. The transcript is inserted into the draft, not automatically submitted as a chat message.").setNegativeButton("Cancel",null).setPositiveButton("Record",(d,w)->startCloudRecording()).show();
+        stopSpeech();if(whisperStanding()){startCloudRecording();return;}new PrivateDialogBuilder(this).setTitle(Lang.t("Let Groq write down your words?","Groq deine Worte aufschreiben lassen?")).setMessage(Lang.t("Speak for up to 15 seconds. The recording goes to Groq only when you tap \"Send recording\", and then I delete it. The text comes into your message, and you send that yourself.",
+                "Sprich bis zu 15 Sekunden. Die Aufnahme geht erst an Groq, wenn du auf „Aufnahme senden“ tippst, und danach lösche ich sie. Der Text kommt in deine Nachricht, und die sendest du selbst.")).setNegativeButton(Windows.cancel(),null).setPositiveButton(Lang.t("Record","Aufnehmen"),(d,w)->startCloudRecording()).show();
     }
     private void startCloudRecording(){if(!voiceReady()||"local".equals(cloudMode))return;discardCloudRecording();File file=cloudRecordingFile();
         try{android.media.MediaRecorder recorder=new android.media.MediaRecorder();cloudRecorder=recorder;recorder.setAudioSource(android.media.MediaRecorder.AudioSource.MIC);recorder.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4);recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC);recorder.setAudioSamplingRate(16000);recorder.setAudioChannels(1);recorder.setAudioEncodingBitRate(32000);recorder.setOutputFile(file.getAbsolutePath());recorder.prepare();recorder.start();}
-        catch(Exception e){discardCloudRecording();error("Could not start microphone recording. Check permissions and other audio apps.");return;}
-        cloudRecordingDialog=new PrivateDialogBuilder(this).setTitle("Recording · maximum 15 seconds").setMessage("Speak now. Stop when finished; audio has not been uploaded.").setNegativeButton("Discard",(d,w)->discardCloudRecording()).setPositiveButton("Finish recording",(d,w)->finishCloudRecording(true)).create();
+        catch(Exception e){discardCloudRecording();error(Lang.t("I could not start the recording. Maybe another app uses the microphone.","Ich konnte die Aufnahme nicht starten. Vielleicht benutzt eine andere App das Mikrofon."));return;}
+        // the line shows how much of the 15 seconds is used
+        final LoadLine used=new LoadLine(this,Windows.LOOK.accent,Windows.LOOK.off);LinearLayout box=new LinearLayout(this);box.setPadding(dp(22),dp(12),dp(22),dp(12));box.addView(used,new LinearLayout.LayoutParams(-1,dp(6)));
+        cloudRecordingDialog=new PrivateDialogBuilder(this).setTitle(Lang.t("Speak now","Sprich jetzt")).setMessage(Lang.t("I stop after 15 seconds. Nothing has been sent yet.","Nach 15 Sekunden höre ich auf. Gesendet ist noch nichts.")).setView(box).setNegativeButton(Lang.t("Discard","Verwerfen"),(d,w)->discardCloudRecording()).setPositiveButton(Lang.t("Done","Fertig"),(d,w)->finishCloudRecording(true)).create();
         cloudRecordingDialog.setOnCancelListener(d->discardCloudRecording());cloudRecordingDialog.show();sessionHandler.postDelayed(cloudRecordLimit,15000);
+        final long began=android.os.SystemClock.elapsedRealtime();final Runnable[] tick=new Runnable[1];tick[0]=()->{if(cloudRecorder==null||!used.isAttachedToWindow())return;used.to(Math.min(0.99f,(android.os.SystemClock.elapsedRealtime()-began)/15000f));sessionHandler.postDelayed(tick[0],200);};used.post(()->{used.begin();tick[0].run();});
     }
     private void discardCloudRecording(){sessionHandler.removeCallbacks(cloudRecordLimit);android.media.MediaRecorder r=cloudRecorder;cloudRecorder=null;if(r!=null){try{r.stop();}catch(RuntimeException ignored){}try{r.release();}catch(RuntimeException ignored){}}AlertDialog d=cloudRecordingDialog;cloudRecordingDialog=null;if(d!=null)d.dismiss();cloudRecordingFile().delete();}
     private void finishCloudRecording(boolean prompt){sessionHandler.removeCallbacks(cloudRecordLimit);android.media.MediaRecorder r=cloudRecorder;cloudRecorder=null;if(r==null)return;boolean ok=true;try{r.stop();}catch(RuntimeException e){ok=false;}finally{try{r.release();}catch(RuntimeException ignored){}}AlertDialog dialog=cloudRecordingDialog;cloudRecordingDialog=null;if(dialog!=null)dialog.dismiss();File file=cloudRecordingFile();
-        if(!ok||!prompt||!voiceReady()||"local".equals(cloudMode)||file.length()<128||file.length()>2L*1024*1024){file.delete();if(voiceReady())error("Recording unavailable or too short. Retry.");return;}
+        if(!ok||!prompt||!voiceReady()||"local".equals(cloudMode)||file.length()<128||file.length()>2L*1024*1024){file.delete();if(voiceReady())error(Lang.t("The recording was too short. Please try again.","Die Aufnahme war zu kurz. Versuch es bitte noch einmal."));return;}
         if(whisperStanding()){sendCloudRecording(file);return;}
-        AlertDialog confirm=new PrivateDialogBuilder(this).setTitle("Send recording to Groq Whisper?").setMessage("Only this short recording is uploaded for transcription. This is online recognition, not offline. The resulting text will be placed in your draft.").setNegativeButton("Discard",(d,w)->file.delete()).setPositiveButton("Send recording",(d,w)->sendCloudRecording(file)).create();confirm.setOnCancelListener(d->file.delete());confirm.show();
+        AlertDialog confirm=new PrivateDialogBuilder(this).setTitle(Lang.t("Send this recording to Groq?","Diese Aufnahme an Groq senden?")).setMessage(Lang.t("Only this short recording goes there. The text comes into your message.","Nur diese kurze Aufnahme geht dorthin. Der Text kommt in deine Nachricht.")).setNegativeButton(Lang.t("Discard","Verwerfen"),(d,w)->file.delete()).setPositiveButton(Lang.t("Send recording","Aufnahme senden"),(d,w)->sendCloudRecording(file)).create();confirm.setOnCancelListener(d->file.delete());confirm.show();
     }
-    private void sendCloudRecording(File file){if(!voiceReady()||"local".equals(cloudMode)){file.delete();return;}IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");String lang=inputLanguage();submit(()->{try{return call("cloud_transcribe",args("language",lang).put("confirmed",true));}finally{file.delete();}},x->appendTranscript(x.optString("transcript")));status.setText("Transcribing with Whisper…");stop.setVisibility(View.VISIBLE);}
+    private void sendCloudRecording(File file){if(!voiceReady()||"local".equals(cloudMode)){file.delete();return;}IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");String lang=inputLanguage();submit(()->{try{return call("cloud_transcribe",args("language",lang).put("confirmed",true));}finally{file.delete();}},x->appendTranscript(x.optString("transcript")));status.setText(Lang.t("Groq writes down your words…","Groq schreibt deine Worte auf…"));stop.setVisibility(View.VISIBLE);}
     private int voiceRequest;
     private String lastVoiceLanguage=Lang.code(), voiceChoiceLanguage=Lang.code();
     private boolean voiceReady(){return resumed&&active&&unlocked&&!closed&&!busy&&!deviceLocked();}
     private boolean voiceMemory(){
-        ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null){error("Voice resource check unavailable. Retry.");return false;}
+        ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);if(am==null){error(Lang.t("I could not check the memory of your phone. Please try again.","Ich konnte den Arbeitsspeicher deines Handys nicht prüfen. Versuch es bitte noch einmal."));return false;}
         ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();am.getMemoryInfo(m);
-        if(m.lowMemory||m.availMem<384L*1024*1024){releaseModel();error("Not enough available RAM for voice. Model memory release requested; retry or close other apps.");return false;}return true;
+        if(m.lowMemory||m.availMem<384L*1024*1024){releaseModel();error(Lang.t("Your phone has too little free memory for my voice. I make room now. Please try again in a moment.","Dein Handy hat zu wenig freien Arbeitsspeicher für meine Stimme. Ich mache jetzt Platz. Versuch es bitte gleich noch einmal."));return false;}return true;
     }
     private String voiceLanguage(){String value=getPreferences(MODE_PRIVATE).getString("voice-language-16","auto");return VoicePolicy.languageValid(value)?value:"auto";}
     private boolean systemMicAllowed(){return getPreferences(MODE_PRIVATE).getBoolean("microphone-system-approved",false);}
@@ -238,55 +235,77 @@ public class MainActivity extends Activity {
     private boolean microphoneGranted(){return checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED;}
     private void startVoiceConversation(boolean handsFree){
         if(!voiceReady())return;
-        if(!localVoiceChat()){voiceState("Select local chat and turn NEXUS automatic chat off before starting a voice conversation.",true);return;}
-        if(question.getText().length()!=0){voiceState("Send or clear the existing draft before starting voice conversation.",true);return;}
-        if(!VoiceController.recognitionAvailable(this)&&!(systemMicAllowed()&&VoiceController.systemRecognitionAvailable(this))){voiceState(Lang.t("No speech recognition available. Install offline recognition, or allow the phone's speech service in Voice settings.","Keine Spracherkennung verfügbar. Installiere die Offline-Erkennung oder erlaube den Sprachdienst des Telefons in den Spracheinstellungen."),true);return;}
-        if(neuralMode()&&!referenceReady(inputLanguage())){voiceState("Set up and approve the selected reference voice, or explicitly choose ordinary device speech.",true);return;}
-        new PrivateDialogBuilder(this).setTitle(handsFree?"Hands-free conversation · local":"Voice conversation · local").setMessage(handsFree?"Ordinary questions are sent to local chat after 3 seconds. Edit the draft or tap Stop voice to cancel. Other requests require manual Send. Automatic turns cannot run tools that change settings, research online or develop code. Speech and chat are stored only as usual local chat text. Nearby people may hear replies. Stop voice or leave GENESIS to end the session.":"Listen on device, review the transcript, then tap Send. After a complete spoken reply, the microphone opens for the next turn. No automatic message submission or audio upload. Stop voice or leave GENESIS to end the session. Nearby people may hear replies.").setNegativeButton("Cancel",null).setPositiveButton("Start",(d,w)->{
-            if(!voiceReady()||!localVoiceChat())return;
-            if(!microphoneGranted()){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},451);return;}
-            getPreferences(MODE_PRIVATE).edit().putBoolean("microphone-offline-approved",true).apply();
-            voiceTurns.start(handsFree);listenConversation();
-        }).show();
+        if(!localVoiceChat()){voiceState(Lang.t("We can talk only while my own model answers: Settings → Thinking and online help.","Reden können wir nur, während mein eigenes Modell antwortet: Einstellungen → Denken und Online-Hilfe."),true);return;}
+        if(question.getText().length()!=0){voiceState(Lang.t("There is still text in the message bar. Send it or delete it first.","Im Textfeld steht noch etwas. Sende oder lösche es zuerst."),true);return;}
+        if(!VoiceController.recognitionAvailable(this)&&!(systemMicAllowed()&&VoiceController.systemRecognitionAvailable(this))){voiceState(Lang.t("I cannot hear you yet. This shows the ways: Settings → Voice and conversation → How I listen.","Ich kann dich noch nicht hören. Die Wege zeigt: Einstellungen → Stimme und Gespräch → Wie ich zuhöre."),true);return;}
+        if(neuralMode()&&!referenceReady(inputLanguage())){voiceState(Lang.t("Your reference voice is not ready. Choose a voice of your phone, or finish it in the voice laboratory.","Deine Referenzstimme ist nicht bereit. Wähle eine Stimme deines Handys, oder richte sie im Stimmlabor fertig ein."),true);return;}
+        String words=handsFree?Lang.t("I listen and write down your words. After 3 seconds I send them, then I answer aloud, and then I listen again.\n\nTo stop me, tap \"Stop voice\", change the text or leave Gen. While we talk like this, I do not change settings, search the internet or program anything.\n\nPeople near you may hear me. I keep no recording.",
+                "Ich höre zu und schreibe deine Worte auf. Nach 3 Sekunden sende ich sie, dann antworte ich laut, und dann höre ich wieder zu.\n\nUm mich anzuhalten, tippe auf „Stimme stoppen“, ändere den Text oder verlasse Gen. Während wir so reden, ändere ich keine Einstellungen, suche nicht im Internet und programmiere nichts.\n\nLeute in der Nähe hören mich vielleicht. Ich behalte keine Aufnahme.")
+            :Lang.t("I listen and write down your words. You read them, then you tap Send. I answer aloud, and then I listen again.\n\nTo stop me, tap \"Stop voice\" or leave Gen. People near you may hear me. I keep no recording.",
+                "Ich höre zu und schreibe deine Worte auf. Du liest sie und tippst dann auf Senden. Ich antworte laut, und dann höre ich wieder zu.\n\nUm mich anzuhalten, tippe auf „Stimme stoppen“ oder verlasse Gen. Leute in der Nähe hören mich vielleicht. Ich behalte keine Aufnahme.");
+        if(!VoiceController.ownEars(this)&&systemMicAllowed())words+="\n\n"+Lang.t("The speech service of your phone may send the sound to its company.","Der Sprachdienst deines Handys kann den Ton an seine Firma senden.");
+        new PrivateDialogBuilder(this).setTitle(handsFree?Lang.t("Talk hands-free","Freihändig reden"):Lang.t("Talk with me","Mit mir reden")).setMessage(words).setNegativeButton(Windows.cancel(),null).setPositiveButton(Lang.t("Start","Los"),(d,w)->{closeDialogs();showTab(CHAT);beginTalk(handsFree);}).show();
+    }
+    private boolean talkHandsFree;
+    /** The owner said yes to the conversation. Android may ask for the microphone in between. */
+    private void beginTalk(boolean handsFree){
+        if(!voiceReady()||!localVoiceChat())return;talkHandsFree=handsFree;
+        if(!microphoneGranted()){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},451);return;}
+        getPreferences(MODE_PRIVATE).edit().putBoolean("microphone-offline-approved",true).apply();
+        voiceTurns.start(handsFree);listenConversation();
     }
     private void listenConversation(){
         if(!voiceTurns.listening())return;
-        if(!voiceReady()||!localVoiceChat()||!microphoneGranted()||question.getText().length()!=0){stopSpeech();voiceState("Voice conversation ended. Clear the draft or check local settings to restart.",true);return;}
+        if(!voiceReady()||!localVoiceChat()||!microphoneGranted()||question.getText().length()!=0){stopSpeech();voiceState(Lang.t("I stopped listening, because there is text in the message bar or a setting changed.","Ich höre nicht mehr zu, weil im Textfeld etwas steht oder sich eine Einstellung geändert hat."),true);return;}
         if(!voiceMemory()){stopSpeech();return;}
         voice.listen(inputLanguage(),systemMicAllowed());
         if(voice.running())voiceStop.setVisibility(View.VISIBLE);
     }
     private void interruptConversation(){if(!voiceReady()||!voiceTurns.interrupt())return;stopVoiceTransport();listenConversation();}
     private void voiceDiagnostics(){
-        if(!voiceReady())return;
-        new PrivateDialogBuilder(this).setTitle("Voice diagnostics").setMessage("Language: "+voiceLanguage()+" (recognition: "+inputLanguage()+")\nOn-device recognizer available: "+VoiceController.recognitionAvailable(this)+"\nMicrophone permission: "+microphoneGranted()+"\nSigned reference provider: "+VoiceController.trustedNeuralProvider(this)+"\nEnglish profile approved: "+referenceReady("en")+"\nGerman profile approved: "+referenceReady("de")+"\nMode: "+(neuralMode()?"reference only":"ordinary offline device voice")+"\nAvailability is not a successful speech test. Use Test voice and install/check microphone language.").setPositiveButton("Close",null).show();
+        if(!voiceReady())return;final String yes=Lang.t("yes","ja"),no=Lang.t("no","nein");
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Voice diagnostics","Stimm-Diagnose")).setMessage(Lang.t("Language: ","Sprache: ")+voiceLanguage()+Lang.t(", I listen in: ",", ich höre auf: ")+inputLanguage()+"\n"+Lang.t("My own ears: ","Eigene Ohren: ")+(VoiceController.ownEars(this)?yes:no)+"\n"+Lang.t("Recognition of the phone: ","Erkennung des Handys: ")+(VoiceController.phoneRecognition(this)?yes:no)+"\n"+Lang.t("Microphone allowed: ","Mikrofon erlaubt: ")+(microphoneGranted()?yes:no)+"\n"+Lang.t("Pocket TTS with the official signature: ","Pocket TTS mit offizieller Signatur: ")+(VoiceController.trustedNeuralProvider(this)?yes:no)+"\n"+Lang.t("Reference voice, English: ","Referenzstimme, Englisch: ")+(referenceReady("en")?yes:no)+"\n"+Lang.t("Reference voice, German: ","Referenzstimme, Deutsch: ")+(referenceReady("de")?yes:no)+"\n"+Lang.t("I speak with: ","Ich spreche mit: ")+(neuralMode()?Lang.t("the reference voice","der Referenzstimme"):Lang.t("a voice of the phone","einer Stimme des Handys"))).setPositiveButton(Windows.close(),null).show();
     }
     private int voiceValue(String key,int fallback,int min,int max){return VoicePolicy.bounded(getPreferences(MODE_PRIVATE).getInt(key,fallback),min,max);}
     private void voiceState(String message,boolean problem){
-        if(!voiceReady())return;voiceStatus.setText(message);voiceStatus.setVisibility(message==null||message.isEmpty()?View.GONE:View.VISIBLE);voiceStatus.setTextColor(problem?problemColor():secondary());
+        if(!voiceReady())return;
+        // Loading a language for the phone's recognition shows its news in the window where it was asked for.
+        if(languageAsked){languageNews=message==null?"":message;if(problem||!languageNews.endsWith("…")&&!languageNews.endsWith("%"))languageAsked=false;Rows.all();refreshStatusCard();return;}
+        final boolean spoken=VoiceController.FINISHED.equals(message),silent=problem&&VoiceController.silence().equals(message);if(problem)voicesFound(null);
+        final String shown=message==null||spoken?"":message;voiceStatus.setText(shown);voiceStatus.setVisibility(shown.isEmpty()?View.GONE:View.VISIBLE);voiceStatus.setTextColor(problem?problemColor():secondary());
         voiceStop.setVisibility(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running())?View.VISIBLE:View.GONE);
         if(voiceInterrupt!=null)voiceInterrupt.setVisibility(voiceTurns.speaking()?View.VISIBLE:View.GONE);
         refreshStatusCard();// her face listens or speaks
-        if(problem&&"No speech recognized. Tap microphone and try again.".equals(message)&&voiceTurns.retrySilence()){
-            voiceStatus.setText("No speech detected · retrying once…");voiceStatus.setTextColor(secondary());
+        if(silent&&voiceTurns.retrySilence()){
+            voiceStatus.setText(Lang.t("I heard nothing. I listen once more…","Ich habe nichts gehört. Ich höre noch einmal zu…"));voiceStatus.setTextColor(secondary());
             final int turn=voiceTurns.epoch();sessionHandler.postDelayed(()->{if(voiceTurns.epoch()==turn&&voiceTurns.listening())listenConversation();},VoiceTurnSession.SILENCE_RETRY_MS);return;
         }
+        if(problem&&!shown.isEmpty()&&(!dialogs.isEmpty()||!voicePanel.isShown()))Toast.makeText(this,shown,Toast.LENGTH_LONG).show();// her line in the chat is covered or on another page
         if(problem&&voiceTurns.active()){voiceTurns.stop();voiceStop.setVisibility(View.GONE);if(voiceInterrupt!=null)voiceInterrupt.setVisibility(View.GONE);}
-        else if("Speech finished.".equals(message)&&voiceTurns.finishedSpeech()){
+        else if(spoken&&voiceTurns.finishedSpeech()){
             if(voiceInterrupt!=null)voiceInterrupt.setVisibility(View.GONE);
             final int turn=voiceTurns.epoch();sessionHandler.postDelayed(()->{if(voiceTurns.epoch()==turn&&voiceTurns.listening())listenConversation();},300);return;
         }
         if(problem){voiceAudition=false;auditionId="";}
-        else if(voiceAudition&&"Speech finished.".equals(message)){
+        else if(voiceAudition&&spoken){
             final String tested=auditionId,lang=auditionLanguage;voiceAudition=false;auditionId="";
             if(neuralMode()&&referenceAuthorized()&&tested.equals(neuralId(lang))&&VoiceController.trustedNeuralProvider(this))
-                new PrivateDialogBuilder(this).setTitle("Keep this "+lang+" voice?").setMessage("Listen to the newly generated speech. If it matches your authorized reference closely enough, accept it. This is your judgment, not a measured identity match.").setNegativeButton("Not yet",null).setPositiveButton("Accept voice",(d,w)->{if(voiceReady()&&tested.equals(neuralId(lang))&&referenceAuthorized()&&VoiceController.trustedNeuralProvider(this)){getPreferences(MODE_PRIVATE).edit().putString("neural-approved-"+lang,tested).apply();voiceState("Reference voice accepted for "+lang+". Read aloud is ready.",false);}}).show();
+                new PrivateDialogBuilder(this).step().setTitle(Lang.t("Keep this voice?","Diese Stimme behalten?")).setMessage(Lang.t("Take it only when it sounds enough like your own recording. This is your judgment, I do not measure it.","Nimm sie nur, wenn sie deiner Aufnahme ähnlich genug klingt. Das beurteilst du, ich messe es nicht.")).setNegativeButton(Lang.t("Not yet","Noch nicht"),null).setPositiveButton(Lang.t("Keep it","Behalten"),(d,w)->{if(voiceReady()&&tested.equals(neuralId(lang))&&referenceAuthorized()&&VoiceController.trustedNeuralProvider(this)){getPreferences(MODE_PRIVATE).edit().putString("neural-approved-"+lang,tested).apply();Rows.all();voiceState(Lang.t("I speak with your reference voice now.","Ich spreche jetzt mit deiner Referenzstimme."),false);}}).show();
         }
         // Single purple voice status; do not duplicate it in the general error field.
     }
+    /** Who waits for the list of voices, and the news about the language for the phone's recognition. */
+    private java.util.function.Consumer<java.util.List<android.speech.tts.Voice>> voicesWanted;
+    private boolean languageAsked;private String languageNews="",languageOf="";
+    private void wantVoices(String lang,java.util.function.Consumer<java.util.List<android.speech.tts.Voice>> then){
+        if(stillWorking()||!voiceReady()||!voiceMemory()){then.accept(null);return;}
+        stopSpeech();choosingNeural=false;voiceChoiceLanguage=lang;voicesWanted=then;voice.listVoices(lang,"");
+    }
+    private void voicesFound(java.util.List<android.speech.tts.Voice> found){final java.util.function.Consumer<java.util.List<android.speech.tts.Voice>> asked=voicesWanted;voicesWanted=null;if(asked!=null)asked.accept(found);}
     private void stopSpeech(){voiceTurns.stop();stopVoiceTransport();}
-    private void stopVoiceTransport(){if(voiceInterrupt!=null)voiceInterrupt.setVisibility(View.GONE);voiceAudition=false;auditionId="";stopCloudPlayback();voiceRequest++;voicePreparing=false;if(voice!=null)voice.stop();if(voiceStop!=null)voiceStop.setVisibility(View.GONE);if(voiceStatus!=null){voiceStatus.setText("");voiceStatus.setTextColor(secondary());}}
-    private boolean neuralMode(){return getPreferences(MODE_PRIVATE).getBoolean("neural-voice-mode",true);}
+    private void stopVoiceTransport(){if(voiceInterrupt!=null)voiceInterrupt.setVisibility(View.GONE);voiceAudition=false;auditionId="";stopCloudPlayback();voiceRequest++;voicePreparing=false;if(voice!=null)voice.stop();if(voiceStop!=null)voiceStop.setVisibility(View.GONE);if(voiceStatus!=null){voiceStatus.setText("");voiceStatus.setTextColor(secondary());}voicesFound(null);if(languageAsked){languageAsked=false;languageNews="";}}
+    /** Whether she speaks with the reference voice. Nobody has one on a new phone, so the voice of the phone counts until one was accepted. */
+    private boolean neuralMode(){android.content.SharedPreferences p=getPreferences(MODE_PRIVATE);return p.getBoolean("neural-voice-mode",p.contains("neural-approved-en")||p.contains("neural-approved-de"));}
     private String neuralId(String lang){return getPreferences(MODE_PRIVATE).getString("neural-voice-"+lang,"");}
     private String neuralApproved(String lang){return getPreferences(MODE_PRIVATE).getString("neural-approved-"+lang,"");}
     private boolean referenceAuthorized(){return getPreferences(MODE_PRIVATE).getBoolean("neural-reference-authorized",false);}
@@ -296,32 +315,44 @@ public class MainActivity extends Activity {
         if(!voiceReady())return;if(conversation)stopVoiceTransport();else stopSpeech();
         if(!neuralMode()&&!preview){if(!voiceMemory())return;voice.speak(text,lang,"",getPreferences(MODE_PRIVATE).getString("voice-name-"+lang,""),voiceValue("voice-rate",100,60,150),voiceValue("voice-pitch",100,70,150),voiceValue("voice-volume",85,0,100),naturalSpeech(),pronunciations(),voiceValue("speech-pauses",100,50,150));if(voice.running())voiceStop.setVisibility(View.VISIBLE);return;}
         final String chosen=neuralId(lang);
-        if(!NeuralVoicePolicy.ready(true,true,referenceAuthorized(),chosen,neuralApproved(lang),preview)){voiceState("Reference voice for this language is not ready. Open Voice → Reference laboratory. No automatic fallback.",true);return;}
-        if(!VoiceController.trustedNeuralProvider(this)){voiceState("Signed Pocket TTS provider unavailable. Tap Voice → Set up / change voice. No fallback.",true);return;}
+        if(!NeuralVoicePolicy.ready(true,true,referenceAuthorized(),chosen,neuralApproved(lang),preview)){voiceState(Lang.t("Your reference voice is not ready for this language. The place for it: Settings → Advanced → Developer → Voice laboratory.","Deine Referenzstimme ist für diese Sprache nicht bereit. Der Ort dafür: Einstellungen → Erweitert → Entwickler → Stimmlabor."),true);return;}
+        if(!VoiceController.trustedNeuralProvider(this)){voiceState(Lang.t("Pocket TTS is missing on this phone, or its signature is not the official one.","Pocket TTS fehlt auf diesem Handy, oder die Signatur ist nicht die offizielle."),true);return;}
         if(preview){voiceAudition=true;auditionId=chosen;auditionLanguage=lang;}
-        final int request=voiceRequest;voicePreparing=true;voiceState("Releasing local chat model before neural synthesis…",false);voiceStop.setVisibility(View.VISIBLE);
+        final int request=voiceRequest;voicePreparing=true;voiceState(Lang.t("I make room for the voice…","Ich mache Platz für die Stimme…"),false);voiceStop.setVisibility(View.VISIBLE);
         releaseModel();WORK.execute(()->runOnUiThread(()->{
             if(request!=voiceRequest||!voiceReady())return;voicePreparing=false;
-            ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();if(am==null){voiceState("RAM check unavailable. Retry.",true);return;}am.getMemoryInfo(m);
+            ActivityManager am=(ActivityManager)getSystemService(ACTIVITY_SERVICE);ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();if(am==null){voiceState(Lang.t("I could not check the memory of your phone. Please try again.","Ich konnte den Arbeitsspeicher deines Handys nicht prüfen. Versuch es bitte noch einmal."),true);return;}am.getMemoryInfo(m);
             android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);
-            if(m.lowMemory||m.availMem<768L*1024*1024||(android.os.Build.VERSION.SDK_INT>=29&&pm!=null&&pm.getCurrentThermalStatus()>=android.os.PowerManager.THERMAL_STATUS_SEVERE)){voiceState("Not enough free RAM or phone too hot for neural voice. Close other apps or let the device cool. No fallback.",true);return;}
+            if(m.lowMemory||m.availMem<768L*1024*1024||(android.os.Build.VERSION.SDK_INT>=29&&pm!=null&&pm.getCurrentThermalStatus()>=android.os.PowerManager.THERMAL_STATUS_SEVERE)){voiceState(Lang.t("Your phone has too little free memory for this voice, or it is too warm. Please try again later.","Dein Handy hat zu wenig freien Arbeitsspeicher für diese Stimme oder ist zu warm. Versuch es bitte später noch einmal."),true);return;}
             voice.speak(text,lang,NeuralVoicePolicy.ENGINE,chosen,voiceValue("neural-rate",100,70,130),100,voiceValue("voice-volume",85,0,100),naturalSpeech(),pronunciations(),voiceValue("speech-pauses",100,50,150));if(voice.running())voiceStop.setVisibility(View.VISIBLE);
         }));
     }
-    private void openVoiceLink(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(RuntimeException e){voiceState("Browser unavailable. Open the official Pocket TTS repository manually.",true);}}
-    private void neuralConsent(){new PrivateDialogBuilder(this).setTitle("Authorized reference voice").setMessage("Only import a recording you own or have explicit permission to reproduce. Pocket TTS is an independent Android provider, not part of GENESIS; it stores its own reference files and receives text you choose to synthesize. Review its model terms. GENESIS does not upload the reference or any private audio to GitHub. Do not impersonate a person or misrepresent generated speech.").setNegativeButton("Cancel",null).setPositiveButton("I have reproduction rights",(d,w)->{if(voiceReady()){getPreferences(MODE_PRIVATE).edit().putBoolean("neural-reference-authorized",true).apply();voiceState("Reference rights confirmed locally. Import your authorized WAV in Pocket TTS.",false);}}).show();}
+    private void openVoiceLink(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(RuntimeException e){voiceState(Lang.t("I could not open the browser.","Ich konnte den Browser nicht öffnen."),true);}}
+    private void neuralConsent(){new PrivateDialogBuilder(this).step().setTitle(Lang.t("Whose voice is it?","Wessen Stimme ist es?")).setMessage(Lang.t("Import only a recording that you own, or that you clearly may copy. Never pretend to be another person with it.\n\nPocket TTS is an independent app. It keeps the recording and gets the text that I read aloud. I send the recording nowhere.",
+                "Importiere nur eine Aufnahme, die dir gehört oder die du ausdrücklich nachbilden darfst. Gib dich damit nie als eine andere Person aus.\n\nPocket TTS ist eine unabhängige App. Sie behält die Aufnahme und bekommt den Text, den ich vorlese. Ich sende die Aufnahme nirgendwohin.")).setNegativeButton(Windows.cancel(),null).setPositiveButton(Lang.t("I may use it","Ich darf sie nutzen"),(d,w)->{if(voiceReady()){getPreferences(MODE_PRIVATE).edit().putBoolean("neural-reference-authorized",true).apply();sayBriefly(Lang.t("Noted. Now import your recording in Pocket TTS.","Notiert. Importiere jetzt deine Aufnahme in Pocket TTS."));}}).show();}
     private void chooseNeuralVoice(String lang){if(!voiceReady())return;if(!referenceAuthorized()){neuralConsent();return;}stopSpeech();choosingNeural=true;voiceChoiceLanguage=lang;voice.listVoices(lang,NeuralVoicePolicy.ENGINE);if(voice.running())voiceStop.setVisibility(View.VISIBLE);}
-    private void neuralPreview(String lang){new PrivateDialogBuilder(this).setTitle("Neural voice audition · "+lang).setItems(new String[]{"Natural conversation","Expressive question","Quiet reflection","Numbers and pronunciation"},(d,i)->startSpeech(NeuralVoicePolicy.preview(lang,i),lang,true)).setNegativeButton("Cancel",null).show();}
-    private void neuralApprove(String lang){final String chosen=neuralId(lang);if(!referenceAuthorized()||!NeuralVoicePolicy.idValid(chosen)||!VoiceController.trustedNeuralProvider(this)){voiceState("Select the official provider and exact reference voice first.",true);return;}
-        new PrivateDialogBuilder(this).setTitle("Accept this vocal identity?").setMessage("Only accept after you have listened to NEW sentences in this language and compared them to your reference. This is your subjective approval, not automatic proof of identity. Selected voice: "+chosen).setNegativeButton("Cancel",null).setPositiveButton("I listened and approve",(d,w)->{if(voiceReady()&&chosen.equals(neuralId(lang))){getPreferences(MODE_PRIVATE).edit().putString("neural-approved-"+lang,chosen).apply();voiceState("Reference voice accepted by owner for "+lang+".",false);}}).show();}
-    private void neuralSpeed(){LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(18),0,dp(18),0);SeekBar rate=voiceSlider(box,"Neural speed",70,130,voiceValue("neural-rate",100,70,130));box.addView(label("Pitch remains at 100% to preserve identity. Temperature, generation steps, threads and model quality are controlled in Pocket TTS; audition changes there before accepting a voice.",13));new PrivateDialogBuilder(this).setTitle("Neural playback settings").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{if(voiceReady())getPreferences(MODE_PRIVATE).edit().putInt("neural-rate",70+rate.getProgress()).apply();}).show();}
-    private void voiceLab(){if(!voiceReady())return;boolean en=NeuralVoicePolicy.approved(neuralId("en"),neuralApproved("en")),de=NeuralVoicePolicy.approved(neuralId("de"),neuralApproved("de"));
-        String[] items={"Setup guide / official engine release","Language model packs (English / German)","Confirm permission to reproduce reference","Select exact English neural voice","Select exact German neural voice","Audition English · new sentences","Audition German · new sentences","Accept English reference voice after listening","Accept German reference voice after listening","Neural playback speed",neuralMode()?"Switch explicitly to device fallback voice":"Use neural reference voice (no automatic fallback)","Voice milestone status / revoke approval","Open Android preferred TTS settings"};
-        new PrivateDialogBuilder(this).setTitle("GENESIS Voice Laboratory").setItems(items,(d,i)->{switch(i){case 0:new PrivateDialogBuilder(this).setTitle("Neural setup").setMessage("Install the official signed ARM64 Pocket TTS Android engine 0.5.9, then import its English and German FP32 model packs. In Pocket TTS import an authorized clean 5–15 second mono WAV for each language and save it under a recognizable name. Set Pocket TTS as Android preferred TTS engine. Return here, confirm reference rights, select each exact registered voice and audition new sentences. No model or recording is embedded in GENESIS; external provider is not independently audited.").setNegativeButton("Close",null).setPositiveButton("Open official release",(a,b)->openVoiceLink(NeuralVoicePolicy.RELEASE)).show();break;case 1:openVoiceLink(NeuralVoicePolicy.PACKS);break;case 2:neuralConsent();break;case 3:chooseNeuralVoice("en");break;case 4:chooseNeuralVoice("de");break;case 5:neuralPreview("en");break;case 6:neuralPreview("de");break;case 7:neuralApprove("en");break;case 8:neuralApprove("de");break;case 9:neuralSpeed();break;case 10:stopSpeech();voiceAuto=false;getPreferences(MODE_PRIVATE).edit().putBoolean("neural-voice-mode",!neuralMode()).putBoolean("voice-auto-english",false).apply();voiceState(neuralMode()?"Neural mode enabled. No automatic fallback.":"Device fallback explicitly selected; not GENESIS reference identity.",false);break;case 11:new PrivateDialogBuilder(this).setTitle("Vocal identity milestone").setMessage("Provider signature: "+(VoiceController.trustedNeuralProvider(this)?"recognized":"not recognized / not installed")+"\nMode: "+(neuralMode()?"neural only":"explicit device fallback")+"\nEnglish: "+(en?"owner accepted":"not accepted")+"\nGerman: "+(de?"owner accepted":"not accepted")+"\nNo measured similarity score or independent device validation. Voice data belongs to Pocket TTS, not the GENESIS encrypted vault.").setNeutralButton("Revoke voice approvals",(a,b)->{stopSpeech();voiceAuto=false;getPreferences(MODE_PRIVATE).edit().remove("neural-approved-en").remove("neural-approved-de").remove("neural-reference-authorized").remove("neural-voice-en").remove("neural-voice-de").putBoolean("voice-auto-english",false).apply();voiceState("Voice approvals revoked locally. Delete imported voice samples separately in Pocket TTS if desired.",false);}).setPositiveButton("Close",null).show();break;case 12:try{startActivity(new Intent("com.android.settings.TTS_SETTINGS"));}catch(RuntimeException e){voiceState("Open Android Settings and search for text-to-speech output.",true);}break;} }).setNegativeButton("Close",null).show();
+    private void neuralPreview(String lang){new PrivateDialogBuilder(this).setTitle(Lang.t("Listen to the reference voice","Referenzstimme anhören")).setItems(new String[]{Lang.t("A conversation","Ein Gespräch"),Lang.t("A question","Eine Frage"),Lang.t("A quiet thought","Ein ruhiger Gedanke"),Lang.t("Numbers","Zahlen")},(d,i)->startSpeech(NeuralVoicePolicy.preview(lang,i),lang,true)).setNegativeButton(Windows.cancel(),null).show();}
+    private void neuralApprove(String lang){final String chosen=neuralId(lang);if(!referenceAuthorized()||!NeuralVoicePolicy.idValid(chosen)||!VoiceController.trustedNeuralProvider(this)){voiceState(Lang.t("First choose your reference voice, and Pocket TTS as the speech output of your phone.","Wähle zuerst deine Referenzstimme und Pocket TTS als Sprachausgabe deines Handys."),true);return;}
+        new PrivateDialogBuilder(this).step().setTitle(Lang.t("Accept this voice?","Diese Stimme annehmen?")).setMessage(Lang.t("Say yes only after you listened to new sentences in this language and compared them with your recording. The chosen voice: ","Sag nur ja, wenn du neue Sätze in dieser Sprache gehört und mit deiner Aufnahme verglichen hast. Die gewählte Stimme: ")+chosen).setNegativeButton(Windows.cancel(),null).setPositiveButton(Lang.t("Accept","Annehmen"),(d,w)->{if(voiceReady()&&chosen.equals(neuralId(lang))){getPreferences(MODE_PRIVATE).edit().putString("neural-approved-"+lang,chosen).apply();Rows.all();sayBriefly(Lang.t("The reference voice is accepted.","Die Referenzstimme ist angenommen."));}}).show();}
+    private void neuralSpeed(){LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(18),0,dp(18),0);SeekBar rate=voiceSlider(box,Lang.t("Speed","Tempo"),70,130,voiceValue("neural-rate",100,70,130));box.addView(label(Lang.t("The pitch stays as it is, so that the voice stays the same. Everything else is set in Pocket TTS.","Die Tonhöhe bleibt, damit die Stimme dieselbe bleibt. Alles andere stellst du in Pocket TTS ein."),13));new PrivateDialogBuilder(this).step().setTitle(Lang.t("Speed of the reference voice","Tempo der Referenzstimme")).setView(box).setNegativeButton(Windows.cancel(),null).setPositiveButton(Lang.t("Save","Speichern"),(d,w)->{getPreferences(MODE_PRIVATE).edit().putInt("neural-rate",70+rate.getProgress()).apply();Rows.all();}).show();}
+    /** Forgets both reference voices. She speaks with a voice of the phone again. */
+    private void forgetReference(){stopSpeech();voiceAuto=false;getPreferences(MODE_PRIVATE).edit().remove("neural-approved-en").remove("neural-approved-de").remove("neural-reference-authorized").remove("neural-voice-en").remove("neural-voice-de").putBoolean("voice-auto-english",false).putBoolean("neural-voice-mode",false).apply();Rows.all();sayBriefly(Lang.t("I speak with a voice of your phone again. Delete the recording in Pocket TTS yourself.","Ich spreche wieder mit einer Stimme deines Handys. Lösche die Aufnahme in Pocket TTS selbst."));}
+    private void voiceLab(){if(!voiceReady())return;final boolean en=NeuralVoicePolicy.approved(neuralId("en"),neuralApproved("en")),de=NeuralVoicePolicy.approved(neuralId("de"),neuralApproved("de"));
+        String[] items={Lang.t("How it works, and the official app","So geht es, und die offizielle App"),Lang.t("Language packs for Pocket TTS","Sprachpakete für Pocket TTS"),Lang.t("Whose voice it is","Wessen Stimme es ist"),Lang.t("Choose the English reference voice","Englische Referenzstimme wählen"),Lang.t("Choose the German reference voice","Deutsche Referenzstimme wählen"),Lang.t("Listen in English","Auf Englisch anhören"),Lang.t("Listen in German","Auf Deutsch anhören"),Lang.t("Accept the English voice","Englische Stimme annehmen"),Lang.t("Accept the German voice","Deutsche Stimme annehmen"),Lang.t("Speed","Tempo"),neuralMode()?Lang.t("Speak with a voice of the phone","Mit einer Stimme des Handys sprechen"):Lang.t("Speak with the reference voice","Mit der Referenzstimme sprechen"),Lang.t("State, and forget the reference voice","Stand, und Referenzstimme vergessen"),Lang.t("Android's settings for speech output","Androids Einstellungen für die Sprachausgabe"),Lang.t("Read with an online voice","Mit einer Online-Stimme vorlesen")};
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Voice laboratory","Stimmlabor")).setItems(items,(d,i)->{switch(i){
+            case 0:new PrivateDialogBuilder(this).setTitle(Lang.t("How it works","So geht es")).setMessage(Lang.t("1. Install the official Android app Pocket TTS 0.5.9 and load its packs for English and German.\n2. Import one clean recording of 5 to 15 seconds for each language there. It must be your own voice, or one that you clearly may copy.\n3. Choose Pocket TTS as the speech output of your phone.\n4. Come back here: choose the voice, listen to new sentences, accept it.\n\nGen contains neither the model nor a recording. Pocket TTS is a foreign app that I did not check.",
+                "1. Installiere die offizielle Android-App Pocket TTS 0.5.9 und lade dort die Pakete für Englisch und Deutsch.\n2. Importiere dort für jede Sprache eine saubere Aufnahme von 5 bis 15 Sekunden. Es muss deine eigene Stimme sein oder eine, die du ausdrücklich nachbilden darfst.\n3. Wähle Pocket TTS als Sprachausgabe deines Handys.\n4. Komm hierher zurück: Stimme wählen, neue Sätze anhören, annehmen.\n\nGen enthält weder das Modell noch eine Aufnahme. Pocket TTS ist eine fremde App, die ich nicht geprüft habe.")).setNegativeButton(Windows.close(),null).setPositiveButton(Lang.t("Open the official page","Offizielle Seite öffnen"),(a,b)->openVoiceLink(NeuralVoicePolicy.RELEASE)).show();break;
+            case 1:openVoiceLink(NeuralVoicePolicy.PACKS);break;case 2:neuralConsent();break;case 3:chooseNeuralVoice("en");break;case 4:chooseNeuralVoice("de");break;case 5:neuralPreview("en");break;case 6:neuralPreview("de");break;case 7:neuralApprove("en");break;case 8:neuralApprove("de");break;case 9:neuralSpeed();break;
+            case 10:stopSpeech();voiceAuto=false;getPreferences(MODE_PRIVATE).edit().putBoolean("neural-voice-mode",!neuralMode()).putBoolean("voice-auto-english",false).apply();Rows.all();sayBriefly(neuralMode()?Lang.t("I speak with the reference voice now.","Ich spreche jetzt mit der Referenzstimme."):Lang.t("I speak with a voice of your phone now.","Ich spreche jetzt mit einer Stimme deines Handys."));break;
+            case 11:{final AlertDialog[] w=new AlertDialog[1];LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),0,dp(22),0);
+                TextView state=label("Pocket TTS: "+(VoiceController.trustedNeuralProvider(this)?Lang.t("the official app is there","die offizielle App ist da"):Lang.t("not installed, or not the official app","nicht installiert oder nicht die offizielle App"))+"\n"+Lang.t("English voice: ","Englische Stimme: ")+(en?Lang.t("accepted","angenommen"):Lang.t("not accepted","nicht angenommen"))+"\n"+Lang.t("German voice: ","Deutsche Stimme: ")+(de?Lang.t("accepted","angenommen"):Lang.t("not accepted","nicht angenommen"))+"\n\n"+Lang.t("Whether it sounds alike is your judgment. I did not measure it.","Ob sie ähnlich klingt, beurteilst du. Ich habe es nicht gemessen."),16);state.setTextColor(Windows.LOOK.text);box.addView(state);
+                box.addView(setup.last(w,Lang.t("Hold to forget the reference voice","Halten: Referenzstimme vergessen"),()->{forgetReference();w[0].dismiss();}));
+                w[0]=new PrivateDialogBuilder(this).setTitle(Lang.t("State of the reference voice","Stand der Referenzstimme")).setView(box).setNegativeButton(Windows.close(),null).show();break;}
+            case 12:openSpeechSettings();break;default:onlineVoice(null);} }).setNegativeButton(Windows.close(),null).show();
     }
     private void readAnswer(String text){
-        if(!voiceReady())return;if(text==null||text.trim().isEmpty()){error("No answer to read.");return;}
-        String lang=outputLanguage(text);if(neuralMode()&&!referenceReady(lang)){voiceState("Set up and test the reference voice for "+lang+" first.",true);voiceMenu();return;}
+        if(!voiceReady())return;if(text==null||text.trim().isEmpty()){error(Lang.t("There is nothing to read aloud.","Es gibt nichts vorzulesen."));return;}
+        String lang=outputLanguage(text);if(neuralMode()&&!referenceReady(lang)){voiceState(Lang.t("Your reference voice is not ready for this language. The place for it: Settings → Advanced → Developer → Voice laboratory.","Deine Referenzstimme ist für diese Sprache nicht bereit. Der Ort dafür: Einstellungen → Erweitert → Entwickler → Stimmlabor."),true);return;}
         // Tapping Read aloud explicitly authorizes this answer for the chosen offline provider.
         startSpeech(text,lang);
     }
@@ -329,43 +360,16 @@ public class MainActivity extends Activity {
         if(!voiceReady()||voice.finishListening())return;stopSpeech();status.setText("");
         boolean whisperReady=online&&!"local".equals(cloudMode);
         switch(VoicePolicy.microphone(VoiceController.recognitionAvailable(this),VoiceController.systemRecognitionAvailable(this),systemMicAllowed(),whisperReady)){
-            case "ask-system":systemMicConsent(true);return;
+            case "ask-system":setup.phoneService(this::dictation);return;
             case "whisper":cloudDictation();return;
-            case "none":error(Lang.t("No speech recognition is available on this phone. Type your message, or turn on online mode to use Whisper.","Auf diesem Telefon ist keine Spracherkennung verfügbar. Tippe deine Nachricht oder schalte den Online-Modus ein, um Whisper zu nutzen."));return;
+            case "none":plug.ears(Lang.t("I cannot hear you yet. My own ears work without the internet.","Ich kann dich noch nicht hören. Meine eigenen Ohren gehen ohne Internet."));return;
             default:break;
         }
-        if(!VoiceController.ownEars(this)&&VoiceController.recognitionAvailable(this)&&!getPreferences(MODE_PRIVATE).getBoolean("microphone-offline-approved",false)){new PrivateDialogBuilder(this).setTitle("On-device microphone").setMessage("Your speech is sent to Android's on-device recognition service, a separate platform provider. GENESIS stores no audio recording. The recognized text is only added to your draft, never sent automatically. The provider is not independently audited.").setNegativeButton("Cancel",null).setPositiveButton("Allow offline dictation",(d,w)->{if(voiceReady()){getPreferences(MODE_PRIVATE).edit().putBoolean("microphone-offline-approved",true).apply();dictation();}}).show();return;}
+        if(!VoiceController.ownEars(this)&&VoiceController.recognitionAvailable(this)&&!getPreferences(MODE_PRIVATE).getBoolean("microphone-offline-approved",false)){new PrivateDialogBuilder(this).setTitle(Lang.t("Listen with your phone?","Mit deinem Handy zuhören?")).setMessage(Lang.t("The recognition of your phone turns your words into text, on the phone itself. I keep no recording. The text only comes into your message, and you send it yourself.",
+                "Die Erkennung deines Handys macht aus deinen Worten Text, auf dem Handy selbst. Ich behalte keine Aufnahme. Der Text kommt nur in deine Nachricht, und du sendest sie selbst.")).setNegativeButton(Windows.cancel(),null).setPositiveButton(Lang.t("Allow","Erlauben"),(d,w)->{if(voiceReady()){getPreferences(MODE_PRIVATE).edit().putBoolean("microphone-offline-approved",true).apply();dictation();}}).show();return;}
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},450);return;}
         if(!voiceMemory())return;
         String l=voiceLanguage();if("auto".equals(l))l=lastVoiceLanguage;voice.listen(l,systemMicAllowed());if(voice.running())voiceStop.setVisibility(View.VISIBLE);
-    }
-    /** Plain-language consent for the phone's regular speech service (Google or Samsung). */
-    private void systemMicConsent(boolean thenDictate){
-        boolean on=systemMicAllowed();
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Phone speech service","Sprachdienst des Telefons"))
-            .setMessage(on?Lang.t("GENESIS may use your phone's regular speech service when on-device recognition or its language is missing. Turn this off to use only on-device recognition.","GENESIS darf den normalen Sprachdienst deines Telefons nutzen, wenn die Erkennung auf dem Gerät oder ihre Sprache fehlt. Schalte das aus, um nur die Erkennung auf dem Gerät zu nutzen.")
-                :Lang.t("On-device recognition is missing or lacks this language. Your phone's regular speech service (usually Google or Samsung) can turn speech into text instead. It may send the audio to that company's servers under its own privacy terms. GENESIS keeps no recording, and the text only goes into your draft; nothing is sent automatically. You can turn this off again in Voice settings.",
-                    "Die Spracherkennung auf dem Gerät fehlt oder kennt diese Sprache nicht. Der normale Sprachdienst deines Telefons (meist Google oder Samsung) kann stattdessen Sprache in Text umwandeln. Er kann den Ton dabei an die Server dieser Firma senden, nach deren Datenschutzregeln. GENESIS speichert keine Aufnahme, und der Text kommt nur in deinen Entwurf; nichts wird automatisch gesendet. Du kannst das in den Spracheinstellungen wieder ausschalten."))
-            .setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
-            .setPositiveButton(on?Lang.t("Turn off","Ausschalten"):Lang.t("Allow","Erlauben"),(d,w)->{getPreferences(MODE_PRIVATE).edit().putBoolean("microphone-system-approved",!on).apply();if(!on&&thenDictate&&voiceReady())dictation();else voiceState(on?Lang.t("Only on-device recognition will be used.","Nur die Erkennung auf dem Gerät wird genutzt."):Lang.t("Phone speech service allowed as fallback.","Sprachdienst des Telefons als Ersatz erlaubt."),false);}).show();
-    }
-    private void networkVoiceConsent(){
-        boolean on=getPreferences(MODE_PRIVATE).getBoolean("voice-network-approved",false);
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Online voices","Online-Stimmen"))
-            .setMessage(on?Lang.t("Online voices are allowed. Turn this off to use only voices installed on the phone.","Online-Stimmen sind erlaubt. Schalte das aus, um nur auf dem Telefon installierte Stimmen zu nutzen.")
-                :Lang.t("Some of the best Google and Samsung voices need the internet: the text being read aloud is then sent to that company to create the audio. Only answers you have read aloud are sent; GENESIS adds nothing else. Voices installed on the phone keep working offline.",
-                    "Einige der besten Google- und Samsung-Stimmen brauchen das Internet: Der vorgelesene Text wird dann an diese Firma geschickt, die daraus den Ton erzeugt. Gesendet wird nur, was du vorlesen lässt; GENESIS fügt nichts hinzu. Auf dem Telefon installierte Stimmen funktionieren weiter offline."))
-            .setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
-            .setPositiveButton(on?Lang.t("Turn off","Ausschalten"):Lang.t("Allow online voices","Online-Stimmen erlauben"),(d,w)->{getPreferences(MODE_PRIVATE).edit().putBoolean("voice-network-approved",!on).apply();voice.allowNetworkVoices(!on);voiceState(!on?Lang.t("Online voices allowed. Choose a voice in Voice settings.","Online-Stimmen erlaubt. Wähle eine Stimme in den Spracheinstellungen."):Lang.t("Only installed voices will be used.","Nur installierte Stimmen werden genutzt."),false);}).show();
-    }
-    private void whisperStandingConsent(){
-        boolean on=whisperStanding();
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Whisper without asking","Whisper ohne Nachfrage"))
-            .setMessage(on?Lang.t("Recordings are sent to Groq Whisper as soon as you finish them. Turn this off to confirm each recording again.","Aufnahmen gehen an Groq Whisper, sobald du sie beendest. Schalte das aus, um jede Aufnahme wieder einzeln zu bestätigen.")
-                :Lang.t("When online mode is on, finished Whisper recordings are sent to Groq for transcription without a second confirmation. Each recording is at most 15 seconds and deleted afterwards. The text still only goes into your draft. Online mode itself still needs your approval each session.",
-                    "Wenn der Online-Modus an ist, werden fertige Whisper-Aufnahmen ohne zweite Bestätigung zur Umwandlung an Groq gesendet. Jede Aufnahme dauert höchstens 15 Sekunden und wird danach gelöscht. Der Text kommt weiterhin nur in deinen Entwurf. Der Online-Modus selbst braucht weiter in jeder Sitzung deine Zustimmung."))
-            .setNegativeButton(Lang.t("Cancel","Abbrechen"),null)
-            .setPositiveButton(on?Lang.t("Turn off","Ausschalten"):Lang.t("Allow","Erlauben"),(d,w)->getPreferences(MODE_PRIVATE).edit().putBoolean("whisper-standing",!on).apply()).show();
     }
     /** Tap to interrupt (Update 30): touching the conversation while GENESIS reads aloud stops the reading. */
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
@@ -379,22 +383,17 @@ public class MainActivity extends Activity {
         }
         return super.dispatchTouchEvent(e);
     }
-    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==GalleryScreen.PERMISSION){GalleryScreen.answered();return;}if(code==MusicScreen.PERMISSION){MusicScreen.answered();return;}if(code==96&&unlocked){if(AutomaticUpdateJob.notificationsAllowed(this)){status.setTextColor(secondary());status.setText("Phone notifications enabled.");}else error("Phone notifications not allowed. Enable them in Android settings; in-app notices still work.");}if(code==450||code==451||code==600)root.post(()->microphoneAnswered(code));if(code==7601)root.post(()->{Rows.all();askUnrestricted();});}
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==GalleryScreen.PERMISSION){GalleryScreen.answered();return;}if(code==MusicScreen.PERMISSION){MusicScreen.answered();return;}if(code==96&&unlocked){if(AutomaticUpdateJob.notificationsAllowed(this)){status.setTextColor(secondary());status.setText(Lang.t("I may send you notices now.","Ich darf dir jetzt Mitteilungen senden."));}else sayBriefly(Lang.t("I may not send you notices. You can allow it in Android's settings for Gen.","Ich darf dir keine Mitteilungen senden. Erlauben kannst du es in Androids Einstellungen für Gen."));Rows.all();}if(code==450||code==451||code==600)root.post(()->microphoneAnswered(code));if(code==7601)root.post(()->{Rows.all();askUnrestricted();});}
     /** Update 78: runs one step after Android's answer, when the screen is active again. */
     private void microphoneAnswered(int code){
-        if(!voiceReady())return;final boolean allowed=microphoneGranted();
-        if(code==600){if(!allowed)error("Microphone permission denied.");else voiceState("Microphone permission granted. Authorize advanced AI again if needed, then select online Whisper.",false);}
-        if(code==451)voiceState(allowed?"Microphone allowed. Open Voice → Start voice conversation again.":"Microphone permission denied.",!allowed);
-        if(code==450){if(!allowed)error("Microphone permission denied. Enable it in Android app permissions to use dictation.");else dictation();}
+        if(!voiceReady())return;
+        if(!microphoneGranted()){voiceState(Lang.t("I may not use the microphone. You can allow it here: Android's settings → Apps → Gen → Permissions.","Ich darf das Mikrofon nicht benutzen. Erlauben kannst du es hier: Androids Einstellungen → Apps → Gen → Berechtigungen."),true);return;}
+        if(code==600)cloudDictation();else if(code==451)beginTalk(talkHandsFree);else if(code==450)dictation();
     }
-    private void chooseVoice(String lang){if(!voiceReady()||!voiceMemory())return;stopSpeech();choosingNeural=false;voiceChoiceLanguage=lang;voice.listVoices(lang,"");if(voice.running())voiceStop.setVisibility(View.VISIBLE);}
     private void voiceChoices(java.util.List<android.speech.tts.Voice> voices){
-        if(!voiceReady())return;final String lang=voiceChoiceLanguage;
-        if(choosingNeural){choosingNeural=false;String[] ids=new String[voices.size()];for(int i=0;i<ids.length;i++)ids[i]=voices.get(i).getName()+" · "+voices.get(i).getLocale().toLanguageTag();new PrivateDialogBuilder(this).setTitle("Select your imported reference voice").setItems(ids,(d,i)->{if(voiceReady()&&NeuralVoicePolicy.idValid(voices.get(i).getName())){getPreferences(MODE_PRIVATE).edit().putString("neural-voice-"+lang,voices.get(i).getName()).remove("neural-approved-"+lang).apply();voiceState("Selected "+lang+" profile. Testing new sentences before acceptance.",false);startSpeech(NeuralVoicePolicy.preview(lang,0)+" "+NeuralVoicePolicy.preview(lang,1),lang,true);}}).setNegativeButton("Cancel",null).show();return;}
-        String[] names=new String[voices.size()+1];names[0]="Automatic · highest advertised offline quality";
-        for(int i=0;i<voices.size();i++){android.speech.tts.Voice v=voices.get(i);names[i+1]=v.getName()+" · "+v.getLocale().toLanguageTag()+" · quality "+v.getQuality();}
-        String saved=getPreferences(MODE_PRIVATE).getString("voice-name-"+lang,"");int checked=0;for(int i=0;i<voices.size();i++)if(voices.get(i).getName().equals(saved))checked=i+1;
-        new PrivateDialogBuilder(this).setTitle("Offline "+lang.toUpperCase(java.util.Locale.ROOT)+" voices").setSingleChoiceItems(names,checked,(d,i)->{if(voiceReady()){getPreferences(MODE_PRIVATE).edit().putString("voice-name-"+lang,i==0?"":voices.get(i-1).getName()).apply();voiceState("Offline voice preference saved. Preview it in Voice & communication.",false);}d.dismiss();}).setNegativeButton("Cancel",null).show();
+        if(!voiceReady())return;final String lang=voiceChoiceLanguage;if(!choosingNeural){voicesFound(voices);return;}
+        choosingNeural=false;String[] ids=new String[voices.size()];for(int i=0;i<ids.length;i++)ids[i]=voices.get(i).getName()+" · "+voices.get(i).getLocale().toLanguageTag();
+        new PrivateDialogBuilder(this).setTitle(Lang.t("Choose your reference voice","Wähle deine Referenzstimme")).setItems(ids,(d,i)->{if(voiceReady()&&NeuralVoicePolicy.idValid(voices.get(i).getName())){getPreferences(MODE_PRIVATE).edit().putString("neural-voice-"+lang,voices.get(i).getName()).remove("neural-approved-"+lang).apply();startSpeech(NeuralVoicePolicy.preview(lang,0)+" "+NeuralVoicePolicy.preview(lang,1),lang,true);}}).setNegativeButton(Windows.cancel(),null).show();
     }
     private SeekBar voiceSlider(LinearLayout box,String title,int min,int max,int value){
         TextView caption=label(title+": "+value+"%",14);box.addView(caption);SeekBar slider=new SeekBar(this);slider.setMax(max-min);slider.setProgress(value-min);slider.setContentDescription(title);box.addView(slider);
@@ -402,124 +401,34 @@ public class MainActivity extends Activity {
     }
     private boolean naturalSpeech(){return getPreferences(MODE_PRIVATE).getBoolean("speech-natural",true);}
     private String pronunciations(){return getPreferences(MODE_PRIVATE).getString("speech-pronunciations","");}
-    /** Update 32: how answers are spoken with any selected voice. Copies no one's voice. */
-    private void naturalSpeechSettings(){
-        if(!voiceReady())return;stopSpeech();LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(18),0,dp(18),0);
-        box.addView(label(Lang.t("GENESIS prepares answers for speaking: no markdown, links or emojis read aloud; English numbers, money, times and units spoken as words; pauses after sentences, lines and paragraphs, and a short breath before long sentences.","GENESIS bereitet Antworten zum Sprechen vor: kein Markdown, keine Links oder Emojis vorgelesen; englische Zahlen, Beträge, Uhrzeiten und Einheiten als Wörter; Pausen nach Sätzen, Zeilen und Absätzen und ein kurzes Atmen vor langen Sätzen."),14));
-        android.widget.Switch on=new android.widget.Switch(this);on.setText(Lang.t("Natural speech","Natürliches Sprechen"));on.setChecked(naturalSpeech());on.setTextColor(textColor());box.addView(on);
-        SeekBar pauses=voiceSlider(box,Lang.t("Pause length","Pausenlänge"),50,150,voiceValue("speech-pauses",100,50,150));
-        box.addView(label(Lang.t("Own pronunciations · one per line, e.g. GENESIS = Jeh-neh-sis (up to 100)","Eigene Aussprache · eine pro Zeile, z. B. GENESIS = Jeh-neh-sis (bis 100)"),14));
-        EditText words=new EditText(this);words.setText(pronunciations());words.setMinLines(4);words.setTextColor(textColor());words.setHint("word = say it like this");words.setContentDescription(Lang.t("Own pronunciations","Eigene Aussprache"));box.addView(words);
-        ScrollView sc=new ScrollView(this);sc.addView(box);
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Natural speech","Natürliches Sprechen")).setView(sc).setNegativeButton("Cancel",null)
-            .setNeutralButton(Lang.t("Save & test","Speichern & testen"),(d,w)->{if(saveNaturalSpeech(on,pauses,words))startSpeech(Lang.t("Hi, I'm GENESIS. It's 9:30 pm and the battery is at 80%. Shall I continue? Here's a longer sentence, so you can hear how I take a short breath before I say all of it.","Hallo, ich bin GENESIS. Soll ich weitermachen? Hier ist ein längerer Satz, damit du hörst, wie ich vor einem langen Satz kurz Luft hole."),inputLanguage());})
-            .setPositiveButton("Save",(d,w)->saveNaturalSpeech(on,pauses,words)).show();
-    }
-    private boolean saveNaturalSpeech(android.widget.Switch on,SeekBar pauses,EditText words){
-        if(!voiceReady())return false;String raw=words.getText().toString();
-        if(raw.length()>8000){voiceState(Lang.t("Pronunciation list is too long.","Die Aussprache-Liste ist zu lang."),true);return false;}
-        int kept=SpeechText.dictionary(raw).size(),lines=0;for(String l:raw.split("\n"))if(!l.trim().isEmpty())lines++;
-        getPreferences(MODE_PRIVATE).edit().putBoolean("speech-natural",on.isChecked()).putInt("speech-pauses",50+pauses.getProgress()).putString("speech-pronunciations",raw).apply();
-        voiceState(kept<lines?Lang.t("Saved. "+(lines-kept)+" line(s) were not understood and are ignored (use: word = spoken form).","Gespeichert. "+(lines-kept)+" Zeile(n) nicht verstanden und ignoriert (Form: Wort = Aussprache)."):Lang.t("Natural speech saved.","Natürliches Sprechen gespeichert."),kept<lines);
-        return true;
-    }
-    private boolean englishReferenceReady(){return referenceReady("en");}
     private boolean automaticVoice(){return getPreferences(MODE_PRIVATE).getBoolean("voice-auto-english",false);}
-    private void voiceMenu(){
-        if(!voiceReady())return;
-        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(8),dp(20),dp(12));
-        boolean ready=!neuralMode()||referenceReady(inputLanguage());
-        TextView state=label((neuralMode()?(ready?"Reference · owner accepted":"Reference · setup required"):"Ordinary offline device voice (not reference)")+"\nAutomatic answers: "+(automaticVoice()?"ON":"OFF")+" · Language: "+voiceLanguage(),14);
-        if(!ready)state.setTextColor(problemColor());panel.addView(state);
-        ScrollView voiceOptions=new ScrollView(this);voiceOptions.addView(panel);
-        AlertDialog dialog=new PrivateDialogBuilder(this).setTitle("GENESIS Voice").setView(voiceOptions).create();
-        panel.addView(button(automaticVoice()?Lang.t("Automatic voice · on (tap to turn off)","Automatisch vorlesen · an (tippen zum Ausschalten)"):Lang.t("Automatic voice · off (tap to turn on)","Automatisch vorlesen · aus (tippen zum Einschalten)"),v->{dialog.dismiss();toggleSimpleVoice();}));
-        panel.addView(button(Lang.t("Choose voice","Stimme wählen"),v->{dialog.dismiss();simpleVoiceSetup();}));
-        panel.addView(button(Lang.t("Test voice","Stimme testen"),v->{dialog.dismiss();testEnglishVoice();}));
-        panel.addView(button(Lang.t("Voice settings","Stimm-Einstellungen"),v->{dialog.dismiss();simpleVoiceSettings();}));
-        panel.addView(button(Lang.t("Natural speech · pauses & pronunciation","Natürliches Sprechen · Pausen & Aussprache"),v->{dialog.dismiss();naturalSpeechSettings();}));
-        panel.addView(button(Lang.t("Start voice conversation","Sprachgespräch starten"),v->{dialog.dismiss();startVoiceConversation(false);}));
-        panel.addView(button(Lang.t("Start hands-free conversation","Freihändiges Gespräch starten"),v->{dialog.dismiss();startVoiceConversation(true);}));
-        panel.addView(button(Lang.t("Speech language","Sprache beim Sprechen"),v->{dialog.dismiss();chooseSpeechLanguage();}));
-        dialog.show();
-    }
-    private void chooseSpeechLanguage(){
-        new PrivateDialogBuilder(this).setTitle("Speech language").setItems(new String[]{"English","Deutsch","Automatic (text and last language)"},(d,i)->{if(voiceReady()){getPreferences(MODE_PRIVATE).edit().putString("voice-language-16",new String[]{"en","de","auto"}[i]).apply();voiceState("Speech language saved. Install matching offline voice and recognition packs if required.",false);}}).setNegativeButton("Cancel",null).show();
-    }
-    private void toggleSimpleVoice(){
-        if(!voiceReady())return;
-        if(automaticVoice()){getPreferences(MODE_PRIVATE).edit().putBoolean("voice-auto-english",false).apply();stopSpeech();voiceState("Automatic voice off. Read aloud still works manually.",false);return;}
-        if(neuralMode()&&!referenceReady(inputLanguage())){voiceState("Complete reference setup for the selected language before enabling automatic speech.",true);voiceLab();return;}
-        new PrivateDialogBuilder(this).setTitle("Enable automatic speech?").setMessage("New complete, unflagged answers will be spoken by your selected offline provider while GENESIS is foreground and unlocked. Nearby people may hear them. No background speech or recording. You can turn this off at any time. This preference persists.").setNegativeButton("Cancel",null).setPositiveButton("Enable",(d,w)->{if(voiceReady()){getPreferences(MODE_PRIVATE).edit().putBoolean("voice-auto-english",true).apply();voiceState("Automatic speech on.",false);}}).show();
-    }
-    private void simpleVoiceSetup(){
-        if(!voiceReady())return;stopSpeech();
-        new PrivateDialogBuilder(this).setTitle("Choose English voice").setItems(new String[]{"Personal reference voice (Pocket TTS)","Ordinary offline device voice (not reference)"},(d,i)->{
-            if(!voiceReady())return;
-            if(i==0){getPreferences(MODE_PRIVATE).edit().putBoolean("neural-voice-mode",true).putBoolean("voice-auto-english",false).apply();referenceSetup();}
-            else {getPreferences(MODE_PRIVATE).edit().putBoolean("neural-voice-mode",false).putBoolean("voice-auto-english",false).remove("voice-name-en").apply();startSpeech("Hello. I am Genesis. This is my ordinary offline English voice, not my reference voice.","en");}
-        }).setNegativeButton("Cancel",null).show();
-    }
-    private void referenceSetup(){
-        if(!voiceReady())return;
-        if(!referenceAuthorized()){
-            new PrivateDialogBuilder(this).setTitle("Reference permission").setMessage("Use only recordings you own or have explicit permission to reproduce. The independent Pocket TTS provider stores the imported reference locally and receives text for synthesis. Do not impersonate a person. GENESIS does not upload the reference to GitHub or Groq.").setNegativeButton("Cancel",null).setPositiveButton("I have permission",(d,w)->{if(voiceReady()){getPreferences(MODE_PRIVATE).edit().putBoolean("neural-reference-authorized",true).apply();referenceSetup();}}).show();return;
-        }
-        if(!VoiceController.trustedNeuralProvider(this)){
-            new PrivateDialogBuilder(this).setTitle("Install English voice engine").setMessage("Install the signed ARM64 Pocket TTS Android engine from its publisher. Then reopen GENESIS → Voice → Set up / change voice. Android requires your approval for external app installation. German model packs are not needed.").setNegativeButton("Cancel",null).setPositiveButton("Open engine release",(d,w)->openVoiceLink(NeuralVoicePolicy.RELEASE)).show();return;
-        }
-        new PrivateDialogBuilder(this).setTitle("Connect English reference").setItems(new String[]{"Select already imported GENESIS voice","Open Pocket TTS · import English pack + WAV","Set Pocket TTS as preferred Android engine","English model pack information"},(d,i)->{if(!voiceReady())return;if(i==0)chooseNeuralVoice("en");else if(i==1){try{Intent launch=getPackageManager().getLaunchIntentForPackage(NeuralVoicePolicy.ENGINE);if(launch==null){voiceState("Open Pocket TTS from your Android app list.",true);return;}startActivity(launch);}catch(RuntimeException e){voiceState("Open Pocket TTS from your Android app list.",true);}}else if(i==2)openSpeechSettings();else openVoiceLink(NeuralVoicePolicy.PACKS);}).setNegativeButton("Cancel",null).show();
-    }
-    private void openSpeechSettings(){try{startActivity(new Intent("com.android.settings.TTS_SETTINGS"));}catch(RuntimeException e){voiceState("Open Android Settings and search for text-to-speech output.",true);}}
-    private void testEnglishVoice(){
-        if(!voiceReady())return;
-        if("de".equals(inputLanguage())){if(neuralMode()&&!referenceReady("de")){voiceLab();return;}startSpeech(NeuralVoicePolicy.preview("de",0),"de");return;}
-        if(neuralMode()&&(!VoiceController.trustedNeuralProvider(this)||!referenceAuthorized()||!NeuralVoicePolicy.idValid(neuralId("en")))){referenceSetup();return;}
-        startSpeech(NeuralVoicePolicy.preview("en",0)+" "+NeuralVoicePolicy.preview("en",1),"en",neuralMode()&&!englishReferenceReady());
-    }
-    private void simpleVoiceSettings(){
-        if(!voiceReady())return;stopSpeech();LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(18),0,dp(18),0);
-        boolean neural=neuralMode();String key=neural?"neural-rate":"voice-rate";int min=neural?70:60,max=neural?130:150;
-        SeekBar rate=voiceSlider(box,"Speed",min,max,voiceValue(key,100,min,max));SeekBar volume=voiceSlider(box,"Volume",0,100,voiceValue("voice-volume",85,0,100));
-        final SeekBar pitch=neural?null:voiceSlider(box,"Pitch",70,150,voiceValue("voice-pitch",100,70,150));
-        box.addView(label(Lang.t("Speech and microphone. Online voices and the phone's speech service are used only if you allow them below.","Sprache und Mikrofon. Online-Stimmen und der Sprachdienst des Telefons werden nur genutzt, wenn du sie unten erlaubst."),13));
-        ScrollView sc=new ScrollView(this);sc.addView(box);AlertDialog d=new PrivateDialogBuilder(this).setTitle("Voice settings").setView(sc).setNegativeButton("Cancel",null).setPositiveButton("Save",(a,b)->{if(voiceReady()){android.content.SharedPreferences.Editor edit=getPreferences(MODE_PRIVATE).edit().putInt(key,min+rate.getProgress()).putInt("voice-volume",volume.getProgress());if(pitch!=null)edit.putInt("voice-pitch",70+pitch.getProgress());edit.apply();}}).create();
-        if(!neural)box.addView(button("Choose ordinary offline voice",v->{d.dismiss();chooseVoice(inputLanguage());}));
-        box.addView(button("Install / check microphone language",v->{d.dismiss();voice.requestLanguage(inputLanguage());}));
-        box.addView(button("Android speech settings",v->{d.dismiss();openSpeechSettings();}));
-        box.addView(button(Lang.t("Phone speech service (microphone fallback) · ","Sprachdienst des Telefons (Mikrofon-Ersatz) · ")+(systemMicAllowed()?Lang.t("on","an"):Lang.t("off","aus")),v->{d.dismiss();systemMicConsent(false);}));
-        box.addView(button(Lang.t("Online voices (higher quality) · ","Online-Stimmen (bessere Qualität) · ")+(getPreferences(MODE_PRIVATE).getBoolean("voice-network-approved",false)?Lang.t("on","an"):Lang.t("off","aus")),v->{d.dismiss();networkVoiceConsent();}));
-        box.addView(button(Lang.t("Whisper without asking · ","Whisper ohne Nachfrage · ")+(whisperStanding()?Lang.t("on","an"):Lang.t("off","aus")),v->{d.dismiss();whisperStandingConsent();}));
-        box.addView(button("Optional online Whisper (explicit recording)",v->{d.dismiss();cloudDictation();}));
-        box.addView(button("Optional online English preview (not reference)",v->{d.dismiss();onlineVoice(null);}));
-        box.addView(button("Revoke local reference approval",v->{d.dismiss();new PrivateDialogBuilder(this).setTitle("Revoke voice approval?").setMessage("Clears both reference selections and automatic voice permission in GENESIS. Delete the reference separately in Pocket TTS if desired.").setNegativeButton("Cancel",null).setPositiveButton("Revoke",(a,b)->{stopSpeech();getPreferences(MODE_PRIVATE).edit().remove("neural-approved-en").remove("neural-voice-en").remove("neural-approved-de").remove("neural-voice-de").remove("neural-reference-authorized").putBoolean("voice-auto-english",false).putBoolean("neural-voice-mode",true).apply();voiceState("Reference approval revoked.",false);}).show();}));
-        d.show();
-    }
+    private void voiceMenu(){if(unlocked&&!closed&&hostReady)setup.voice();}
+    private void openSpeechSettings(){try{startActivity(new Intent("com.android.settings.TTS_SETTINGS"));}catch(RuntimeException e){sayBriefly(Lang.t("I could not open the page. Look for \"text-to-speech\" in Android's settings.","Ich konnte die Seite nicht öffnen. Suche in Androids Einstellungen nach „Sprachausgabe“."));}}
     private void appendTranscript(String transcript){
         if(!voiceReady())return;
-        if(voiceTurns.listening()&&VoiceTurnSession.stopPhrase(transcript)){stopSpeech();voiceState("Voice conversation ended.",false);return;}
+        if(voiceTurns.listening()&&VoiceTurnSession.stopPhrase(transcript)){stopSpeech();voiceState(Lang.t("Our conversation is over.","Unser Gespräch ist zu Ende."),false);return;}
         String requestedLanguage=VoiceTurnSession.languageCommand(transcript);
         if(voiceTurns.listening()&&!requestedLanguage.isEmpty()&&question.getText().length()==0){
-            if(neuralMode()&&!referenceReady(requestedLanguage)){stopSpeech();voiceState("Requested language reference voice is not approved. Set it up in Voice first.",true);return;}
+            if(neuralMode()&&!referenceReady(requestedLanguage)){stopSpeech();voiceState(Lang.t("Your reference voice is not ready for this language. The place for it: Settings → Advanced → Developer → Voice laboratory.","Deine Referenzstimme ist für diese Sprache nicht bereit. Der Ort dafür: Einstellungen → Erweitert → Entwickler → Stimmlabor."),true);return;}
             if(voiceTurns.switchLanguage(requestedLanguage)){
-                voiceState("Conversation language: "+("de".equals(requestedLanguage)?"Deutsch":"English"),false);
+                voiceState("de".equals(requestedLanguage)?"Wir reden jetzt Deutsch.":"We speak English now.",false);
                 final int turn=voiceTurns.epoch();sessionHandler.postDelayed(()->{if(voiceTurns.epoch()==turn&&voiceTurns.listening())listenConversation();},300);return;
             }
         }
         String old=question.getText().toString();String result=old.isEmpty()?transcript:old+" "+transcript;
-        if(result.length()>VoicePolicy.MAX_DICTATION){voiceState("Dictation plus draft exceeds 2,000 characters. Shorten the existing draft and retry.",true);return;}
+        if(result.length()>VoicePolicy.MAX_DICTATION){voiceState(Lang.t("The message gets too long. Send or shorten what is in the message bar first.","Die Nachricht wird zu lang. Sende oder kürze zuerst, was im Textfeld steht."),true);return;}
         question.setText(result);question.setSelection(result.length());lastVoiceLanguage=VoicePolicy.language(transcript,lastVoiceLanguage);boolean turn=voiceTurns.receivedTranscript();
         if(turn&&old.isEmpty()&&voicePanel.getVisibility()==View.VISIBLE&&voiceTurns.armAutomatic(result)){
-            final int token=voiceTurns.epoch();voiceState("Sending in 3 seconds · edit draft or Stop voice to cancel.",false);
+            final int token=voiceTurns.epoch();voiceState(Lang.t("I send this in 3 seconds. To stop me, change the text or tap \"Stop voice\".","Ich sende das in 3 Sekunden. Um mich anzuhalten, ändere den Text oder tippe auf „Stimme stoppen“."),false);
             sessionHandler.postDelayed(()->{
                 if(!voiceTurns.pending(token))return;
                 if(!voiceReady()||!localVoiceChat()||!microphoneGranted()||voicePanel.getVisibility()!=View.VISIBLE||!question.getText().toString().equals(result)){
-                    voiceTurns.cancelAutomatic();if(voiceReady())voiceState("Automatic send cancelled · review and tap Send.",false);return;
+                    voiceTurns.cancelAutomatic();if(voiceReady())voiceState(Lang.t("I did not send it. Read it and tap Send.","Ich habe es nicht gesendet. Lies es und tippe auf Senden."),false);return;
                 }
                 sendChat(true);
             },VoiceTurnSession.REVIEW_MS);return;
         }
-        voiceState(turn?"Conversation · review transcript and tap Send.":"Dictation ready · Review and send when ready.",false);
+        voiceState(Lang.t("Read your words and tap Send.","Lies deine Worte und tippe auf Senden."),false);
     }
     private void documentMenu(){
         String[] modes={"document summary","text statistics","keyword analysis","csv analysis","json analysis"};
@@ -544,10 +453,7 @@ public class MainActivity extends Activity {
         }).show();
     }
     private String generationMode(){String mode=getPreferences(MODE_PRIVATE).getString("generation-profile","adaptive");return GenerationPolicy.validProfile(mode)?mode:"adaptive";}
-    private void performanceMenu(){
-        String[] modes={"adaptive","balanced","compact","detailed","battery"};
-        new PrivateDialogBuilder(this).setTitle("Generation preference · "+generationMode()).setItems(new String[]{"Adaptive (faster everyday replies)","Balanced (original)","Compact (less context and output)","Detailed (more output when requested)","Battery (less CPU and context)"},(d,i)->{getPreferences(MODE_PRIVATE).edit().putString("generation-profile",modes[i]).apply();status.setTextColor(secondary());status.setText("Generation preference: "+modes[i]);}).setNegativeButton("Close",null).show();
-    }
+    private void performanceMenu(){if(unlocked&&!closed&&hostReady)setup.lengths();}
     private File pendingMedia;
     private boolean exportPicker;
     private void clearMedia(){if(pendingMedia!=null){pendingMedia.delete();pendingMedia=null;}}
@@ -665,19 +571,19 @@ public class MainActivity extends Activity {
         bell.setText(Icons.sign(this,R.drawable.ic_bell,Icons.BIG));chats.setText(Icons.sign(this,R.drawable.ic_list,Icons.BIG));fresh.setTextSize(20);// the pen is the owner's choice and stays, as large as the signs beside it
         pages=new android.widget.FrameLayout(this);root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
         chatPage=new LinearLayout(this);chatPage.setOrientation(LinearLayout.VERTICAL);pages.addView(chatPage,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        status = label("Starting…", 13); status.setTextIsSelectable(true); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status = label(Lang.t("I start…","Ich starte…"), 13); status.setTextIsSelectable(true); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         statusCard=new StatusCard(this,look(),status);statusCard.setVisibility(View.GONE);gen=statusCard.face;statusTitle=statusCard.title;statusSummary=statusCard.summary;
         statusCard.setOnClickListener(v->statusDetails());
         LinearLayout.LayoutParams scp=new LinearLayout.LayoutParams(-1,-2);scp.setMargins(0,dp(2),0,dp(6));root.addView(statusCard,root.indexOfChild(pages),scp);
         status.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int b,int c){}public void onTextChanged(CharSequence s,int a,int b,int c){}public void afterTextChanged(android.text.Editable s){status.post(MainActivity.this::refreshStatusCard);}});
         StudioService.JOBS.listen(statusJobs);
         retryStartup=button("Retry startup",v->initialize());retryStartup.setVisibility(View.GONE);root.addView(retryStartup,root.indexOfChild(pages));
-        stop=new Button(this);stop.setText("Stop");styleButton(stop,false);stop.setVisibility(View.GONE);stop.setOnClickListener(v->{stopSpeech();cancelWork();CreatorService.cancelJob();status.setText("Stopping…");});root.addView(stop,root.indexOfChild(pages));
+        stop=new Button(this);stop.setText(Lang.t("Stop","Stopp"));styleButton(stop,false);stop.setVisibility(View.GONE);stop.setOnClickListener(v->{stopSpeech();cancelWork();CreatorService.cancelJob();status.setText(Lang.t("I stop…","Ich höre auf…"));});root.addView(stop,root.indexOfChild(pages));
         scroll = new ScrollView(this);scroll.setFillViewport(true);body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); scroll.addView(body); chatPage.addView(scroll, new LinearLayout.LayoutParams(-1,0,1));
         // Update 78: when the card above or a bar below takes room, the end of the chat stays in view if it was there before.
         scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{int lost=(ob-ot)-(b-t);if(lost>0&&ob>ot&&scroll.getScrollY()+(ob-ot)>=body.getHeight()-dp(96))scroll.post(()->scroll.scrollBy(0,lost));});
         voicePanel=new LinearLayout(this);voicePanel.setOrientation(LinearLayout.VERTICAL);voicePanel.setVisibility(View.GONE);chatPage.addView(voicePanel);
-        voiceStop=button("Stop voice",v->{stopSpeech();voiceState("Voice stopped.",false);});voiceStop.setVisibility(View.GONE);voicePanel.addView(voiceStop);
+        voiceStop=button("Stop voice",v->{stopSpeech();voiceState("",false);});voiceStop.setVisibility(View.GONE);voicePanel.addView(voiceStop);
         voiceInterrupt=button("Interrupt & listen",v->interruptConversation());voiceInterrupt.setVisibility(View.GONE);voicePanel.addView(voiceInterrupt);
         voiceStatus=label("",12);voiceStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);voiceStatus.setVisibility(View.GONE);voicePanel.addView(voiceStatus);
         voice=new VoiceController(this,new VoiceController.Host(){public boolean available(){return voiceReady();}public void state(String message,boolean problem){voiceState(message,problem);}public void transcript(String text){appendTranscript(text);}public void voices(java.util.List<android.speech.tts.Voice> choices){voiceChoices(choices);}});
@@ -692,11 +598,11 @@ public class MainActivity extends Activity {
         question=input("Ask GENESIS",false);question.setBackground(null);/* the bar around it is the field */question.setTextColor(textColor());question.setHintTextColor(secondary());question.setMaxLines(4);composer.addView(question,new LinearLayout.LayoutParams(0,-2,1));
         question.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            public void onTextChanged(CharSequence s,int start,int before,int count){if(voiceTurns.pending(voiceTurns.epoch())){voiceTurns.cancelAutomatic();if(voiceReady())voiceState("Draft edited · tap Send when ready.",false);}}
+            public void onTextChanged(CharSequence s,int start,int before,int count){if(voiceTurns.pending(voiceTurns.epoch())){voiceTurns.cancelAutomatic();if(voiceReady())voiceState(Lang.t("Changed. Tap Send when it is right.","Geändert. Tippe auf Senden, wenn es stimmt."),false);}}
             public void afterTextChanged(android.text.Editable s){typedAt=s.length()==0?0:android.os.SystemClock.elapsedRealtime();if(s.length()>0)gen.typing();GenSide.typed();}
         });
         Button talk=button("🎤",v->dictation());talk.setContentDescription(Lang.t("Speak instead of typing","Sprechen statt tippen"));talk.setMinWidth(0);talk.setMinimumWidth(0);talk.setPadding(0,0,0,0);talk.setText(Icons.sign(this,R.drawable.ic_microphone,Icons.BIG));talk.setBackground(actionBackground(Color.TRANSPARENT,24));
-        talk.setOnLongClickListener(v->{if(!busy)new PrivateDialogBuilder(this).setTitle("Dictation").setItems(new String[]{"Offline Android recognition","Online Whisper recognition"},(d,i)->{if(i==0)dictation();else cloudDictation();}).setNegativeButton("Cancel",null).show();return true;});
+        talk.setOnLongClickListener(v->{if(!busy)new PrivateDialogBuilder(this).setTitle(Lang.t("Who writes it down?","Wer schreibt mit?")).setItems(new String[]{Lang.t("I do, on this phone","Ich, auf diesem Handy"),Lang.t("Groq, on the internet","Groq, im Internet")},(d,i)->{if(i==0)dictation();else cloudDictation();}).setNegativeButton(Windows.cancel(),null).show();return true;});
         composer.addView(talk,new LinearLayout.LayoutParams(dp(48),dp(48)));
         Button send=button("↑",v->sendChat());send.setOnClickListener(v->sendChat());/* works while she is busy: the message waits its turn */styleButton(send,true);send.setText(Icons.sign(this,R.drawable.ic_arrow_up_on,22));send.setPadding(0,0,0,0);send.setMinWidth(0);send.setMinimumWidth(0);send.setBackground(actionBackground(accent(),24));send.setContentDescription("Send message");composer.addView(send,new LinearLayout.LayoutParams(dp(48),dp(48)));
         tabBar=new LinearLayout(this);tabBar.setPadding(0,dp(8),0,0);tabBar.setVisibility(View.GONE);root.addView(tabBar);
@@ -718,7 +624,7 @@ public class MainActivity extends Activity {
         root.setOnApplyWindowInsetsListener((v,i)-> { root.setPadding(dp(18), i.getSystemWindowInsetTop()+dp(12), dp(18), i.getSystemWindowInsetBottom()+dp(10)); return i; });
         root.requestApplyInsets();
         status.setOnClickListener(v->{if(!hostReady&&!busy)initialize();});
-        side=new GenSide(this,sideHost());final PluginWindows.Host place=windowsHost();windows=new GenWindows(place);memories=new MemoryWindows(place);life=new LifeWindows(place,memories);store=new StoreWindows(place);plug=new PluginWindows(place);
+        side=new GenSide(this,sideHost());final SetupWindows.Host place=windowsHost();windows=new GenWindows(place);memories=new MemoryWindows(place);life=new LifeWindows(place,memories);store=new StoreWindows(place);plug=new PluginWindows(place);setup=new SetupWindows(place,plug,store);
         initialize();
         try{UpdateJob.ensureScheduled(this);PendingBuildJob.ensure(this);AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);}catch(RuntimeException ignored){}
     }
@@ -745,25 +651,7 @@ public class MainActivity extends Activity {
     private static volatile boolean jobRunning;
     @Override public void onWindowFocusChanged(boolean hasFocus){super.onWindowFocusChanged(hasFocus);if(hasFocus)Viewer.immerse(getWindow());}
     // Update 52: the phone is her body. She measures it, compares with what is usual and says what stands out.
-    private void bodyCheck(){
-        if(busy)return;
-        status.setVisibility(View.VISIBLE);status.setTextColor(secondary());status.setText(Lang.t("Checking the phone…","Prüfe das Handy …"));
-        final android.content.Context app=getApplicationContext();
-        new Thread(()->{
-            Body.Report made;try{made=Body.report(app);}catch(RuntimeException e){made=new Body.Report();made.text=Lang.t("I could not measure the phone: ","Ich konnte das Handy nicht messen: ")+e.getClass().getSimpleName();made.headline=made.text;made.level=BodyRules.WARN;}
-            final Body.Report r=made;
-            runOnUiThread(()->{
-                if(closed||isFinishing())return;
-                status.setTextColor(r.level==BodyRules.SERIOUS?problemColor():secondary());status.setText(Lang.t("Body check: ","Körper-Check: ")+r.headline);
-                final boolean allowed=Body.usageAllowed(app),watch=Body.watching(app);
-                AlertDialog.Builder b=new PrivateDialogBuilder(this).setTitle(Lang.t("Body check","Körper-Check")).setMessage(Icons.levels(this,RichText.marked(r.text)?RichText.of(r.text,getResources().getDisplayMetrics().density):r.text,0f,Motion.Look.of(false))).setPositiveButton(Lang.t("Close","Schließen"),null)
-                    .setNeutralButton(watch?Lang.t("Stop watching","Beobachten beenden"):Lang.t("Watch hourly","Stündlich beobachten"),(d,w)->{Body.watch(app,!watch);BodyJob.ensure(app);status.setText(!watch?Lang.t("I watch the phone about once an hour, also while Gen is closed.","Ich beobachte das Handy etwa stündlich, auch wenn Gen geschlossen ist."):Lang.t("I only check the phone when you ask.","Ich prüfe das Handy nur noch, wenn du fragst."));showTab(currentTab);});
-                if(!allowed)b.setNegativeButton(Lang.t("Allow app details","App-Details erlauben"),(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));status.setText(Lang.t("Find Gen in the list and switch it on. Then open the body check again.","Suche Gen in der Liste und schalte es ein. Öffne danach den Körper-Check erneut."));}catch(RuntimeException e){error(Lang.t("This phone does not offer the usage access page.","Dieses Handy bietet die Seite für den Nutzungszugriff nicht an."));}});
-                else b.setNegativeButton(Lang.t("Android's battery page","Androids Akku-Seite"),(d,w)->{try{startActivity(new Intent(Intent.ACTION_POWER_USAGE_SUMMARY));}catch(RuntimeException e){error(Lang.t("This phone does not offer the battery page this way. Open Settings → Battery.","Dieses Handy bietet die Akku-Seite so nicht an. Öffne Einstellungen → Akku."));}});
-                b.show();
-            });
-        },"genesis-body-check").start();
-    }
+    private void bodyCheck(){if(unlocked&&!closed&&hostReady)setup.body();}
     /** Chat: "check my phone", "body check", "Handy prüfen" open the body check. */
     static final java.util.regex.Pattern BODY_ASK=java.util.regex.Pattern.compile("^\\s*(?:please\\s+|bitte\\s+)?(?:(?:check|scan)\\s+(?:my\\s+|the\\s+|your\\s+)?(?:phone|body|device)|body[ -]?check|(?:how\\s+is|how's)\\s+(?:my|the|your)\\s+(?:phone|body)(?:\\s+doing)?|k[öo]rper[ -]?check|(?:pr[üu]fe?|scanne?|checke?)\\s+(?:mein\\s+|das\\s+|dein(?:en)?\\s+)?(?:handy|k[öo]rper|ger[äa]t)|(?:handy|k[öo]rper)\\s+(?:pr[üu]fen|scannen|checken))\\s*[.!?]*\\s*$",java.util.regex.Pattern.CASE_INSENSITIVE);
     /** Once after unlocking: a serious finding of the stored measurements is said in the status line; and the hourly watch is kept alive. */
@@ -848,7 +736,7 @@ public class MainActivity extends Activity {
     private static volatile String bridgeLanguage="";
     private void error(String msg) {DiagLog.add("error",msg);if(voiceTurns.active())stopSpeech();status.setVisibility(View.VISIBLE);status.setTextColor(problemColor()); status.setText(ErrorsGerman.of(msg));if(!dialogs.isEmpty())root.post(()->{if(!closed&&resumed&&!dialogs.isEmpty())Toast.makeText(this,ErrorsGerman.of(msg),Toast.LENGTH_LONG).show();});/* Update 78: a window covers the card */if(!hostReady){retryStartup.setVisibility(View.VISIBLE);android.util.Log.e("GENESIS_STARTUP",msg);}}
     private void submit(Job job, Result cb) {
-        if(busy||closed)return; if(voiceTurns.thinking())stopVoiceTransport();else stopSpeech();busy=true;GenSide.stop();final int gen=generation,stops=stopCount; status.setVisibility(View.VISIBLE);status.setTextColor(secondary()); status.setText("Working…");
+        if(busy||closed)return; if(voiceTurns.thinking())stopVoiceTransport();else stopSpeech();busy=true;GenSide.stop();final int gen=generation,stops=stopCount; status.setVisibility(View.VISIBLE);status.setTextColor(secondary()); status.setText(Lang.t("I work on it…","Ich arbeite daran…"));
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);// the screen stays on while she works, so a long answer is not cut off by the screen timeout
         WORK.execute(()->{JSONObject response; jobRunning=true;SelfWork.handOver(20000);/* Update 78: her own step ends first; the engine has one Stop for everyone. Without such a step this returns at once. */if(stopCount!=stops&&NativeChat.AVAILABLE)NativeChat.cancel();/* the end of her step takes a Stop back; one that came meanwhile is meant for this job */ try{response=job.run();}catch(Throwable e){if(e instanceof Error&&!(e instanceof LinkageError))DiagLog.crash("job",e);response=new JSONObject();try{response.put("error",!hostReady ? "Startup bridge · "+e.getClass().getSimpleName()+" · "+installedVersion() : e instanceof IllegalStateException && e.getMessage()!=null ? e.getMessage() : "Operation failed ("+e.getClass().getSimpleName()+").");}catch(Exception ignored){}}
             jobRunning=false;
@@ -858,126 +746,91 @@ public class MainActivity extends Activity {
     }
     private void refresh(){if(hostReady)submit(()->call(deviceLocked()?"status":"resume",new JSONObject()),this::render);else if(startupError!=null)error(startupError+" · Tap to retry.");}
     private File updateDir(){return new File(getCacheDir(),"updates");}
+    /** The version line at the top and the row in the Settings lead to the same window. */
     private void versionInfo(){
-        if(!unlocked||!hostReady){error("Unlock GENESIS to manage updates.");return;}
-        new PrivateDialogBuilder(this).setTitle("Updates · "+version.getText())
-            .setItems(new String[]{"Native Update Center","Install downloaded update","Check builds on GitHub"},(d,i)->{
-                if(i==0){final AlertDialog list=openingFrom;openingFrom=null;try{releaseCenter();}finally{openingFrom=list;}}// Update 67: the Update Center stands alone; this small list closes for good and does not come back behind it
-                else if(i==1)pickUpdate();else try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/THE-LEGI/genesis-preview-330/actions")));}catch(RuntimeException e){error("Browser unavailable.");}
-            }).setNegativeButton("Close",null).show();
+        if(!unlocked||!hostReady){error(Lang.t("Unlock me first.","Entsperre mich zuerst."));return;}
+        releaseCenter();
     }
+    /** A page of the internet in the phone's browser. */
+    private void outside(String address){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(address)));}catch(RuntimeException e){error(Lang.t("I could not open the browser.","Ich konnte den Browser nicht öffnen."));}}
+    private static final String BUILDS_PAGE="https://github.com/THE-LEGI/genesis-preview-330/actions",KEYS_PAGE="https://github.com/settings/personal-access-tokens/new";
     private boolean allowInstall(){
-        if(android.os.Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
-            new PrivateDialogBuilder(this).setTitle("Allow updates").setMessage("Android requires permission for GENESIS to open an APK. Enable Allow from this source, then return to the Update Center.").setNegativeButton("Cancel",null).setPositiveButton("Open settings",(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(RuntimeException e){error("Open Android settings to allow installation from GENESIS.");}}).show();return false;}return true;
+        if(android.os.Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls())return true;
+        new PrivateDialogBuilder(this).step().setTitle(Lang.t("May I open updates?","Darf ich Updates öffnen?")).setMessage(Lang.t("Android asks for this only once. Turn on the switch on the next page. Then come back and tap Install again.","Android fragt das nur einmal. Schalte auf der nächsten Seite den Schalter ein. Komm dann zurück und tippe noch einmal auf Installieren.")).setNegativeButton(Windows.cancel(),null).setPositiveButton(Lang.t("Open the page","Seite öffnen"),(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(RuntimeException e){error(Lang.t("Open your phone's settings and allow Gen to install unknown apps.","Öffne die Einstellungen deines Handys und erlaube Gen, unbekannte Apps zu installieren."));}}).show();return false;
     }
-    private void releaseCenter(){
-        if(!unlocked||busy)return;
-        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(8),dp(20),dp(8));
-        TextView state=label(RemoteUpdates.status(this),15);if(RemoteUpdates.problem(this))state.setTextColor(problemColor());panel.addView(state);
-        panel.addView(label(RemoteUpdates.connected(this)?"GitHub credential saved. Check for updates to verify access.":"Connect once with a read-only GitHub token. The token stays encrypted on this device.",14));
-        ScrollView options=new ScrollView(this);options.addView(panel);
-        AlertDialog dialog=new PrivateDialogBuilder(this).setTitle("Native Update Center").setView(options).setNegativeButton("Close",null).create();
-        panel.addView(button(RemoteUpdates.connected(this)?"Replace GitHub token":"Connect GitHub",v->{dialog.dismiss();configureRelease(false);}));
-        if(RemoteUpdates.connected(this)){
-            panel.addView(button("Check for updates",v->{dialog.dismiss();checkRelease(false);}));
-            if(!RemoteUpdates.ready(this).isFile())panel.addView(button("Check & download update",v->{dialog.dismiss();checkRelease(true);}));
-            if(RemoteUpdates.ready(this).isFile())panel.addView(button("Install verified download",v->{dialog.dismiss();installReady();}));
-            panel.addView(button("Release notes",v->{dialog.dismiss();new PrivateDialogBuilder(this).setTitle("Release notes").setMessage(RichText.half(RemoteUpdates.notes(this),Lang.german())).setPositiveButton("Close",null).show();}));
-            panel.addView(button("Automatic updates",v->{dialog.dismiss();releaseSettings();}));
-            panel.addView(button("Disconnect GitHub",v->{dialog.dismiss();configureRelease(true);}));
-        }
-        panel.addView(label("Automatic Update Manager",16));
-        TextView autoState=label(AutomaticUpdateJob.state(this),14);if(AutomaticUpdateJob.problem(this))autoState.setTextColor(problemColor());panel.addView(autoState);
-        panel.addView(button("Automatic update folder",v->{dialog.dismiss();automaticUpdateMenu();}));
-        panel.addView(button("Update notifications",v->{dialog.dismiss();updateNotices();}));
-        panel.addView(label("Direct source update import",16));
-        TextView buildState=label(BuildSubmit.status(this),14);if(BuildSubmit.problem(this))buildState.setTextColor(problemColor());panel.addView(buildState);
-        panel.addView(button(BuildSubmit.connected(this)?"Replace build token":"Connect build authorization",v->{dialog.dismiss();configureBuild(false);}));
-        if(BuildSubmit.connected(this)){panel.addView(button("Import .gupdate source file",v->{dialog.dismiss();pickSourceUpdate();}));panel.addView(button("Remove build authorization",v->{dialog.dismiss();configureBuild(true);}));}
-        if(BuildSubmit.pending(this)>0){
-            panel.addView(button("Check submitted build releases",v->{dialog.dismiss();checkRelease(false);}));
-            panel.addView(button("Check build progress",v->{dialog.dismiss();buildProgress();}));
-        }
-        panel.addView(button("Export encrypted backup",v->{dialog.dismiss();chooseBackup();}));
-        dialog.show();
-    }
+    private void releaseCenter(){if(unlocked&&hostReady&&!closed)setup.updates();}
     private boolean folderAuthorized=false;
-    private void automaticUpdateMenu(){
-        if(!unlocked||busy||deviceLocked())return;
-        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(8),dp(20),dp(12));
-        ScrollView scrollOptions=new ScrollView(this);scrollOptions.addView(panel);
-        AlertDialog dialog=new PrivateDialogBuilder(this).setTitle("Automatic Update Manager").setView(scrollOptions).setNegativeButton("Close",null).create();
-        TextView state=label(AutomaticUpdateJob.state(this),15);if(AutomaticUpdateJob.problem(this))state.setTextColor(problemColor());panel.addView(state);
-        panel.addView(label("Folder: "+(AutomaticUpdateJob.enabled(this)?"authorized and enabled":"not active")+"\nSource access: "+(BuildSubmit.connected(this)?"saved":"not connected")+"\nRelease access: "+(RemoteUpdates.connected(this)?"saved":"not connected")+"\nPhone notifications: "+(AutomaticUpdateJob.notificationsAllowed(this)?"allowed":"not allowed"),14));
-        panel.addView(label("Folder read access: "+AutomaticUpdateJob.folderAccess(this),14));
-        panel.addView(label("Last folder scan: "+AutomaticUpdateJob.lastScan(this),14));
-        panel.addView(label("Only place trusted .gupdate files in GENESIS Updates. Or share one downloaded .gupdate file to GENESIS from My Files and approve its source review. Android installation stays under your control.",14));
-        panel.addView(button("Import downloaded update",v->{dialog.dismiss();pickSourceUpdate();}));
-        panel.addView(button("1. Authorize / change update folder",v->{dialog.dismiss();authorizeUpdateFolder();}));
-        panel.addView(button("2. Allow phone notifications",v->{dialog.dismiss();allowUpdateNotifications();}));
-        panel.addView(button("3. Scan now",v->{dialog.dismiss();if(!AutomaticUpdateJob.enabled(this)){error("Authorize the update folder first.");return;}try{AutomaticUpdateJob.ensure(this);AutomaticUpdateJob.scanNow(this);status.setText("Update folder scan requested. Android schedules it when available.");}catch(RuntimeException e){error("Android could not schedule the update scan. Check again in the Update Center.");}}));
-        panel.addView(button("4. View update notifications",v->{dialog.dismiss();updateNotices();}));
-        panel.addView(button("Check build / release",v->{dialog.dismiss();releaseCenter();}));
-        panel.addView(button("Resolve stopped submission",v->{dialog.dismiss();resolveAutomaticSubmission();}));
-        panel.addView(button("Disable automatic submission",v->{dialog.dismiss();AutomaticUpdateJob.disable(this);status.setText("Automatic folder submission disabled.");automaticUpdateMenu();}));
-        dialog.show();
-    }
+    private void automaticUpdateMenu(){if(unlocked&&hostReady&&!closed)setup.folder();}
     private void authorizeUpdateFolder(){
-        if(actionPasswordRequired){error("Turn on convenience mode before granting persistent folder submission. Manual updates remain available.");return;}
-        if(!BuildSubmit.connected(this)||!RemoteUpdates.connected(this)){error("Connect source and release access in the Native Update Center first.");return;}
-        new PrivateDialogBuilder(this).setTitle("Trust this update folder?").setMessage("Create or select a dedicated folder called GENESIS Updates using Android's folder picker. Placing a .gupdate there authorizes GENESIS to change your private GitHub source and run its build without another app approval. Packages are checksummed, not publisher-signed. An untrusted file could execute code in your build and access signing infrastructure. Only put updates you trust in this folder. You can disable this at any time. GitHub free limits still apply.").setNegativeButton("Cancel",null).setPositiveButton("Authorize folder",(x,w)->{
+        if(actionPasswordRequired){sayBriefly(Lang.t("This works only without password protection, because nobody is asked in between.","Das geht nur ohne Passwortschutz, weil dabei niemand gefragt wird."));return;}
+        if(!BuildSubmit.connected(this)||!RemoteUpdates.connected(this)){sayBriefly(Lang.t("First connect GitHub and the build access.","Verbinde zuerst GitHub und den Build-Zugang."));return;}
+        new PrivateDialogBuilder(this).step().setTitle(Lang.t("Trust this folder?","Diesem Ordner vertrauen?")).setMessage(Lang.t("Choose or make a folder that is only for this, for example \"GENESIS Updates\". Every .gupdate file in it changes the source code of Gen on GitHub and starts a build, without another question.\n\nA bad file can do harm there, also to the signing key. So put only files into it that you trust. You can end this at any time.",
+                "Wähle oder erstelle einen Ordner nur dafür, zum Beispiel „GENESIS Updates“. Jede .gupdate-Datei darin ändert den Quelltext von Gen auf GitHub und startet einen Build, ohne weitere Frage.\n\nEine schlechte Datei kann dort Schaden anrichten, auch am Signaturschlüssel. Leg also nur Dateien hinein, denen du vertraust. Du kannst das jederzeit beenden.")).setNegativeButton(Windows.cancel(),null).setPositiveButton(Lang.t("Choose the folder","Ordner wählen"),(x,w)->{
             if(!unlocked||deviceLocked()||actionPasswordRequired)return;
             folderAuthorized=true;Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            try{startActivityForResult(intent,901);}catch(RuntimeException e){folderAuthorized=false;error("Folder picker unavailable.");}
+            try{startActivityForResult(intent,901);}catch(RuntimeException e){folderAuthorized=false;error(Lang.t("Android's window for files does not open.","Das Datei-Fenster von Android geht nicht auf."));}
         }).show();
     }
     private void allowUpdateNotifications(){
         if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},96);return;}
-        Intent settings=new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName());try{startActivity(settings);}catch(RuntimeException e){error("Open Android Settings > Apps > GENESIS > Notifications.");}
+        Intent settings=new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName());try{startActivity(settings);}catch(RuntimeException e){error(Lang.t("Open your phone's settings → Apps → Gen → Notifications.","Öffne die Einstellungen deines Handys → Apps → Gen → Benachrichtigungen."));}
     }
     private void resolveAutomaticSubmission(){
-        new PrivateDialogBuilder(this).setTitle("Resolve stopped submission").setMessage("First check GitHub for the previous attempt. GENESIS will verify the repository version. If it has not advanced, the old file stays blocked and a corrected file can be prepared. If it advanced, manually reimport the same trusted file instead.").setNegativeButton("Cancel",null).setPositiveButton("Verify repository",(x,w)->{IMPORT_CANCELLED.set(false);submit(()->{try{AutomaticUpdateJob.resetBlocked(this,IMPORT_CANCELLED::get);return new JSONObject();}catch(Exception e){return new JSONObject().put("error", "Recovery could not verify the installed source version. Check GitHub and reimport the original trusted file if needed.");}},r->status.setText(AutomaticUpdateJob.state(this)));}).show();
+        new PrivateDialogBuilder(this).step().setTitle(Lang.t("Clear up the stopped file?","Abgebrochene Datei klären?")).setMessage(Lang.t("I compare my version with the source code on GitHub. If the code there did not change, the old file stays blocked, and you can use a corrected one.\n\nIf it did change, import the same file once more by hand.",
+                "Ich vergleiche meine Version mit dem Quelltext auf GitHub. Hat er sich dort nicht geändert, bleibt die alte Datei gesperrt, und du kannst eine verbesserte nehmen.\n\nHat er sich geändert, importiere dieselbe Datei noch einmal von Hand.")).setNegativeButton(Windows.cancel(),null).setPositiveButton(Lang.t("Compare","Vergleichen"),(x,w)->{IMPORT_CANCELLED.set(false);submit(()->{try{AutomaticUpdateJob.resetBlocked(this,IMPORT_CANCELLED::get);return new JSONObject();}catch(Exception e){return args("error",Lang.t("I could not compare it. Look at GitHub, and import the same file again if you need it.","Ich konnte es nicht vergleichen. Sieh auf GitHub nach und importiere dieselbe Datei noch einmal, wenn du sie brauchst."));}},r->{Windows.fresh();sayBriefly(ErrorsGerman.of(AutomaticUpdateJob.state(this)));});}).show();
     }
     private void updateNotices(){
-        if(!unlocked)return;AutomaticUpdateJob.read(this);TextView msg=label(AutomaticUpdateJob.history(this),14);if(AutomaticUpdateJob.problem(this))msg.setTextColor(problemColor());msg.setTextIsSelectable(true);ScrollView s=new ScrollView(this);s.addView(msg);new PrivateDialogBuilder(this).setTitle("Update notifications").setView(s).setPositiveButton("Close",null).show();
+        if(!unlocked)return;AutomaticUpdateJob.read(this);updateBell();
+        // They are stored in English, one line with date and title and one with the words, and shown in the chosen language.
+        final StringBuilder all=new StringBuilder();for(String line:AutomaticUpdateJob.history(this).split("\n")){final int cut=line.matches("\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d · .*")?line.indexOf(" · ")+3:0;all.append(line,0,cut).append(ErrorsGerman.of(line.substring(cut))).append('\n');}
+        report(Lang.t("Messages about updates","Mitteilungen über Updates"),all.toString().trim(),AutomaticUpdateJob.problem(this)).show();
+    }
+    /** A window with a text of facts that can be copied. */
+    private AlertDialog.Builder report(String title,CharSequence words,boolean problem){
+        TextView t=label("",Cards.DETAIL);t.setText(words);t.setTextColor(problem?Windows.LOOK.dangerText:Windows.LOOK.text);t.setTextIsSelectable(true);t.setLineSpacing(0f,1.12f);t.setPadding(dp(22),dp(4),dp(22),dp(8));
+        return new PrivateDialogBuilder(this).setTitle(title).setView(Windows.scroll(t)).setNegativeButton(Windows.close(),null);
     }
     private void buildProgress(){
         if(!unlocked||busy)return;IMPORT_CANCELLED.set(false);
-        submit(()->{try{return RemoteUpdates.buildProgress(this,IMPORT_CANCELLED::get);}catch(Exception e){return new JSONObject().put("error",e instanceof IOException?e.getMessage():"Build status unavailable. Check GitHub Actions.");}},r->{
-            TextView detail=label(r.optString("answer"),15);detail.setTextIsSelectable(true);if(r.optBoolean("problem"))detail.setTextColor(problemColor());
-            new PrivateDialogBuilder(this).setTitle("Cloud build status").setView(detail).setPositiveButton("Close",null).setNeutralButton("GitHub Actions",(d,w)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/THE-LEGI/genesis-preview-330/actions")));}catch(RuntimeException e){error("Browser unavailable.");}}).show();
+        submit(()->{try{return RemoteUpdates.buildProgress(this,IMPORT_CANCELLED::get);}catch(Exception e){return args("error",e instanceof IOException&&e.getMessage()!=null?e.getMessage():"I could not ask GitHub how far the build is.");}},r->{
+            final StringBuilder all=new StringBuilder();for(String line:r.optString("answer").split("\n"))all.append(ErrorsGerman.of(line)).append('\n');
+            report(Lang.t("How far the build is","Stand des Builds"),all.toString().trim(),r.optBoolean("problem")).setPositiveButton(Lang.t("On GitHub","Auf GitHub"),(d,w)->outside(BUILDS_PAGE)).show();
         });stop.setVisibility(View.VISIBLE);
     }
     private void configureRelease(boolean remove){
-        if(!unlocked)return;
-        LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);
-        EditText token=input("Fine-grained GitHub token",true),pass=actionPassword();
-        if(android.os.Build.VERSION.SDK_INT>=26){token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);pass.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);}
-        if(!remove)fields.addView(token);fields.addView(pass);
-        AlertDialog secureDialog=new PrivateDialogBuilder(this).setTitle(remove?"Disconnect GitHub?":"Connect private GitHub releases")
-            .setMessage(remove?"Remove the saved token and downloaded update; stop automatic checks.":"Create a fine-grained GitHub token for THE-LEGI/genesis-preview-330 only, with Contents: Read-only. Never send the token in chat. Confirm this setting on your device.")
-            .setView(fields).setNeutralButton(remove?"Close":"Create token",(d,w)->{if(!remove)try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/settings/personal-access-tokens/new")));}catch(RuntimeException e){error("Browser unavailable.");}})
-            .setNegativeButton("Cancel",null).setPositiveButton(remove?"Disconnect":"Connect",(d,w)->{
-                String secret=token.getText().toString().trim(),pw=pass.getText().toString();token.setText("");pass.setText("");IMPORT_CANCELLED.set(false);
-                submit(()->{JSONObject auth=call("verify_owner",args("password",pw).put("confirmed",true));if(auth.has("error"))return auth;
-                    try{if(IMPORT_CANCELLED.get())throw new IOException("Update setup cancelled.");if(remove)RemoteUpdates.disconnect(this);else RemoteUpdates.configure(this,secret,IMPORT_CANCELLED::get);return new JSONObject();}
-                    catch(Exception e){return new JSONObject().put("error",e instanceof IOException?e.getMessage():"Could not save update settings securely.");}
-                },r->releaseCenter());stop.setVisibility(View.VISIBLE);
-            }).create();
-        if(secureDialog.getWindow()!=null)secureDialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);secureDialog.show();
+        if(remove){dropKey(Lang.t("Disconnect GitHub?","GitHub trennen?"),Lang.t("I delete the key and a loaded update from this phone. Then I look for no new versions any more.","Ich lösche den Schlüssel und ein geladenes Update von diesem Handy. Dann suche ich keine neuen Versionen mehr."),Lang.t("Disconnect","Trennen"),x->RemoteUpdates.disconnect(this));return;}
+        gitHubKey(Lang.t("Connect GitHub","GitHub verbinden"),Lang.t("With this key I find and load my updates. It can only read.\n\nTap \"Create key\". On that page of GitHub choose only the repository THE-LEGI/genesis-preview-330 and \"Contents: Read-only\". Then put the key in here.\n\nIt stays encrypted on this phone. Never write it into the chat.",
+                "Mit diesem Schlüssel finde und lade ich meine Updates. Er kann nur lesen.\n\nTippe auf „Schlüssel erstellen“. Wähle auf der Seite von GitHub nur das Repository THE-LEGI/genesis-preview-330 und „Contents: Read-only“. Füge den Schlüssel dann hier ein.\n\nEr bleibt verschlüsselt auf diesem Handy. Schreib ihn nie in den Chat."),"Fine-grained GitHub token",
+            key->RemoteUpdates.configure(this,key,IMPORT_CANCELLED::get),Lang.t("GitHub is connected. Now I can look for updates.","GitHub ist verbunden. Jetzt kann ich nach Updates suchen."));
+    }
+    private interface KeyWork { void with(String key)throws Exception; }
+    /** A key for GitHub. What was typed stays in the window until GitHub has accepted it. */
+    private void gitHubKey(String title,String words,String hint,KeyWork keep,String done){
+        if(!unlocked)return;LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(18),0,dp(18),0);
+        final EditText key=input(hint,true),pass=actionPassword();if(android.os.Build.VERSION.SDK_INT>=26){key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);pass.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);}
+        final LoadLine line=new LoadLine(this,Windows.LOOK.accent,0);fields.addView(key);fields.addView(pass);fields.addView(line,new LinearLayout.LayoutParams(-1,dp(3)));
+        final AlertDialog d=new PrivateDialogBuilder(this).step().setTitle(title).setMessage(words).setView(fields).setNeutralButton(Lang.t("Create key","Schlüssel erstellen"),null).setNegativeButton(Windows.cancel(),(x,w)->{key.setText("");pass.setText("");}).setPositiveButton(Lang.t("Connect","Verbinden"),null).create();
+        if(d.getWindow()!=null)d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);d.show();
+        Windows.stays(d,AlertDialog.BUTTON_NEUTRAL,()->outside(KEYS_PAGE));Windows.needs(d,key,20,"");
+        Windows.saves(d,()->{
+            if(stillWorking())return;final String secret=key.getText().toString().trim(),password=pass.getText().toString();IMPORT_CANCELLED.set(false);line.begin();
+            submit(()->{JSONObject may=call("verify_owner",args("password",password).put("confirmed",true));if(may.has("error"))return args("failed",may.optString("error"));
+                try{if(IMPORT_CANCELLED.get())throw new IOException("Update setup cancelled.");keep.with(secret);return new JSONObject();}catch(Exception e){return args("failed",e instanceof IOException&&e.getMessage()!=null?e.getMessage():"I could not save the key safely. Please try again.");}
+            },r->{line.to(1f);if(r.has("failed")){error(r.optString("failed"));return;}key.setText("");pass.setText("");d.dismiss();Windows.fresh();sayBriefly(done);});
+            stop.setVisibility(View.VISIBLE);
+        });
+    }
+    /** Removes a key for GitHub from this phone. */
+    private void dropKey(String title,String words,String yes,KeyWork drop){
+        if(!unlocked)return;final EditText pass=actionPassword();if(android.os.Build.VERSION.SDK_INT>=26)pass.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        new PrivateDialogBuilder(this).step().setTitle(title).setMessage(words).setView(pass).setNegativeButton(Windows.cancel(),(x,w)->pass.setText("")).setPositiveButton(yes,(x,w)->{final String password=pass.getText().toString();pass.setText("");if(stillWorking())return;
+            submit(()->{JSONObject may=call("verify_owner",args("password",password).put("confirmed",true));if(may.has("error"))return may;try{drop.with("");return new JSONObject();}catch(Exception e){return args("error",Lang.t("I could not delete the key. Please try again.","Ich konnte den Schlüssel nicht löschen. Versuch es bitte noch einmal."));}},r->{Windows.fresh();sayBriefly(Lang.t("The key is gone from this phone.","Der Schlüssel ist von diesem Handy gelöscht."));});}).show();
     }
     private void configureBuild(boolean remove){
-        if(!unlocked||busy)return;
-        LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);
-        EditText token=input("Separate source-write token",true),pass=actionPassword();
-        if(android.os.Build.VERSION.SDK_INT>=26){token.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);pass.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);}
-        if(!remove)fields.addView(token);fields.addView(pass);
-        AlertDialog d=new PrivateDialogBuilder(this).setTitle(remove?"Remove build authorization?":"Connect build authorization")
-            .setMessage(remove?"Remove the local build credential. Existing cloud builds and the read-only download connection are unaffected.":"Create a separate fine-grained token for THE-LEGI/genesis-preview-330 only, Contents: Read and write. All other permissions off. Prefer an expiration date. This is a powerful source-write credential: only import updates you trust. Your existing read-only token stays separate. Never send tokens in chat.")
-            .setView(fields).setNeutralButton(remove?"Close":"Create token",(x,w)->{if(!remove)try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/settings/personal-access-tokens/new")));}catch(RuntimeException e){error("Browser unavailable.");}}).setNegativeButton("Cancel",null).setPositiveButton(remove?"Remove":"Connect",(x,w)->{
-                String t=token.getText().toString().trim(),pw=pass.getText().toString();token.setText("");pass.setText("");IMPORT_CANCELLED.set(false);
-                submit(()->{JSONObject auth=call("verify_owner",args("password",pw).put("confirmed",true));if(auth.has("error"))return auth;try{if(IMPORT_CANCELLED.get())throw new IOException("Setup cancelled.");if(remove)BuildSubmit.disconnect(this);else BuildSubmit.configure(this,t,IMPORT_CANCELLED::get);return new JSONObject();}catch(Exception e){return new JSONObject().put("error",e instanceof IOException?e.getMessage():"Build credential setup failed.");}},r->releaseCenter());stop.setVisibility(View.VISIBLE);
-            }).create();if(d.getWindow()!=null)d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);d.show();
+        if(remove){dropKey(Lang.t("Remove the build access?","Build-Zugang entfernen?"),Lang.t("I delete this key from the phone. Builds that already run on GitHub go on.","Ich lösche diesen Schlüssel vom Handy. Builds, die auf GitHub schon laufen, gehen weiter."),Lang.t("Remove","Entfernen"),x->BuildSubmit.disconnect(this));return;}
+        gitHubKey(Lang.t("Connect the build access","Build-Zugang verbinden"),Lang.t("This key can change the source code of Gen. So use it only for update files that you trust.\n\nTap \"Create key\". On that page of GitHub choose only the repository THE-LEGI/genesis-preview-330, \"Contents: Read and write\", nothing else, and a date when it ends. Then put the key in here.\n\nIt stays encrypted on this phone, apart from the key that only reads. Never write it into the chat.",
+                "Dieser Schlüssel kann den Quelltext von Gen ändern. Nutze ihn also nur für Update-Dateien, denen du vertraust.\n\nTippe auf „Schlüssel erstellen“. Wähle auf der Seite von GitHub nur das Repository THE-LEGI/genesis-preview-330, „Contents: Read and write“, sonst nichts, und ein Ablaufdatum. Füge den Schlüssel dann hier ein.\n\nEr bleibt verschlüsselt auf diesem Handy, getrennt vom Schlüssel, der nur liest. Schreib ihn nie in den Chat."),"Separate source-write token",
+            key->BuildSubmit.configure(this,key,IMPORT_CANCELLED::get),Lang.t("The build access is connected.","Der Build-Zugang ist verbunden."));
     }
     /** Shared files are untrusted until the ordinary source review is approved by the owner. */
     private boolean handleSharedUpdate(){
@@ -1003,63 +856,63 @@ public class MainActivity extends Activity {
                 if(!(sound instanceof Uri)||!"content".equals(((Uri)sound).getScheme())||(incoming.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0){error(Lang.t("This recording did not arrive. Share it again.","Diese Aufnahme ist nicht angekommen. Teile sie noch einmal."));return true;}
                 hideKeyboard();stopSpeech();EarsScreen.open(this,(Uri)sound,null);return true;
             }
-            if(!"application/octet-stream".equals(mime)&&!"application/x-gupdate".equals(mime)&&!"application/zip".equals(mime)&&!"*/*".equals(mime)){error("Share the downloaded .gupdate file, not a link or other media.");return true;}
-            if(!BuildSubmit.connected(this)||!RemoteUpdates.connected(this)){error("Connect source and release access before sharing an update.");return true;}
+            if(!"application/octet-stream".equals(mime)&&!"application/x-gupdate".equals(mime)&&!"application/zip".equals(mime)&&!"*/*".equals(mime)){error(Lang.t("I can take text, links, sounds, videos and .gupdate files, but not this.","Ich kann Text, Links, Töne, Videos und .gupdate-Dateien annehmen, aber das hier nicht."));return true;}
+            if(!BuildSubmit.connected(this)||!RemoteUpdates.connected(this)){error(Lang.t("First connect GitHub and the build access: Settings → Updates and version.","Verbinde zuerst GitHub und den Build-Zugang: Einstellungen → Updates und Version."));return true;}
             android.os.Parcelable raw=incoming.getParcelableExtra(Intent.EXTRA_STREAM);
-            if(!(raw instanceof Uri)){error("No update file received. Share the downloaded .gupdate file.");return true;}
+            if(!(raw instanceof Uri)){error(Lang.t("No file arrived. Please share the .gupdate file again.","Es kam keine Datei an. Teile die .gupdate-Datei bitte noch einmal."));return true;}
             Uri uri=(Uri)raw;
-            if(!"content".equals(uri.getScheme())||uri.getAuthority()==null||uri.getAuthority().startsWith(getPackageName()+".")||(incoming.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0){error("Share the update with temporary file read permission through Android Files.");return true;}
+            if(!"content".equals(uri.getScheme())||uri.getAuthority()==null||uri.getAuthority().startsWith(getPackageName()+".")||(incoming.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0){error(Lang.t("I may not read this file. Share it from the app My Files.","Ich darf diese Datei nicht lesen. Teile sie aus der App Eigene Dateien."));return true;}
             android.content.ClipData clips=incoming.getClipData();
-            if(clips!=null&&(clips.getItemCount()!=1||!uri.equals(clips.getItemAt(0).getUri()))){error("Share one update file at a time.");return true;}
+            if(clips!=null&&(clips.getItemCount()!=1||!uri.equals(clips.getItemAt(0).getUri()))){error(Lang.t("Please share only one update file at a time.","Teile bitte immer nur eine Update-Datei."));return true;}
             // BuildPackage.parse enforces size, paths, format and digest. Existing review enforces owner approval.
             inspectSourceUpdate(uri);
-        }catch(RuntimeException e){error("Could not receive the shared update. Open My Files and share it again.");}
+        }catch(RuntimeException e){error(Lang.t("The file did not arrive. Please share it again from the app My Files.","Die Datei ist nicht angekommen. Teile sie bitte noch einmal aus der App Eigene Dateien."));}
         return true;
     }
     private void pickSourceUpdate(){
-        if(!unlocked||busy)return;if(!RemoteUpdates.connected(this)){error("Connect the read-only GitHub release token first.");return;}
-        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(i,98);}catch(RuntimeException e){error("File picker unavailable.");}
+        if(!unlocked||busy)return;if(!RemoteUpdates.connected(this)){error(Lang.t("First connect GitHub: Settings → Updates and version.","Verbinde zuerst GitHub: Einstellungen → Updates und Version."));return;}
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(i,98);}catch(RuntimeException e){error(Lang.t("Android's window for files does not open.","Das Datei-Fenster von Android geht nicht auf."));}
     }
     private void inspectSourceUpdate(Uri uri){
-        if(lockQueued||sessionGrace.expired(android.os.SystemClock.elapsedRealtime())||deviceLocked()){queueLock();error("Unlock GENESIS and choose the source update again.");return;}
+        if(lockQueued||sessionGrace.expired(android.os.SystemClock.elapsedRealtime())||deviceLocked()){queueLock();error(Lang.t("I locked myself in the meantime. Unlock me and choose the file again.","Ich habe mich inzwischen gesperrt. Entsperre mich und wähle die Datei noch einmal."));return;}
         final BuildPackage[] selected=new BuildPackage[1];IMPORT_CANCELLED.set(false);
-        submit(()->{JSONObject current=call("status",new JSONObject());if(!current.optBoolean("unlocked"))return new JSONObject().put("error","Session locked. Unlock and choose the source update again.");try(InputStream in=getContentResolver().openInputStream(uri)){BuildPackage p=BuildPackage.parse(in);if(p.signed()&&!p.verify(UpdateInstaller.signerKey(this)))throw new IOException(Lang.t("This update carries a signature that does not match GENESIS. It was not imported.","Dieses Update hat eine Signatur, die nicht zu GENESIS passt. Es wurde nicht importiert."));long installed=UpdateInstaller.code(getPackageManager().getPackageInfo(getPackageName(),0));if(ReleasePolicy.code("v"+p.target)<=installed)throw new IOException("Source update must be newer than the installed app.");if(ReleasePolicy.code("v"+p.base)<installed)throw new IOException("Source update base is older than installed app.");if(IMPORT_CANCELLED.get())throw new IOException("Import cancelled.");selected[0]=p;return current;}catch(Exception e){return new JSONObject().put("error",e instanceof IOException?e.getMessage():"Could not read source update.");}},r->{render(r);confirmSourceUpdate(selected[0]);});stop.setVisibility(View.VISIBLE);
+        submit(()->{JSONObject current=call("status",new JSONObject());if(!current.optBoolean("unlocked"))return args("error",Lang.t("I locked myself in the meantime. Unlock me and choose the file again.","Ich habe mich inzwischen gesperrt. Entsperre mich und wähle die Datei noch einmal."));try(InputStream in=getContentResolver().openInputStream(uri)){BuildPackage p=BuildPackage.parse(in);if(p.signed()&&!p.verify(UpdateInstaller.signerKey(this)))throw new IOException(Lang.t("The signature of this file is not mine. I did not take it.","Die Signatur dieser Datei ist nicht meine. Ich habe sie nicht genommen."));long installed=UpdateInstaller.code(getPackageManager().getPackageInfo(getPackageName(),0));if(ReleasePolicy.code("v"+p.target)<=installed)throw new IOException(Lang.t("This file is not newer than the version on your phone.","Diese Datei ist nicht neuer als die Version auf deinem Handy."));if(ReleasePolicy.code("v"+p.base)<installed)throw new IOException(Lang.t("This file was made for an older version than the one on your phone.","Diese Datei wurde für eine ältere Version gemacht als die auf deinem Handy."));if(IMPORT_CANCELLED.get())throw new IOException(Lang.t("Stopped.","Angehalten."));selected[0]=p;return current;}catch(Exception e){return new JSONObject().put("error",e instanceof IOException&&e.getMessage()!=null?e.getMessage():Lang.t("I could not read this file.","Ich konnte diese Datei nicht lesen."));}},r->{render(r);confirmSourceUpdate(selected[0]);});stop.setVisibility(View.VISIBLE);
     }
     private void confirmSourceUpdate(BuildPackage pack){confirmSourceUpdate(pack,null);}
     private boolean packSignedByApp(BuildPackage pack){try{return pack.verify(UpdateInstaller.signerKey(this));}catch(IOException e){return false;}}
     private void confirmSourceUpdate(BuildPackage pack,String expectedHead){
-        if(!unlocked||!resumed||deviceLocked()||pack==null)return;LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(20),dp(8),dp(20),dp(8));
-        TextView summary=label("Only approve source files you trust. Review the development charter, test evidence, preserved features, and rollback plan; a proposal is not proof of readiness. "+(packSignedByApp(pack)?Lang.t("Signed with the GENESIS release key (signature verified).","Mit dem GENESIS-Release-Schlüssel signiert (Signatur geprüft)."):Lang.t("This package is checksummed, not signed.","Dieses Paket hat eine Prüfsumme, aber keine Signatur."))+" It will change your private repository and may execute code in its cloud build, which has access to signing infrastructure.\n\n"+pack.summary(),13);summary.setTextIsSelectable(true);fields.addView(summary);
-        if(expectedHead!=null){Button inspect=new Button(this);inspect.setText("Inspect candidate source modules");inspect.setOnClickListener(v->{StringBuilder source=new StringBuilder("Pinned source: "+expectedHead+"\n\nFull proposed module contents (not a security audit):\n");try{for(BuildPackage.Change c:pack.changes)if(c.data!=null&&!c.path.equals("app/build.gradle")&&!c.path.equals("RELEASE_NOTES.md")&&!c.path.equals("app/src/main/python/genesis_core.py")){source.append("\n--- ").append(c.path).append(" ---\n").append(BuildPackage.text(c.data));}}catch(Exception e){source.append("\nUnable to decode candidate source.");}TextView code=label(source.toString(),12);code.setTextIsSelectable(true);ScrollView view=new ScrollView(this);view.addView(code);new PrivateDialogBuilder(this).setTitle("Candidate source review").setView(view).setPositiveButton("Close",null).show();});fields.addView(inspect);}
-        CheckBox download=new CheckBox(this);download.setText("Automatically download signed release on unmetered networks");download.setChecked(true);fields.addView(download);
-        EditText pass=actionPassword();if(android.os.Build.VERSION.SDK_INT>=26)pass.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);fields.addView(pass);ScrollView sc=new ScrollView(this);sc.addView(fields);
-        AlertDialog d=new PrivateDialogBuilder(this).setTitle("Review and submit source update").setView(sc).setNegativeButton("Cancel",null).setPositiveButton("Submit build",(x,w)->{
-            String pw=pass.getText().toString();pass.setText("");boolean auto=download.isChecked();IMPORT_CANCELLED.set(false);
-            submit(()->{JSONObject auth=call("verify_owner",args("password",pw).put("confirmed",true));if(auth.has("error"))return auth;try{if(expectedHead!=null)FreeWorker.verifyPinned(this,expectedHead,IMPORT_CANCELLED::get);return new JSONObject().put("commit",BuildSubmit.submit(this,pack,auto,IMPORT_CANCELLED::get));}catch(Exception e){return new JSONObject().put("error",e instanceof IOException?e.getMessage():"Source submission failed. Verify repository state before retrying.");}},r->{status.setText(BuildSubmit.status(this));if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},96);else releaseCenter();});stop.setVisibility(View.VISIBLE);
+        if(!unlocked||!resumed||deviceLocked()||pack==null)return;LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(16),dp(4),dp(16),dp(8));
+        TextView summary=label(Lang.t("This changes the source code of Gen on GitHub and starts a build there. That build can use the signing key, so a bad file can do harm. Send only a file that you trust.","Das ändert den Quelltext von Gen auf GitHub und startet dort einen Build. Dieser Build kann den Signaturschlüssel nutzen, eine schlechte Datei kann also Schaden anrichten. Sende nur eine Datei, der du vertraust.")+"\n\n"+(packSignedByApp(pack)?Lang.t("The signature is mine and it is right.","Die Signatur ist meine und sie stimmt."):Lang.t("The file has a checksum, but no signature.","Die Datei hat eine Prüfsumme, aber keine Signatur."))+"\n\n"+pack.summary(),Cards.DETAIL);summary.setTextColor(Windows.LOOK.text);summary.setTextIsSelectable(true);fields.addView(summary);
+        final AlertDialog[] own=new AlertDialog[1];
+        if(expectedHead!=null){Button inspect=button(Lang.t("Look at the new source code","Neuen Quelltext ansehen"),v->{StringBuilder source=new StringBuilder(expectedHead).append('\n');try{for(BuildPackage.Change c:pack.changes)if(c.data!=null&&!c.path.equals("app/build.gradle")&&!c.path.equals("RELEASE_NOTES.md")&&!c.path.equals("app/src/main/python/genesis_core.py")){source.append("\n--- ").append(c.path).append(" ---\n").append(BuildPackage.text(c.data));}}catch(Exception e){source.append('\n').append(Lang.t("I cannot read a part of it.","Einen Teil davon kann ich nicht lesen."));}leadsBack(own[0],()->report(Lang.t("New source code","Neuer Quelltext"),source,false).show());});fields.addView(inspect);}
+        final boolean[] auto={true};final Rows rows=new Rows(this,Windows.LOOK,()->true);fields.addView(rows.flip(R.drawable.ic_wifi_high,Lang.t("Load the finished update on Wi-Fi","Fertiges Update im WLAN laden"),()->Lang.t("You still install it yourself.","Installieren musst du es weiterhin selbst."),()->auto[0],on->auto[0]=on));rows.refresh();
+        EditText pass=actionPassword();if(android.os.Build.VERSION.SDK_INT>=26)pass.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);fields.addView(pass);
+        AlertDialog d=own[0]=new PrivateDialogBuilder(this).setTitle(Lang.t("Send this file to GitHub?","Diese Datei an GitHub senden?")).setView(Windows.scroll(fields)).setNegativeButton(Windows.cancel(),null).setPositiveButton(Lang.t("Send","Senden"),(x,w)->{
+            String pw=pass.getText().toString();pass.setText("");final boolean load=auto[0];IMPORT_CANCELLED.set(false);
+            submit(()->{JSONObject auth=call("verify_owner",args("password",pw).put("confirmed",true));if(auth.has("error"))return auth;try{if(expectedHead!=null)FreeWorker.verifyPinned(this,expectedHead,IMPORT_CANCELLED::get);return new JSONObject().put("commit",BuildSubmit.submit(this,pack,load,IMPORT_CANCELLED::get));}catch(Exception e){return args("error",e instanceof IOException&&e.getMessage()!=null?e.getMessage():Lang.t("Sending did not work. Look at GitHub before you try it again.","Das Senden hat nicht geklappt. Sieh auf GitHub nach, bevor du es noch einmal versuchst."));}},r->{status.setText(ErrorsGerman.of(BuildSubmit.status(this)));if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},96);else setup.source();});stop.setVisibility(View.VISIBLE);
         }).create();if(d.getWindow()!=null)d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);d.show();
     }
-    private void releaseSettings(){
-        if(!unlocked)return;
-        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
-        CheckBox check=new CheckBox(this),download=new CheckBox(this);check.setText("Check approximately daily");check.setChecked(RemoteUpdates.auto(this));download.setText("Automatically download on unmetered networks");download.setChecked(RemoteUpdates.autoDownload(this));download.setEnabled(check.isChecked());check.setOnCheckedChangeListener((b,on)->{download.setEnabled(on);if(!on)download.setChecked(false);});panel.addView(check);panel.addView(download);
-        new PrivateDialogBuilder(this).setTitle("Automatic updates").setMessage("Optional background checks contact only GitHub. Android schedules them when conditions permit. Installation always requires your approval.").setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
-            try{RemoteUpdates.settings(this,check.isChecked(),download.isChecked());if(check.isChecked()&&android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},96);else releaseCenter();}
-            catch(Exception e){error("Could not schedule automatic checks. Use manual checks instead.");}
-        }).show();
-    }
-    private void checkRelease(boolean download){
-        if(!unlocked||busy)return;IMPORT_CANCELLED.set(false);final int gen=generation;
-        submit(()->{try{RemoteUpdates.Info info=RemoteUpdates.check(this,download,IMPORT_CANCELLED::get,msg->runOnUiThread(()->{if(!closed&&active&&generation==gen&&busy)status.setText(msg);}));return new JSONObject().put("version",info.version).put("notes",info.notes).put("newer",info.newer).put("ready",info.ready).put("size",info.size);}
-            catch(Exception e){return new JSONObject().put("error",e instanceof IOException?e.getMessage():"Update check failed. Verify GitHub access and try again.");}
-        },r->{if(!unlocked)return;if(!r.optBoolean("newer")){status.setText(RemoteUpdates.status(this));releaseCenter();return;}// Update 65: the update window comes back and shows the result, so a check never ends without an answer
-            String next=r.optString("version");AlertDialog.Builder dialog=new PrivateDialogBuilder(this).setTitle("GENESIS "+next).setMessage((r.optBoolean("ready")?"Verified download ready to install.":"Update available · "+((r.optLong("size")+1048575)/1048576)+" MiB")+"\n\n"+RichText.half(r.optString("notes"),Lang.german())).setNegativeButton("Close",null);
-            if(r.optBoolean("ready"))dialog.setPositiveButton("Install",(d,w)->installReady());else dialog.setPositiveButton("Download",(d,w)->checkRelease(true));dialog.show();
-        });stop.setVisibility(View.VISIBLE);
+    /** Looks for a new version, or loads it. The window that asked shows how far it is; when it was closed meanwhile, one line tells how it ended. */
+    private void lookForUpdate(boolean load,java.util.function.Consumer<String> line,GenWindows.Then then){
+        if(stillWorking()){then.then(null);return;}
+        final AlertDialog from=leading;IMPORT_CANCELLED.set(false);
+        submit(()->{
+            try{final RemoteUpdates.Info i=RemoteUpdates.check(this,load,IMPORT_CANCELLED::get,msg->runOnUiThread(()->{if(closed||!busy)return;status.setText(ErrorsGerman.of(msg));line.accept(msg);}));
+                return args("version",i.version).put("newer",i.newer).put("ready",i.ready).put("size",i.size);}
+            catch(Exception e){return args("failed",IMPORT_CANCELLED.get()?Lang.t("Stopped.","Angehalten."):e instanceof IOException&&e.getMessage()!=null?e.getMessage():"I could not look for updates. Check your internet connection and try again.");}
+        },r->{
+            if(!unlocked)return;status.setTextColor(secondary());status.setText("");
+            if(from!=null&&dialogs.contains(from)){leadsBack(from,()->then.then(r));return;}
+            if(r.has("failed")){error(r.optString("failed"));return;}
+            final String next=SetupWindows.named(r.optString("version"));sayBriefly(!r.optBoolean("newer")?Lang.t("I have the newest version.","Ich habe die neueste Version."):next+(r.optBoolean("ready")?Lang.t(" is loaded. Install it here: Settings → Updates and version."," ist geladen. Installiere es hier: Einstellungen → Updates und Version."):Lang.t(" is there. Load it here: Settings → Updates and version."," ist da. Lade es hier: Einstellungen → Updates und Version.")));
+        });
+        stop.setVisibility(View.VISIBLE);
     }
     private File updateFile(String name){return new File(updateDir(),name);}
+    /** The owner has tapped Install already, and Android asks once more by itself. */
     private void installReady(){
         if(!unlocked||busy||!allowInstall())return;IMPORT_CANCELLED.set(false);
-        submit(()->{File f=null;try{f=RemoteUpdates.prepareInstall(this,updateDir(),IMPORT_CANCELLED::get);return new JSONObject().put("name",f.getName()).put("version",UpdateInstaller.validate(this,f));}catch(Exception e){if(f!=null)f.delete();return new JSONObject().put("error",e instanceof IOException?e.getMessage():"Verified update unavailable. Download again.");}},r->{if(BuildSubmit.pending(this)>0&&r.optString("version").equals(BuildSubmit.prefs(this).getString("target","")))launchVerifiedInstaller(r.optString("name"),r.optString("version"));else confirmUpdate(r.optString("name"),r.optString("version"));});stop.setVisibility(View.VISIBLE);
+        submit(()->{File f=null;try{f=RemoteUpdates.prepareInstall(this,updateDir(),IMPORT_CANCELLED::get);return args("name",f.getName()).put("version",UpdateInstaller.validate(this,f));}catch(Exception e){if(f!=null)f.delete();return args("error",e instanceof IOException&&e.getMessage()!=null?e.getMessage():Lang.t("The loaded update is not there any more. Please load or choose it again.","Das geladene Update ist nicht mehr da. Lade oder wähle es bitte noch einmal."));}},r->launchVerifiedInstaller(r.optString("name"),r.optString("version")));stop.setVisibility(View.VISIBLE);
     }
     /** Everything about copies of her memory is in one window. */
     private void chooseBackup(){if(unlocked)store.copies();}
@@ -1067,61 +920,57 @@ public class MainActivity extends Activity {
         if(!unlocked||busy)return;
         if(!allowInstall())return;
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
-        try{startActivityForResult(i,95);}catch(RuntimeException e){error("File picker unavailable.");}
+        try{startActivityForResult(i,95);}catch(RuntimeException e){error(Lang.t("Android's window for files does not open.","Das Datei-Fenster von Android geht nicht auf."));}
     }
     private void inspectUpdate(Uri uri){
-        if(lockQueued||sessionGrace.expired(android.os.SystemClock.elapsedRealtime())||deviceLocked()){queueLock();error("Session locked. Unlock and choose the update again.");return;}
+        if(lockQueued||sessionGrace.expired(android.os.SystemClock.elapsedRealtime())||deviceLocked()){queueLock();error(Lang.t("I locked myself in the meantime. Unlock me and choose the file again.","Ich habe mich inzwischen gesperrt. Entsperre mich und wähle die Datei noch einmal."));return;}
         IMPORT_CANCELLED.set(false);
         submit(()->{
             JSONObject current=call("status",new JSONObject());
-            if(!current.optBoolean("unlocked"))return current.put("update_problem","Session locked. Unlock and choose the update again.");
+            if(!current.optBoolean("unlocked"))return current.put("update_problem",Lang.t("I locked myself in the meantime. Unlock me and choose the file again.","Ich habe mich inzwischen gesperrt. Entsperre mich und wähle die Datei noch einmal."));
             File candidate=null;
             try{
                 UpdateFiles.cleanup(updateDir(),true);
                 try(InputStream in=getContentResolver().openInputStream(uri)){candidate=UpdateFiles.stage(in,updateDir(),IMPORT_CANCELLED::get);}
                 String next=UpdateInstaller.validate(this,candidate);
-                if(IMPORT_CANCELLED.get())throw new IOException("Update cancelled.");
+                if(IMPORT_CANCELLED.get())throw new IOException(Lang.t("Stopped.","Angehalten."));
                 return current.put("update_file",candidate.getName()).put("update_version",next);
-            }catch(IOException e){if(candidate!=null)candidate.delete();return current.put("update_problem",e.getMessage()==null?"Could not read the update.":e.getMessage());}
-            catch(RuntimeException e){if(candidate!=null)candidate.delete();return current.put("update_problem","Android could not inspect the APK.");}
+            }catch(IOException e){if(candidate!=null)candidate.delete();return current.put("update_problem",e.getMessage()==null?Lang.t("I could not read this file.","Ich konnte diese Datei nicht lesen."):e.getMessage());}
+            catch(RuntimeException e){if(candidate!=null)candidate.delete();return current.put("update_problem",Lang.t("Android could not check this file. Maybe it is not complete.","Android konnte diese Datei nicht prüfen. Vielleicht ist sie nicht vollständig."));}
         },r->{render(r);if(r.has("update_problem"))error(r.optString("update_problem"));else confirmUpdate(r.optString("update_file"),r.optString("update_version"));});stop.setVisibility(View.VISIBLE);
     }
     private void launchVerifiedInstaller(String name,String next){
-        if(!unlocked||!resumed||deviceLocked()||!name.matches(UpdateFiles.APK_PATTERN)||!updateFile(name).isFile()){error("Unlock GENESIS and open the verified update again.");return;}
+        if(!unlocked||!resumed||deviceLocked()||!name.matches(UpdateFiles.APK_PATTERN)||!updateFile(name).isFile()){error(Lang.t("Unlock me and tap Install again.","Entsperre mich und tippe noch einmal auf Installieren."));return;}
         if(!allowInstall())return;
         backupThenInstall(name,next);
     }
     /** Update 30: encrypted copy of the private data before Android's installer opens. */
     private void backupThenInstall(String name,String next){
-        if(busy){error(Lang.t("Wait until the current task finishes, then tap Install again.","Warte, bis die aktuelle Aufgabe fertig ist, und tippe dann erneut auf Installieren."));return;}
+        if(busy){stillWorking();return;}
         // The submit error path would skip the callback; wrap the result so a failure can still offer a choice.
         submit(()->new JSONObject().put("backup",call("pre_update_snapshot",args("target",next==null?"":next)))
             ,w->{JSONObject r=w.optJSONObject("backup");if(r==null)r=new JSONObject();
-            if(!r.has("error")){status.setText(r.has("snapshot")?Lang.t("Backup saved. Android will now ask you to confirm the update.","Sicherung gespeichert. Android fragt jetzt nach der Bestätigung."):"");openInstaller(name);return;}
-            error(Lang.t("Automatic backup failed: ","Automatische Sicherung fehlgeschlagen: ")+r.optString("error"));
-            new PrivateDialogBuilder(this).setTitle(Lang.t("Install without backup?","Ohne Sicherung installieren?"))
-                .setMessage(Lang.t("The automatic backup before the update could not be created. You can free storage and try again, or install anyway.","Die automatische Sicherung vor dem Update konnte nicht erstellt werden. Speicher freigeben und erneut versuchen oder trotzdem installieren."))
+            if(!r.has("error")){status.setText(r.has("snapshot")?Lang.t("I saved a copy of my memory. Now Android asks whether it may install the update.","Ich habe eine Kopie meines Gedächtnisses gespeichert. Jetzt fragt Android, ob es das Update installieren darf."):"");openInstaller(name);return;}
+            error(Lang.t("I could not copy my memory before the update: ","Ich konnte mein Gedächtnis vor dem Update nicht kopieren: ")+r.optString("error"));
+            new PrivateDialogBuilder(this).setTitle(Lang.t("Install without a copy?","Ohne Kopie installieren?"))
+                .setMessage(Lang.t("The copy of my memory before the update did not work. Make room on your phone and try again, or install it without a copy.","Die Kopie meines Gedächtnisses vor dem Update hat nicht geklappt. Mach Platz auf deinem Handy und versuch es noch einmal, oder installiere ohne Kopie."))
                 .setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Install anyway","Trotzdem installieren"),(d,x)->openInstaller(name)).show();
         });
-        if(busy)status.setText(Lang.t("Saving an encrypted backup before the update…","Verschlüsselte Sicherung vor dem Update…"));
+        if(busy)status.setText(Lang.t("I copy my memory before the update…","Ich kopiere mein Gedächtnis vor dem Update…"));
     }
     private void openInstaller(String name){
-        if(!unlocked||!name.matches(UpdateFiles.APK_PATTERN)||!updateFile(name).isFile()){error("Update expired. Choose the file again.");return;}
-        try{Uri u=new Uri.Builder().scheme("content").authority(getPackageName()+".updates").appendPath(name).build();Intent i=new Intent(Intent.ACTION_INSTALL_PACKAGE);i.setDataAndType(u,"application/vnd.android.package-archive");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(android.content.ClipData.newRawUri("GENESIS update",u));startActivity(i);}catch(RuntimeException e){error("Android installer unavailable or permission denied.");}
+        if(!unlocked||!name.matches(UpdateFiles.APK_PATTERN)||!updateFile(name).isFile()){error(Lang.t("The loaded update is not there any more. Please load or choose it again.","Das geladene Update ist nicht mehr da. Lade oder wähle es bitte noch einmal."));return;}
+        try{Uri u=new Uri.Builder().scheme("content").authority(getPackageName()+".updates").appendPath(name).build();Intent i=new Intent(Intent.ACTION_INSTALL_PACKAGE);i.setDataAndType(u,"application/vnd.android.package-archive");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(android.content.ClipData.newRawUri("GENESIS update",u));startActivity(i);}catch(RuntimeException e){error(Lang.t("Android's installer did not open. Please try again.","Androids Installation ging nicht auf. Versuch es bitte noch einmal."));}
     }
+    /** For a file that the owner chose. A loaded update needs no question here. */
     private void confirmUpdate(String name,String next){
-        if(!unlocked||!name.matches(UpdateFiles.APK_PATTERN))return;
-        File file=updateFile(name);
-        AlertDialog dialog=new PrivateDialogBuilder(this).setTitle("Install GENESIS "+next+"?")
-            .setMessage("Newer version and matching signing certificate found. Android will verify the APK and ask you to confirm installation.")
-            .setNegativeButton("Cancel",(d,w)->{file.delete();}).setPositiveButton("Install",(d,w)->{
-                if(!unlocked||!file.isFile()){error("Update expired. Choose the file again.");return;}
-                if(android.os.Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
-                    error("Allow installation from GENESIS in Android settings, then return to the Update Center.");
-                    try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(RuntimeException e){error("Open Android settings to allow installation from GENESIS.");}return;
-                }
-                backupThenInstall(name,next);
-            }).create();dialog.setOnCancelListener(d->{file.delete();});dialog.show();
+        if(!unlocked||!name.matches(UpdateFiles.APK_PATTERN))return;final File file=updateFile(name);
+        AlertDialog dialog=new PrivateDialogBuilder(this).setTitle(Lang.t("Install ","Installieren: ")+SetupWindows.named(next)+Lang.t("?","?"))
+            .setMessage(Lang.t("This file is newer than the version on your phone, and it has my signature. Android checks it too and asks you once more.","Diese Datei ist neuer als die Version auf deinem Handy und hat meine Signatur. Android prüft sie auch und fragt dich noch einmal."))
+            .setNegativeButton(Windows.cancel(),(d,w)->file.delete()).setPositiveButton(Lang.t("Install","Installieren"),(d,w)->{
+                if(!unlocked||!file.isFile()){error(Lang.t("The loaded update is not there any more. Please load or choose it again.","Das geladene Update ist nicht mehr da. Lade oder wähle es bitte noch einmal."));return;}
+                if(allowInstall())backupThenInstall(name,next);
+            }).create();dialog.setOnCancelListener(d->file.delete());dialog.show();
     }
     private void newChat(){if(!unlocked||busy)return;stopSpeech();showTab(0);submit(()->call("new_chat",new JSONObject().put("confirmed",true)),r->{question.setText("");hideRemembered();clearHers();render(r);status.setTextColor(secondary());status.setText(Icons.signs(this,Lang.t("New chat · earlier chats are under ☰","Neuer Chat · frühere Chats findest du unter ☰"),0f));});}
     private void nexusMenu(){
@@ -1151,29 +1000,8 @@ public class MainActivity extends Activity {
         final boolean wasFree="free".equals(nexusChatMode);
         submit(()->call(wasFree?"free_auto_setting":"workspace_auto_setting",new JSONObject().put("enabled",false).put("confirmed",true)),r->{nexusChatMode="off";if(wasFree)cloudMode="local";updateNexusChatLabel();next.run();});
     }
-    private void routingMenu(){
-        if(!unlocked||busy)return;
-        LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(18),dp(8),dp(18),dp(8));
-        fields.addView(label("Applies while Groq automatic mode is on. Exact local tools always run first. You can change this at any time.",14));
-        android.widget.RadioGroup route=new android.widget.RadioGroup(this);
-        android.widget.RadioButton online=new android.widget.RadioButton(this),smart=new android.widget.RadioButton(this);
-        online.setId(View.generateViewId());smart.setId(View.generateViewId());
-        online.setText("All model questions online");smart.setText("Smart: local model first; online for reasoning, long or current questions, or if the local model fails");
-        route.addView(online);route.addView(smart);route.check("smart".equals(routePolicy)?smart.getId():online.getId());fields.addView(route);
-        android.widget.RadioGroup context=new android.widget.RadioGroup(this);
-        android.widget.RadioButton session=new android.widget.RadioButton(this),chat=new android.widget.RadioButton(this);
-        session.setId(View.generateViewId());chat.setId(View.generateViewId());
-        session.setText("Online context: only earlier online exchanges (up to 3)");
-        chat.setText("Online context: recent messages of this chat (up to 8 exchanges; never notes, files, research excerpts or tool reports)");
-        context.addView(session);context.addView(chat);context.check("chat".equals(cloudContext)?chat.getId():session.getId());fields.addView(context);
-        EditText password=actionPassword();fields.addView(password);
-        ScrollView reader=new ScrollView(this);reader.addView(fields);
-        new PrivateDialogBuilder(this).setTitle("Smart routing & online context").setView(reader).setNegativeButton("Cancel",(d,w)->password.setText("")).setPositiveButton("Save",(d,w)->{
-            String r=route.getCheckedRadioButtonId()==smart.getId()?"smart":"online",c=context.getCheckedRadioButtonId()==chat.getId()?"chat":"online",pass=password.getText().toString();password.setText("");
-            submit(()->call("routing_setting",new JSONObject().put("route",r).put("context",c).put("password",pass).put("confirmed",true)),x->{if(x.has("error")){error(x.optString("error"));return;}routePolicy=x.optString("route_policy",r);cloudContext=x.optString("cloud_context",c);status.setTextColor(secondary());status.setText("Routing: "+("smart".equals(routePolicy)?"smart (local first)":"online")+" · online context: "+("chat".equals(cloudContext)?"recent chat":"online exchanges only"));});
-        }).show();
-    }
-    private String onlineContextText(){return "chat".equals(cloudContext)?"the recent messages of this chat (up to 8 exchanges, as you chose under Smart routing & online context)":"up to three earlier exchanges already sent online in this session";}
+    /** What goes along with a message; it ends a sentence that begins with "Your messages go to Groq". */
+    private String onlineContextText(){return "chat".equals(cloudContext)?Lang.t("with up to 8 of the last questions and answers of this chat","mit bis zu 8 der letzten Fragen und Antworten dieses Chats"):Lang.t("with up to 3 earlier questions and answers that were online already","mit bis zu 3 früheren Fragen und Antworten, die schon online waren");}
     private boolean localModelReady()throws Exception{
         if(!NativeChat.AVAILABLE)return false;
         JSONObject m=call("model_info",new JSONObject());
@@ -1185,8 +1013,10 @@ public class MainActivity extends Activity {
         return memory.lowMemory||memory.availMem<768L*1024*1024||thermalStatus(pm)>=2||powerConstrained(pm);
     }
     private void enableFreeAuto(){
-        if(!online||actionPasswordRequired){error("Enable Web and convenience mode first.");return;}
-        new PrivateDialogBuilder(this).setTitle("Groq automatic intelligence").setMessage("Uses your saved Groq key, never automatically calls OpenAI. Select a free-tier Groq account with no paid billing. Up to 40 automatic requests per UTC day; provider quotas may be lower. Submitted prompts are sent with "+onlineContextText()+"; public search sends only its topic. No vault, files or repository data attached. Voice uploads still require confirmation. Choose Normal GENESIS chat to turn it off.").setNegativeButton("Cancel",null).setPositiveButton("Enable",(d,w)->submit(()->call("free_auto_setting",new JSONObject().put("enabled",true).put("confirmed",true)),this::render)).show();
+        if(!online){webFirst();return;}
+        if(actionPasswordRequired){sayBriefly(Lang.t("This way works only without password protection, because I ask nothing in between. Use \"Online, quick\" instead.","Dieser Weg geht nur ohne Passwortschutz, weil ich zwischendurch nichts frage. Nimm stattdessen „Online, schnell“."));return;}
+        new PrivateDialogBuilder(this).step().setTitle(Lang.t("Let Groq answer from now on?","Ab jetzt Groq antworten lassen?")).setMessage(Lang.t("Your messages go to Groq with your key, @. For a search in the internet only the topic goes there. Notes, files and sound never go there by themselves.\n\nI use it at most 40 times a day. It costs nothing while your account at Groq has no payment method.\n\nTap \"My own model\" to end this.",
+                "Deine Nachrichten gehen mit deinem Schlüssel an Groq, @. Bei einer Suche im Internet geht nur das Thema dorthin. Notizen, Dateien und Ton gehen nie von selbst dorthin.\n\nIch nutze es höchstens 40-mal am Tag. Es kostet nichts, solange dein Konto bei Groq keine Zahlungsart hat.\n\nTippe auf „Mein eigenes Modell“, um das zu beenden.").replace("@",onlineContextText())).setNegativeButton(Windows.cancel(),null).setPositiveButton(Lang.t("Turn on","Einschalten"),(d,w)->submit(()->call("free_auto_setting",new JSONObject().put("enabled",true).put("confirmed",true)),r->{render(r);engineChanged();sayBriefly(Lang.t("Groq answers from now on.","Ab jetzt antwortet Groq."));})).show();
     }
     private void enableNexusAuto(){
         if(!online){error("Enable Web access first.");return;}
@@ -1331,7 +1161,7 @@ public class MainActivity extends Activity {
             case 1:submit(()->call("ask",args("text","List workflows")),r->toolResult(r,"Saved workflows"));break;
             case 2:documentMenu();break;case 3:performanceMenu();break;
             case 4:submit(()->{if(NativeChat.AVAILABLE)NativeChat.release();return new JSONObject().put("answer","Model weights released from RAM. Model file unchanged.");},r->{status.setTextColor(secondary());status.setText(r.optString("answer"));});break;
-            case 5:stopSpeech();status.setTextColor(secondary());status.setText("Speech stopped.");break;}
+            case 5:stopSpeech();status.setTextColor(secondary());status.setText("");break;}
         }).setNegativeButton("Close",null).show();
     }
     private JSONObject readinessSnapshot()throws Exception{
@@ -1477,7 +1307,7 @@ public class MainActivity extends Activity {
         if(!question.getText().toString().trim().isEmpty())return;// a confirmation or an unsent text is in the bar
         question.setText(waiting.poll());showWaiting();sendChat();
     }
-    private void sendChat(boolean voiceAutomatic){if(!unlocked)return;if(!voiceAutomatic&&!replyTo.isEmpty()&&!question.getText().toString().trim().isEmpty()){answerHer();return;}if(busy){if(!voiceAutomatic)queueMessage();return;}final String text=question.getText().toString().trim();if(text.isEmpty()||text.length()>2000){error("Enter 1–2000 characters.");return;}
+    private void sendChat(boolean voiceAutomatic){if(!unlocked)return;if(!voiceAutomatic&&!replyTo.isEmpty()&&!question.getText().toString().trim().isEmpty()){answerHer();return;}if(busy){if(!voiceAutomatic)queueMessage();return;}final String text=question.getText().toString().trim();if(text.isEmpty()||text.length()>2000){error(Lang.t("Please write 1 to 2,000 characters.","Schreib bitte 1 bis 2.000 Zeichen."));return;}
         if(voiceAutomatic&&(!voiceReady()||!localVoiceChat()||!microphoneGranted()||!voiceTurns.pending(voiceTurns.epoch())||!VoiceTurnSession.ordinaryQuestion(text))){voiceTurns.cancelAutomatic();return;}
         if(voiceTurns.beginThinking()&&localVoiceChat())stopVoiceTransport();else stopSpeech();
         if(!voiceAutomatic){if((developerMode()&&(freeWorkerChat(text)||developmentChat(text)))||repositoryChat(text)){if(voiceTurns.thinking())stopSpeech();return;}}
@@ -1549,25 +1379,25 @@ public class MainActivity extends Activity {
         final String lower=text.toLowerCase(java.util.Locale.ROOT);
         // Device diagnostics are local in every chat mode, including explicit cloud modes.
         if(GenerationPolicy.diagnosticsCommand(text)){
-            if(!resumed||deviceLocked()){error("Unlock GENESIS to inspect performance.");return true;}
+            if(!resumed||deviceLocked()){error(Lang.t("Unlock me first.","Entsperre mich zuerst."));return true;}
             IMPORT_CANCELLED.set(false);
             submit(()->saveChatResult(text,performanceSnapshot()),r->finishChat(text,r));return true;
         }
         // The release readiness report stays local regardless of selected chat provider.
         if(LocalMemoryRoute.readiness(text)){
-            if(!resumed||deviceLocked()){error("Unlock GENESIS to inspect readiness.");return true;}
+            if(!resumed||deviceLocked()){error(Lang.t("Unlock me first.","Entsperre mich zuerst."));return true;}
             IMPORT_CANCELLED.set(false);
             submit(()->saveChatResult(text,readinessSnapshot()),r->finishChat(text,r));return true;
         }
         // Investigation routes bypass external chat modes; only confirmed public queries leave the device.
         if(LocalMemoryRoute.investigation(text)){
-            if(!resumed||deviceLocked()){error("Unlock GENESIS to use investigations.");return true;}
+            if(!resumed||deviceLocked()){error(Lang.t("Unlock me first.","Entsperre mich zuerst."));return true;}
             IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");
             submit(()->{JSONObject r=call("ask",args("text",text));return r.has("research_action")?r:saveChatResult(text,r);},r->{if(r.has("research_action"))confirmChatResearch(text,r);else finishChat(text,r);});return true;
         }
         // A per-turn local-only question bypasses every external chat provider.
         if(LocalMemoryRoute.localOnly(text)){
-            if(!resumed||deviceLocked()){error("Unlock GENESIS to use local chat.");return true;}
+            if(!resumed||deviceLocked()){error(Lang.t("Unlock me first.","Entsperre mich zuerst."));return true;}
             IMPORT_CANCELLED.set(false);if(NativeChat.AVAILABLE)NativeChat.resetCancel();
             final int requestGeneration=generation;
             creatorLocalRunning=CreatorService.attachLocal(creatorLocalCancel);
@@ -1575,19 +1405,19 @@ public class MainActivity extends Activity {
         }
         // Explicit offline tools must not reach externally selected chat routes.
         if(LocalMemoryRoute.offline(text)){
-            if(!resumed||deviceLocked()){error("Unlock GENESIS to use offline tools.");return true;}
+            if(!resumed||deviceLocked()){error(Lang.t("Unlock me first.","Entsperre mich zuerst."));return true;}
             IMPORT_CANCELLED.set(false);
             submit(()->saveChatResult(text,call("ask",args("text",text))),r->finishChat(text,r));return true;
         }
         // Unified memory commands must not reach explicitly selected online chat routes.
         if(LocalMemoryRoute.matches(text)){
-            if(!resumed||deviceLocked()){error("Unlock GENESIS to use local memory.");return true;}
+            if(!resumed||deviceLocked()){error(Lang.t("Unlock me first.","Entsperre mich zuerst."));return true;}
             IMPORT_CANCELLED.set(false);
             submit(()->saveChatResult(text,call("ask",args("text",text))),r->finishChat(text,r));return true;
         }
         // Maintenance commands are always local, even in an explicitly selected cloud chat mode.
         if(lower.equals("run maintenance cycle")||lower.equals("maintenance report")||lower.equals("maintenance history")||lower.equals("apply safe repair")||lower.equals("prepare repair task")||lower.equals("create repair checkpoint")||lower.equals("verify repair checkpoint")||lower.equals("prepare software rollback")){
-            if(!resumed||deviceLocked()){error("Unlock GENESIS to run local maintenance.");return true;}
+            if(!resumed||deviceLocked()){error(Lang.t("Unlock me first.","Entsperre mich zuerst."));return true;}
             IMPORT_CANCELLED.set(false);
             submit(()->saveChatResult(text,call("ask",args("text",text))),r->finishChat(text,r));return true;
         }
@@ -1598,14 +1428,14 @@ public class MainActivity extends Activity {
             submit(()->saveChatResult(text,new JSONObject().put("origin","GENESIS actual update settings · local status").put("answer", "Folder: "+(AutomaticUpdateJob.enabled(this)?"authorized and enabled":"not active")+"\nSource access: "+(BuildSubmit.connected(this)?"saved":"not connected")+"\nRelease access: "+(RemoteUpdates.connected(this)?"saved":"not connected")+"\nPhone notifications: "+(AutomaticUpdateJob.notificationsAllowed(this)?"allowed":"not allowed")+"\nLast scan: "+AutomaticUpdateJob.lastScan(this)+"\nSaved credentials are not a live connectivity check. Shared files require owner review; only the trusted folder submits automatically.")),r->finishChat(text,r));return true;
         }
         if(lower.equals("check update")||lower.equals("download update")||lower.equals("install ready update")){
-            if(!resumed||deviceLocked()){error("Unlock GENESIS to manage updates.");return true;}
-            if(lower.equals("install ready update"))installReady();else checkRelease(lower.equals("download update"));
+            if(!resumed||deviceLocked()){error(Lang.t("Unlock me first.","Entsperre mich zuerst."));return true;}
+            if(lower.equals("install ready update"))installReady();else setup.updates(true);
             return true;
         }
         final boolean build=lower.equals("build status")||lower.equals("diagnose build"), listing=lower.equals("repository files"), source=lower.startsWith("inspect source:");
         if(!build&&!listing&&!source)return false;
-        if(!online||!resumed||deviceLocked()){error("Enable Web access and unlock GENESIS to read GitHub.");return true;}
-        if(!RemoteUpdates.connected(this)){error("Connect the existing read-only GitHub release token first.");return true;}
+        if(!online||!resumed||deviceLocked()){error(Lang.t("First turn on: Settings → Search the internet.","Schalte zuerst ein: Einstellungen → Im Internet suchen."));return true;}
+        if(!RemoteUpdates.connected(this)){error(Lang.t("First connect GitHub: Settings → Updates and version.","Verbinde zuerst GitHub: Einstellungen → Updates und Version."));return true;}
         final String path=source?text.substring("inspect source:".length()).trim():"";
         IMPORT_CANCELLED.set(false);submit(()->{
             try{
@@ -1633,8 +1463,8 @@ public class MainActivity extends Activity {
         org.json.JSONArray history=r.optJSONArray("history");JSONObject latest=history==null||history.length()==0?null:history.optJSONObject(history.length()-1);
         String answer=latest==null?"":latest.optString("answer"),lang=outputLanguage(answer);
         boolean turn=voiceTurns.thinking();boolean allowed=latest!=null&&text.equals(latest.optString("question"))&&VoicePolicy.canAutoRead(turn||automaticVoice(),voiceReady(),latest.optBoolean("incomplete"),latest.optBoolean("excerpt"),latest.optString("problem"),answer);
-        if(turn){if(allowed&&localVoiceChat()&&(!neuralMode()||referenceReady(lang))&&voiceTurns.beginSpeaking())startSpeechInternal(answer,lang,false,true);else{stopSpeech();voiceState("Voice conversation ended: reply incomplete or selected voice unavailable. Text is preserved.",true);}return;}
-        if(allowed){if(!neuralMode()||referenceReady(lang))startSpeech(answer,lang);else voiceState("Selected language reference voice not approved. Text reply preserved.",true);}
+        if(turn){if(allowed&&localVoiceChat()&&(!neuralMode()||referenceReady(lang))&&voiceTurns.beginSpeaking())startSpeechInternal(answer,lang,false,true);else{stopSpeech();voiceState(Lang.t("I cannot read this answer aloud, so our talk ends here. The text is in the chat.","Ich kann diese Antwort nicht vorlesen, also endet unser Gespräch hier. Der Text steht im Chat."),true);}return;}
+        if(allowed){if(!neuralMode()||referenceReady(lang))startSpeech(answer,lang);else voiceState(Lang.t("Your reference voice for this language is not accepted yet. The answer stands in the chat.","Deine Referenzstimme für diese Sprache ist noch nicht angenommen. Die Antwort steht im Chat."),true);}
     }
     private void showRemembered(org.json.JSONArray items){
         rememberIds=new org.json.JSONArray();if(items==null||items.length()==0){rememberBar.setVisibility(View.GONE);return;}
@@ -1680,7 +1510,7 @@ public class MainActivity extends Activity {
                 String synthesis="none";
                 if(!advanced&&!result.has("error")&&result.has("synthesis_prompt")&&!IMPORT_CANCELLED.get()&&localModelReady()){
                     // The local model writes a short answer from the fetched sources; citations are checked by the host.
-                    runOnUiThread(()->{if(resumed&&requestGeneration==generation)status.setText("Writing an answer from the sources…");});
+                    runOnUiThread(()->{if(resumed&&requestGeneration==generation)status.setText(Lang.t("I write an answer from the pages…","Ich schreibe eine Antwort aus den Seiten…"));});
                     JSONObject local;
                     local=fromPages(text,result,requestGeneration);
                     if(!local.has("error")){
@@ -1734,7 +1564,8 @@ public class MainActivity extends Activity {
         }
         // Preserve the stable details action used by accessibility and emulator smoke tests.
         String provenance=t.optString("origin");
-        String provenanceLabel=provenance.startsWith("OpenAI API")?"OpenAI API · review evidence in Answer details":provenance.startsWith("Public research · Groq")?"Online research · review provider evidence":provenance.startsWith("Public research")?"Sources retrieved · not independently verified":provenance.startsWith("Online Groq")?"Advanced online AI · not web-verified":provenance.startsWith("Local llama.cpp")?"Local AI · not web-verified":provenance.contains("Exact local integer verification")?"Exact local calculation":"";
+        final boolean looked=t.optJSONObject("checked")!=null;
+        String provenanceLabel=provenance.startsWith("OpenAI API")?Lang.t("OpenAI answered this","Von OpenAI beantwortet"):provenance.startsWith("Public research · Groq")?Lang.t("From web pages, written by Groq","Aus Webseiten, geschrieben von Groq"):provenance.startsWith("Public research")?Lang.t("From web pages · please check them","Aus Webseiten · bitte prüfe sie"):provenance.startsWith("Online Groq")?Lang.t("Groq answered this","Von Groq beantwortet")+(looked?"":Lang.t(" · not checked on the web"," · nicht im Web geprüft")):provenance.startsWith("Local llama.cpp")?Lang.t("From my own model","Aus meinem eigenen Modell")+(looked?"":Lang.t(" · not checked on the web"," · nicht im Web geprüft")):provenance.contains("Exact local integer verification")?Lang.t("Calculated exactly","Exakt berechnet"):"";
         // Update 78: where it came from and the way to its details stand in one line.
         LinearLayout foot=new LinearLayout(this);foot.setGravity(android.view.Gravity.CENTER_VERTICAL);
         if(!provenanceLabel.isEmpty()){TextView sourceLabel=label(provenanceLabel,12);sourceLabel.setTextColor(secondary());foot.addView(sourceLabel,new LinearLayout.LayoutParams(0,-2,1));}
@@ -1904,9 +1735,9 @@ public class MainActivity extends Activity {
             case Places.SPEAK:showTab(0);if(!stillWorking())dictation();break;
             case Places.CREATE:showTab(CREATE);break;
             case Places.STUDY:showTab(GEN);break;
-            case Places.BODY:showTab(0);if(!stillWorking())bodyCheck();break;
+            case Places.BODY:showTab(0);bodyCheck();break;
             case Places.DISCORD:if(!stillWorking())discordMenu();break;
-            case Places.LEARN:if(!stillWorking())screenLearnMenu();break;
+            case Places.LEARN:screenLearnMenu();break;
             case Places.MUSIC:hideKeyboard();MusicScreen.open(this);break;
             case Places.PLUGINS:showTab(SETTINGS);plugins();break;
             default:showTab(0);
@@ -1921,7 +1752,7 @@ public class MainActivity extends Activity {
             question.postDelayed(()->{final android.view.inputmethod.InputMethodManager k=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(k!=null&&resumed)k.showSoftInput(question,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);},250);}
         if(!i.getBooleanExtra("genesis_update_notice",false))return;
         boolean install=i.getBooleanExtra("genesis_install_ready",false);i.removeExtra("genesis_update_notice");i.removeExtra("genesis_install_ready");
-        if(install&&RemoteUpdates.ready(this).isFile()){installReady();}else releaseCenter();
+        if(install&&!RemoteUpdates.waiting(this).isEmpty())installReady();else releaseCenter();
     }
     private void render(JSONObject s){renderInner(s);refreshStatusCard();showWaiting();root.post(this::nextWaiting);}
     /** The start and lock screen while it is shown. */
@@ -2415,7 +2246,7 @@ public class MainActivity extends Activity {
         if(request==3501||request==3102||request==3504||request==StoreWindows.SAVE||request==StoreWindows.FILE||request==StoreWindows.FOLDER||request==StoreWindows.ARCHIVE){if(result==RESULT_OK&&data!=null&&data.getData()!=null){chosenFile=data.getData();chosenFor=request;chosenFlags=data.getFlags();root.post(this::openChosen);}return;}
         if(request==91){exportPicker=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null)exportMedia(data.getData());else clearMedia();return;}
         if(request==901){boolean authorized=folderAuthorized;folderAuthorized=false;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&authorized&&!deviceLocked()&&!actionPasswordRequired){
-            try{AutomaticUpdateJob.configure(this,data.getData(),data.getFlags());status.setText("Automatic update folder configured.");if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},96);}catch(Exception e){error(e instanceof IOException?e.getMessage():"Folder permission could not be saved.");}
+            try{AutomaticUpdateJob.configure(this,data.getData(),data.getFlags());status.setText("");Windows.fresh();sayBriefly(Lang.t("I watch this folder from now on.","Ab jetzt sehe ich in diesen Ordner."));if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},96);}catch(Exception e){error(e instanceof IOException?e.getMessage():"Folder permission could not be saved.");}
         }return;}
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
         if(request==92){processDocument(data.getData());return;}
@@ -2573,38 +2404,7 @@ public class MainActivity extends Activity {
         statusSummary.setText(summary);statusSummary.setVisibility(summary.isEmpty()?View.GONE:View.VISIBLE);
         statusCard.describe();
     }
-    private void statusDetails(){
-        if(!unlocked)return;
-        StringBuilder m=new StringBuilder();String text=status.getText().toString().trim();
-        m.append(Lang.t("Right now: ","Gerade: ")).append(busy?Lang.t("working on a request","arbeitet an einer Anfrage"):Lang.t("ready, waiting for you","bereit, wartet auf dich")).append('\n');
-        if(!busy)m.append(Lang.t("My own work: ","Meine eigene Arbeit: ")).append(side.state()).append('\n');
-        final JSONObject mood=side.mind==null?null:side.mind.optJSONObject("mood");if(mood!=null)m.append(Lang.t("How I am: ","Wie es mir geht: ")).append(mood.optString("word")).append(mood.optString("why").isEmpty()?"":" ("+mood.optString("why")+")").append('\n');
-        if(!text.isEmpty())m.append(Lang.t("Message: ","Meldung: ")).append(text).append('\n');
-        m.append('\n').append(Lang.t("Answers","Antworten")).append('\n');
-        File model=ModelStore.slot(modelDir());
-        m.append("• ").append(Lang.t("Chat engine: ","Chat-Engine: ")).append(chatEngineDetail()).append('\n');
-        m.append("• ").append(Lang.t("Language model on this phone: ","Sprachmodell auf diesem Handy: ")).append(model.isFile()?Lang.t("installed (","installiert (")+model.length()/1048576+" MB)":Lang.t("not installed","nicht installiert")).append('\n');
-        m.append("• ").append(Lang.t("Internet research: ","Internet-Recherche: ")).append(online?Lang.t("allowed, asks before each request","erlaubt, fragt vor jeder Anfrage"):Lang.t("switched off","ausgeschaltet")).append('\n');
-        m.append("• ").append(Lang.t("Background: answers and research continue when you leave the app.","Hintergrund: Antworten und Recherchen laufen weiter, wenn du die App verlässt.")).append('\n');
-        m.append('\n').append(Lang.t("Creating","Erstellen")).append('\n');
-        int open=0;for(StudioJobs.Job j:StudioService.JOBS.snapshot())if(!j.finished()){open++;m.append("• ").append(StudioService.label(j)).append(j.title.isEmpty()?"":" · "+j.title).append(j.state==StudioJobs.State.RUNNING?(j.progress>0?" · "+Math.round(j.progress*100)+" %":" · "+Lang.t("running","läuft")):" · "+Lang.t("waiting","wartet")).append('\n');}
-        if(open==0)m.append("• ").append(Lang.t("Nothing is being created.","Gerade wird nichts erstellt.")).append('\n');
-        m.append('\n').append(Lang.t("Learning","Lernen")).append('\n');
-        m.append("• ").append(Lang.t("Learning from the screen: ","Vom Bildschirm lernen: ")).append(screenState());
-        int waiting=ScreenInbox.waiting(this);if(waiting>0)m.append(" · ").append(waiting).append(Lang.t(" notes waiting"," Notizen warten"));
-        m.append('\n').append("• ").append(Lang.t("Automatic remembering in chat: ","Automatisch merken im Chat: ")).append(autoRemember?Lang.t("on","an"):Lang.t("off","aus")).append('\n');
-        m.append('\n').append(Lang.t("Storage","Speicher")).append('\n');
-        m.append("• ").append(Lang.t("Models and creations are kept on: ","Modelle und Erstelltes liegen auf: ")).append(storagePlace()).append('\n');
-        m.append("• ").append(Lang.t("Free on the phone: ","Frei auf dem Handy: ")).append(Lang.size(getFilesDir().getUsableSpace())).append('\n');
-        File card=StorageHome.card(this);
-        m.append("• ").append(Lang.t("Memory card: ","Speicherkarte: ")).append(card==null?Lang.t("not found","nicht gefunden"):Lang.size(card.getUsableSpace())+Lang.t(" free"," frei")).append('\n');
-        long copied=getPreferences(MODE_PRIVATE).getLong("card-copy-time",0);
-        if(StorageHome.wanted(this))m.append("• ").append(Lang.t("Last memory copy on the card: ","Letzte Gedächtnis-Kopie auf der Karte: ")).append(copied==0?Lang.t("none yet","noch keine"):java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(copied))).append('\n');
-        m.append('\n').append(Lang.t("Safety","Sicherheit")).append('\n');
-        m.append("• ").append(appPasswordRequired?Lang.t("Locks 2 minutes after you leave; unlock with passphrase or fingerprint.","Sperrt 2 Minuten nach dem Verlassen; entsperren mit Passphrase oder Fingerabdruck."):Lang.t("Password protection is off (convenience mode).","Passwortschutz ist aus (Komfortmodus).")).append('\n');
-        m.append("• GENESIS v").append(installedVersion());
-        new PrivateDialogBuilder(this).setTitle(Lang.t("GENESIS status","GENESIS-Status")).setMessage(m.toString()).setPositiveButton(Lang.t("Close","Schließen"),null).show();
-    }
+    private void statusDetails(){if(unlocked&&!closed&&hostReady)setup.status();}
     /** After unlocking: move waiting screen notes into the encrypted memory, tidy the card, copy the memory once a day. */
     private void housekeeping(){
         if(housekeeping||!unlocked||!hostReady)return;housekeeping=true;
@@ -2641,45 +2441,7 @@ public class MainActivity extends Activity {
         },r->{vault=null;if(studio!=null&&currentTab==1)studio.attach(vault());status.setTextColor(secondary());final String moved=Lang.size(r.optLong("moved"));status.setText(toCard?Lang.t("Done. Models and creations are now on the memory card ("+moved+" moved).","Fertig. Modelle und Erstelltes liegen jetzt auf der Speicherkarte ("+moved+" verschoben)."):Lang.t("Done. Everything is back on the phone.","Fertig. Alles liegt wieder auf dem Handy."));if(currentTab==MEMORY)showTab(MEMORY);});
         stop.setVisibility(View.VISIBLE);
     }
-    private void screenLearnMenu(){
-        if(!unlocked)return;
-        android.content.SharedPreferences p=ScreenLearnService.prefs(this);
-        boolean on=p.getBoolean(ScreenLearnService.ON,false),connected=ScreenLearnService.connected(),paused=p.getBoolean(ScreenLearnService.PAUSED,false),priv=p.getBoolean(ScreenLearnService.PRIVATE_APPS,false);
-        submit(()->call("screen_summary",new JSONObject()),r->{
-            String message=Lang.t("State: ","Stand: ")+screenState()+"\n"+Lang.t("Notes in her memory: ","Notizen im Gedächtnis: ")+r.optInt("notes")+" · "+Lang.t("waiting: ","wartend: ")+ScreenInbox.waiting(this)
-                +"\n\n"+Lang.t("What she does: while you use other apps (browser, games, videos), she reads the text that is visible on the screen and keeps it as encrypted notes on this phone, so she can find and use it later.",
-                    "Was sie tut: Während du andere Apps benutzt (Browser, Spiele, Videos), liest sie den Text, der auf dem Bildschirm sichtbar ist, und behält ihn als verschlüsselte Notizen auf diesem Handy, damit sie ihn später finden und nutzen kann.")
-                +"\n\n"+Lang.t("What she never reads: password fields and anything you type; screens that ask for a password, PIN or code; banking, payment, password, authenticator and ID apps; anything while the phone is locked; in a browser also sign-in, bank, payment and health pages and private tabs. Lines that look like codes, card or account numbers are removed. Messengers, mail, SMS and photos are skipped unless you allow them below, also when mail or messages are open in a browser.",
-                    "Was sie nie liest: Passwortfelder und alles, was du eintippst; Bildschirme, die nach Passwort, PIN oder Code fragen; Bank-, Bezahl-, Passwort-, Authenticator- und Ausweis-Apps; nichts bei gesperrtem Handy; im Browser auch keine Seiten zum Anmelden, Bezahlen, von Banken oder zur Gesundheit und keine privaten Tabs. Zeilen, die wie Codes, Karten- oder Kontonummern aussehen, werden entfernt. Messenger, Mail, SMS und Fotos werden übersprungen, außer du erlaubst sie unten. Das gilt auch, wenn Mail oder Nachrichten im Browser offen sind.")
-                +"\n\n"+Lang.t("Screen pictures (optional, below): at most one small picture of the screen every three minutes, in the same allowed apps and never on a screen with a password field. Unlike the text mode, a picture also shows what you typed. The pictures wait encrypted on this phone; when you tap \"Look at waiting pictures\", the vision model describes them, the descriptions become notes and the pictures are deleted. Waiting now: ",
-                    "Bildschirm-Bilder (freiwillig, unten): höchstens ein kleines Bild des Bildschirms alle drei Minuten, in denselben erlaubten Apps und nie auf einem Bildschirm mit Passwortfeld. Anders als der Textmodus zeigt ein Bild auch, was du getippt hast. Die Bilder warten verschlüsselt auf diesem Handy; wenn du auf \"Wartende Bilder ansehen\" tippst, beschreibt das Sehmodell sie, die Beschreibungen werden Notizen und die Bilder werden gelöscht. Wartend: ")+ScreenInbox.waitingPictures(this)
-                +"\n\n"+Lang.t("Limits: she never taps or changes anything and sends nothing. A notification shows when she is reading, with Pause.",
-                    "Grenzen: Sie tippt oder ändert nie etwas und sendet nichts. Eine Mitteilung zeigt, wenn sie mitliest, mit Pause.");
-            LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(16),dp(4),dp(16),dp(4));
-            TextView text=label(message,13);text.setPadding(dp(4),dp(4),dp(4),dp(8));box.addView(text);
-            AlertDialog[] holder=new AlertDialog[1];
-            if(!on)box.addView(primaryButton(Lang.t("Switch on","Einschalten"),v->{holder[0].dismiss();p.edit().putBoolean(ScreenLearnService.ON,true).putBoolean(ScreenLearnService.PAUSED,false).apply();ScreenLearnService.refresh(this);refreshStatusCard();if(!ScreenLearnService.connected())screenPermissionHelp();}));
-            else{
-                if(!connected)box.addView(primaryButton(Lang.t("Give Android permission","Android-Freigabe erteilen"),v->{holder[0].dismiss();screenPermissionHelp();}));
-                box.addView(button(paused?Lang.t("Continue reading","Weiterlesen"):Lang.t("Pause","Pausieren"),v->{holder[0].dismiss();p.edit().putBoolean(ScreenLearnService.PAUSED,!paused).apply();ScreenLearnService.refresh(this);refreshStatusCard();}));
-                box.addView(button(Lang.t("Messengers, mail, SMS, photos: ","Messenger, Mail, SMS, Fotos: ")+(priv?Lang.t("allowed","erlaubt"):Lang.t("skipped","übersprungen")),v->{holder[0].dismiss();
-                    if(priv){p.edit().putBoolean(ScreenLearnService.PRIVATE_APPS,false).apply();screenLearnMenu();}
-                    else new PrivateDialogBuilder(this).setTitle(Lang.t("Also read private conversations?","Auch private Unterhaltungen lesen?")).setMessage(Lang.t("These apps show messages from other people, who did not agree to this. The notes stay encrypted on your phone and are never sent. Allow only if you are comfortable with that.","Diese Apps zeigen Nachrichten anderer Menschen, die dem nicht zugestimmt haben. Die Notizen bleiben verschlüsselt auf deinem Handy und werden nie gesendet. Erlaube es nur, wenn das für dich in Ordnung ist.")).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Allow","Erlauben"),(d,w)->{p.edit().putBoolean(ScreenLearnService.PRIVATE_APPS,true).apply();screenLearnMenu();}).show();}));
-                final boolean pics=p.getBoolean(ScreenLearnService.PICTURES,false);
-                box.addView(button(Lang.t("Screen pictures: ","Bildschirm-Bilder: ")+(pics?Lang.t("on","an"):Lang.t("off","aus")),v->{holder[0].dismiss();
-                    if(pics){p.edit().putBoolean(ScreenLearnService.PICTURES,false).apply();screenLearnMenu();}
-                    else if(android.os.Build.VERSION.SDK_INT<30)error(Lang.t("Screen pictures need Android 11 or newer.","Bildschirm-Bilder brauchen Android 11 oder neuer."));
-                    else if(!Eyes.ready(this))askAboutPicture();
-                    else new PrivateDialogBuilder(this).setTitle(Lang.t("Also keep pictures of the screen?","Auch Bilder des Bildschirms behalten?")).setMessage(Lang.t("A picture shows everything on the screen at that moment, including text you typed and pictures of other people. It is taken at most every three minutes, only in allowed apps, never when a password field is visible, and it stays encrypted on this phone until you let the vision model look at it. If it does not start, switch the GENESIS entry in Android's accessibility settings off and on once.","Ein Bild zeigt alles, was in dem Moment auf dem Bildschirm ist, auch getippten Text und Bilder anderer Menschen. Es wird höchstens alle drei Minuten aufgenommen, nur in erlaubten Apps, nie wenn ein Passwortfeld sichtbar ist, und bleibt verschlüsselt auf diesem Handy, bis du das Sehmodell es ansehen lässt. Falls es nicht startet, schalte den GENESIS-Eintrag in Androids Bedienungshilfen einmal aus und wieder ein."))
-                        .setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Switch on","Einschalten"),(d,w)->{p.edit().putBoolean(ScreenLearnService.PICTURES,true).apply();screenLearnMenu();}).show();}));
-                if(ScreenInbox.waitingPictures(this)>0)box.addView(primaryButton(Lang.t("Look at waiting pictures (","Wartende Bilder ansehen (")+ScreenInbox.waitingPictures(this)+")",v->{holder[0].dismiss();lookAtScreenPictures();}));
-                box.addView(button(Lang.t("Switch off","Ausschalten"),v->{holder[0].dismiss();p.edit().putBoolean(ScreenLearnService.ON,false).apply();ScreenLearnService.refresh(this);refreshStatusCard();}));
-            }
-            box.addView(button(Lang.t("Delete everything she saw","Alles Gesehene löschen"),v->{holder[0].dismiss();new PrivateDialogBuilder(this).setTitle(Lang.t("Delete everything learned from the screen?","Alles vom Bildschirm Gelernte löschen?")).setMessage(Lang.t("All screen notes are removed for good. Chats and your own notes stay.","Alle Bildschirm-Notizen werden endgültig entfernt. Chats und deine eigenen Notizen bleiben.")).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Delete","Löschen"),(d,w)->{ScreenInbox.clear(this);submit(()->call("screen_forget",new JSONObject().put("confirmed",true)),x->{status.setTextColor(secondary());status.setText(x.optInt("deleted")+Lang.t(" screen notes deleted."," Bildschirm-Notizen gelöscht."));});}).show();}));
-            android.widget.ScrollView sv=new android.widget.ScrollView(this);sv.addView(box);
-            holder[0]=new PrivateDialogBuilder(this).setTitle(Lang.t("Learn from my screen","Von meinem Bildschirm lernen")).setView(sv).setNegativeButton(Lang.t("Close","Schließen"),null).create();holder[0].show();
-        });
-    }
+    private void screenLearnMenu(){if(unlocked&&!closed&&hostReady)setup.screen();}
     /** The vision model describes the waiting screen pictures; the descriptions become screen notes and the pictures are deleted. */
     private void lookAtScreenPictures(){
         if(!unlocked||busy)return;
@@ -2717,10 +2479,12 @@ public class MainActivity extends Activity {
     }
     private Button primaryButton(String t,View.OnClickListener l){Button b=button(t,l);styleButton(b,true);return b;}
     private void screenPermissionHelp(){
-        new PrivateDialogBuilder(this).setTitle(Lang.t("One step in Android's settings","Ein Schritt in den Android-Einstellungen"))
-            .setMessage(Lang.t("Android only lets an app read the screen after you allow it yourself.\n\n1. Tap “Open settings”.\n2. Choose “Installed apps” (or “Downloaded apps”).\n3. Tap “GENESIS · Vom Bildschirm lernen” and switch it on.\n\nIf the switch is grey and Android says “restricted setting”: open Settings › Apps › "+appName()+", tap ⋮ at the top right, choose “Allow restricted settings”, then repeat the steps.\n\nYou can switch it off there at any time.",
-                "Android lässt eine App den Bildschirm erst lesen, wenn du es selbst erlaubst.\n\n1. Tippe auf „Einstellungen öffnen“.\n2. Wähle „Installierte Apps“ (oder „Heruntergeladene Apps“).\n3. Tippe auf „GENESIS · Vom Bildschirm lernen“ und schalte es ein.\n\nIst der Schalter grau und Android meldet „Eingeschränkte Einstellung“: Öffne Einstellungen › Apps › "+appName()+", tippe oben rechts auf ⋮, wähle „Eingeschränkte Einstellungen zulassen“ und wiederhole die Schritte.\n\nDu kannst es dort jederzeit wieder ausschalten."))
-            .setNegativeButton(Lang.t("Later","Später"),null).setPositiveButton(Lang.t("Open settings","Einstellungen öffnen"),(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(RuntimeException e){error(Lang.t("Open Android Settings › Accessibility yourself.","Öffne selbst Android-Einstellungen › Bedienungshilfen."));}}).show();
+        // Android shows the name of this entry in the language of the phone, so the text takes it from the same place.
+        final String entry=getString(R.string.screen_learn_label);
+        new PrivateDialogBuilder(this).step().setTitle(Lang.t("One step in Android's settings","Ein Schritt in Androids Einstellungen"))
+            .setMessage(Lang.t("Only you can allow an app to read the screen.\n\n1. Tap \"Open settings\".\n2. Choose \"Installed apps\" or \"Downloaded apps\".\n3. Tap \"@\" and turn it on.\n\nIs the switch grey? Then open Settings → Apps → #, tap ⋮ at the top right and choose \"Allow restricted settings\". After that, do the steps again.\n\nYou can turn it off there at any time.",
+                "Nur du kannst einer App erlauben, den Bildschirm zu lesen.\n\n1. Tippe auf „Einstellungen öffnen“.\n2. Wähle „Installierte Apps“ oder „Heruntergeladene Apps“.\n3. Tippe auf „@“ und schalte es ein.\n\nIst der Schalter grau? Dann öffne Einstellungen → Apps → #, tippe oben rechts auf ⋮ und wähle „Eingeschränkte Einstellungen zulassen“. Mach danach die Schritte noch einmal.\n\nDu kannst es dort jederzeit wieder ausschalten.").replace("@",entry).replace("#",appName()))
+            .setNegativeButton(Lang.t("Later","Später"),null).setPositiveButton(Lang.t("Open settings","Einstellungen öffnen"),(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(RuntimeException e){error(Lang.t("Open your phone's settings → Accessibility yourself.","Öffne selbst die Einstellungen deines Handys → Eingabehilfe."));}}).show();
     }
     /** Update 78: how much she keeps and which of her ways of learning are on, as it was read last. */
     private JSONObject kept=new JSONObject();
@@ -2828,13 +2592,11 @@ public class MainActivity extends Activity {
             }
             @Override public void open(int key){
                 switch(key){
-                    case SettingsPage.LICENCES:new Licences(windowsHost()).open();return;case SettingsPage.WEB:if(!stillWorking())researchMenu(online);return;case SettingsPage.LIVE:liveScreen();return;case SettingsPage.PLUGINS:plugins();return;default:
+                    case SettingsPage.LICENCES:new Licences(windowsHost()).open();return;case SettingsPage.WEB:if(!stillWorking())researchMenu(online);return;case SettingsPage.LIVE:liveScreen();return;case SettingsPage.PLUGINS:plugins();return;
+                    case SettingsPage.VOICE:voiceMenu();return;case SettingsPage.BODY:bodyCheck();return;case SettingsPage.MIND:intelligenceMenu();return;case SettingsPage.UPDATES:versionInfo();return;case SettingsPage.ADVANCED:advancedSettings();return;default:
                 }
                 if(stillWorking())return;
-                switch(key){
-                    case SettingsPage.VOICE:voiceMenu();break;case SettingsPage.BODY:bodyCheck();break;case SettingsPage.MIND:intelligenceMenu();break;case SettingsPage.DISCORD:discordMenu();break;
-                    case SettingsPage.LOCK:lockNow();break;case SettingsPage.UPDATES:versionInfo();break;case SettingsPage.ADVANCED:advancedSettings();break;default:
-                }
+                if(key==SettingsPage.DISCORD)discordMenu();else if(key==SettingsPage.LOCK)lockNow();
             }
         };
     }
@@ -2874,20 +2636,7 @@ public class MainActivity extends Activity {
     /** Update 44: off by default. When off, developer entries in menus and the typed development commands stay out of the way. Nothing is deleted. */
     private boolean developerMode(){return getPreferences(MODE_PRIVATE).getBoolean("developer-mode",false);}
     /** Update 44: everything that serves development, in one place, so Advanced stays short. Nothing was removed. */
-    private void developerSettings(){
-        if(!unlocked)return;
-        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(4),dp(4),dp(4),dp(4));
-        final AlertDialog[] own=new AlertDialog[1];
-        box.addView(row(R.drawable.ic_code,Lang.t("Developer mode","Entwicklermodus"),developerMode()?Lang.t("On · developer entries and typed development commands are active","An · Entwickler-Einträge und getippte Entwicklungsbefehle sind aktiv"):Lang.t("Off · menus stay simple","Aus · Menüs bleiben einfach"),()->{getPreferences(MODE_PRIVATE).edit().putBoolean("developer-mode",!developerMode()).apply();if(own[0]!=null)own[0].dismiss();showTab(SETTINGS);developerSettings();}));
-        box.addView(row("☁",Lang.t("Chat engine","Chat-Engine"),chatEngineDetail(),this::nexusChatMenu));
-        box.addView(row("🎙",Lang.t("Voice laboratory & diagnostics","Stimmlabor & Diagnose"),Lang.t("Reference voice, audition, engine details","Referenzstimme, Hörprobe, Engine-Details"),()->new PrivateDialogBuilder(this).setTitle(Lang.t("Voice laboratory & diagnostics","Stimmlabor & Diagnose")).setItems(new String[]{"Reference laboratory","Voice diagnostics"},(d,i)->{if(i==0)voiceLab();else voiceDiagnostics();}).setNegativeButton(Lang.t("Close","Schließen"),null).show()));
-        box.addView(row("🔗",Lang.t("NEXUS · Connected services","NEXUS · Verbundene Dienste"),Lang.t("OpenAI, MCP servers, development worker","OpenAI, MCP-Server, Entwicklungs-Worker"),this::nexusMenu));
-        box.addView(row("📦",Lang.t("Package tools","Paket-Werkzeuge"),Lang.t("Optional Python packages for calculations and files","Optionale Python-Pakete für Berechnungen und Dateien"),()->submit(()->call("tool_status",new JSONObject()),this::toolMenu)));
-        box.addView(row(R.drawable.ic_toolbox,Lang.t("Advanced workspace","Erweiterter Arbeitsbereich"),Lang.t("Workflows, documents, generation preferences","Abläufe, Dokumente, Generierungs-Einstellungen"),this::workspaceMenu));
-        box.addView(row("📜",Lang.t("Development charter","Entwicklungs-Charta"),Lang.t("Mission and review of proposed improvements","Mission und Prüfung vorgeschlagener Verbesserungen"),this::developmentMenu));
-        Cards.join(box);ScrollView sc=new ScrollView(this);sc.addView(box);
-        own[0]=new PrivateDialogBuilder(this).setTitle(Lang.t("Developer","Entwickler")).setView(sc).setNegativeButton(Lang.t("Close","Schließen"),null).show();
-    }
+    private void developerSettings(){if(unlocked&&!closed&&hostReady)setup.developer();}
     /** Update 44: quick replies under her latest own answer: one tap asks for it shorter, simpler, in more detail, or looks it up. */
     private void quickReplies(final String text,JSONObject r){
         try{
@@ -2916,18 +2665,7 @@ public class MainActivity extends Activity {
         }catch(RuntimeException ignored){}
     }
     /** Rarely needed settings in one place, so the settings page itself stays short. */
-    private void advancedSettings(){
-        if(!unlocked)return;
-        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(4),dp(4),dp(4),dp(4));
-        AlertDialog[] holder=new AlertDialog[1];
-        // Update 44: what the owner uses stays here; services and tools for development live one level deeper.
-        {View v=row("🧪",Lang.t("Self-test","Selbsttest"),Lang.t("She checks her own functions on this phone","Sie prüft ihre eigenen Funktionen auf diesem Handy"),()->runSelfTest(false));box.addView(v);}
-        {View v=row(R.drawable.ic_bug,Lang.t("Error log","Fehlerprotokoll"),Lang.t("What went wrong; read, share or clear","Was schiefging; lesen, teilen oder leeren"),this::showErrorLog);box.addView(v);}
-        {View v=row(R.drawable.ic_stethoscope,Lang.t("System diagnostics","Systemdiagnose"),Lang.t("Check memory, storage and model state","Speicher, Ablage und Modellzustand prüfen"),this::systemDiagnostics);box.addView(v);}
-        {View v=row(R.drawable.ic_terminal_window,Lang.t("Developer","Entwickler"),Lang.t("Connected services, package tools, workspace, charter","Verbundene Dienste, Paket-Werkzeuge, Arbeitsbereich, Charta"),this::developerSettings);box.addView(v);}
-        Cards.join(box);ScrollView sc=new ScrollView(this);sc.addView(box);
-        holder[0]=new PrivateDialogBuilder(this).setTitle(Lang.t("Advanced","Erweitert")).setView(sc).setNegativeButton(Lang.t("Close","Schließen"),null).show();
-    }
+    private void advancedSettings(){if(unlocked&&!closed&&hostReady)setup.advanced();}
     /** Conversation list: tap opens, long press offers rename, pin and delete. */
     private void conversations(){if(!unlocked||closed||!hostReady)return;hideKeyboard();memories.chats();}
     private void openConversation(int id){submit(()->{JSONObject r=call("conversation_open",new JSONObject().put("id",id));if(r.has("error"))return r;return call("status",new JSONObject());},r->{showTab(0);hideRemembered();clearHers();render(r);});}
@@ -3591,8 +3329,8 @@ public class MainActivity extends Activity {
         @Override public void stop(){GenSide.stop();}
     };
     /** Update 78: what the windows behind the pages Gen and Memory need from the app. */
-    private PluginWindows.Host windowsHost(){
-        return new PluginWindows.Host(){
+    private SetupWindows.Host windowsHost(){
+        return new SetupWindows.Host(){
             @Override public android.app.Activity activity(){return MainActivity.this;}
             @Override public AlertDialog.Builder window(){return new PrivateDialogBuilder(MainActivity.this);}
             @Override public AlertDialog.Builder step(){return new PrivateDialogBuilder(MainActivity.this).step();}
@@ -3647,7 +3385,62 @@ public class MainActivity extends Activity {
             @Override public void hear(){pickRecording();}
             @Override public void books(){BookScreen.open(MainActivity.this,Motion.Look.of(lightTheme),bg(),online,Rows::all);}
             @Override public void languages(){LangScreen.open(MainActivity.this,Rows::all);}
+            // the windows behind the page Settings
+            @Override public void go(SetupWindows.Do what){serve(what);}
+            @Override public String says(SetupWindows.Do what){return fact(what);}
+            @Override public boolean is(SetupWindows.Do what){return what==SetupWindows.Do.WEB?online:what==SetupWindows.Do.REFERENCE&&neuralMode();}
+            @Override public String speaks(){return inputLanguage();}
+            @Override public void voices(String lang,java.util.function.Consumer<java.util.List<android.speech.tts.Voice>> then){wantVoices(lang,then);}
+            @Override public void say(String text,String lang){if(!stillWorking())startSpeech(text,lang,neuralMode()&&!referenceReady(lang));}
+            @Override public void online(boolean on){voice.allowNetworkVoices(on);}
+            @Override public void release(boolean load,java.util.function.Consumer<String> line,GenWindows.Then then){lookForUpdate(load,line,then);}
+            @Override public String mode(){return "free".equals(nexusChatMode)?"free":!"off".equals(nexusChatMode)?nexusChatMode:cloudMode;}
+            @Override public String route(){return routePolicy;}
+            @Override public String context(){return cloudContext;}
+            @Override public void routed(String route,String context){routePolicy=route;cloudContext=context;}
+            @Override public void card(){refreshStatusCard();}
         };
+    }
+    /** Something the owner chose in one of the windows behind the page Settings that needs the main window. */
+    private void serve(SetupWindows.Do what){
+        if(!unlocked||closed)return;
+        switch(what){// what does not wait until she is free
+            case HUSH:stopSpeech();return;case SPEECH_PAGE:openSpeechSettings();return;case NOTICES:allowUpdateNotifications();return;case HISTORY:updateNotices();return;
+            case SCREEN_HELP:screenPermissionHelp();return;case BUILDS:outside(BUILDS_PAGE);return;default:
+        }
+        if(stillWorking())return;
+        switch(what){
+            case TALK:startVoiceConversation(false);break;case HANDS_FREE:startVoiceConversation(true);break;case LABORATORY:voiceLab();break;case VOICE_REPORT:voiceDiagnostics();break;
+            case PHONE_LANGUAGE:stopSpeech();languageAsked=true;languageOf=inputLanguage();languageNews="";voice.requestLanguage(languageOf);break;
+            case INSTALL:installReady();break;case FILE:closeDialogs();pickUpdate();break;case GITHUB:configureRelease(false);break;case GITHUB_OFF:configureRelease(true);break;
+            case BUILD:configureBuild(false);break;case BUILD_OFF:configureBuild(true);break;case SOURCE:closeDialogs();pickSourceUpdate();break;case PROGRESS:closeDialogs();buildProgress();break;
+            case FOLDER:authorizeUpdateFolder();break;case UNBLOCK:resolveAutomaticSubmission();break;case PICTURES:closeDialogs();lookAtScreenPictures();break;
+            case SELF_TEST:closeDialogs();runSelfTest(false);break;case DIAGNOSTICS:closeDialogs();systemDiagnostics();break;case SERVICES:nexusMenu();break;case WORKSPACE:workspaceMenu();break;case CHARTER:developmentMenu();break;case CHATS_WITH:nexusChatMenu();break;
+            case TOOLS:closeDialogs();submit(()->call("tool_status",new JSONObject()),this::toolMenu);break;
+            case KEY:configureCloudKey(false);break;case KEY_OFF:configureCloudKey(true);break;
+            case LOCAL:disableNexusAuto(()->{cloudOff();engineChanged();sayBriefly(Lang.t("I answer with my own model again.","Ich antworte wieder mit meinem eigenen Modell."));});break;
+            case FREE:enableFreeAuto();break;case FAST:enableCloud("fast");break;case STRONG:enableCloud("quality");break;
+            case ACCESS:closeDialogs();onlineReport("cloud_models",Lang.t("Access to the models","Zugang zu den Modellen"));break;case PROBE:closeDialogs();onlineReport("cloud_probe",Lang.t("Test of the online help","Test der Online-Hilfe"));break;
+            default:
+        }
+    }
+    /** Asks the online service about itself; the answer is a text with facts. */
+    private void onlineReport(String command,String title){
+        IMPORT_CANCELLED.set(false);bridge.callAttr("reset_research");
+        submit(()->call(command,new JSONObject().put("confirmed",true)),r->report(title,r.optString("answer"),false).show());stop.setVisibility(View.VISIBLE);
+    }
+    /** What the windows behind the page Settings tell in a few words. */
+    private String fact(SetupWindows.Do what){
+        switch(what){
+            case WORK:return side.state();case ENGINE:return chatEngineDetail();case PLACE:return storagePlace();case SCREEN:return screenState();
+            case PROTECTION:return appPasswordRequired?Lang.t("I lock myself 2 minutes after you leave. The passphrase or your fingerprint opens me.","Ich sperre mich 2 Minuten, nachdem du gehst. Die Passphrase oder dein Fingerabdruck öffnet mich."):Lang.t("Password protection is off","Passwortschutz ist aus");
+            case PHONE_LANGUAGE:return inputLanguage().equals(languageOf)?languageNews:"";
+            case MESSAGE:
+                final String now=status==null?"":status.getText().toString().trim();if(!now.isEmpty())return now;
+                final JSONObject mood=side==null||side.mind==null?null:side.mind.optJSONObject("mood");if(mood==null||mood.optString("word").isEmpty())return Lang.t("I wait for you.","Ich warte auf dich.");
+                return GenPage.capital(mood.optString("word"))+(mood.optString("why").isEmpty()?"":" · "+mood.optString("why"));
+            default:return "";
+        }
     }
     /** Update 78: work with files that may take a while (copies, sizes). It runs beside everything else and never holds up an answer. */
     private static final java.util.concurrent.ExecutorService BESIDE=java.util.concurrent.Executors.newCachedThreadPool(r->{final Thread t=new Thread(r,"genesis-beside");t.setDaemon(true);return t;});
@@ -3872,7 +3665,7 @@ public class MainActivity extends Activity {
     }
     /** She answers in her own conversation. That works at any time: a job that runs now ends first, and her own work gives way. */
     private void answerHer(){
-        final String text=question.getText().toString().trim(),id=replyTo;if(text.length()>2000){error("Enter 1–2000 characters.");return;}
+        final String text=question.getText().toString().trim(),id=replyTo;if(text.length()>2000){error(Lang.t("Please write 1 to 2,000 characters.","Schreib bitte 1 bis 2.000 Zeichen."));return;}
         question.setText("");keepDraft();answerTo(null);stopSpeech();dropWelcome();ownerBubble(text);gen.understood();scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));side.answered(id,text,null);
     }
     /** Something came out of her own work: one row at the end of the chat, renewed in place. */
@@ -4366,17 +4159,7 @@ public class MainActivity extends Activity {
         });
     }
     // ---- Update 41: self-test and error log ----
-    private void showErrorLog(){
-        final String log=DiagLog.read();
-        TextView content=label(log.isEmpty()?Lang.t("The log is empty. Nothing has gone wrong since it was last cleared.","Das Protokoll ist leer. Seit dem letzten Leeren ist nichts schiefgegangen."):log,12);content.setTextIsSelectable(true);content.setPadding(dp(18),dp(8),dp(18),dp(8));
-        ScrollView reader=new ScrollView(this);reader.addView(content);
-        AlertDialog.Builder b=new PrivateDialogBuilder(this).setTitle(Lang.t("Error log","Fehlerprotokoll")).setView(reader).setNegativeButton(Lang.t("Close","Schließen"),null);
-        if(!log.isEmpty()){
-            b.setPositiveButton(Lang.t("Share","Teilen"),(d,w)->shareText("GENESIS "+installedVersion()+" · Android "+android.os.Build.VERSION.RELEASE+" · "+android.os.Build.MODEL+"\n\n"+log));
-            b.setNeutralButton(Lang.t("Clear","Leeren"),(d,w)->DiagLog.clear());
-        }
-        b.show();
-    }
+    private void showErrorLog(){if(!closed)setup.log();}
     private static final byte[] TINY_PNG=android.util.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",android.util.Base64.DEFAULT);
     /** She checks her own functions. Runs on request, and once by itself after a new version was installed. */
     private void runSelfTest(final boolean automatic){

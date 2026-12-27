@@ -29,8 +29,8 @@ public final class AutomaticUpdateJob extends JobService {
         return false;
     }
     static String folderAccess(Context c){
-        String saved=prefs(c).getString("tree","");if(saved.isEmpty())return "not configured";
-        return hasFolderGrant(c,Uri.parse(saved))?"persistent read grant present; see scan result for actual access":"read grant missing; reauthorize the same folder";
+        String saved=prefs(c).getString("tree","");if(saved.isEmpty())return "none yet";
+        return hasFolderGrant(c,Uri.parse(saved))?"allowed":"gone, choose the same folder again";
     }
     private static String safeScanFailure(String stage,Exception e){
         String kind=e instanceof SecurityException?Lang.t("permission denied","keine Berechtigung"):e instanceof FileNotFoundException?Lang.t("folder or file unavailable","Ordner oder Datei nicht erreichbar"):e instanceof IOException?Lang.t("storage or update read failed","Speicher oder Update ließ sich nicht lesen"):e instanceof IllegalArgumentException?Lang.t("invalid storage provider response","ungültige Antwort vom Speicher"):Lang.t("unexpected ","unerwartet: ")+e.getClass().getSimpleName();
@@ -62,11 +62,11 @@ public final class AutomaticUpdateJob extends JobService {
         if(Build.VERSION.SDK_INT>=26){NotificationChannel channel=nm.getNotificationChannel("genesis_updates");if(channel!=null&&channel.getImportance()==NotificationManager.IMPORTANCE_NONE)return false;}
         return true;
     }
-    static String lastScan(Context c){long t=prefs(c).getLong("last_scan",0);return t<=0?"Not yet scanned":new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.ROOT).format(new Date(t))+" · "+prefs(c).getString("scan_result","Scan finished");}
+    static String lastScan(Context c){long t=prefs(c).getLong("last_scan",0);return t<=0?"never":new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.ROOT).format(new Date(t))+" · "+ErrorsGerman.of(prefs(c).getString("scan_result","Scan finished"));}
     private static void scanResult(Context c,String result){prefs(c).edit().putLong("last_scan",System.currentTimeMillis()).putString("scan_result",result).apply();}
-    static String state(Context c){return prefs(c).getString("state","Automatic update folder not configured.");}
+    static String state(Context c){return prefs(c).getString("state","No folder is chosen.");}
     static boolean problem(Context c){return prefs(c).getBoolean("problem",false);}
-    static String history(Context c){return prefs(c).getString("history","No update notifications yet.");}
+    static String history(Context c){return prefs(c).getString("history","There is no message about updates yet.");}
     static boolean unread(Context c){return prefs(c).getBoolean("unread",false);}
     static void read(Context c){prefs(c).edit().putBoolean("unread",false).apply();}
     static void notify(Context c,String key,String title,String message,boolean error,boolean install){
@@ -84,7 +84,7 @@ public final class AutomaticUpdateJob extends JobService {
         try{nm.notify(NOTICE,b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(title).setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message)).setContentIntent(pi).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());}catch(RuntimeException ignored){}
     }
     static void configure(Context c,Uri tree,int flags)throws IOException{
-        if(!BuildSubmit.connected(c)||!RemoteUpdates.connected(c))throw new IOException("Connect source and release access first.");
+        if(!BuildSubmit.connected(c)||!RemoteUpdates.connected(c))throw new IOException("Connect GitHub and the build access first.");
         try(InputStream mode=new FileInputStream(new File(new File(c.getFilesDir(),"genesis-preview"),"app-access-mode"))){if(!"device-only-actions-v2\n".equals(BuildPackage.text(BuildPackage.read(mode,64))))throw new IOException("Convenience mode is required for automatic submission.");}
         if(!DocumentsContract.isTreeUri(tree)||!"com.android.externalstorage.documents".equals(tree.getAuthority()))throw new IOException("Choose a dedicated local device folder.");
         String id=DocumentsContract.getTreeDocumentId(tree);
@@ -93,17 +93,17 @@ public final class AutomaticUpdateJob extends JobService {
         c.getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION);
         String old=prefs(c).getString("tree","");
         if(!hasFolderGrant(c,tree))throw new IOException("Android did not retain the read permission. Select the same folder again.");
-        if(!prefs(c).edit().putString("tree",tree.toString()).putBoolean("enabled",true).putString("state","Watching GENESIS Updates. Only place trusted source updates here.").putBoolean("problem",false).commit())throw new IOException("Could not save folder settings.");
+        if(!prefs(c).edit().putString("tree",tree.toString()).putBoolean("enabled",true).putString("state","I look into the folder GENESIS Updates.").putBoolean("problem",false).commit())throw new IOException("Could not save folder settings.");
         if(!old.isEmpty()&&!old.equals(tree.toString()))try{c.getContentResolver().releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}
         ensure(c);scanNow(c);
     }
     static void resetBlocked(Context c,BooleanSupplier stop)throws Exception{
         // Clear only after a read-only check shows no version advancement; a later submission still checks every old blob.
         BuildSubmit.verifyInstalledBase(c,stop);if(stop.getAsBoolean())throw new IOException("Recovery cancelled.");
-        if(!prefs(c).edit().putBoolean("uncertain",false).putString("state","Recovery check passed. The previous file remains blocked. Place the corrected update in the folder.").putBoolean("problem",false).commit())throw new IOException("Could not save recovery state.");
+        if(!prefs(c).edit().putBoolean("uncertain",false).putString("state","The check went well. I still ignore the last file. Put the corrected one into the folder.").putBoolean("problem",false).commit())throw new IOException("Could not save recovery state.");
     }
     static void confirmRecovery(Context c,String digest){if(digest.equals(prefs(c).getString("blocked","")))prefs(c).edit().putBoolean("uncertain",false).apply();}
-    static void disable(Context c){String old=prefs(c).getString("tree","");prefs(c).edit().putBoolean("enabled",false).remove("tree").putString("state","Automatic folder submission disabled.").apply();JobScheduler js=c.getSystemService(JobScheduler.class);if(js!=null){js.cancel(PERIODIC);js.cancel(IMMEDIATE);}if(!old.isEmpty())try{c.getContentResolver().releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}}
+    static void disable(Context c){String old=prefs(c).getString("tree","");prefs(c).edit().putBoolean("enabled",false).remove("tree").putString("state","The folder is not in use.").apply();JobScheduler js=c.getSystemService(JobScheduler.class);if(js!=null){js.cancel(PERIODIC);js.cancel(IMMEDIATE);}if(!old.isEmpty())try{c.getContentResolver().releasePersistableUriPermission(Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(RuntimeException ignored){}}
     static void ensure(Context c){JobScheduler js=c.getSystemService(JobScheduler.class);if(js==null||!enabled(c))return;if(js.getPendingJob(PERIODIC)==null&&js.schedule(new JobInfo.Builder(PERIODIC,new ComponentName(c,AutomaticUpdateJob.class)).setPeriodic(15*60*1000L).setPersisted(true).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())!=JobScheduler.RESULT_SUCCESS)throw new IllegalStateException("Android could not schedule the update folder.");}
     static void scanNow(Context c){JobScheduler js=c.getSystemService(JobScheduler.class);if(!enabled(c))return;if(js==null)throw new IllegalStateException("Update scheduler unavailable.");if(js.getPendingJob(IMMEDIATE)==null&&js.schedule(new JobInfo.Builder(IMMEDIATE,new ComponentName(c,AutomaticUpdateJob.class)).setMinimumLatency(1000).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())!=JobScheduler.RESULT_SUCCESS)throw new IllegalStateException("Update scan could not be scheduled.");}
     @Override public boolean onStartJob(JobParameters p){if(!enabled(this)||!RUNNING.compareAndSet(false,true))return false;AtomicBoolean s=new AtomicBoolean();stop=s;activeJobId=p.getJobId();String treeAtStart=prefs(this).getString("tree","");new Thread(()->{String[] stage={"Read installed version"};BooleanSupplier cancelled=()->s.get()||!enabled(this)||!treeAtStart.equals(prefs(this).getString("tree",""));try{scan(this,cancelled,treeAtStart,stage);}catch(Exception e){if(!cancelled.getAsBoolean()){String reason=safeScanFailure(stage[0],e);scanResult(this,reason);notify(this,"folder-error-"+stage[0]+"-"+e.getClass().getSimpleName(),Lang.t("GENESIS update scan stopped","GENESIS-Update-Suche gestoppt"),reason,true,false);}}finally{activeJobId=-1;RUNNING.set(false);if(!s.get())jobFinished(p,false);}},"genesis-update-inbox").start();return true;}

@@ -297,6 +297,9 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 33. Her programs in JavaScript are read before they run (parser acorn): a loop that never ends stops after 4 seconds and names its line instead of blocking the test for minutes, an error names its line and shows it, and before she corrects a wrong program she looks at the value that every line really gave.
 34. Ready building blocks for her apps: sounds and tones (ZzFX), confetti (canvas-confetti), falling and bouncing things (matter-js) and charts. She is told only what fits the request, and the app holds only what it calls. A page that nobody sees makes no sound while she tests it.
 35. Programs are shown in colours, in the chat and in every window, for all the languages she writes.
+36. All windows behind Settings are new: voice, updates, status, learning from the screen, thinking and online help, body check, advanced. Every row says what it does and what is set now, a choice counts at once, and what cannot be taken back is held.
+37. The Update Center has one button that looks for the new version, loads it and installs it. All messages about updates, keys and voice are in plain words, in both languages.
+38. Repaired: the key for updates from source files was refused although it was right, because the repository is public now.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.

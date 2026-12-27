@@ -21,7 +21,7 @@ final class BuildSubmit {
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("source_updates",Context.MODE_PRIVATE);}
     static boolean connected(Context c){return prefs(c).contains("writer");}
     static long pending(Context c){return prefs(c).getLong("target_code",0);}
-    static String status(Context c){return prefs(c).getString("status","No source update submitted.");}
+    static String status(Context c){return prefs(c).getString("status","No source file was sent yet.");}
     static boolean download(Context c){return prefs(c).getBoolean("download",false);}
     static long since(Context c){return prefs(c).getLong("since",0);}
     static boolean problem(Context c){return prefs(c).getBoolean("problem",false);}
@@ -29,20 +29,20 @@ final class BuildSubmit {
     private static SecretKey key(boolean create)throws Exception{
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
         if(ks.containsAlias(KEY))return (SecretKey)ks.getKey(KEY,null);
-        if(!create)throw new IOException("Build credential unavailable. Reconnect.");
+        if(!create)throw new IOException("I cannot open the key for the build access. Connect it again.");
         KeyGenerator kg=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
         kg.init(new KeyGenParameterSpec.Builder(KEY,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build());return kg.generateKey();
     }
     private static String token(Context c)throws Exception{
-        try{String[] a=prefs(c).getString("writer","").split(":",-1);Cipher x=Cipher.getInstance("AES/GCM/NoPadding");x.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,Base64.decode(a[0],Base64.NO_WRAP)));return ReleasePolicy.validateToken(new String(x.doFinal(Base64.decode(a[1],Base64.NO_WRAP)),StandardCharsets.UTF_8));}catch(Exception e){throw new IOException("Build credential unavailable. Connect the separate source-write token.");}
+        try{String[] a=prefs(c).getString("writer","").split(":",-1);Cipher x=Cipher.getInstance("AES/GCM/NoPadding");x.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,Base64.decode(a[0],Base64.NO_WRAP)));return ReleasePolicy.validateToken(new String(x.doFinal(Base64.decode(a[1],Base64.NO_WRAP)),StandardCharsets.UTF_8));}catch(Exception e){throw new IOException("I cannot open the key for the build access. Connect it again.");}
     }
     static void configure(Context c,String t,BooleanSupplier stop)throws Exception{
-        ReleasePolicy.validateToken(t);JSONObject repo=request(ROOT,t,null,stop);if(!REPO.equalsIgnoreCase(repo.optString("full_name"))||!repo.optBoolean("private"))throw new IOException("Expected private repository not found.");
+        ReleasePolicy.validateToken(t);JSONObject repo=request(ROOT,t,null,stop);if(!REPO.equalsIgnoreCase(repo.optString("full_name")))throw new IOException("This key does not lead to the repository of Gen.");
         // A read probe cannot prove write scope. The first atomic submission validates write access.
         if(stop.getAsBoolean())throw new IOException("Setup cancelled.");Cipher x=Cipher.getInstance("AES/GCM/NoPadding");x.init(Cipher.ENCRYPT_MODE,key(true));String sealed=Base64.encodeToString(x.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(x.doFinal(t.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP);
-        if(!prefs(c).edit().putString("writer",sealed).commit())throw new IOException("Cannot save build credential.");
+        if(!prefs(c).edit().putString("writer",sealed).commit())throw new IOException("I could not save the key.");
     }
-    static void disconnect(Context c)throws Exception{AutomaticUpdateJob.disable(c);if(!prefs(c).edit().remove("writer").commit())throw new IOException("Cannot remove build credential.");KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry(KEY);}
+    static void disconnect(Context c)throws Exception{AutomaticUpdateJob.disable(c);if(!prefs(c).edit().remove("writer").commit())throw new IOException("I could not remove the key.");KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry(KEY);}
     private static JSONObject request(String url,String t,JSONObject body,BooleanSupplier stop)throws Exception{
         if(stop.getAsBoolean())throw new IOException("Build submission cancelled before request.");
         // URLs are constants or contain only validated Git object IDs. Never follow redirects.
@@ -95,7 +95,7 @@ final class BuildSubmit {
             if(autoDownload&&!download(c))prefs(c).edit().putBoolean("download",true).apply();
             try{PendingBuildJob.ensure(c);}catch(RuntimeException ignored){}AutomaticUpdateJob.confirmRecovery(c,pack.digest);return commit;
         }
-        if(!prefs(c).edit().putLong("target_code",code).putString("target",pack.target).putString("commit",commit).putBoolean("download",autoDownload).putLong("since",System.currentTimeMillis()).putString("status","Source "+pack.target+" submitted. Waiting for tested signed release.").putBoolean("problem",false).commit())throw new IOException("Source submitted but local tracking could not be saved. Check releases manually.");
-        try{PendingBuildJob.schedule(c);}catch(Exception e){status(c,"Source submitted; Android could not schedule monitoring. Check for updates manually.",true);}AutomaticUpdateJob.confirmRecovery(c,pack.digest);return commit;
+        if(!prefs(c).edit().putLong("target_code",code).putString("target",pack.target).putString("commit",commit).putBoolean("download",autoDownload).putLong("since",System.currentTimeMillis()).putString("status",Lang.t("The source of version ","Der Quelltext von Version ")+pack.target+Lang.t(" is on GitHub. I wait for the tested version."," ist auf GitHub. Ich warte auf die getestete Version.")).putBoolean("problem",false).commit())throw new IOException("Source submitted but local tracking could not be saved. Check releases manually.");
+        try{PendingBuildJob.schedule(c);}catch(Exception e){status(c,"The source file is on GitHub, but Android lets me not watch the build. Look for updates yourself later.",true);}AutomaticUpdateJob.confirmRecovery(c,pack.digest);return commit;
     }
 }

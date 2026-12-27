@@ -13,7 +13,7 @@ def ok(cond,name):
 # Formatting
 ok('ChatFormat.inline(' in RICH and 'static boolean marked(CharSequence text)' in RICH and 'static String half(String notes, boolean german)' in RICH,'one formatter built on the chat rules')
 ok('RichText.marked(shown)) m.setText(RichText.of(shown.toString(), d))' in STYLE and '!(shown instanceof android.text.Spanned)' in STYLE,'every window formats its text, already formatted text stays')
-ok(MAIN.count('RichText.half(')==2,'release notes are shown in the app language, in both places')
+SETUP=src('SetupWindows.java');ok(SETUP.count('RichText.half(RemoteUpdates.notes(a), Lang.german())')==1 and not [f for f in glob.glob(os.path.join(J,'*.java')) if 'RemoteUpdates.notes(' in open(f,encoding='utf-8').read() and not f.endswith('SetupWindows.java')],'release notes are shown in the app language, and only in one place')
 rule=re.compile(r'(?m)^\s*-{3,}\s*$')
 notes=open(os.path.join(ROOT,'RELEASE_NOTES.md'),encoding='utf-8').read();parts=rule.split(notes,maxsplit=1)
 ok(len(parts)==2 and len(parts[0].strip())>=40 and len(parts[1].strip())>=40,'release notes have a German and an English half')

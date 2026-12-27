@@ -53,6 +53,9 @@ with tempfile.TemporaryDirectory() as d:
  ok(call('development_charter')['answer']==report['answer'],'charter unchanged after malicious proposal')
  call('lock');ok('error' in call('development_charter'),'lock revokes access')
 source=(root/'app/src/main/java/org/genesis/preview/MainActivity.java').read_text()
-for marker in ('label(Lang.ui("Answer details"),12)','button("🎤"','"Native Update Center"','"Development charter"','setMinHeight(dp(48))','problemColor()','Theme_Material_Light_NoActionBar'):
+setup=(root/'app/src/main/java/org/genesis/preview/SetupWindows.java').read_text()
+for marker in ('label(Lang.ui("Answer details"),12)','button("🎤"','setMinHeight(dp(48))','problemColor()','Theme_Material_Light_NoActionBar'):
  ok(marker in source,'UI source retains '+marker)
+for marker in ('"Update Center"','"Development charter"'):
+ ok(marker in setup,'the windows behind Settings retain '+marker)
 print(n,'charter and palette checks passed')

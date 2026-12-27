@@ -28,31 +28,44 @@ final class RemoteUpdates {
     static boolean connected(Context c){return prefs(c).contains("credential");}
     static boolean auto(Context c){return connected(c)&&prefs(c).getBoolean("auto",false);}
     static boolean autoDownload(Context c){return auto(c)&&prefs(c).getBoolean("download",false);}
-    static String status(Context c){return prefs(c).getString("status","No update check yet.");}
-    static String notes(Context c){return prefs(c).getString("notes","Check for updates first.");}
+    private static final String NEWEST="This is the newest version.";
+    static String status(Context c){return prefs(c).getString("status","I have not looked for updates yet.");}
+    static String notes(Context c){return prefs(c).getString("notes","");}
     static boolean problem(Context c){return prefs(c).getBoolean("problem",false);}
+    /** When the last check was, and how large the newest version is. */
+    static long checked(Context c){return prefs(c).getLong("checked",0);}
+    static long size(Context c){return prefs(c).getLong("size",0);}
+    private static long installed(Context c)throws Exception{return UpdateInstaller.code(c.getPackageManager().getPackageInfo(c.getPackageName(),0));}
+    /** The version of a checked download that is newer than this app, or "". The file of the version that runs now may still lie there until the next check. */
+    static String waiting(Context c){long code=prefs(c).getLong("ready_code",0);try{return prefs(c).contains("ready_hash")&&ready(c).isFile()&&code>installed(c)?code/10000+"."+code/100%100+"."+code%100:"";}catch(Exception e){return "";}}
+    private static final java.util.regex.Pattern FOUND=java.util.regex.Pattern.compile("GENESIS (\\d{1,3}\\.\\d{1,2}\\.\\d{1,2}) (?:available|ready to install)\\.");
+    /** A newer version that the last check found, or "". */
+    static String latest(Context c){java.util.regex.Matcher m=FOUND.matcher(status(c));try{return m.matches()&&ReleasePolicy.code("v"+m.group(1))>installed(c)?m.group(1):"";}catch(Exception e){return "";}}
+    /** True when the last check went well and this app was the newest version. */
+    static boolean newest(Context c){return !problem(c)&&(NEWEST.equals(status(c))||FOUND.matcher(status(c)).matches()&&latest(c).isEmpty());}
     private static void state(Context c,String s,boolean error){prefs(c).edit().putString("status",s).putBoolean("problem",error).putLong("checked",System.currentTimeMillis()).apply();}
     private static SecretKey key(boolean create)throws Exception{
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
         if(ks.containsAlias(KEY))return (SecretKey)ks.getKey(KEY,null);
-        if(!create)throw new IOException("Release credential unavailable. Reconnect GitHub.");
+        if(!create)throw new IOException("I cannot open my key for GitHub. Connect GitHub again.");
         KeyGenerator kg=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
         kg.init(new KeyGenParameterSpec.Builder(KEY,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build());return kg.generateKey();
     }
     private static String token(Context c)throws Exception{
-        String saved=prefs(c).getString("credential",null);if(saved==null)throw new IOException("Connect your private GitHub repository first.");
+        String saved=prefs(c).getString("credential",null);if(saved==null)throw new IOException("Connect GitHub first.");
         try{String[] a=saved.split(":",-1);Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,Base64.decode(a[0],Base64.NO_WRAP)));return ReleasePolicy.validateToken(new String(cipher.doFinal(Base64.decode(a[1],Base64.NO_WRAP)),StandardCharsets.UTF_8));}
-        catch(Exception e){throw new IOException("Stored GitHub credential unavailable. Reconnect GitHub.");}
+        catch(Exception e){throw new IOException("I cannot open my key for GitHub. Connect GitHub again.");}
     }
+    static final String REFUSED="GitHub does not accept this key (HTTP 401). Copy all of it and try again.";
     static void configure(Context c,String t,BooleanSupplier cancelled)throws Exception{
         ReleasePolicy.validateToken(t);enter();try{
             // Validate repository access before replacing a working credential.
-            release(t,cancelled);
+            try{release(t,cancelled);}catch(IOException e){throw e.getMessage()!=null&&e.getMessage().contains("HTTP 401")?new IOException(REFUSED):e;}
             Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key(true));
             String sealed=Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(t.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP);
             if(cancelled.getAsBoolean())throw new IOException("Update setup cancelled.");
-            if(!prefs(c).edit().putString("credential",sealed).commit())throw new IOException("Could not save update credential.");
-            state(c,"GitHub connected. Check for updates.",false);
+            if(!prefs(c).edit().putString("credential",sealed).commit())throw new IOException("I could not save the key.");
+            state(c,"GitHub is connected.",false);
         }finally{LOCK.unlock();}
     }
     static void settings(Context c,boolean check,boolean download)throws IOException{
@@ -62,7 +75,7 @@ final class RemoteUpdates {
     }
     static void disconnect(Context c)throws Exception{
         enter();try{AutomaticUpdateJob.disable(c);
-            if(!prefs(c).edit().clear().commit())throw new IOException("Could not remove credential.");
+            if(!prefs(c).edit().clear().commit())throw new IOException("I could not remove the key.");
             try{UpdateJob.schedule(c);}catch(RuntimeException ignored){}ready(c).delete();new File(dir(c),"download.part").delete();new File(dir(c),"candidate.apk").delete();
             KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry(KEY);
         }finally{LOCK.unlock();}
@@ -72,25 +85,26 @@ final class RemoteUpdates {
         URI u=URI.create(path);boolean first=true;
         for(int i=0;i<5;i++){
             if(cancelled.getAsBoolean())throw new IOException("Update cancelled.");
-            if(first?!ReleasePolicy.credentialHost(u):!ReleasePolicy.redirectAllowed(u))throw new IOException("Unexpected GitHub download destination.");
+            if(first?!ReleasePolicy.credentialHost(u):!ReleasePolicy.redirectAllowed(u))throw new IOException("GitHub sent me to an address that I do not trust.");
             HttpsURLConnection h=(HttpsURLConnection)u.toURL().openConnection();
             h.setInstanceFollowRedirects(false);h.setConnectTimeout(15000);h.setReadTimeout(20000);
             h.setRequestProperty("User-Agent","GENESIS-Release-Center");h.setRequestProperty("Accept",accept);
             h.setRequestProperty("Accept-Encoding","identity");
             if(first){h.setRequestProperty("Authorization","Bearer "+token);h.setRequestProperty("X-GitHub-Api-Version","2022-11-28");}
-            int code;try{code=h.getResponseCode();}catch(IOException e){h.disconnect();throw new IOException("GitHub connection failed. Check internet access.");}
+            int code;try{code=h.getResponseCode();}catch(IOException e){h.disconnect();throw new IOException("I cannot reach GitHub. Check your internet connection.");}
             if(code==200)return h;
-            if(code==301||code==302||code==303||code==307||code==308){String next=h.getHeaderField("Location");h.disconnect();if(next==null)throw new IOException("GitHub download redirect missing.");try{u=u.resolve(next);}catch(IllegalArgumentException e){throw new IOException("Invalid GitHub download redirect.");}first=false;continue;}
-            h.disconnect();if(code==401)throw new IOException("GitHub authentication failed (HTTP 401). Replace the expired or invalid read-only token.");
-            if(code==403||code==429)throw new IOException("GitHub denied or rate-limited the request (HTTP "+code+"). Check token permissions or retry later.");
-            if(code==404)throw new IOException("GitHub release not found (HTTP 404). Verify that a tested release is published and the token has repository access.");
-            throw new IOException("GitHub update request failed (HTTP "+code+"). Try again later.");
-        }throw new IOException("Too many download redirects.");
+            if(code==301||code==302||code==303||code==307||code==308){String next=h.getHeaderField("Location");h.disconnect();if(next==null)throw new IOException("GitHub gave me no valid address for the file. Try again later.");try{u=u.resolve(next);}catch(IllegalArgumentException e){throw new IOException("GitHub gave me no valid address for the file. Try again later.");}first=false;continue;}
+            h.disconnect();if(code==401)throw new IOException("GitHub does not take my key any more (HTTP 401). Connect GitHub again.");
+            if(code==403)throw new IOException("GitHub said no (HTTP 403). My key may not have access, or I asked too often. Try again later.");
+            if(code==429)throw new IOException("I asked GitHub too often (HTTP 429). Try again later.");
+            if(code==404)throw new IOException("GitHub finds no version for me (HTTP 404). My key may not have access to this repository.");
+            throw new IOException(Lang.t("GitHub could not answer (HTTP ","GitHub konnte nicht antworten (HTTP ")+code+Lang.t("). Try again later.","). Versuch es später noch einmal."));
+        }throw new IOException("GitHub gave me no valid address for the file. Try again later.");
     }
     private static JSONObject release(String t,BooleanSupplier cancelled)throws Exception{
         HttpsURLConnection h=open(ReleasePolicy.API+"/latest",t,"application/vnd.github+json",cancelled);
         try(InputStream in=h.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-            byte[] b=new byte[8192];int n;long start=SystemClock.elapsedRealtime();while((n=in.read(b))!=-1){if(cancelled.getAsBoolean()||SystemClock.elapsedRealtime()-start>60000||out.size()+n>1024*1024)throw new IOException("Release metadata unavailable or too large.");out.write(b,0,n);}return new JSONObject(out.toString("UTF-8"));
+            byte[] b=new byte[8192];int n;long start=SystemClock.elapsedRealtime();while((n=in.read(b))!=-1){if(cancelled.getAsBoolean()||SystemClock.elapsedRealtime()-start>60000||out.size()+n>1024*1024)throw new IOException("The answer of GitHub was cut off. Try again later.");out.write(b,0,n);}return new JSONObject(out.toString("UTF-8"));
         }finally{h.disconnect();}
     }
     // Optional read-only Actions metadata. No logs, redirects, write permission or model access.
@@ -100,12 +114,12 @@ final class RemoteUpdates {
         h.setInstanceFollowRedirects(false);h.setConnectTimeout(15000);h.setReadTimeout(20000);
         h.setRequestProperty("Authorization","Bearer "+t);h.setRequestProperty("Accept","application/vnd.github+json");h.setRequestProperty("X-GitHub-Api-Version","2022-11-28");h.setRequestProperty("User-Agent","GENESIS-Build-Status");
         try{
-            int code=h.getResponseCode();if(code==403||code==404)throw new IOException("Build details unavailable (HTTP "+code+"). Optionally grant Actions: Read-only to the release token. Release checks still work without it.");
-            if(code==401)throw new IOException("Release token authentication failed. Reconnect GitHub.");
-            if(code!=200)throw new IOException("Build status HTTP "+code+". Check GitHub or retry.");
+            int code=h.getResponseCode();if(code==403||code==404)throw new IOException(Lang.t("GitHub shows me no builds (HTTP ","GitHub zeigt mir keine Builds (HTTP ")+code+Lang.t("). Give the key the right Actions: Read-only when you want this. Updates work without it.","). Gib dem Schlüssel das Recht Actions: Read-only, wenn du das möchtest. Updates gehen auch ohne."));
+            if(code==401)throw new IOException("GitHub does not take my key any more (HTTP 401). Connect GitHub again.");
+            if(code!=200)throw new IOException(Lang.t("GitHub could not answer (HTTP ","GitHub konnte nicht antworten (HTTP ")+code+Lang.t("). Try again later.","). Versuch es später noch einmal."));
             try(InputStream in=h.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] b=new byte[8192];int n;long start=SystemClock.elapsedRealtime();
-                while((n=in.read(b))!=-1){if(cancelled.getAsBoolean()||out.size()+n>1024*1024||SystemClock.elapsedRealtime()-start>45000)throw new IOException("Build details interrupted or too large.");out.write(b,0,n);}
+                while((n=in.read(b))!=-1){if(cancelled.getAsBoolean()||out.size()+n>1024*1024||SystemClock.elapsedRealtime()-start>45000)throw new IOException("The answer of GitHub was cut off. Try again later.");out.write(b,0,n);}
                 return new JSONObject(out.toString("UTF-8"));
             }
         }finally{h.disconnect();}
@@ -153,7 +167,7 @@ final class RemoteUpdates {
             int code=h.getResponseCode();if(code!=200)throw new IOException("Repository read failed (HTTP "+code+"). Check read-only Contents permission or repository path.");
             try(InputStream in=h.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] b=new byte[8192];int n;long start=SystemClock.elapsedRealtime();
-                while((n=in.read(b))!=-1){if(cancelled.getAsBoolean()||out.size()+n>1024*1024||SystemClock.elapsedRealtime()-start>45000)throw new IOException("Repository response interrupted or too large.");out.write(b,0,n);}
+                while((n=in.read(b))!=-1){if(cancelled.getAsBoolean()||out.size()+n>1024*1024||SystemClock.elapsedRealtime()-start>45000)throw new IOException("The answer of GitHub was cut off. Try again later.");out.write(b,0,n);}
                 return new JSONObject(out.toString("UTF-8"));
             }
         }finally{h.disconnect();}
@@ -185,7 +199,7 @@ final class RemoteUpdates {
             if(code<=0||!f.isFile()||!hash.matches("[a-f0-9]{64}")||!hash.equals(UpdateFiles.digest(f)))throw new IOException("Verified download unavailable or changed. Download again.");
             String version=UpdateInstaller.validate(c,f,code);
             long current=UpdateInstaller.code(c.getPackageManager().getPackageInfo(c.getPackageName(),0)), pending=BuildSubmit.pending(c);
-            if(pending>current){if(code!=pending)throw new IOException("Ready APK is not the submitted version.");BuildSubmit.verifyReleaseTag(c,code,version,cancelled);}
+            if(pending>current){if(code!=pending)throw new IOException("The loaded file is not the version that you sent to GitHub.");BuildSubmit.verifyReleaseTag(c,code,version,cancelled);}
             if(!cache.isDirectory()&&!cache.mkdirs())throw new IOException("Cannot prepare installer cache.");
             if(cache.getUsableSpace()<f.length()+16L*1024*1024)throw new IOException("Not enough storage to prepare installer.");
             target=File.createTempFile("update-",".apk",cache);try(InputStream in=new FileInputStream(f)){UpdateFiles.copy(in,target,UpdateFiles.LIMIT,cancelled);}
@@ -201,41 +215,42 @@ final class RemoteUpdates {
         enter();try{
             new File(dir(c),"download.part").delete();new File(dir(c),"candidate.apk").delete();
             String t=token(c);JSONObject j=release(t,cancelled);
-            if(j.optBoolean("draft",true)||j.optBoolean("prerelease",true))throw new IOException("No stable tested release available.");
+            if(j.optBoolean("draft",true)||j.optBoolean("prerelease",true))throw new IOException("There is no finished version on GitHub yet.");
             String tag=j.optString("tag_name"),v=tag.startsWith("v")?tag.substring(1):tag;long code=ReleasePolicy.code(tag);
             long current=UpdateInstaller.code(c.getPackageManager().getPackageInfo(c.getPackageName(),0));
-            long pending=BuildSubmit.pending(c);if(pending>current&&!AutomaticUpdatePolicy.approvedRelease(current,pending,code))throw new IOException("Waiting for the exact submitted release; other versions will not be downloaded.");
+            long pending=BuildSubmit.pending(c);if(pending>current&&!AutomaticUpdatePolicy.approvedRelease(current,pending,code))throw new IOException("I wait for the version that you sent to GitHub. I load no other one.");
             if(pending>current)BuildSubmit.verifyReleaseTag(c,code,v,cancelled);
             String notes=j.optString("body","");if(notes.length()>4000)notes=notes.substring(0,4000)+"…";
-            prefs(c).edit().putString("notes",notes.isEmpty()?"No release notes supplied.":notes).apply();
-            if(code<=current){ready(c).delete();prefs(c).edit().remove("ready_hash").apply();state(c,"GENESIS is up to date (installed version is current or newer).",false);return new Info(v,notes,"",code,0,0,false,false);}
+            prefs(c).edit().putString("notes",notes).apply();
+            if(code<=current){ready(c).delete();prefs(c).edit().remove("ready_hash").apply();state(c,NEWEST,false);return new Info(v,notes,"",code,0,0,false,false);}
             JSONArray assets=j.optJSONArray("assets");JSONObject asset=null;String name=ReleasePolicy.apkName(tag);
-            if(assets!=null)for(int i=0;i<assets.length();i++){JSONObject a=assets.optJSONObject(i);if(a!=null&&name.equals(a.optString("name"))){if(asset!=null)throw new IOException("Duplicate release APK.");asset=a;}}
-            if(asset==null||!"uploaded".equals(asset.optString("state")))throw new IOException("Tested release APK is missing.");
-            long id=asset.optLong("id"),size=asset.optLong("size");ReleasePolicy.validateSize(size);if(id<=0)throw new IOException("Invalid release asset.");String hash=ReleasePolicy.digest(asset.optString("digest"));
+            if(assets!=null)for(int i=0;i<assets.length();i++){JSONObject a=assets.optJSONObject(i);if(a!=null&&name.equals(a.optString("name"))){if(asset!=null)throw new IOException("The file of this version is missing on GitHub. Try again later.");asset=a;}}
+            if(asset==null||!"uploaded".equals(asset.optString("state")))throw new IOException("The file of this version is missing on GitHub. Try again later.");
+            long id=asset.optLong("id"),size=asset.optLong("size");ReleasePolicy.validateSize(size);if(id<=0)throw new IOException("The file of this version is missing on GitHub. Try again later.");String hash=ReleasePolicy.digest(asset.optString("digest"));
             File file=ready(c);boolean good=false;
             if(file.isFile()&&file.length()==size&&hash.equals(UpdateFiles.digest(file)))try{good=v.equals(UpdateInstaller.validate(c,file,code));}catch(IOException ignored){}
             if(!good){file.delete();prefs(c).edit().remove("ready_hash").apply();}
             if(download&&!good){download(c,t,id,size,hash,v,code,cancelled,progress);good=true;}
-            if(good&&!prefs(c).edit().putString("ready_hash",hash).putLong("ready_code",code).commit())throw new IOException("Cannot save verified download metadata.");
+            if(good&&!prefs(c).edit().putString("ready_hash",hash).putLong("ready_code",code).commit())throw new IOException("I could not save the update. Look at the free storage of your phone.");
+            prefs(c).edit().putLong("size",size).apply();
             state(c,good?"GENESIS "+v+" ready to install.":"GENESIS "+v+" available.",false);
             return new Info(v,notes,hash,code,id,size,true,good);
-        }catch(Exception e){if(!cancelled.getAsBoolean())state(c,e instanceof IOException?e.getMessage():"Update check failed. Check connection and release settings.",true);throw e;}finally{LOCK.unlock();}
+        }catch(Exception e){if(!cancelled.getAsBoolean())state(c,e instanceof IOException?e.getMessage():"I could not look for updates. Check your internet connection and try again.",true);throw e;}finally{LOCK.unlock();}
     }
     private static void download(Context c,String token,long id,long size,String hash,String version,long code,BooleanSupplier cancelled,Consumer<String> progress)throws Exception{
-        File dir=dir(c);if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create release folder.");
+        File dir=dir(c);if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("I could not save the update. Look at the free storage of your phone.");
         File part=new File(dir,"download.part");part.delete();if(dir.getUsableSpace()<size+32L*1024*1024)throw new IOException("Not enough storage for update. Free some space.");
         HttpsURLConnection h=open(ReleasePolicy.API+"/assets/"+id,token,"application/octet-stream",cancelled);
         try{
-            long declared=h.getContentLengthLong();if(declared>=0&&declared!=size)throw new IOException("Release download size mismatch.");
+            long declared=h.getContentLengthLong();if(declared>=0&&declared!=size)throw new IOException("The file from GitHub arrived damaged. Try again.");
             long total=0,start=SystemClock.elapsedRealtime();int last=-1;
             try(InputStream in=h.getInputStream();FileOutputStream out=new FileOutputStream(part)){
-                byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){if(cancelled.getAsBoolean()||SystemClock.elapsedRealtime()-start>600000)throw new IOException("Download interrupted. Try again to restart.");total+=n;if(total>size)throw new IOException("Release download exceeds declared size.");out.write(b,0,n);int pct=(int)(total*100/size);if(pct/5!=last){last=pct/5;progress.accept("Downloading update · "+pct+"%");}}out.getFD().sync();
+                byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){if(cancelled.getAsBoolean()||SystemClock.elapsedRealtime()-start>600000)throw new IOException("Download interrupted. Try again to restart.");total+=n;if(total>size)throw new IOException("The file from GitHub arrived damaged. Try again.");out.write(b,0,n);int pct=(int)(total*100/size);if(pct/5!=last){last=pct/5;progress.accept(Lang.t("I load the update · ","Ich lade das Update · ")+pct+"%");}}out.getFD().sync();
             }
-            if(total!=size||!hash.equals(UpdateFiles.digest(part)))throw new IOException("Downloaded APK checksum or size does not match.");
+            if(total!=size||!hash.equals(UpdateFiles.digest(part)))throw new IOException("The file from GitHub arrived damaged. Try again.");
             // Android's parser expects an APK extension. Only expose after the package/signature/version check.
-            File candidate=new File(dir,"candidate.apk");candidate.delete();if(!part.renameTo(candidate))throw new IOException("Cannot stage downloaded update.");
-            try{if(!version.equals(UpdateInstaller.validate(c,candidate,code)))throw new IOException("Release version does not match APK.");if(cancelled.getAsBoolean())throw new IOException("Update cancelled.");if(!candidate.renameTo(ready(c)))throw new IOException("Cannot save verified update.");}finally{candidate.delete();}
+            File candidate=new File(dir,"candidate.apk");candidate.delete();if(!part.renameTo(candidate))throw new IOException("I could not save the update. Look at the free storage of your phone.");
+            try{if(!version.equals(UpdateInstaller.validate(c,candidate,code)))throw new IOException("The file from GitHub is another version than it says. I do not install it.");if(cancelled.getAsBoolean())throw new IOException("Update cancelled.");if(!candidate.renameTo(ready(c)))throw new IOException("Cannot save verified update.");}finally{candidate.delete();}
         }finally{h.disconnect();part.delete();}
     }
 }

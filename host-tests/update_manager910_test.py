@@ -4,18 +4,20 @@ This does not replace Android instrumentation or actual permissions testing.
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]/'app/src/main/java/org/genesis/preview'
 main=(root/'MainActivity.java').read_text();job=(root/'AutomaticUpdateJob.java').read_text();monitor=(root/'PendingBuildJob.java').read_text();remote=(root/'RemoteUpdates.java').read_text()
-menu=main.split('private void automaticUpdateMenu(){',1)[1].split('private void authorizeUpdateFolder(){',1)[0]
+setup=(root/'SetupWindows.java').read_text();menu=setup.split('    void folder() {',1)[1].split('// ---- how things stand ----',1)[0]
 n=0
 def check(x,name):
  global n
  assert x,name
  n+=1;print('PASS',name)
-check('.setView(scrollOptions)' in menu and '.setMessage(' not in menu and '.setItems(' not in menu,'explicit scrollable layout, not competing message/list')
-for button in ('Authorize / change update folder','Allow phone notifications','Scan now','View update notifications','Check build / release','Resolve stopped submission','Disable automatic submission'):
- check('panel.addView(button(' in menu and button in menu,'visible control: '+button)
-check('dialog.show();' in menu,'dialog explicitly shown')
-check('AutomaticUpdateJob.lastScan(this)' in menu,'last scan visible')
-check('notificationsAllowed(this)' in menu,'notification permission shown')
+# Update 78: a window of rows; it can scroll, every row is one control, and nothing competes with it.
+check('s.open(h.window()' in menu and '.setMessage(' not in menu and '.setItems(' not in menu and 'b.setView(scroll(place)).create()' in (root/'Windows.java').read_text(),'explicit scrollable layout, not competing message/list')
+for row in ('Authorize / change update folder','Allow phone notifications','Scan now','View update notifications','Resolve stopped submission','Hold to stop using it'):
+ check(menu.count(row)==1,'visible control: '+row)
+check('s.rows.tap(' in menu and 'go(s, Do.FOLDER)' in menu and 'go(s, Do.UNBLOCK)' in menu and 'h.go(Do.NOTICES)' in menu and 'case FOLDER:authorizeUpdateFolder();break;case UNBLOCK:resolveAutomaticSubmission();break;' in main,'every row leads to its action')
+check('go(s, Do' in setup and 'h.go(Do.PROGRESS)' in setup and '"Look at the build"' in setup and 'case PROGRESS:closeDialogs();buildProgress();break;' in main,'the build can be looked at')
+check('AutomaticUpdateJob.lastScan(a)' in menu,'last scan visible')
+check('AutomaticUpdateJob.notificationsAllowed(a)' in menu,'notification permission shown')
 check('requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},96)' in main,'notification request path')
 check('if(code==96&&unlocked)' in main,'permission result handled')
 check('ACTION_OPEN_DOCUMENT_TREE' in main and '&&authorized&&!deviceLocked()&&!actionPasswordRequired' in main,'folder picker callback rechecks authorization')
