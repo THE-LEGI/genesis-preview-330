@@ -178,7 +178,7 @@ final class PaperScreen {
         }
         /** Are there a few pages that are only pictures, and can she read them now? Then she does it without being asked. */
         private boolean few() { int n = paper == null ? 0 : paper.how(PaperFile.PICTURE); return n > 0 && n <= Papers.FEW && Papers.eyes.ready(a); }
-        /** Her eyes are being loaded for this page: when they are there she reads on. The load that failed last was told already. */
+        /** Her reading glasses are being loaded for this page: when they are there she reads on. The load that failed last was told already. */
         private boolean asked; private long failed;
         private final StudioJobs.Listener loads = j -> ui.post(() -> loads(j));
         private void loads(StudioJobs.Job j) { if (gone || !StudioJobs.DOWNLOAD.equals(j.kind)) return; if (asked && Papers.eyes.ready(a) && (run == null || !run.busy())) { asked = false; read(true); } else refresh(); }
@@ -220,14 +220,14 @@ final class PaperScreen {
             return Lang.t("I am looking at ", "Ich sehe mir ") + (paper.count > 1 ? paper.name(run.at) : Lang.t("it", "das Bild")) + Lang.t("", " an") + (run.part > 0 ? ": " + run.part / 10 + Lang.t("%", " %") : " …") + (run.left < 0 ? "" : "\n" + left(run.left));
         }
         private static String left(long ms) { long s = ms / 1000; return s < 50 ? Lang.t("less than a minute left", "noch weniger als eine Minute") : s < 90 ? Lang.t("about a minute left", "noch etwa eine Minute") : s < 5400 ? Lang.t("about ", "noch etwa ") + Math.round(s / 60.0) + Lang.t(" minutes left", " Minuten") : Lang.t("about ", "noch etwa ") + Math.round(s / 3600.0) + Lang.t(" hours left", " Stunden"); }
-        /** Pages that are only pictures are left: she can read them, or she needs her eyes first. */
+        /** Pages that are only pictures are left: she can read them, or she needs her reading glasses first. */
         private void pictures(int n) {
             String what = n == 1 ? paper.count == 1 ? Lang.t("This is only a picture.", "Das ist nur ein Bild.") : Lang.t("One page is only a picture.", "Eine Seite ist nur ein Bild.") : n + Lang.t(" pages are only pictures.", " Seiten sind nur Bilder.");
-            if (Papers.eyes.ready(a)) { state(what + " " + (n == 1 ? Lang.t("I can read it.", "Ich kann sie lesen.") : Lang.t("I can read them. That takes a while.", "Ich kann sie lesen. Das dauert eine Weile.")), Lang.t("Read", "Lesen"), v -> read(true)); return; }
+            if (Papers.eyes.ready(a)) { state(what + " " + (n == 1 ? Lang.t("I can read it.", paper.count == 1 ? "Ich kann es lesen." : "Ich kann sie lesen.") : Lang.t("I can read them. That takes a while.", "Ich kann sie lesen. Das dauert eine Weile.")), Lang.t("Read", "Lesen"), v -> read(true)); return; }
             if (!Papers.eyes.able()) { state(what + " " + Lang.t("I cannot read pictures on this phone.", "Bilder kann ich auf diesem Handy nicht lesen."), "", null); return; }
-            final ImageCatalog.Pack eyes = PaperEyes.wanted(); final StudioJobs.Job j = Loads.now(eyes.id); if (j != null) { state(Loads.waits(a, j) ? Lang.t("My eyes wait for Wi-Fi.", "Meine Augen warten auf WLAN.") : Lang.t("I am loading my eyes", "Ich lade meine Augen") + (j.progress > 0 ? ": " + (int) (100 * j.progress) + Lang.t("%", " %") : " …"), Lang.t("Stop", "Stopp"), v -> { asked = false; StudioService.cancel(j.id); }); asked = true; return; }
-            StudioJobs.Job last = Loads.last(eyes.id); if (last != null && last.state == StudioJobs.State.FAILED && !last.error.isEmpty() && last.id != failed) { failed = last.id; toast(last.error); } final long missing = new ImageModels(StudioService.modelDir(a)).missingBytes(eyes);
-            state(what + " " + Lang.t("To read it I need my eyes (", "Zum Lesen brauche ich meine Augen (") + Lang.size(missing) + ").", Lang.t("Load", "Laden"), v -> Loads.ask(a, () -> DialogStyle.builder(a), missing, mobile -> { asked = true; if (Loads.begin(a, eyes.id, mobile) == null) toast(Lang.t("Too much is waiting already. Try again later.", "Es wartet schon zu viel. Versuch es später noch einmal.")); refresh(); }));
+            final ImageCatalog.Pack glasses = ImageCatalog.reader(); final StudioJobs.Job j = Loads.now(glasses.id); if (j != null) { state(Loads.waits(a, j) ? Lang.t("My reading glasses wait for Wi-Fi.", "Meine Lesebrille wartet auf WLAN.") : Lang.t("I am loading my reading glasses", "Ich lade meine Lesebrille") + (j.progress > 0 ? ": " + (int) (100 * j.progress) + Lang.t("%", " %") : " …"), Lang.t("Stop", "Stopp"), v -> { asked = false; StudioService.cancel(j.id); }); asked = true; return; }
+            StudioJobs.Job last = Loads.last(glasses.id); if (last != null && last.state == StudioJobs.State.FAILED && !last.error.isEmpty() && last.id != failed) { failed = last.id; toast(last.error); } final long missing = new ImageModels(StudioService.modelDir(a)).missingBytes(glasses);
+            state(what + " " + Lang.t("To read I need my reading glasses (", "Zum Lesen brauche ich meine Lesebrille (") + Lang.size(missing) + ").", Lang.t("Load", "Laden"), v -> Loads.ask(a, () -> DialogStyle.builder(a), missing, mobile -> { asked = true; if (Loads.begin(a, glasses.id, mobile) == null) toast(Lang.t("Too much is waiting already. Try again later.", "Es wartet schon zu viel. Versuch es später noch einmal.")); refresh(); }));
         }
         private String lockedOut() { return run != null && run.state == Papers.Run.LOCKED ? run.error : null; }
         private void state(String words, String key, View.OnClickListener tap) {

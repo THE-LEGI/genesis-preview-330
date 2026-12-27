@@ -13,27 +13,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Update 78: Gen reads pages that are only pictures: a scan, a letter that was photographed. One of her eye models writes down what stands there, on the phone itself; it
- * stays loaded for all pages of a document and leaves the memory afterwards. An answer in the chat goes first: she stops in the middle of a page then and goes on later.
+ * Update 78: Gen reads pages that are only pictures: a scan, a letter that was photographed. Her reading glasses, a small model for this one thing, write down what stands
+ * there, on the phone itself; they stay loaded for all pages of a document and leave the memory afterwards. An answer in the chat goes first: she stops in the middle of a
+ * page then and goes on later.
  */
 final class PaperEyes {
     private PaperEyes() {}
 
     // ------------------------------------------------------------------------------------------ the reading model
 
-    /** How a model is asked for the text of a page, and the step in which it looks at a picture. */
-    private static final class Way { final String pack, before, after; final int cell; Way(String pack, String before, String after, int cell) { this.pack = pack; this.before = before; this.after = after; this.cell = cell; } }
-    /** The best one first. */
-    private static final Way[] WAYS = {
-        new Way("eyes-sharp", "<|im_start|>user\n", "Write down all text on this page exactly as it stands there, from top to bottom, as Markdown. Tables as Markdown tables. Write nothing else.<|im_end|>\n<|im_start|>assistant\n", 32)};
+    /** How the model wants to be asked for the text of a page (its makers say so), and the step in which it looks at a picture. */
+    private static final String BEFORE = "[gMASK]<sop><|user|>\n", AFTER = "Text Recognition:<|assistant|>\n"; private static final int CELL = 28;
     /** How tall an "n" is in the picture she looks at · how many steps a piece of a page, a whole page may have · how many word pieces a piece may have. */
     private static final int LETTER = 9, PIECE = 640, PAGE = 2600, WORDS = 1600, SECONDS = 900;
 
-    private static Way way(Context c) { ImageModels m = new ImageModels(StudioService.modelDir(c)); for (Way w : WAYS) { ImageCatalog.Pack p = ImageCatalog.find(w.pack); if (p != null && m.installed(p)) return w; } return null; }
-    /** The pack to load when none is here. */
-    static ImageCatalog.Pack wanted() { return ImageCatalog.find(WAYS[0].pack); }
-    static boolean ready(Context c) { return NativeReader.available() && way(c) != null; }
-    static String missing() { return Lang.t("To read pages that are only pictures I need my eyes. Load them under Settings → Plugins → Eyes.", "Um Seiten zu lesen, die nur Bilder sind, brauche ich meine Augen. Lade sie unter Einstellungen → Plugins → Augen."); }
+    static boolean ready(Context c) { return NativeReader.available() && new ImageModels(StudioService.modelDir(c)).installed(ImageCatalog.reader()); }
+    static String missing() { return Lang.t("To read pages that are only pictures I need my reading glasses. Load them under Settings → Plugins → Reading glasses.", "Um Seiten zu lesen, die nur Bilder sind, brauche ich meine Lesebrille. Lade sie unter Einstellungen → Plugins → Lesebrille."); }
 
     /** What the reading model needs in the memory while it works, and what the phone needs besides. */
     private static final long NEED = 2000L * 1024 * 1024, SPARE = 500L * 1024 * 1024;
@@ -42,7 +37,7 @@ final class PaperEyes {
     /** Loads the reading model unless it is there already. free() ends it. Worker thread; it takes some seconds. */
     static void take(Context c) throws IOException {
         synchronized (MODEL) {
-            works = true; Way w = way(c); if (w == null || !NativeReader.available()) throw new IOException(missing()); ImageModels m = new ImageModels(StudioService.modelDir(c)); ImageCatalog.Pack p = ImageCatalog.find(w.pack);
+            works = true; if (!ready(c)) throw new IOException(missing()); ImageModels m = new ImageModels(StudioService.modelDir(c)); ImageCatalog.Pack p = ImageCatalog.reader();
             String text = m.file(p.file(ImageCatalog.VISION)).getAbsolutePath(), projector = m.file(p.file(ImageCatalog.PROJECTOR)).getAbsolutePath(); if (text.equals(loaded)) return;
             SelfWork.handOver(20_000);      // what the owner wants goes before her own work
             if (free(c) < NEED + SPARE) NativeChat.release();      // the chat model loads again with the next message
@@ -75,28 +70,28 @@ final class PaperEyes {
     }
 
     /** Reads a page; null when she was stopped in the middle. Worker thread, after take(); it takes a minute or more. */
-    static PaperPicture.Words read(Context c, Papers.Sheets from, int page, Watch watch) throws IOException {
-        Way way = way(c); if (way == null) throw new IOException(missing()); List<PaperPicture.Piece> pieces = pieces(from, page, way.cell); long size = 1, done = 0; for (PaperPicture.Piece p : pieces) size += (long) p.w * p.h;
+    static PaperPicture.Words read(Papers.Sheets from, int page, Watch watch) throws IOException {
+        List<PaperPicture.Piece> pieces = pieces(from, page); long size = 1, done = 0; for (PaperPicture.Piece p : pieces) size += (long) p.w * p.h;
         List<PaperPicture.Words> all = new ArrayList<>(); NativeReader.resetCancel();
         for (PaperPicture.Piece p : pieces) {
             final long before = done, mine = (long) p.w * p.h, sum = size; final boolean[] stop = {watch.at((int) (1000 * before / sum))}; if (stop[0]) return null;
             byte[] rgb = draw(from, page, p);
-            try { all.add(NativeReader.page(rgb, p.w, p.h, way.before, way.after, SECONDS, part -> { if (!stop[0] && watch.at((int) ((1000 * before + mine * part) / sum))) { stop[0] = true; NativeReader.cancel(); } })); }
+            try { all.add(NativeReader.page(rgb, p.w, p.h, BEFORE, AFTER, SECONDS, part -> { if (!stop[0] && watch.at((int) ((1000 * before + mine * part) / sum))) { stop[0] = true; NativeReader.cancel(); } })); }
             catch (IllegalStateException e) { if (stop[0] || watch.at((int) (1000 * before / sum))) return null; throw new IOException(ErrorsGerman.of(e.getMessage())); }
             if (stop[0]) return null; done += mine;
         }
         return PaperPicture.Words.of(all);
     }
     /** Where the writing stands on this page, and how it is cut into pieces she can see well. */
-    private static List<PaperPicture.Piece> pieces(Papers.Sheets from, int page, int cell) throws IOException {
+    private static List<PaperPicture.Piece> pieces(Papers.Sheets from, int page) throws IOException {
         int w = PaperPicture.WIDE, h = Math.max(1, Math.min(4 * w, Math.round(w * from.shape(page)))); Bitmap b = Bitmap.createBitmap(2 * w, 2 * h, Bitmap.Config.ARGB_8888); int[] argb = new int[4 * w * h];
         try { b.eraseColor(Color.WHITE); Matrix m = new Matrix(); m.setScale(2 * w / 1000f, 2 * w / 1000f); from.draw(page, b, m); b.getPixels(argb, 0, 2 * w, 0, 0, 2 * w, 2 * h); } finally { b.recycle(); }
-        return PaperPicture.pieces(PaperPicture.grey(PaperPicture.half(argb, 2 * w, 2 * h)), w, h, LETTER, cell, PIECE, PAGE);
+        return PaperPicture.pieces(PaperPicture.grey(PaperPicture.half(argb, 2 * w, 2 * h)), w, h, LETTER, CELL, PIECE, PAGE);
     }
     /** A piece as she sees it. It is drawn twice as large and made smaller by taking the middle, so that thin strokes stay whole. */
     private static byte[] draw(Papers.Sheets from, int page, PaperPicture.Piece p) throws IOException {
         Bitmap b = Bitmap.createBitmap(2 * p.w, 2 * p.h, Bitmap.Config.ARGB_8888); int[] argb = new int[4 * p.w * p.h]; float k = 1000f / PaperPicture.WIDE;      // the page is 1000 wide for the one who draws, the small picture WIDE
         try { b.eraseColor(Color.WHITE); Matrix m = new Matrix(); m.setValues(new float[]{(float) p.a / k, (float) p.c / k, (float) p.e, (float) p.b / k, (float) p.d / k, (float) p.f, 0, 0, 1}); m.postScale(2, 2); from.draw(page, b, m); b.getPixels(argb, 0, 2 * p.w, 0, 0, 2 * p.w, 2 * p.h); } finally { b.recycle(); }
-        byte[] rgb = PaperPicture.half(argb, 2 * p.w, 2 * p.h); PaperPicture.rims(rgb, p); return rgb;
+        byte[] rgb = PaperPicture.half(argb, 2 * p.w, 2 * p.h); PaperPicture.lighter(rgb, p.light); PaperPicture.rims(rgb, p); return rgb;
     }
 }

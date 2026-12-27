@@ -663,13 +663,13 @@ final class ErrorsGerman {
         m.put("I found nothing in this document that is worth remembering.", "Ich habe in diesem Dokument nichts gefunden, das man sich merken sollte.");
         m.put("The maker of this file does not allow copying it.", "Wer diese Datei gemacht hat, erlaubt das Kopieren nicht.");
         m.put("There is no table in this document.", "In diesem Dokument ist keine Tabelle.");
-        m.put("The reading model could not be loaded. Download it again or free some memory.", "Meine Augen ließen sich nicht laden. Lade sie noch einmal oder mach etwas Speicher frei.");
-        m.put("The reading model is not loaded.", "Meine Augen sind nicht geladen.");
+        m.put("The reading model could not be loaded. Download it again or free some memory.", "Meine Lesebrille lässt sich nicht laden. Lade sie noch einmal oder mach etwas Speicher frei.");
+        m.put("The reading model is not loaded.", "Meine Lesebrille ist nicht geladen.");
         m.put("Not enough memory to read this page.", "Für diese Seite ist zu wenig Speicher frei.");
         m.put("Time limit reached while reading the page.", "Diese Seite hat zu lange gedauert.");
         m.put("The model could not process the picture.", "Mit diesem Bild kam ich nicht zurecht.");
         m.put("The picture could not be prepared for the model.", "Mit diesem Bild kam ich nicht zurecht.");
-        m.put("The picture is too large for this model.", "Dieses Bild ist zu groß für meine Augen.");
+        m.put("The picture is too large for this model.", "Dieses Bild ist zu groß für mich.");
         m.put("The picture has an unusable size.", "Dieses Bild ist zu klein oder zu groß.");
         m.put("The picture data does not match its size.", "Dieses Bild ist beschädigt.");
         m.put("The question about the picture is empty or too long.", "Die Frage zu dem Bild ist leer oder zu lang.");

@@ -12,6 +12,9 @@ Eyes
 Qwen3-VL 2B (Alibaba Cloud): Apache License 2.0
 SmolVLM2 500M (Hugging Face): Apache License 2.0
 
+Reading glasses
+GLM-OCR (Z.ai): MIT License
+
 Ears
 Cohere Transcribe 2 Nano (Cohere): Apache License 2.0
 Silero VAD 6.2, finds the pauses (Silero Team): MIT License

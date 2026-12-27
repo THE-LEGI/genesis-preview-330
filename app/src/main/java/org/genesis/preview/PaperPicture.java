@@ -16,10 +16,10 @@ final class PaperPicture {
     /** The width of the small picture. A letter of eight points is about six points high in it. */
     static final int WIDE = 1000;
 
-    /** A piece of the page: how large its picture is, which of its rows belong to it (the ones above and below show half a line of the next piece), and how a point of the small picture gets there: x' = a x + c y + e, y' = b x + d y + f. */
+    /** A piece of the page: how large its picture is, which of its rows belong to it (the ones above and below show half a line of the next piece), how many times lighter it has to become, and how a point of the small picture gets there: x' = a x + c y + e, y' = b x + d y + f. */
     static final class Piece {
-        final int w, h, from, to; final double a, b, c, d, e, f;
-        Piece(int w, int h, int from, int to, double a, double b, double c, double d, double e, double f) { this.w = w; this.h = h; this.from = from; this.to = to; this.a = a; this.b = b; this.c = c; this.d = d; this.e = e; this.f = f; }
+        final int w, h, from, to; final double light, a, b, c, d, e, f;
+        Piece(int w, int h, int from, int to, double light, double a, double b, double c, double d, double e, double f) { this.w = w; this.h = h; this.from = from; this.to = to; this.light = light; this.a = a; this.b = b; this.c = c; this.d = d; this.e = e; this.f = f; }
     }
     /** What was found out about a page. */
     static final class Look {
@@ -27,6 +27,8 @@ final class PaperPicture {
         int quarters; double tilt;
         /** The box of the writing in the picture that was turned and made level, and how tall its small letters are there (an "n"). */
         double left, top, right, bottom, letter; int[] rows = {}; int dust;
+        /** How many times lighter a photo from a dark room has to become; 1 for all others. */
+        double light = 1;
         /** Nothing is written on this page. */
         boolean empty() { return rows.length == 0; }
     }
@@ -48,7 +50,7 @@ final class PaperPicture {
             for (int i = 0; i + 1 < cuts.length; i++) {
                 double t = l.top + cuts[i], b = l.top + cuts[i + 1]; if (b - t < 2) continue; int tall = Math.max(2, (int) Math.ceil((b - t) * s / cell - 0.1)) * cell; double e = (across * cell - wide * s) / 2 - l.left * s, f = (tall - (b - t) * s) / 2 - t * s;
                 // x' = s (cos x + sin y) + e, y' = s (cos y - sin x) + f, with x and y after the quarter turns
-                out.add(new Piece(across * cell, tall, Math.max(0, (int) Math.ceil(t * s + f)), Math.min(tall, (int) (b * s + f)), s * (cos * q[0] + sin * q[1]), s * (cos * q[1] - sin * q[0]), s * (cos * q[2] + sin * q[3]), s * (cos * q[3] - sin * q[2]), s * (cos * q[4] + sin * q[5]) + e, s * (cos * q[5] - sin * q[4]) + f));
+                out.add(new Piece(across * cell, tall, Math.max(0, (int) Math.ceil(t * s + f)), Math.min(tall, (int) (b * s + f)), l.light, s * (cos * q[0] + sin * q[1]), s * (cos * q[1] - sin * q[0]), s * (cos * q[2] + sin * q[3]), s * (cos * q[3] - sin * q[2]), s * (cos * q[4] + sin * q[5]) + e, s * (cos * q[5] - sin * q[4]) + f));
             }
         }
         return out;
@@ -62,6 +64,9 @@ final class PaperPicture {
 
     /** Looks at the small picture of a page (0 = black, 255 = white). */
     static Look look(byte[] grey, int w, int h) {
+        double light = light(grey); if (light > 1) { grey = grey.clone(); lighter(grey, light); } Look l = found(grey, w, h); l.light = light; return l;
+    }
+    private static Look found(byte[] grey, int w, int h) {
         boolean[] ink = ink(grey, w, h), paper = paper(grey, w, h); if (paper != null) for (int i = 0; i < ink.length; i++) ink[i] &= paper[i];
         int[][] found = clean(ink, w, h); int[] p = found[0], text = found[1]; Look l = new Look(); if (p.length < 40) return l; if (text.length < 40) text = p;
         double[] lies = tilt(text, w, false), side = tilt(text, w, true); boolean on = side[1] > 1.6 * lies[1]; int wide = on ? h : w, high = on ? w : h; l.quarters = on ? 1 : 0; l.tilt = on ? side[0] : lies[0]; if (on) { p = turned(p, w, h, 1); text = turned(text, w, h, 1); }
@@ -79,11 +84,18 @@ final class PaperPicture {
 
     // ------------------------------------------------------------------------------------------ ink and paper
 
+    /** The lightest twentieth of the picture is the paper. When it is dark grey the photo was taken without much light. */
+    private static double light(byte[] g) { int[] n = new int[256]; for (byte v : g) n[v & 255]++; int k = 255; for (int left = g.length / 20; k > 0 && (left -= n[k]) >= 0; k--); return k >= 170 ? 1 : Math.min(8, 235.0 / Math.max(1, k)); }
+    /** Makes a picture so many times lighter. */
+    static void lighter(byte[] g, double light) { if (light <= 1) return; byte[] to = new byte[256]; for (int i = 0; i < 256; i++) to[i] = (byte) Math.min(255, Math.round(i * light)); for (int i = 0; i < g.length; i++) g[i] = to[g[i] & 255]; }
+    /** How much neighbours differ without any reason: the noise of a small camera in a dark room. */
+    private static double noise(byte[] g, int w) { int[] n = new int[256]; int all = 0; for (int i = 0; i + 2 < g.length; i += 3) { if (i % w >= w - 2) continue; n[Math.abs((g[i] & 255) - (g[i + 2] & 255))]++; all++; } int k = 0; for (int left = all / 2; k < 255 && (left -= n[k]) >= 0; k++); return k / 0.95; }
+
     /** Which points are darker than what lies around them: a shadow or a yellow page changes nothing. */
     private static boolean[] ink(byte[] g, int w, int h) {
         long[] s = new long[(w + 1) * (h + 1)]; for (int y = 0; y < h; y++) { long row = 0; for (int x = 0; x < w; x++) { row += g[y * w + x] & 255; s[(y + 1) * (w + 1) + x + 1] = s[y * (w + 1) + x + 1] + row; } }
-        boolean[] ink = new boolean[w * h]; int r = Math.max(8, w / 26);
-        for (int y = 0; y < h; y++) { int a = Math.max(0, y - r), b = Math.min(h, y + r + 1); for (int x = 0; x < w; x++) { int c = Math.max(0, x - r), d = Math.min(w, x + r + 1); double mean = (s[b * (w + 1) + d] - s[a * (w + 1) + d] - s[b * (w + 1) + c] + s[a * (w + 1) + c]) / (double) ((b - a) * (d - c)); ink[y * w + x] = (g[y * w + x] & 255) < mean * 0.82 - 4; } }
+        boolean[] ink = new boolean[w * h]; int r = Math.max(8, w / 26); double noise = 3 * noise(g, w);
+        for (int y = 0; y < h; y++) { int a = Math.max(0, y - r), b = Math.min(h, y + r + 1); for (int x = 0; x < w; x++) { int c = Math.max(0, x - r), d = Math.min(w, x + r + 1); double mean = (s[b * (w + 1) + d] - s[a * (w + 1) + d] - s[b * (w + 1) + c] + s[a * (w + 1) + c]) / (double) ((b - a) * (d - c)); ink[y * w + x] = (g[y * w + x] & 255) < mean - Math.max(mean * 0.18 + 4, noise); } }
         return ink;
     }
 

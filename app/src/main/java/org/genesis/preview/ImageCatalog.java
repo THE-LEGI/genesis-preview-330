@@ -50,6 +50,8 @@ final class ImageCatalog {
         boolean vision() { return family.equals("vision"); }
         /** Her ears: speech in recordings and from the microphone becomes text. */
         boolean hearing() { return family.equals("hearing"); }
+        /** Her reading glasses: what stands on a scan or on a photographed letter becomes text. */
+        boolean reading() { return family.equals("reading"); }
         /** Whether the pack answers well in German (the small one does not). */
         boolean german() { return !id.equals("eyes-quick"); }
         String sizeText() { return Lang.size(totalBytes()); }
@@ -143,6 +145,16 @@ final class ImageCatalog {
                     89564544L, "f74c2d3aad7fd4d21a35d4f073c52f773174f23f08e45714310defbc5ca711b7", "ears-transcribe2-nano-writer.gguf"),
                 new FileSpec(PAUSES, "handy-computer/silero-vad-v6.2-gguf", "a9b2d61c20ae4ddf3644edb34969e8185a485448", "silero-vad-v6.2-F32.gguf",
                     1241056L, "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6", "ears-silero-vad-6.gguf")),
+            List.of()),
+        // Reading paper (Update 78). Sizes and checksums were checked on the downloaded files.
+        new Pack("reader", "Reading glasses: GLM-OCR", "reading", 4000, "MIT",
+            "I read letters, bills and scans: pages that are only a picture. In English, German and more languages. A few minutes per page.",
+            "Ich lese Briefe, Rechnungen und Scans: Seiten, die nur ein Bild sind. Auf Deutsch, Englisch und in weiteren Sprachen. Ein paar Minuten pro Seite.",
+            List.of(
+                new FileSpec(VISION, "ggml-org/GLM-OCR-GGUF", "65a42de1148dbed2297e922b5dbc7d9b70c36578", "GLM-OCR-Q8_0.gguf",
+                    950433408L, "45bc244a6446aff850521dc41f18bc8d7105ad5f0c2c8c28af04e7cc4f4d50b1", "reader-glm-ocr.gguf"),
+                new FileSpec(PROJECTOR, "ggml-org/GLM-OCR-GGUF", "65a42de1148dbed2297e922b5dbc7d9b70c36578", "mmproj-GLM-OCR-Q8_0.gguf",
+                    484403648L, "9c4b58e33e316ed142eb5dcb41abec3844d3e6e5dc361ffb782c3fa9d175141f", "reader-glm-ocr-projector.gguf")),
             List.of()));
 
     /** Picture-understanding packs, best first. */
@@ -154,6 +166,9 @@ final class ImageCatalog {
 
     /** Her ears: speech in recordings and from the microphone. */
     static Pack ears() { return find("ears"); }
+
+    /** Her reading glasses: scans and photographed letters. */
+    static Pack reader() { return find("reader"); }
 
     static Pack find(String id) { for (Pack p : PACKS) if (p.id.equals(id)) return p; return null; }
 
@@ -181,9 +196,9 @@ final class ImageCatalog {
             if (p.files.isEmpty()) throw new IllegalStateException("Empty pack " + p.id);
             boolean generator = !p.modes.isEmpty();
             if (generator && p.file(CHECKPOINT) == null) throw new IllegalStateException("No checkpoint " + p.id);
-            if (p.vision() && (p.file(VISION) == null || p.file(PROJECTOR) == null || p.files.size() != 2)) throw new IllegalStateException("Incomplete vision pack " + p.id);
+            if ((p.vision() || p.reading()) && (p.file(VISION) == null || p.file(PROJECTOR) == null || p.files.size() != 2)) throw new IllegalStateException("Incomplete vision pack " + p.id);
             if (p.hearing() && (p.file(LISTENER) == null || p.file(WRITER) == null || p.file(PAUSES) == null || p.files.size() != 3)) throw new IllegalStateException("Incomplete hearing pack " + p.id);
-            if (!generator && !p.vision() && !p.hearing() && p.file(UPSCALER) == null) throw new IllegalStateException("No upscaler " + p.id);
+            if (!generator && !p.vision() && !p.reading() && !p.hearing() && p.file(UPSCALER) == null) throw new IllegalStateException("No upscaler " + p.id);
             for (FileSpec f : p.files) {
                 if (!f.repo.matches("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+") || !f.revision.matches("[0-9a-f]{40}") || !f.file.matches("[A-Za-z0-9_.-]+\\.(safetensors|pth|gguf)"))
                     throw new IllegalStateException("Bad location " + p.id);

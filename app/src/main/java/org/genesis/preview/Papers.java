@@ -179,10 +179,10 @@ final class Papers {
         Run last = running(); if (last != null) last.stop(); Run r = new Run(c.getApplicationContext(), id, from, title, before, password, look, last); now = r; new Thread(r::work, "genesis-papers").start(); return r;
     }
     /** What her eyes see on a page. A test puts made-up ones in their place. */
-    interface Eyes { boolean able(); boolean ready(Context c); void take(Context c) throws IOException; void halt(); void free(); boolean guest(); boolean hot(Context c); PaperPicture.Words read(Context c, Sheets from, int page, PaperEyes.Watch watch) throws IOException; }
+    interface Eyes { boolean able(); boolean ready(Context c); void take(Context c) throws IOException; void halt(); void free(); boolean guest(); boolean hot(Context c); PaperPicture.Words read(Sheets from, int page, PaperEyes.Watch watch) throws IOException; }
     static Eyes eyes = new Eyes() {
         @Override public boolean able() { return NativeReader.available(); } @Override public boolean ready(Context c) { return PaperEyes.ready(c); } @Override public void take(Context c) throws IOException { PaperEyes.take(c); } @Override public void halt() { NativeReader.cancel(); } @Override public void free() { PaperEyes.free(); } @Override public boolean guest() { return PaperEyes.guest(); } @Override public boolean hot(Context c) { return PaperEyes.hot(c); }
-        @Override public PaperPicture.Words read(Context c, Sheets from, int page, PaperEyes.Watch watch) throws IOException { return PaperEyes.read(c, from, page, watch); }
+        @Override public PaperPicture.Words read(Sheets from, int page, PaperEyes.Watch watch) throws IOException { return PaperEyes.read(from, page, watch); }
     };
 
     /** One document and what was read of it so far. */
@@ -242,7 +242,7 @@ final class Papers {
                 for (int n = -1; !stop && (n = paper.next(n + 1, PaperFile.PICTURE)) >= 0; ) {
                     at = n; part = 0; if (!room(took)) { took = false; if (stop) break; }
                     say(LOOKS); if (!took) { took = true; eyes.take(app); } final long began = SystemClock.elapsedRealtime(), before = worked; final int over = done, rest = paper.how(PaperFile.PICTURE); PaperPicture.Words got;
-                    try { got = eyes.read(app, s, n, now -> look(now, over, rest, before, began)); } catch (IOException e) { last = e; continue; }
+                    try { got = eyes.read(s, n, now -> look(now, over, rest, before, began)); } catch (IOException e) { last = e; continue; }
                     if (got == null) { n--; continue; }      // something went first: this page once more
                     JSONObject page = ask("paper_scan", new JSONObject().put("n", n).put("text", got.text)); page.put("sure", got.sure); if (!got.whole) page.put("late", true); if (!paper.put(page)) throw new IOException(Lang.t("This page could not be read.", "Diese Seite konnte nicht gelesen werden."));
                     paper.keep(file(app, id), phone); worked += SystemClock.elapsedRealtime() - began; done++; order(this, paper.count); say(LOOKS);
