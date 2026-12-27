@@ -228,9 +228,50 @@ def loosen(code, m=None):
     return code
 
 
+_ARROW = r'(?:\(\s*(?:%s)?\s*\)|%s)\s*=>\s*' % (_NAME, _NAME)
+_PLACES = (r'(?:(?P<who>%s)\s*\.\s*)?addEventListener\s*\(\s*(["\'`])\s*\2\s*,\s*' % _NAME, r'(?:(?P<who>%s)\s*)?\.\s*on[a-z]+\s*=\s*' % _NAME, r'(?<![\w$.])(?P<who>)(?:set(?:Timeout|Interval)|requestAnimationFrame)\s*\(\s*')
+_NAMED = tuple(re.compile(p + r'(?P<arrow>%s)(?P<name>%s)(?=\s*(?:[,;)}]|\n|$))' % (_ARROW, _NAME)) for p in _PLACES)
+_CALLED = tuple(re.compile(p + r'(?P<name>%s)\s*(?P<open>\()' % _NAME) for p in _PLACES)
+
+
+def _handlers(page):
+    """click, () => flip does nothing: flip is only named. click, flip() runs once while the page opens, and never again. onclick="flip" does nothing either. Each gets the form that was meant."""
+    seen = _scripts(page); mine = {f[0]: (f[4], m[f[2] + 1:f[3] - 1]) for _a, c, m in seen for f in _functions(m, c)}; edits = []
+    if not mine:
+        return page
+    event = re.compile(r'(?i)e|ev|evt|event|_\w*'); wants = lambda name: '' if not mine[name][0] else 'event' if event.fullmatch(mine[name][0][0]) else 'this'      # noqa: E731
+    for a, _c, m in seen:
+        for k, form in enumerate(_NAMED):
+            for f in form.finditer(m):
+                if f.group('name') in mine:
+                    first = (mine[f.group('name')][0] or [''])[0]; who = f.group('who') or ''
+                    thing = k < 2 and who and re.fullmatch(_NAME, first) and not event.fullmatch(first)              # flip(card) wants the card, not the event
+                    edits.append((a + f.start('arrow'), a + f.end('name'), '() => %s(%s)' % (f.group('name'), who) if thing else f.group('name')))
+        for form in _CALLED:
+            for f in form.finditer(m):
+                shut = _close(m, f.start('open'))
+                if f.group('name') in mine and shut > 0 and re.match(r'\s*(?:[,;)}]|\n|$)', m[shut:]) and not re.search(r'(?<![\w$.])return\b[ \t]*[^;\s}]', mine[f.group('name')][1]):
+                    edits.append((a + f.start('name'), a + f.start('name'), '() => '))
+    for s, e, text in sorted(set(edits), reverse=True):
+        page = page[:s] + text + page[e:]
+    return re.sub(r'(?i)(<[a-z][^<>]*\son(?:click|change|input|submit|pointer\w+|mouse\w+|touch\w+)\s*=\s*(["\']))\s*(%s)\s*;?\s*\2' % _NAME, lambda x: '%s%s(%s)%s' % (x.group(1), x.group(3), wants(x.group(3)), x.group(2)) if x.group(3) in mine else x.group(0), page)
+
+
+def lacks(page):
+    """Classes that her script looks for though nothing in the page ever has one of them. The watcher looks again when everything was pressed."""
+    code = '\n'.join(c for _a, c, _m in _scripts(page)); asked = []; rest = code
+    for f in reversed(list(re.finditer(r"""(?:querySelector(?:All)?|closest|matches|getElementsByClassName)\(\s*(["'`])((?:(?!\1)[^\n])*)\1(?=\s*(\)|\+|\.))""", code))):
+        text = f.group(2); rest = rest[:f.start(2)] + rest[f.end(2):]
+        if '${' not in text and f.group(3) == ')' and not re.match(r'(?:closest|matches)', f.group(0)):
+            asked += re.findall(r'[\w-]+', text) if f.group(0).startswith('getElementsByClassName') else re.findall(r'\.(-?[A-Za-z_][\w-]*)', re.sub(r'\[[^\]]*\]', '', text))
+    has = {w for t in re.findall(r"""(?i)\bclass(?:Name)?\s*=\s*\\?["'`]([^"'`<>]*)""", re.sub(r'(?is)<style\b.*?</style\s*>', '', page)) for w in re.findall(r'[\w-]+', t)}
+    has |= {w for _q, t in re.findall(r"""(["'`])((?:(?!\1)[^\n])*)\1""", rest) for w in re.findall(r'[\w-]+', t)}
+    return [x for x in dict.fromkeys(reversed(asked)) if x not in has][:4]
+
+
 def fit(page):
     """(page, names): ready functions in the place of copies, empty functions filled where their name says with what, and the names of those that stay empty."""
-    page = _give_ids(_to_the_end(phone.points(page)))
+    page = _handlers(_give_ids(_to_the_end(phone.points(page))))
     for a, c, m in reversed(_scripts(page)):
         page = page[:a] + loosen(c, m) + page[a + len(c):]
     seen = _scripts(page)
@@ -325,13 +366,14 @@ def fields(page):
 
 _LOOK = r"""(function(w,d){
 'use strict';
-var P=EventTarget.prototype,add=P.addEventListener,later=w.setTimeout.bind(w),first=Object.getOwnPropertyNames(w),taps=w.__genesisTaps=[],n=0,from=-1,inside=false,finger=false,did=new Map(),made=[],placed=new WeakSet(),seen=false,SAY=__SAY__,ASKED=__ASKED__,ODD=__ODD__,ACTS=__ACTS__;
+var P=EventTarget.prototype,add=P.addEventListener,later=w.setTimeout.bind(w),first=Object.getOwnPropertyNames(w),taps=w.__genesisTaps=[],n=0,from=-1,inside=false,finger=false,did=new Map(),made=[],placed=new WeakSet(),seen=false,SAY=__SAY__,ASKED=__ASKED__,ODD=__ODD__,ACTS=__ACTS__,LACKS=__LACKS__,clicks=new WeakSet(),hands=new WeakSet();
 function hit(){n++}
 function holds(x,t){return new RegExp('(?:^|[^A-Za-z])'+x.replace(/[[\]]/g,'\\$&')+'(?:[^A-Za-z]|$)').test(t)}
 function wrap(o,k,f){var old=o&&o[k];if(typeof old==='function')try{o[k]=f(old)}catch(e){}}
 function counts(o,names){names.split(' ').forEach(function(k){wrap(o,k,function(old){return function(){hit();return old.apply(this,arguments)}})})}
 function of(name){return w[name]&&w[name].prototype}
 function heard(e,t){                                                    // somebody waits for a finger on this element
+  if(e instanceof Element){hands.add(e);if(t==='click')clicks.add(e)}
   if(/^(?:click|pointer(?:down|up)|mouse(?:down|up)|touch(?:start|end))$/.test(t)&&e instanceof Element&&e!==d.body&&e!==d.documentElement&&e.tagName!=='CANVAS'&&!e.hasAttribute('data-keys')&&taps.length<300&&taps.indexOf(e)<0)taps.push(e);
   if(/^(?:pointer|mouse|touch|click$)/.test(t)&&(!e||e===w||e===d||e===d.body||e instanceof HTMLCanvasElement))finger=true;
 }
@@ -374,15 +416,20 @@ w.__genesisLook=function(){
   function say(t){if(E.length<8)E.push('\u2060'+t)}
   function quoted(t){return SAY[2].replace('{}',function(){return t})}
   function named(l){var o=[];l.forEach(function(e){var k=label(e);if(k&&o.length<4&&o.indexOf(k)<0)o.push(k)});return o.map(quoted).join(', ')}
-  first_look();try{eyes()}catch(e){}
+  first_look();try{eyes(true)}catch(e){}
   for(var i=0,part='';i<=rules.length;i++){if(part&&(i===rules.length||(part+rules[i]).length>280)){say('__TOLD__'+part);part=''}part+=rules[i]||''}
   did.forEach(function(ok,b){
     if(ok||still.length>2||!b.isConnected||b.disabled||!shown(b)||!(b.tagName==='BUTTON'||/^(?:button|submit)$/.test(b.type||'')||b.getAttribute('role')==='button'||b.hasAttribute('onclick')))return;
     var k=String(b.getAttribute('aria-label')||b.innerText||b.value||b.id||b.tagName).trim().replace(/\s+/g,' ').slice(0,30);
     if(!CALM.test(k)&&still.indexOf(k)<0)still.push(k)});
+  var kinds={};did.forEach(function(ok,b){if(clicks.has(b)&&b.tagName!=='BUTTON'&&b.isConnected&&shown(b)&&!CALM.test(label(b)))(kinds[tag(b)]=kinds[tag(b)]||[]).push([ok,b])});
+  Object.keys(kinds).forEach(function(k){                                 // tiles: only when none of its kind ever did anything
+    var l=kinds[k];if(l.some(function(x){return x[0]}))return;l.slice(0,3-still.length).forEach(function(x){var n=/\S/.test(x[1].innerText)?label(x[1]):x[1].id||k.split('.')[1]||k;if(still.indexOf(n)<0)still.push(n)})});
   var gone=lost(),free_hands=!pressable().length;
   if(gone.length>1||gone.length&&free_hands)say(SAY[7].replace('{}',function(){return named(gone)}));
-  else if(ACTS&&free_hands&&!finger&&!all(function(e){return e.tagName==='CANVAS'}).length)say(SAY[8]);
+  var none=LACKS.filter(function(x){return !d.getElementsByClassName(x).length});
+  if(none.length&&!gone.length)say(SAY[9].replace('{}',function(){return none.map(quoted).join(', ')}));
+  else if(ACTS&&!gone.length&&free_hands&&!finger&&!all(function(e){return e.tagName==='CANVAS'}).length)say(SAY[8]);
   var dim=hard().map(function(b){return b[0]}),off=beside();
   if(dim.length)say(SAY[5].replace('{}',function(){return named(dim)}));
   if(off.length)say(SAY[6].replace('{}',function(){return named(off)}).replace('{}',d.documentElement.clientWidth));
@@ -399,10 +446,12 @@ w.__genesisLook=function(){
 })(window,document)"""
 _SAY = {'en': ['Nothing happens after a press on {}, also not the second time.', 'Line {} reads the field {}, but nothing in this page ever sets it, so it is always undefined.', '“{}”',
                'The canvas {} stays empty: nothing that can be seen is ever drawn in it.', 'The page shows {}. A calculation or a text in it uses something that is not there.',
-               '{} can hardly be read: the colour is almost the same as the colour behind it.', 'A part of the page is beside the screen: {}. A phone is only {} points wide.', 'The page makes things to press, but it never puts them into the page: {}.', 'Nothing on the page can be pressed or typed in.'],
+               '{} can hardly be read: the colour is almost the same as the colour behind it.', 'A part of the page is beside the screen: {}. A phone is only {} points wide.', 'The page makes things to press, but it never puts them into the page: {}.', 'Nothing on the page can be pressed or typed in.',
+               'The script looks for elements of the class {}, but the page never has one.'],
         'de': ['Nach einem Druck auf {} passiert nichts, auch beim zweiten Mal nicht.', 'Zeile {} liest das Feld {}, aber nichts auf dieser Seite setzt es je, also ist es immer undefined.', '„{}“',
                'Die Zeichenfläche {} bleibt leer: Es wird nie etwas Sichtbares hineingezeichnet.', 'Die Seite zeigt {}. Eine Rechnung oder ein Text darin benutzt etwas, das es nicht gibt.',
-               'Kaum zu lesen: {}. Die Farbe ist fast dieselbe wie dahinter.', 'Ein Teil der Seite liegt neben dem Bildschirm: {}. Ein Handy ist nur {} Punkte breit.', 'Die Seite macht etwas zum Antippen, setzt es aber nie in die Seite ein: {}.', 'Auf der Seite kann man nichts antippen und nichts eingeben.']}
+               'Kaum zu lesen: {}. Die Farbe ist fast dieselbe wie dahinter.', 'Ein Teil der Seite liegt neben dem Bildschirm: {}. Ein Handy ist nur {} Punkte breit.', 'Die Seite macht etwas zum Antippen, setzt es aber nie in die Seite ein: {}.', 'Auf der Seite kann man nichts antippen und nichts eingeben.',
+               'Das Skript sucht Elemente der Klasse {}, aber die Seite hat nie eines.']}
 
 
 def _odd(page):
@@ -415,7 +464,7 @@ def _odd(page):
 def tried(html, guard, language='en', request=''):
     """The page for the test in the sealed box. guard: the text at the start of every page of hers; the watcher stands behind it, before any script of the page."""
     say = json.dumps(_SAY['de' if language == 'de' else 'en'], ensure_ascii=False); asked = json.dumps(fields(html))
-    script = '<script>' + re.sub(r'\n\s*', ' ', re.sub(r'(?m)[ \t]+//[^\n]*$', '', _LOOK.replace('__EYES__', phone.EYES))).replace('__TOLD__', phone.TOLD).replace('__ACTS__', json.dumps(phone.acts(request))).replace('__SAY__', say).replace('__ASKED__', asked).replace('__ODD__', json.dumps(_odd(html))).replace('</', '<\\/') + '</script>'
+    script = '<script>' + re.sub(r'\n\s*', ' ', re.sub(r'(?m)[ \t]+//[^\n]*$', '', _LOOK.replace('__EYES__', phone.EYES))).replace('__TOLD__', phone.TOLD).replace('__ACTS__', json.dumps(phone.acts(request))).replace('__SAY__', say).replace('__ASKED__', asked).replace('__ODD__', json.dumps(_odd(html))).replace('__LACKS__', json.dumps(lacks(html))).replace('</', '<\\/') + '</script>'
     return html.replace(guard, guard + script, 1)
 
 
@@ -450,6 +499,9 @@ def hints(page, errors):
     bare = [k for e in errors for k in re.findall(r'[“„]([^“”„]+)[”“] (?:stays empty|bleibt leer)', str(e))]
     if bare and re.search(r'(?i)chart|graph|diagram', page):
         out.append('chart("%s", "bar", ["Mon", "Tue"], [3, 5]) draws a whole chart in it: first the names, then the numbers. Call it when the page opens and after every change.' % bare[0])
+    none = [k for e in errors if re.search(r'of the class|der Klasse', str(e)) for k in re.findall(r'[“„]([\w-]+)[”“]', str(e))]
+    if none:
+        out.append('Write these elements into the page first, each with class="%s", or make them in the script before it looks for them.' % none[0])
     if any(re.search(r'never puts them into the page|nie in die Seite ein', str(e)) for e in errors):
         out.append('After document.createElement(...) every element needs a place, for example: document.body.append(element);')
     return '\n'.join(out)

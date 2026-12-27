@@ -21,12 +21,22 @@ BASE = ('<style data-block="base">*,*::before,*::after{box-sizing:border-box}:wh
 
 
 def points(page):
-    """A canvas counts in points: width="100%" would make it 100 points small. It gets the size of a phone instead."""
+    """A canvas counts in points: width="100%" would make it 100 points small, and one without any size is only a strip. It gets the size of a phone instead."""
+    code = _code(page); css = re.sub(r'(?s)/\*.*?\*/', '', ' '.join(re.findall(r'(?is)<style\b(?![^>]*\bdata-block)[^>]*>(.*?)</style\s*>', page)))
+
     def side(tag, name, full):
         size = r'(\d{1,3})(?:\.\d+)?\s*(?:%|v[wh])'
         return re.sub(r'(?i)(\s' + name + r'\s*=\s*)(?:"\s*' + size + r'\s*"|\'\s*' + size + r'\s*\'|' + size + r'(?=[\s/>]))',
                       lambda x: '%s"%d"' % (x.group(1), max(40, round(full * min(100, int(x.group(2) or x.group(3) or x.group(4))) / 100))), tag)
-    return re.sub(r'(?i)<canvas\b[^>]*>', lambda m: side(side(m.group(0), 'width', 360), 'height', 520), page)
+
+    def whole(m):
+        tag = side(side(m.group(0), 'width', 360), 'height', 520); names = re.findall(r'(?i)\s(?:id|class)\s*=\s*["\']?([^"\'>]+)', tag); mine = r'(?<![\w-])canvas(?![\w-])' + ''.join('|(?<![\\w-])%s(?![\\w-])' % re.escape(w) for n in names for w in n.split())
+        if re.search(r'(?i)\s(?:width|height)\s*=|\bheight\s*:', tag) or re.search(r'(?:\.|\b)(?:width|height)\s*=(?!=)|["\'`](?:width|height)["\'`]\s*,|\bChart\s*\(', code) or any(re.search(r'\bchart\s*\(\s*["\'`]#?%s["\'`]' % re.escape(n), code) for n in names):
+            return tag
+        if any(re.search(r'(?<![\w-])(?:height|aspect-ratio)\s*:', body) and re.search(mine, head) for head, body in re.findall(r'([^{}]+)\{([^{}]*)\}', css)):
+            return tag
+        return tag[:7] + ' width="360" height="480"' + tag[7:]
+    return re.sub(r'(?i)<canvas\b[^>]*>', whole, page)
 
 
 # ---- a canvas that is shown smaller than it is ---------------------------------------------------------------------------------
@@ -123,9 +133,9 @@ function pages(x){return !x||x===d.body||x===d.documentElement}
 function behind(e){                                                     // the colour behind the words, or null when a picture lies there
   var r=rect(e),x=r.left+Math.min(r.width/2,40),y=r.top+Math.min(r.height/2,20),l=d.elementsFromPoint(x,y),i=l.indexOf(e),a=[];
   if(i>=0)a=l.slice(i);else for(var z=e;z&&z.nodeType===1;z=z.parentElement)a.push(z);
-  for(i=0;i<a.length;i++){var s=w.getComputedStyle(a[i]),c=tint(s.backgroundColor);
-    if(a[i].tagName==='CANVAS')try{var q=rect(a[i]),p=a[i].getContext('2d').getImageData((x-q.left)*a[i].width/q.width,(y-q.top)*a[i].height/q.height,1,1).data;if(p[3]>150)return {c:[p[0],p[1],p[2],1],at:a[i]};if(!p[3])continue}catch(z){return null}
-    if(/^(?:CANVAS|IMG|VIDEO|svg)$/.test(a[i].tagName)||s.backgroundImage!=='none')return null;if(c&&c[3]>=.6)return {c:c,at:a[i]}}
+  for(i=0;i<a.length;i++){var s=w.getComputedStyle(a[i]),c=tint(s.backgroundColor),clear=false;
+    if(a[i].tagName==='CANVAS')try{var q=rect(a[i]),p=a[i].getContext('2d').getImageData((x-q.left)*a[i].width/q.width,(y-q.top)*a[i].height/q.height,1,1).data;if(p[3]>150)return {c:[p[0],p[1],p[2],1],at:a[i]};clear=!p[3]}catch(z){return null}
+    if(!clear&&/^(?:CANVAS|IMG|VIDEO|svg)$/.test(a[i].tagName)||s.backgroundImage!=='none')return null;if(c&&c[3]>=.6)return {c:c,at:a[i]}}
   return {c:[0,0,0,1],at:null};                                           // the window behind a page is black
 }
 function hard(){                                                        // words that can hardly be read; the very same colour on a card hides something on purpose
@@ -146,7 +156,7 @@ function rule(sel,text){var r=sel+'{'+text+'}';if(!sel||rules.indexOf(r)>=0||rul
 function wear(){if(!sheet)sheet=d.createElement('style');sheet.textContent=rules.join('');(d.body||d.head).appendChild(sheet);watch.takeRecords()}
 function up(e,f){for(var x=e.parentElement;x;x=x.parentElement){if(f(x,w.getComputedStyle(x)))return x;if(x===d.documentElement)break}return null}
 function field(e){return /^(?:BUTTON|INPUT|SELECT|TEXTAREA)$/.test(e.tagName)}
-function eyes(){
+function eyes(end){
   for(var n=0,m=0;n<9;n++){
     var did=false,root=w.getComputedStyle(d.documentElement),body=w.getComputedStyle(d.body);
     var paint=function(sel,b){if(rule(sel,'color:'+(bright(b[1].c)<.2?'#fff':'#111')))did=true};
@@ -169,10 +179,33 @@ function eyes(){
       if(rule(m<4?tag(e):mark(e),'max-width:100%;min-width:0'))did=true});
     if(above().length){var top=above()[0],box=up(top,function(x,s){return /flex|grid/.test(s.display)&&x.scrollHeight>=x.clientHeight&&rect(x).top>rect(top).top});
       if(rule(box?tag(box):'body','height:auto;min-height:100vh'))did=true}
+    var had=rules.length;flat();pale(end);over(pressable());if(rules.length>had)did=true;
     if(below().length&&rule('html,body','overflow:auto;height:auto;min-height:100%;touch-action:manipulation'))did=true;
     if(!did)break;wear();
   }
 }
+function over(press){                                                   // a layer over the things to press, with nothing on it that can be pressed: it only catches every tap
+  press.slice(0,30).forEach(function(e){
+    var r=rect(e),t=d.elementFromPoint(r.left+r.width/2,r.top+r.height/2),out=null;if(!t||e.contains(t)||t.contains(e))return;
+    for(;t&&!pages(t)&&!t.contains(e);t=t.parentElement)out=t;
+    if(!out||!/fixed|absolute/.test(w.getComputedStyle(out).position)||hands.has(out)||out.closest('[data-keys]')||press.some(function(p){return out===p||out.contains(p)}))return;
+    var k=mark(out)||(tag(out).indexOf('.')>0?tag(out):'');if(k)rule(k,'pointer-events:none')});
+}
+function flat(){                                                        // tiles that are only a line, because the box around them has no height
+  var l=taps.filter(function(e){if(!e.isConnected||e.closest('[data-keys]')||/^(?:INPUT|SELECT)$/.test(e.tagName)||!e.getClientRects().length)return false;var s=w.getComputedStyle(e),r=rect(e);return s.display!=='inline'&&s.visibility!=='hidden'&&(r.width<14||r.height<14)}),many={};
+  l.forEach(function(e){(many[tag(e)]=many[tag(e)]||[]).push(e)});
+  Object.keys(many).forEach(function(k){if(many[k].length<2)return;var p=w.getComputedStyle(many[k][0].parentElement||d.body);
+    rule(k,/grid/.test(p.display)?'height:auto;aspect-ratio:1':/flex/.test(p.display)&&p.flexWrap==='wrap'&&many[k].length>5?'flex:0 0 22%;height:auto;aspect-ratio:1':'min-width:48px;min-height:48px')});
+}
+function pale(end){                                                        // drawings that have almost the colour of what lies behind them: they get a sheet of their own
+  all(function(e){return e.tagName==='CANVAS'}).slice(0,6).forEach(function(c){
+    var g=null,p,x,n=0,seen=0,dark=0;for(x=c;x&&!g;x=x.parentElement){var s=w.getComputedStyle(x),t=tint(s.backgroundColor);if(s.backgroundImage!=='none')return;if(t&&t[3]>=.6)g=t}
+    g=g||[0,0,0,1];try{x=c.getContext('2d');p=x.getImageData(0,0,c.width,c.height).data}catch(z){return}
+    for(var i=0,step=4*Math.max(1,Math.floor(p.length/160000));i<p.length;i+=step)if(p[i+3]>150){n++;var q=[p[i],p[i+1],p[i+2]];if(apart(q,g)>=1.7)seen++;if(bright(q)<.2)dark++}
+    if(n?n*step/p.length>.6||seen>n*.12:!end||!hands.has(c)||c.__world||apart(ink(x.strokeStyle),g)>=1.7)return;                    // still nothing at the end: a sheet to draw on, so the pen counts
+    rule(mark(c)||'canvas','background:'+((n?dark>n/2:bright(ink(x.strokeStyle))<.2)?'#fafafa':'#111'))});                    // not quite white, so that white words on it count as a fault
+}
+function ink(s){var m=/^#(..)(..)(..)$/.exec(s);return m?[1,2,3].map(function(i){return parseInt(m[i],16)}):tint(s)||[128,128,128]}
 function lost(){                                                        // made to be pressed, but never put into the page
   return made.filter(function(e){return !placed.has(e)&&!e.isConnected&&(/^(?:BUTTON|INPUT|SELECT)$/.test(e.tagName)||e.onclick||taps.indexOf(e)>=0)&&/\S/.test(e.textContent)});
 }
@@ -187,8 +220,8 @@ def acts(request):
 
 
 # ---- the rules that helped ---------------------------------------------------------------------------------------------------
-_RULE = re.compile(r'(?:html,body|[a-z][a-z0-9]*(?:\.[A-Za-z][\w-]*)?|#[A-Za-z][\w-]*)\{(?:color:#(?:fff|111)|background:#111|flex-wrap:wrap|max-width:100%;min-width:0|height:auto;min-height:100vh|'
-                   r'overflow:auto;height:auto;min-height:100%;touch-action:manipulation|grid-template-columns:repeat\(\d{1,2},minmax\(0,1fr\)\))\}')
+_RULE = re.compile(r'(?:html,body|[a-z][a-z0-9]*(?:\.[A-Za-z][\w-]*)?|#[A-Za-z][\w-]*)\{(?:color:#(?:fff|111)|background:#(?:fafafa|111)|flex-wrap:wrap|max-width:100%;min-width:0|height:auto;min-height:100vh|'
+                   r'overflow:auto;height:auto;min-height:100%;touch-action:manipulation|pointer-events:none|(?:flex:0 0 22%;)?height:auto;aspect-ratio:1|min-width:48px;min-height:48px|grid-template-columns:repeat\(\d{1,2},minmax\(0,1fr\)\))\}')
 
 
 def told(said, soft):

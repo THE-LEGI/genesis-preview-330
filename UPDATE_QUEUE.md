@@ -316,6 +316,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 52. She notices a chart that stays empty and a "NaN" in her apps, and she repairs small slips by herself: a script that runs too early, a missing name of a button, a constant that changes.
 53. Her small apps fit the phone: words are readable, nothing lies beside the screen, a finger hits the right place in a picture that is shown smaller, a game that only knows keys gets arrow buttons, and answers that never appear are noticed.
 54. The photo of the camera tile is really gone when its window closes.
+55. She repairs more slips of her small apps by herself: a function that is named but never called, an invisible layer that catches every tap, cards that are only a line, a ground painted over the falling balls, a drawing that nobody can see.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.

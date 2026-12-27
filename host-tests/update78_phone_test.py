@@ -26,9 +26,31 @@ page = lambda js, body='', css='': '<!DOCTYPE html><html><head><title>T</title><
 
 # the size of a canvas is a number of points
 for was, now in (('<canvas id="c" width="100%" height="100%">', '<canvas id="c" width="360" height="520">'), ("<canvas width='50%'>", '<canvas width="180">'), ('<canvas width=100vw height=50vh>', '<canvas width="360" height="260">'),
-                 ('<canvas width="300" height="150">', None), ('<canvas style="width:100%">', None), ('<canvas data-width="100%">', None), ('<img width="100%">', None), ('<canvas width="5%">', '<canvas width="40">')):
+                 ('<canvas width="300" height="150">', None), ('<canvas style="width:100%">', '<canvas width="360" height="480" style="width:100%">'), ('<canvas data-width="100%">', '<canvas width="360" height="480" data-width="100%">'), ('<canvas style="height:9px">', None), ('<img width="100%">', None), ('<canvas width="5%">', '<canvas width="40">')):
     ok(P.points(was) == (now or was), P.points(was))
+# one without any size, and no rule or line that gives it one
+ONE = '<canvas id="c" class="big">'; GIVEN = '<canvas width="360" height="480" id="c" class="big">'
+for js, css, now in (('draw()', '', 1), ('draw()', 'canvas{display:block;width:100%}', 1), ('draw()', 'canvas{height:300px}', 0), ('draw()', '#c{height:50vh}', 0), ('draw()', '.big{aspect-ratio:1}', 0), ('draw()', '.bigger{height:3px} body{height:100vh}', 1), ('c.width = 300; c.height = 200', '', 0), ('c.setAttribute("width", 5)', '', 0),
+                     ('if (c.width === 5) draw()', '', 1), ('chart("c", "bar", a, b)', '', 0), ('chart("other", "bar", a, b)', '', 1), ('new Chart(c, {})', '', 0), ('draw()', '/* canvas{height:3px} */', 1), ('draw()', 'p{line-height:2}canvas{line-height:1}', 1)):
+    ok(P.points(page(js, ONE + '</canvas>', css)) == page(js, (GIVEN if now else ONE) + '</canvas>', css), (js, css, P.points(page(js, ONE + '</canvas>', css))))
 ok('width="360"' in A.fit(page('let a = 1;', '<canvas id="c" width="100%"></canvas>'))[0], 'it is part of the repair before the page opens')
+
+# a function that is named and never called, or called at once
+OWN = 'function flip() { this.x = 1 }\nfunction turn(card) { card.x = 1 }\nfunction make() { return () => 1 }\nfunction go(e) { e.x = 1 }\n'
+for was, now in (('card.addEventListener("click", () => flip);', 'card.addEventListener("click", flip);'), ('card.addEventListener("click", () => turn);', 'card.addEventListener("click", () => turn(card));'), ("a.b.addEventListener('click', (e) => go);", "a.b.addEventListener('click', go);"),
+                 ('card.onclick = () => turn', 'card.onclick = () => turn(card)'), ('setInterval(() => flip, 1000);', 'setInterval(flip, 1000);'), ('requestAnimationFrame(() => flip)', 'requestAnimationFrame(flip)'), ('card.addEventListener("click", flip());', 'card.addEventListener("click", () => flip());'),
+                 ('card.onclick = turn(card);', 'card.onclick = () => turn(card);'), ('setTimeout(turn(card), 500);', 'setTimeout(() => turn(card), 500);'), ('window.onload = flip();', 'window.onload = () => flip();'), ('card.onclick = make();', None), ('const f = () => flip;', None), ('list.map(() => flip);', None),
+                 ('card.addEventListener("click", () => flip());', None), ('card.addEventListener("click", flip);', None), ('card.onclick = () => other;', None), ('card.onclick = other();', None), ('// card.onclick = flip();', None), ('const t = "card.onclick = flip();";', None), ('setTimeout(() => { flip }, 5);', None),
+                 ('card.onclick = flip() || other;', None), ('x = flip();', None), ('card.onclick = flip().then(go);', None)):
+    got = A._handlers(page(OWN + was)); ok(got == page(OWN + (now or was)), (was, got.split(OWN)[-1][:80]))
+ok(A._handlers(page(OWN, '<button onclick="flip">a</button><p onclick="flip()">b</p><i onclick=\'go;\'>c</i><b onclick="other">d</b><u onclick="turn">e</u>')) == page(OWN, '<button onclick="flip()">a</button><p onclick="flip()">b</p><i onclick=\'go(event)\'>c</i><b onclick="other">d</b><u onclick="turn(this)">e</u>'), 'also in the page')
+ok(A._handlers(page('let a = 1;', '<b onclick="flip">a</b>')) == page('let a = 1;', '<b onclick="flip">a</b>') and 'addEventListener("click", flip);' in A.fit(page(OWN + 'card.addEventListener("click", () => flip);'))[0], 'nothing without a function of hers, and it is part of the repair')
+
+# classes that nothing in the page ever has
+for js, body, css, want in (('document.querySelectorAll(".key")', '', '.key{color:red}', ['key']), ('document.querySelectorAll(".key")', '<p class="a key">x</p>', '', []), ('document.getElementsByClassName("tile big")', '', '', ['big', 'tile']), ('x.classList.add("on");document.querySelectorAll(".on")', '', '', []),
+                            ('document.querySelectorAll(".card.open");el.innerHTML = `<div class="card ${s}">`;el.className = "open"', '', '', []), ('document.querySelector(".a" + n);document.querySelectorAll(`.b${n}`)', '', '', []), ('document.querySelector("#a .none")', '<p id="a"></p>', '', ['none']),
+                            ('e.target.closest(".none")', '', '', []), ('document.querySelector("a[href=\'.x\']")', '', '', []), ('document.querySelector(".key");const kinds = {key: 1}', '', '', ['key']), ('document.querySelector(".key");const kind = "white key"', '', '', []), ('let a = .5', '', '', [])):
+    ok(A.lacks(page(js, body, css)) == want, (js, A.lacks(page(js, body, css))))
 
 # buttons for a game that only knows keys
 KEYDOWN = 'document.addEventListener("keydown", e => {%s});'
@@ -60,7 +82,7 @@ ok(re.sub(r'\*,\*::before,\*::after\{box-sizing:border-box\}|:where\((?:[^()]|\(
 # the rules that helped: only exactly these forms count
 S = A.SOFT + P.TOLD
 GOOD = ['html{background:#111}', 'body{color:#fff}', '#go{color:#111}', 'div.card-2{color:#fff}', 'body{flex-wrap:wrap}', 'canvas{max-width:100%;min-width:0}', 'div.board{grid-template-columns:repeat(8,minmax(0,1fr))}', 'body{height:auto;min-height:100vh}',
-        'html,body{overflow:auto;height:auto;min-height:100%;touch-action:manipulation}']
+        'html,body{overflow:auto;height:auto;min-height:100%;touch-action:manipulation}', '#party{pointer-events:none}', 'div.card{flex:0 0 22%;height:auto;aspect-ratio:1}', 'div.card{height:auto;aspect-ratio:1}', 'div.card{min-width:48px;min-height:48px}', '#c{background:#fafafa}']
 ok(P.told([S + ''.join(GOOD[:5]), 'Uncaught Error', A.SOFT + 'Nothing happens', S + ''.join(GOOD[5:])], A.SOFT) == GOOD, 'all of them come back, in this order')
 for bad in ('body{background:url(https://x.example/a.png)}', '*{color:#fff}', 'body{color:#fff;display:none}', '</style><script>alert(1)</script>', 'body{color:red}', '@import "x";', '#a b{color:#fff}', 'div.board{grid-template-columns:repeat(800,minmax(0,1fr))}', 'body{color:#fff}</style>'):
     got = P.told([S + bad], A.SOFT); ok(got == (['body{color:#fff}'] if bad.startswith('body{color:#fff}') else []), (bad, got))
@@ -74,14 +96,14 @@ for html, place in ((page('1', css='a{}'), '</head>'), ('<body><style>a{}</style
 ok(P.mend('<p>', []) == '<p>', 'nothing to put right')
 
 # what the watcher says
-ok([len(v) for v in A._SAY.values()] == [9, 9] and all(a.count('{}') == b.count('{}') for a, b in zip(*A._SAY.values())), 'the same sentences in both languages')
+ok([len(v) for v in A._SAY.values()] == [10, 10] and all(a.count('{}') == b.count('{}') for a, b in zip(*A._SAY.values())), 'the same sentences in both languages')
 errors, doubts = A.split([S + GOOD[0], 'TypeError: x', A.SOFT + 'Nothing on the page can be pressed or typed in.'], [], 'en')
 ok(errors == ['TypeError: x'] and doubts == ['Nothing on the page can be pressed or typed in.'], 'a rule is no fault: ' + str((errors, doubts)))
 for wish, use in (('a quiz about capitals', 1), ('Ein Spiel mit Bällen', 1), ('eine Einkaufsliste', 1), ('a stopwatch', 1), ('show the solar system', 0), ('Zeig mir eine Uhr', 0), ('', 0), (None, 0)):
     ok(P.acts(wish) == bool(use), wish)
 test = A.tried(W.app_parse('```html\n' + SNAKE + '\n```')['html'], W._GUARD, 'de', 'ein Spiel')
 ok(not re.search(r'__[A-Z]+__', test) and test.count('\n') == SNAKE.count('\n') and 'ACTS=true' in test and 'ACTS=false' in A.tried(SNAKE.replace('<html>', '<html>' + W._GUARD), W._GUARD), 'every place is filled')
-ok('document.body.append' in A.hints(SNAKE, [A._SAY['en'][7]]) and 'document.body.append' in A.hints(SNAKE, [A._SAY['de'][7]]) and 'append' not in A.hints(SNAKE, ['x']), 'she gets a hint')
+ok('document.body.append' in A.hints(SNAKE, [A._SAY['en'][7]]) and 'document.body.append' in A.hints(SNAKE, [A._SAY['de'][7]]) and 'append' not in A.hints(SNAKE, ['x']) and 'class="key"' in A.hints(SNAKE, [A._SAY['de'][9].replace('{}', '„key“, „on“')]) and 'class="key"' in A.hints(SNAKE, [A._SAY['en'][9].replace('{}', '“key”')]), 'she gets a hint')
 
 # through the workshop: the finished page keeps the rules, she herself never sees them, and the report names it
 ANSWER = 'TITLE: Colours\n```html\n' + page('let a = 1; b.onclick = () => { b.textContent = ++a };', '<button id="b">Count</button>', 'body{background:#222}') + '\n```'

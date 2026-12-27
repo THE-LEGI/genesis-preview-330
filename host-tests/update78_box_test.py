@@ -218,11 +218,21 @@ PHONE = {
             '[getComputedStyle(hud).color,getComputedStyle(document.documentElement).backgroundColor]'),
     'world': ('body{background:#111;color:#fff}', '<canvas id="p" width="100%" height="100%"></canvas><button id="b">Drop</button>', 'const world=physics("p");let ticks=0,hits=0;world.gravity=1;const floor=world.platform(180,500,360,20);const ball=world.circle(60,40,12,"#f80");world.rect(200,40,30,30,"#08f");world.onHit(()=>{hits++});\n'
               'world.loop(()=>{ticks++;for(const o of world.objects)if(o.y>9000)world.remove(o)});world.draw(g=>{g.fillText("x",9,9)});document.getElementById("b").onclick=()=>world.circle(90,40,10,"red");', 'falling balls', '[document.getElementById("p").width,world.objects.length>=3,world.balls.length>=3,ticks>0]'),
+    # a layer that catches every tap, cards that are only a line, a function that is named and never called
+    'layer': ('body{background:#111;color:#fff}.card{width:100%;height:100%;border:2px solid #444}#game{display:flex;flex-wrap:wrap}#party{position:fixed;top:0;left:0;width:100%;height:100%;z-index:9}', '<div id="party"></div><p id="o">0</p><div id="game"></div>',
+              'let n=0;function flip(){document.getElementById("o").textContent=++n}for(let i=0;i<8;i++){const card=document.createElement("div");card.className="card";card.addEventListener("click",()=>flip);document.getElementById("game").append(card)}', 'a memory game',
+              '(function(b){var r=b.getBoundingClientRect();return [r.width>60&&Math.abs(r.width-r.height)<2,document.elementFromPoint(r.left+9,r.top+9)===b,document.querySelectorAll(".card")[4].getBoundingClientRect().top>r.top,document.getElementById("o").textContent]})(document.querySelector(".card"))'),
+    'dialog': ('body{background:#111;color:#fff}.over{position:fixed;top:0;left:0;width:100%;height:100%;background:#000}', '<button id="a">Under</button><div class="over"><button id="go">Start</button></div><p id="o">0</p>', 'let n=0;["a","go"].forEach(k=>{document.getElementById(k).onclick=()=>{document.getElementById("o").textContent=++n}});', 'a game', '0'),
+    'tiles': ('body{background:#111;color:#fff}.k,.m{width:60px;height:60px}', '<p id="o">0</p>', 'let n=0,last=null;["A","B"].forEach(x=>{for(const kind of ["k","m"]){const t=document.createElement("div");t.className=kind;t.textContent=x+kind;t.addEventListener("click",()=>{last=t;if(kind==="m"&&x==="B")document.getElementById("o").textContent=++n});document.body.append(t)}});', 'tiles', '0'),
+    'class': ('.key{width:50px;height:150px}body{background:#111;color:#fff}', '<h1>Piano</h1>', 'document.querySelectorAll(".key").forEach(k=>{k.onclick=()=>note("C4")});document.querySelectorAll(".open").forEach(k=>k.classList.remove("open"));', 'a piano', '0'),
+    'ground': ('body{background:#111;color:#fff}', '<canvas id="p"></canvas>' + ''.join('<button onclick="this.textContent+=1">%s</button>' % x for x in 'abcdef'), 'const world=physics("p"),c=document.getElementById("p");world.gravity(0,0);const one=world.ball(100,100,30,"#ff0000"),two=world.ball(250,100,30,"ball");world.paint(g=>{g.fillStyle="white";g.fillRect(0,0,world.width,world.height)});'
+               'const at=(x,y)=>[...c.getContext("2d").getImageData(x,y,1,1).data].slice(0,3).join(",");', 'falling balls', '[c.width,c.height,at(85,85),at(235,85),at(20,300)]'),
+    'pen': ('', '<canvas id="c" width="300" height="300"></canvas><p>Draw something</p>', 'const c=document.getElementById("c"),g=c.getContext("2d");let on=false;c.addEventListener("pointerdown",e=>{on=true;g.moveTo(e.offsetX,e.offsetY)});c.addEventListener("pointermove",e=>{if(on){g.lineTo(e.offsetX,e.offsetY);g.stroke()}});', 'a drawing app', '0'),
+    'night': ('#hud{position:absolute;top:20px;left:20px}', '<canvas id="g" width="300" height="300"></canvas><div id="hud">Points</div>', 'const g=document.getElementById("g").getContext("2d");g.fillRect(200,200,40,40);g.beginPath();g.arc(150,150,20,0,7);g.fill();', 'a picture', '[getComputedStyle(hud).color]'),
 }
-
-
 # the style rules that the watcher finds by itself, and that the finished page keeps
-RULED = {'dim': 'body{color:#fff}button{color:#fff}#go{color:#111}', 'row': 'body{flex-wrap:wrap}', 'cells': 'div.board{grid-template-columns:repeat(8,minmax(0,1fr))}', 'tall': 'body{height:auto;min-height:100vh}',
+RULED = {'layer': 'div.card{flex:0 0 22%;height:auto;aspect-ratio:1}#party{pointer-events:none}', 'pen': 'html{background:#111}body{color:#fff}#c{background:#fafafa}', 'night': 'html{background:#111}body{color:#fff}#g{background:#fafafa}#hud{color:#111}',
+         'dim': 'body{color:#fff}button{color:#fff}#go{color:#111}', 'row': 'body{flex-wrap:wrap}', 'cells': 'div.board{grid-template-columns:repeat(8,minmax(0,1fr))}', 'tall': 'body{height:auto;min-height:100vh}',
          'under': 'html,body{overflow:auto;height:auto;min-height:100%;touch-action:manipulation}', 'sky': 'html{background:#111}body{color:#fff}#hud{color:#111}'}
 
 
@@ -364,7 +374,7 @@ check('an app that shows nothing any more is noticed: ' + str(said['empty']), sa
 check('a page without buttons is fine: ' + str(said['nothing']), said['nothing'].get('s') == [[None, 0, 1]])
 check('every button has a name: ' + str(said['names']), [x[0] for x in said['names'].get('s', [])] == ['Start the clock'] + ['Send', 'done', 'With sugar', 'More'] * 2 + [None])
 check('whatever a button does is noticed, also what begins with the finger, and a tile without a button is tapped: ' + str(said['lively']), said['lively'].get('e') == [] and [x[0] for x in said['lively']['s']].count('Tile') == 2 and 'Quiet' not in [x[0] for x in said['lively']['s']] and len(said['lively']['s']) == 33)
-check('a button that never does anything is a doubt: ' + str(said['dead']), said['dead'].get('e') == ['\u2060Nothing happens after a press on “Submit”, “Red”, also not the second time.'])
+check('a button that never does anything is a doubt: ' + str(said['dead']), said['dead'].get('e') == ['\u2060Nothing happens after a press on “Submit”, “Red”, “Tile”, also not the second time.'])
 check('a chart that stays empty and a sum with nothing are doubts: ' + str(said['poor']), said['poor'].get('e') == ['\u2060The canvas “week” stays empty: nothing that can be seen is ever drawn in it.', '\u2060The page shows “NaN”. A calculation or a text in it uses something that is not there.',
                                                                                                                       '\u2060The page shows “undefined”. A calculation or a text in it uses something that is not there.', '\u2060Line 2 reads the field “amount”, but nothing in this page ever sets it, so it is always undefined.'])
 check('a button that only stops the game does something, one beside it does not: ' + str(said['game']), said['game'].get('e') == ['\u2060Nothing happens after a press on “Help”, also not the second time.'])
@@ -372,7 +382,7 @@ check('an empty sheet to draw on is fine: ' + str(said['paint']), said['paint'].
 check('a field that nothing sets is a doubt, what the browser gives is none: ' + str(said['field']), said['field'].get('e') == ['\u2060Line 3 reads the field “answer”, but nothing in this page ever sets it, so it is always undefined.'])
 # pages for a wide screen, on a phone
 told = {n: (said[n].get('e'), said[n].get('o')) for n in PHONE}; tried_out = native_appcheck.SOFT + native_phone.TOLD; WHITE = '255,255,255'
-for n, end in (('dim', ' '.join([WHITE] * 5 + ['17,17,17', WHITE])), ('row', True), ('cells', True), ('tall', True), ('under', ['auto', True])):
+for n, end in (('dim', ' '.join([WHITE] * 5 + ['17,17,17', WHITE])), ('row', True), ('cells', True), ('tall', True), ('under', ['auto', True]), ('layer', [True, True, True, '16']), ('pen', 0), ('night', ['rgb(17, 17, 17)'])):
     check('what cannot be read or lies beside the screen is put right: %s %s' % (n, told[n]), told[n] == ([tried_out + RULED[n]], end))
     check('and the finished page stays so, without a word of the watcher: %s %s' % (n, told[n + '-kept']), told[n + '-kept'] == ([], end))
 check('tiles and buttons under the edge are pressed: ' + str([len(said[n].get('s', [])) for n in ('cells', 'under', 'under-kept')]), [len(said[n].get('s', [])) for n in ('cells', 'under', 'under-kept')] == [33, 29, 29] and all(x[1] == 0 for x in said['cells']['s'][:-1]))
@@ -384,6 +394,10 @@ check('hidden cards, a strip that moves and a menu beside the edge stay as they 
 check('a page that is right stays as it is: ' + str(told['light']), told['light'] == ([], ['serif', '12px', 'rgb(255, 255, 255)']))
 check('words over a picture are read against its colour, and what is drawn is read too: ' + str(told['sky']), told['sky'][0][0] == tried_out + RULED['sky'] and 'The page shows “undefined”' in told['sky'][0][1] and told['sky'][1] == ['rgb(17, 17, 17)', 'rgb(17, 17, 17)'] and told['sky-kept'][0][0] == told['sky'][0][1])
 check('the falling things also know the usual other names: ' + str(told['world']), told['world'] == ([], [360, True, True, True]))
+check('a window with a button in it stays over the page: ' + str(told['dialog']), told['dialog'][0] == [])
+check('tiles are a doubt only when none of their kind does anything: ' + str(told['tiles']), told['tiles'][0] == ['\u2060Nothing happens after a press on “Ak”, “Bk”, also not the second time.'])
+check('a class that the page never has is named: ' + str(told['class']), told['class'][0] == ['\u2060The script looks for elements of the class “key”, but the page never has one.'])
+check('what she paints over everything becomes the ground, a colour that does not exist becomes ours, and a canvas without a size gets one: ' + str(told['ground']), told['ground'] == ([], [360, 480, '255,0,0', '139,124,246', '255,255,255']))
 tried = {n: json.loads(hits.get('tried-' + n) or '{}').get('out') for n in TRIED}
 check('her programs: a crash and a loop without end name their line, and every line tells its value: ' + str(tried), tried == {
     'line': "Error: Cannot read properties of null (reading 'length') (line 3)", 'loop': 'Error: This loop never ends (line 3)', 'load': 'The code did not load: SyntaxError: missing ) after argument list (line 2)',

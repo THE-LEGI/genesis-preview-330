@@ -1086,7 +1086,7 @@ __FIND__
 w.physics=(w.__gen=w.__gen||{}).physics=function(c,more){
   c=find(c,'physics','60vh');
   more=more||{};if(!c.hasAttribute('width')&&c.clientWidth)c.width=c.clientWidth;if(!c.hasAttribute('height')&&c.clientHeight)c.height=c.clientHeight;
-  c.style.touchAction='none';
+  c.style.touchAction='none';c.__world=true;
   var E=M.Engine.create(),g=c.getContext('2d'),things=[],hits=[],ticks=[],taps=[],paints=[],on=true,edge=[],W=0,H=0,pull=null,before=0,rest=0;
   function sides(){
     if(W===c.width&&H===c.height)return;W=c.width;H=c.height;if(edge.length)M.Composite.remove(E.world,edge);
@@ -1097,7 +1097,7 @@ w.physics=(w.__gen=w.__gen||{}).physics=function(c,more){
   }
   function number(v,other){v=Number(v);return isFinite(v)?v:other}
   function add(body,color,name,look){
-    var t={body:body,color:color||'#8b7cf6',name:name||'',
+    var t={body:body,color:color&&(!w.CSS||w.CSS.supports('color',color))?color:'#8b7cf6',name:name||'',
       get x(){return body.position.x},set x(v){M.Body.setPosition(body,{x:number(v,0),y:body.position.y})},get y(){return body.position.y},set y(v){M.Body.setPosition(body,{x:body.position.x,y:number(v,0)})},
       get angle(){return body.angle},set angle(v){M.Body.setAngle(body,number(v,0))},get dx(){return body.velocity.x},get dy(){return body.velocity.y},
       push:function(x,y){M.Body.setVelocity(body,{x:body.velocity.x+number(x,0),y:body.velocity.y+number(y,0)});return t},speed:function(x,y){M.Body.setVelocity(body,{x:number(x,0),y:number(y,0)});return t},
@@ -1114,15 +1114,22 @@ w.physics=(w.__gen=w.__gen||{}).physics=function(c,more){
   c.addEventListener('pointermove',function(e){if(pull)pull.pointA=spot(e)});
   ['pointerup','pointercancel','pointerleave'].forEach(function(n){c.addEventListener(n,function(){if(pull){M.Composite.remove(E.world,pull);pull=null}})});
   M.Events.on(E,'collisionStart',function(e){e.pairs.forEach(function(p){tell(hits,[p.bodyA.plugin.thing,p.bodyB.plugin.thing])})});
+  var under=false,fills=g.fillRect,wipes=g.clearRect,puts=g.drawImage;
+  function full(x,y,a,b){if(Math.abs(a*b)>=W*H*.8)under=true}
+  function hers(){                                                      // what she paints herself; when it covers everything it is the ground, and the things stand on it
+    g.fillRect=function(x,y,a,b){full(x,y,a,b);return fills.apply(g,arguments)};g.clearRect=function(x,y,a,b){full(x,y,a,b);return wipes.apply(g,arguments)};g.drawImage=function(p,x,y,a,b){if(arguments.length===5)full(x,y,a,b);return puts.apply(g,arguments)};
+    try{tell(paints,[g,W,H])}finally{delete g.fillRect;delete g.clearRect;delete g.drawImage}
+  }
   function draw(){
-    g.clearRect(0,0,W,H);
+    g.clearRect(0,0,W,H);if(under)hers();shape();if(!under){hers();if(under)shape()}
+  }
+  function shape(){
     things.forEach(function(t){
       var b=t.body;if(t.draw){t.draw(g,t);return}
-      g.fillStyle=t.color;g.beginPath();
+      g.fillStyle='#8b7cf6';g.fillStyle=t.color;g.beginPath();
       if(b.circleRadius){g.arc(b.position.x,b.position.y,b.circleRadius,0,7);g.fill();g.beginPath();g.moveTo(b.position.x,b.position.y);g.lineTo(b.position.x+Math.cos(b.angle)*b.circleRadius*.8,b.position.y+Math.sin(b.angle)*b.circleRadius*.8);g.strokeStyle='rgba(0,0,0,.3)';g.lineWidth=2;g.stroke()}
       else{b.vertices.forEach(function(v,i){i?g.lineTo(v.x,v.y):g.moveTo(v.x,v.y)});g.closePath();g.fill()}
     });
-    tell(paints,[g,W,H]);
   }
   function frame(now){
     requestAnimationFrame(frame);sides();if(!c.isConnected)return;
