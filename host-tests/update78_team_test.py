@@ -299,7 +299,8 @@ class Phone:
         elif a['op'] == 'ask':
             out.update(text=self.answer(a), tokens=60, finish='eos', **({'sure': self.sure} if self.sure else {}))
         else:
-            m = re.search(r'// TABLE (\{.*\})', a['html']); table = json.loads(m.group(1)) if m else {}; out['outputs'] = [[i, 'ok', table[i]] if i in table else [i, 'error', 'not known'] for i in a['inputs']]
+            m = re.search(r'"(?:[^"\\]|\\.)*// TABLE (?:[^"\\]|\\.)*"', a['html']); m = m and re.search(r'// TABLE (\{.*\})', json.loads(m.group())); table = json.loads(m.group(1)) if m else {}          # the page holds the program as a text
+            out['outputs'] = [[i, 'ok', table[i]] if i in table else [i, 'error', 'not known'] for i in a['inputs']]
         self.take(work.result(self.core, out, self.now, 'Qwen3 4B'))
         return a
 

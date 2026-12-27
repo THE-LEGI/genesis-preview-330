@@ -33,6 +33,16 @@ final class RichText {
         return (german != english ? parts[0] : parts[1]).trim();
     }
 
+    /** A program with its colours (CodeInk). */
+    static CharSequence code(String code, String language, Motion.Look look) {
+        if (code == null) return "";
+        try {
+            java.util.List<int[]> marks = CodeInk.marks(code, language); if (marks.isEmpty()) return code;
+            SpannableStringBuilder out = new SpannableStringBuilder(code); for (int[] m : marks) out.setSpan(new ForegroundColorSpan(CodeInk.color(m[2], look.light)), m[0], m[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            return out;
+        } catch (RuntimeException e) { return code; }
+    }
+
     static CharSequence of(String text, float density) {
         try {
             ChatFormat.Styled f = ChatFormat.inline(ChatFormat.plainMath(text == null ? "" : text.trim()));

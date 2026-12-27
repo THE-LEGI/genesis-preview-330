@@ -15,6 +15,8 @@ writes is data: it is checked here before the box sees it, and nothing it writes
 import re
 
 import native_creations as creations
+import native_blocks as blocks
+import native_jscheck as jscheck
 import native_langs as langs
 
 ROUNDS = 4                 # model answers per build: the first draft and up to three repairs
@@ -295,20 +297,23 @@ def program_parse(draft, owner_tests=(), previous=None, lang='js'):
     return spec
 
 
-def run_step(spec, inputs, line=''):
-    """What the phone runs: a page for JavaScript, the program itself for every other language."""
+def run_step(spec, inputs, line='', values=False):
+    """What the phone runs: a page for JavaScript, the program itself for every other language. values: the page gives back what every line did (JavaScript only)."""
     lang = langs.checked(spec.get('lang'))
-    return {'op': 'run', **({'html': program_html(spec)} if lang == 'js' else {'lang': lang, 'code': spec['code']}), 'inputs': inputs, 'line': line}
+    return {'op': 'run', **({'html': program_html(spec, True, values)} if lang == 'js' else {'lang': lang, 'code': spec['code']}), 'inputs': inputs, 'line': line}
 
 
-def program_html(spec):
-    """The page for the sealed box. A syntax error in her code is caught and reported as a failed run, with its message."""
-    code = spec['code'].replace('</', '<\\/')
+def program_html(spec, check=False, values=False):
+    """The page for the sealed box. A syntax error in her code is caught and reported as a failed run, with its message.
+    check: while she tries it out, a parser reads the code first (native_jscheck); a finished tool runs as it is."""
+    code = jscheck.scripts(spec['code'], values) if check else jscheck.plain(spec['code'])
     return ('<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + creations._CSP + '"></head><body>'
-            '<script>"use strict";window.__genesisErr="";window.onerror=function(m,s,l){window.__genesisErr=String(m)+(l>1?" (line "+(l-1)+")":"");return true;};'
+            '<script>"use strict";window.__genesisErr="";window.onerror=function(m,s,l){window.__genesisErr=String(m).replace(/^Uncaught /,"").replace(/Failed to execute \'\\w+\' on \'\\w+\': /,"")+(l>1?" (line "+(l-1)+")":"");return true;};'
             'window.__genesisRun=function(input){if(typeof run!=="function")return JSON.stringify({ok:false,out:"The code did not load: "+(window.__genesisErr||"function run is missing")});'
-            'try{var r=run(String(input));return JSON.stringify({ok:true,out:String(r)});}catch(e){var q=String(e&&e.stack||"").match(/:(\\d+):\\d+/);return JSON.stringify({ok:false,out:"Error: "+String(e&&e.message||e)+(q&&q[1]>1?" (line "+(q[1]-1)+")":"")});}};</script>'
-            '<script>\n' + code + '\n</script></body></html>')
+            'if(window.__begin)__begin();var good=false,out;'
+            'try{out=String(run(String(input)));good=true;}catch(e){out=String(e&&e.message||e);var q=out.indexOf("(line ")<0&&String(e&&e.stack||"").match(/:(\\d+):\\d+/);out="Error: "+out+(q&&q[1]>1?" (line "+(q[1]-1)+")":"");}'
+            + ('out=(window.__values?__values():"")+"\\n"+(good?"":out);good=true;' if values else '') + 'return JSON.stringify({ok:good,out:out});};</script>'
+            + code + '</body></html>')
 
 
 def came(spec, results):
@@ -335,11 +340,26 @@ def judge(spec, results):
     return {'passed': len(tests) - len(failures), 'total': len(tests), 'rows': rows, 'failures': failures}
 
 
-def program_repair_prompt(request, spec, failures=(), problem='', owner_tests=(), language='en', again=False, known=None, hint='', lang='js'):
-    """What failed, with her own code, so the next answer fixes it."""
+def _line(spec, message):
+    """The line of her program that an error names, so that she does not have to count: '\\n  line 4 is: return sum;'."""
+    m = re.search(r'\bline (\d+)\b', message); rows = ((spec or {}).get('code') or '').split('\n'); n = int(m.group(1)) if m else 0
+    return '\n  line %d is: %s' % (n, rows[n - 1].strip()[:160]) if m and 0 < n <= len(rows) and rows[n - 1].strip() else ''
+
+
+def seen(failures, results):
+    """What every line of her program gave for the inputs that failed, from a run that writes it down: [{'input','values'}, …]."""
+    out = []
+    for f, r in zip(failures, results if isinstance(results, list) else []):
+        if isinstance(r, list) and len(r) == 3 and r[1] == 'ok' and str(r[2]).strip():
+            out.append({'input': f['input'], 'values': str(r[2]).strip()[:1200]})
+    return out
+
+
+def program_repair_prompt(request, spec, failures=(), problem='', owner_tests=(), language='en', again=False, known=None, hint='', lang='js', values=()):
+    """What failed, with her own code, so the next answer fixes it. values: what her lines really gave (seen)."""
     lines = []
     for f in list(failures)[:6]:
-        lines.append('input: ' + (f['input'] or '(empty)')[:300] + '\n  expected: ' + f['expect'][:300] + '\n  your program returned: ' + f['got'][:300]
+        lines.append('input: ' + (f['input'] or '(empty)')[:300] + '\n  expected: ' + f['expect'][:300] + '\n  your program returned: ' + f['got'][:300] + _line(spec, f['got'])
                      + ('\n  (this example comes from the person; it must not be changed)' if f.get('fixed') else ''))
     what = ('These tests failed when your program really ran:\n' + '\n'.join(lines)) if lines else ('Your answer could not be used: ' + str(problem)[:400])
     if again:
@@ -349,6 +369,8 @@ def program_repair_prompt(request, spec, failures=(), problem='', owner_tests=()
                 + ('What went wrong before:\n' + '\n'.join(lines[:3]) + '\n' if lines else '') + form + rules
                 + ('\nThe person gave these examples. They must pass exactly; do not change them:\n' + _tests_text(owner_tests) if owner_tests else '')
                 + '\nWrite NAME and ABOUT in ' + _lang(language) + '.\nTask: ' + _request(request))
+    if lines and values:
+        what += '\n' + '\n'.join('With the input ' + (v['input'] or '(empty)')[:300].replace('\n', '\\n') + ' your lines gave these values:\n' + '\n'.join('  ' + x for x in v['values'].split('\n')) for v in values)
     code = ('Your program so far:\n' + _fence(lang) + spec['code'][:9000] + '\n```\n') if spec and spec.get('code') else ''
     return (_head(request, owner_tests, language, known, hint, lang) + '\n\nYou already wrote a program for this task, and it is not right yet.\n' + code + what
             + '\nFind the cause. If the program is wrong, fix the program. If one of your own tests expected the wrong output, correct that test; do not bend the program to a wrong test. '
@@ -370,7 +392,7 @@ _APP_RULES = ('Rules: ONE complete HTML file between ```html and ```. All CSS in
 
 
 def app_prompt(request, language='en'):
-    return ('Write a small app as one HTML page.\n' + _APP_RULES + '\nFirst line of your answer: TITLE: a short name in ' + _lang(language)
+    return ('Write a small app as one HTML page.\n' + _APP_RULES + blocks.sheet(blocks.wanted(request)) + '\nFirst line of your answer: TITLE: a short name in ' + _lang(language)
             + '. All visible text in ' + _lang(language) + '.\nTask: ' + _request(request))
 
 
@@ -402,15 +424,16 @@ def app_parse(draft, request=''):
         page = '<!DOCTYPE html><html><head></head><body>' + page + '</body></html>'
     if not re.search(r'(?i)<head\b[^>]*>', page):
         page = re.sub(r'(?i)(<html\b[^>]*>)', lambda m: m.group(1) + '<head></head>', page, count=1)
-    page = re.sub(r'(?i)(<head\b[^>]*>)', lambda m: m.group(1) + _GUARD, page, count=1)     # no new line: her line numbers stay right
+    parts = blocks.scripts(page)
+    page = re.sub(r'(?i)(<head\b[^>]*>)', lambda m: m.group(1) + _GUARD + parts, page, count=1)     # no new line: her line numbers stay right
     m = re.search(r'(?im)^\s*TITLE\s*[:：]\s*(.+)$', text.split('```')[0]) or re.search(r'(?is)<title\b[^>]*>(.*?)</title\s*>', page)
     title = creations._s(re.sub(r'<[^>]+>', '', m.group(1)) if m else '', creations._s(request, 'App', 48), 48)
     return {'title': title, 'html': page}
 
 
 def app_source(html):
-    """The page as she wrote it, without the guard, for showing and for a repair."""
-    return html.replace(_GUARD, '') if isinstance(html, str) else ''
+    """The page as she wrote it, without the guard and the building blocks, for showing and for a repair."""
+    return blocks.strip(html.replace(_GUARD, '')) if isinstance(html, str) else ''
 
 
 def app_repair_prompt(request, html, errors=(), problem='', language='en'):
@@ -418,10 +441,10 @@ def app_repair_prompt(request, html, errors=(), problem='', language='en'):
     what = ('The page was opened and these script errors appeared:\n' + '\n'.join('- ' + e for e in found)) if found else ('Your answer could not be used: ' + str(problem)[:400])
     page = ('\nYour page so far:\n```html\n' + app_source(html)[:APP_MAX] + '\n```\n') if html else '\n'
     return ('You wrote an app and it was opened. It is not right yet.\n' + what + '\n' + page +
-            'Find the cause, fix it, and write the whole corrected page again.\n' + _APP_RULES + '\nFirst line of your answer: TITLE: a short name in ' + _lang(language)
+            'Find the cause, fix it, and write the whole corrected page again.' + blocks.advice(errors) + '\n' + _APP_RULES + blocks.sheet(blocks.wanted(request, app_source(html))) + '\nFirst line of your answer: TITLE: a short name in ' + _lang(language)
             + '.\nTask: ' + _request(request))
 
 
 def app_change_prompt(html, wish, language='en'):
-    return ('Here is an app that works.\n```html\n' + app_source(html)[:APP_MAX] + '\n```\n\nChange it as asked below and write the whole page again.\n' + _APP_RULES
+    return ('Here is an app that works.\n```html\n' + app_source(html)[:APP_MAX] + '\n```\n\nChange it as asked below and write the whole page again.\n' + _APP_RULES + blocks.sheet(blocks.wanted(wish, app_source(html)))
             + '\nFirst line of your answer: TITLE: a short name in ' + _lang(language) + '.\nChange: ' + _request(wish))

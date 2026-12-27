@@ -83,7 +83,8 @@ class Phone:
         if a['op'] == 'ask':
             self.asked += 1; out.update(text=self.think(a), tokens=100, finish='eos')
         else:
-            self.ran += 1; m = re.search(r'// TABLE (\{.*\})', a['html']); table = json.loads(m.group(1)) if m else {}
+            self.ran += 1; m = re.search(r'"(?:[^"\\]|\\.)*// TABLE (?:[^"\\]|\\.)*"', a['html']); m = m and re.search(r'// TABLE (\{.*\})', json.loads(m.group()))      # the page holds her program as a text
+            table = json.loads(m.group(1)) if m else {}
             out['outputs'] = [[i, 'ok', table[i]] if i in table else [i, 'error', 'not known'] for i in a['inputs']]
         self.take(work.result(self.core, out, self.now, self.model))
         return a

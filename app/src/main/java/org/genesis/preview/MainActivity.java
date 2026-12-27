@@ -1879,7 +1879,7 @@ public class MainActivity extends Activity {
         TextView lang=label(b.language.isEmpty()?Lang.t("Code","Code"):b.language,12);lang.setTextColor(secondary());head.addView(lang,new LinearLayout.LayoutParams(0,-2,1));
         TextView copy=label(Lang.t("Copy","Kopieren"),13);copy.setTextColor(accent());copy.setMinHeight(dp(48));copy.setGravity(android.view.Gravity.CENTER_VERTICAL);copy.setPadding(dp(12),0,dp(4),0);copy.setFocusable(true);copy.setContentDescription(Lang.t("Copy code","Code kopieren"));copy.setOnClickListener(v->copyText(b.text));head.addView(copy);
         box.addView(head);
-        TextView code=label(b.text,14);code.setTypeface(android.graphics.Typeface.MONOSPACE);code.setTextIsSelectable(true);code.setHorizontallyScrolling(true);
+        TextView code=label("",14);code.setText(RichText.code(b.text,b.language,look()));code.setTypeface(android.graphics.Typeface.MONOSPACE);code.setTextIsSelectable(true);code.setHorizontallyScrolling(true);
         android.widget.HorizontalScrollView scroller=new android.widget.HorizontalScrollView(this);scroller.addView(code);box.addView(scroller);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(6),0,dp(6));body.addView(box,lp);
     }

@@ -69,7 +69,7 @@ for name in ('MemoryPage', 'ListWindow', 'Creations', 'FileList', 'GalleryScreen
 
 # the licences: every page that the window offers exists and names what the catalogues name
 L = java('Licences'); files = re.findall(r'"(\w+\.txt)"', L); at = ROOT / 'app/src/main/assets/licences'
-ok(len(files) == 4 and {p.name for p in at.iterdir()} == set(files) and all((at / f).stat().st_size > 1500 for f in files), 'four licence pages, none missing')
+ok(len(files) == 5 and {p.name for p in at.iterdir()} == set(files) and all((at / f).stat().st_size > 1500 for f in files), 'five licence pages, none missing')
 models = (at / 'models.txt').read_text(encoding='utf-8')
 for word in ('Qwen3 0.6B', 'Qwen3 4B 2507', 'Embedding', 'Qwen3-VL 2B', 'SmolVLM2', 'Cohere Transcribe', 'Silero', 'Realistic Vision 6', 'RealVisXL 5', 'Animagine XL 4.0', 'DMD2', 'Real-ESRGAN', 'llama.cpp', 'stable-diffusion.cpp', 'Chaquopy', 'SymPy', 'MultiPL-E', 'HumanEval', 'MBPP', 'FreeFont'): ok(word in models, 'named: ' + word)
 gradle = (ROOT / 'app/build.gradle').read_text(encoding='utf-8')

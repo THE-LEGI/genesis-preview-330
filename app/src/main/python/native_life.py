@@ -114,7 +114,7 @@ def make(core, data, language, model):
         spec = data.get('spec') if isinstance(data.get('spec'), dict) else None
         if spec is not None and (not isinstance(spec.get('code'), str) or len(spec['code']) > 12000 or not isinstance(spec.get('tests'), list)):
             raise ValueError('The tool has no usable code.')
-        return making.start(core, data.get('kind'), data.get('request'), _text(data, 'examples', 6000), language, spec, _text(data, 'html', 40000), _text(data, 'wish', 4000), lang=_text(data, 'lang', 20))
+        return making.start(core, data.get('kind'), data.get('request'), _text(data, 'examples', 6000), language, spec, _text(data, 'html', 200000), _text(data, 'wish', 4000), lang=_text(data, 'lang', 20))
     if op == 'page':                                           # a saved program in JavaScript, ready for the sealed box
         spec = data.get('spec'); spec = spec if isinstance(spec, dict) else {}
         if not isinstance(spec.get('code'), str) or not spec['code'].strip() or len(spec['code']) > 12000 or spec.get('lang', 'js') != 'js':

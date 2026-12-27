@@ -1197,7 +1197,7 @@ def _command(command,payload):
                     if kind not in ('program','app'):raise ValueError('Unknown creation.')
                     own=(w.proven(data.get('fixed')) or w.examples(data.get('examples'))) if kind=='program' else []
                     spec=data.get('spec') if isinstance(data.get('spec'),dict) else None
-                    page=data.get('html') if isinstance(data.get('html'),str) and len(data.get('html'))<=40000 else ''
+                    page=data.get('html') if isinstance(data.get('html'),str) and len(data.get('html'))<=200000 else ''
                     if spec is not None and (not isinstance(spec.get('code'),str) or len(spec['code'])>12000 or not isinstance(spec.get('tests'),list)):raise ValueError('The tool has no usable code.')
                     # The language of the program: the one the app names, else the one of the program that is there, else JavaScript. JavaScript answers stay exactly as they were.
                     speech=langs.checked(data.get('lang') or (spec or {}).get('lang')) if kind=='program' else 'js';also={} if speech=='js' else {'lang':speech}

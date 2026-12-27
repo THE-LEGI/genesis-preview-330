@@ -95,7 +95,7 @@ final class Workshop {
     /** The text of a creation. An app is shown as she wrote it, without the lines the workshop adds for the sealed box. */
     void code(MediaVault.Item item) {
         final boolean app = !MediaVault.TOOL.equals(item.kind);
-        read(item, raw -> { if (app) READ.execute(() -> { final String text = source(raw); main.post(() -> show(item.title, text)); }); else show(item.title, new JSONObject(raw).optString("code")); });
+        read(item, raw -> { if (app) READ.execute(() -> { final String text = source(raw); main.post(() -> show(item.title, "html", text)); }); else { JSONObject s = new JSONObject(raw); show(item.title, s.optString("lang"), s.optString("code")); } });
     }
     /** Ends the step that is running; what is there stays with her head. Any thread. */
     void halt() { Hands q = hands; if (q != null) q.stop(); }
@@ -110,7 +110,7 @@ final class Workshop {
         });
     }
     private String source(String page) { try { String s = h.head("workshop", GenWindows.data("op", "source", "kind", "app", "html", page)).optString("text"); return s.isEmpty() ? page : s; } catch (Exception e) { return page; } }
-    private void show(String title, String code) { if (gone()) return; LangScreen.Page p = new LangScreen.Page(a, title); LinearLayout c = p.body(); LangScreen.program(p, c, code, true); p.open(); }
+    private void show(String title, String lang, String code) { if (gone()) return; LangScreen.Page p = new LangScreen.Page(a, title); LinearLayout c = p.body(); LangScreen.program(p, c, lang, code, true); p.open(); }
     /** Every program gets the same page: input, Run, Stop, output. One in JavaScript also needs the sealed page around it. */
     private void run(String title, JSONObject spec) {
         final String lang = spec.optString("lang"), code = spec.optString("code"), about = spec.optString("description"); if (LangPacks.known(lang)) { LangScreen.play(a, title, lang, code, "", about); return; }
@@ -356,22 +356,24 @@ final class Workshop {
                 if (r.optInt("fixed") == 0) adds(Lang.t("These tests are my own. They show that the program does what I think is right, not that I understood you correctly. To be sure, give me one or two examples of your own.", "Diese Tests stammen von mir. Sie zeigen, dass das Programm tut, was ich für richtig halte, nicht, dass ich dich richtig verstanden habe. Für Sicherheit gib mir ein oder zwei eigene Beispiele."), Cards.SMALL);
                 if (r.optBoolean("again")) adds(Lang.t("Later I write it a second time in another way and compare both. If I find a mistake, I tell you.", "Später schreibe ich es ein zweites Mal auf andere Art und vergleiche beide. Wenn ich einen Fehler finde, sage ich es dir."), Cards.GAP);
             } else adds(Lang.t("Whether every button does the right thing I cannot see. Try it, and tell me what I shall change.", "Ob jeder Knopf das Richtige tut, kann ich nicht sehen. Probier es aus und sag mir, was ich ändern soll."), Cards.SMALL);
-            if (s != null) LangScreen.program(this, c, s.optString("code"), false);
+            if (s != null) LangScreen.program(this, c, s.optString("lang"), s.optString("code"), false);
             keys(Lang.t("Change it…", "Ändern…"), v -> { d.dismiss(); change(item); }, Lang.t("Close", "Schließen"), v -> d.dismiss());
             go.finish(program ? Lang.t("Use it", "Benutzen") : Lang.t("Open it", "Öffnen"), v -> { d.dismiss(); if (program) Workshop.this.run(item.title, s); else Workshop.this.open(item); });
         }
         private void fails(JSONObject r) {
-            int n = r.optInt("rounds"); failed(program ? Lang.t("After " + n + " rounds not every test passes, so I did not save it.", "Nach " + n + " Runden besteht nicht jeder Test, deshalb habe ich es nicht gespeichert.") : Lang.t("After " + n + " rounds the app still shows a fault, so I did not save it.", "Nach " + n + " Runden zeigt die App noch einen Fehler, deshalb habe ich sie nicht gespeichert."), code(r), r.optString("log"), r.optBoolean("later"));
+            int n = r.optInt("rounds"); JSONObject s = r.optJSONObject("spec"); tongue = s == null ? "" : s.optString("lang"); failed(program ? Lang.t("After " + n + " rounds not every test passes, so I did not save it.", "Nach " + n + " Runden besteht nicht jeder Test, deshalb habe ich es nicht gespeichert.") : Lang.t("After " + n + " rounds the app still shows a fault, so I did not save it.", "Nach " + n + " Runden zeigt die App noch einen Fehler, deshalb habe ich sie nicht gespeichert."), code(r), r.optString("log"), r.optBoolean("later"));
             if (!program && !r.optString("html").isEmpty()) keys(Lang.t("Save anyway", "Trotzdem speichern"), v -> READ.execute(() -> {
                 MediaVault.Item one = null; try { one = save(r, this); } catch (IOException | JSONException | RuntimeException ignored) {} final MediaVault.Item item = one;
                 main.post(() -> { if (item == null) { left.setEnabled(true); left.setAlpha(1f); h.problem(Lang.t("It could not be saved.", "Es konnte nicht gespeichert werden.")); return; } h.made(true); d.dismiss(); Workshop.this.open(item); });
             }), Lang.t("Close", "Schließen"), v -> d.dismiss());
         }
+        /** The language of the program that did not work, for its colours. */
+        private String tongue = "";
         private void failed(String why, String code, String log, boolean later) {
             fresh(); if (message != null) h.giveBack(message); title(unsaved != null ? Lang.t("Not saved yet", "Noch nicht gespeichert") : Lang.t("Not finished yet", "Noch nicht fertig")); says(why);
             if (later || !log.isEmpty()) adds(later ? Lang.t("I keep it in mind and try again by myself. When it works, I tell you. One example of yours helps me most.", "Ich behalte es im Kopf und versuche es allein weiter. Wenn es läuft, sage ich es dir. Am meisten hilft mir ein Beispiel von dir.")
                 : program ? Lang.t("Describe it more precisely, or give me one or two examples of your own.", "Beschreibe es genauer, oder gib mir ein oder zwei eigene Beispiele.") : Lang.t("Describe it more precisely, or ask for a simpler app first.", "Beschreibe sie genauer, oder wünsch dir zuerst eine einfachere App."), 6);
-            came(log); if (!code.isEmpty()) LangScreen.program(this, c, code, false); keys(null, null, Lang.t("Close", "Schließen"), v -> d.dismiss()); next(Lang.t("Try again", "Noch einmal versuchen"), v -> ask(""));
+            came(log); if (!code.isEmpty()) LangScreen.program(this, c, program ? tongue : "html", code, false); keys(null, null, Lang.t("Close", "Schließen"), v -> d.dismiss()); next(Lang.t("Try again", "Noch einmal versuchen"), v -> ask(""));
         }
 
         // the page is opened and closed

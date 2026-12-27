@@ -20,6 +20,7 @@ final class Licences extends Windows {
             add(out, R.drawable.ic_cpu, Lang.t("Models and engines", "Modelle und Motoren"), Lang.t("Language, pictures, eyes, ears, exam tasks", "Sprache, Bilder, Augen, Ohren, Prüfungsaufgaben"), "models.txt");
             add(out, R.drawable.ic_books, Lang.t("Offline knowledge and live data", "Offline-Wissen und Live-Daten"), Lang.t("Wikipedia, dictionaries, weather, news", "Wikipedia, Wörterbücher, Wetter, Nachrichten"), "knowledge.txt");
             add(out, R.drawable.ic_brackets_curly, Lang.t("Programming languages", "Programmiersprachen"), Lang.t("Python, Java, C++ and more", "Python, Java, C++ und mehr"), "languages.txt");
+            add(out, R.drawable.ic_puzzle_piece, Lang.t("Modules for her programs", "Bausteine für ihre Programme"), Lang.t("Sounds, physics, confetti, code checker", "Klänge, Physik, Konfetti, Code-Prüfer"), "modules.txt");
             add(out, R.drawable.ic_palette, Lang.t("Signs", "Zeichen"), Lang.t("The icons of this app", "Die Symbole dieser App"), "icons.txt"); window.show(out);
         });
     }
