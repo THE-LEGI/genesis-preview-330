@@ -473,7 +473,7 @@ public class MainActivity extends Activity {
     private final java.util.Map<AlertDialog,String> dialogTitle=new java.util.HashMap<>();
     private AlertDialog openingFrom,waitingParent; private boolean openingLinked,jobResult; private final java.util.Set<android.content.DialogInterface> dialogActed=new java.util.HashSet<>(); private long lastDialogMade;// dialogActed: windows in which something was done; they do not lead back
     private final class PrivateDialogBuilder extends DialogStyle.Builder {
-        private android.content.DialogInterface.OnClickListener itemListener; private boolean cancelable=true,hasNegative,steps; private String title;
+        private android.content.DialogInterface.OnClickListener itemListener; private android.content.DialogInterface.OnDismissListener gone; private boolean cancelable=true,hasNegative,steps; private String title;
         PrivateDialogBuilder(android.content.Context context){super(context);}
         /** Update 78: only one step on the way: also after "Save" or "Delete" the window before stands there again. Call it before the buttons are set. */
         PrivateDialogBuilder step(){steps=true;return this;}
@@ -486,6 +486,8 @@ public class MainActivity extends Activity {
         @Override public AlertDialog.Builder setNegativeButton(CharSequence t,android.content.DialogInterface.OnClickListener l){hasNegative=true;return super.setNegativeButton(t instanceof String?Lang.ui((String)t):t,l);}
         @Override public AlertDialog.Builder setNeutralButton(CharSequence t,android.content.DialogInterface.OnClickListener l){return super.setNeutralButton(t instanceof String?Lang.ui((String)t):t,acts(l));}
         @Override public AlertDialog.Builder setCancelable(boolean c){cancelable=c;return super.setCancelable(c);}
+        /* A window has only one place for this, and it is taken below: so the wish of the caller is kept and done there. */
+        @Override public AlertDialog.Builder setOnDismissListener(android.content.DialogInterface.OnDismissListener l){gone=l;return this;}
         @Override public AlertDialog create(){
             if(voiceTurns.active()||voicePreparing||cloudPlayer!=null||(voice!=null&&voice.running()))stopSpeech();
             AlertDialog from=openingFrom!=null?openingFrom:jobResult?waitingParent:null;// a waiting menu adopts only the window its own job opens
@@ -498,6 +500,7 @@ public class MainActivity extends Activity {
                 if(from==waitingParent)waitingParent=null;
             }
             dialog.setOnDismissListener(d->{
+                if(gone!=null)gone.onDismiss(d);
                 dialogs.remove(dialog);dialogTitle.remove(dialog);final AlertDialog parent=dialogParent.remove(dialog);final boolean acted=dialogActed.remove(dialog);
                 if(parent==null||!dialogs.contains(parent))return;
                 if(acted||closed){dialogActed.add(parent);parent.dismiss();return;}
