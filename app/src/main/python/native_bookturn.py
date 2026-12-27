@@ -16,7 +16,7 @@ EVERYDAY = frozenset('''sure right wrong true false good bad better best worse w
  understand remember forget apply involve include contain create build generate provide send open close save check test prove proved proven weigh matter relate related refer based concerning finally probably maybe perhaps always never often
  sometimes usually normally generally currently originally still already together instead however though well enough quickly easily once twice later soon ago here there hello hey hi hola ok okay yeah yep nope thanks thx cheers buddy bro
  dude mate friend assistant lol haha sad funny please also again item formal informal concise indepth depth detailed brief quick deep precise exact creative professional polite friendly serious casual academic technical readable natural
- catchy persuasive engaging emotional dramatic built made
+ catchy persuasive engaging emotional dramatic built made basic comment concern chance nevermind thanku crisp input output nd rd th st etc five bullet needed necessary somehow somewhat
  sicher richtig falsch wahr gut schlecht besser beste schlimm schön toll einfach leicht schwer schwierig möglich unmöglich wichtig nötig notwendig interessant nützlich hilfreich häufig üblich beliebt besonders speziell allgemein anders
  andere ähnlich gleich selbe nächste letzte erste zweite dritte vorherige folgende ganz komplett vollständig kurz kürzer lang länger groß größer klein hoch höher niedrig schnell langsam billig günstig teuer teurer kostenlos gefährlich
  erlaubt verboten sinnvoll weg methode möglichkeit schritt teil punkt grund gründe ergebnis problem lösung auswahl vorteil nachteil risiko risiken zweck ziel idee tipp empfehlung vorschlag vorschläge rat einzelheit quelle zusammenfassung
@@ -32,7 +32,7 @@ _END = re.compile(r"(?:'s|e[nrsm]?|s|es|ed|ing|ly|ere?[nrsm]?|er|est|ste[nrsm]?|
 
 def names_a_thing(word):
     """A word that can say which thing is meant."""
-    low = re.sub(r"['’]s$", '', word.lower())
+    low = re.sub(r"['’]s$|(?<=\d)(?:st|nd|rd|th)$", '', word.lower())
     if len(low) < 2 or low in find.LIGHT or low in EVERYDAY or low.isdigit():
         return False
     for _ in range(2):
@@ -46,9 +46,9 @@ def names_a_thing(word):
 
 
 # "How does that work?" points back, "Is it true that cats …" does not.
-_THAT = re.compile(r"(?i)(^\W*|\b(?:is|was|are|were|does|did|do|would|will|can|could|should|has)\s+|\b(?:about|of|like|with|for|by|from|after|before|explain|mean|on|in|at|to|into|fix|use|make|translate|convert|improve|why|how|doing|say|said|give|rewrite|summari[sz]e)\s+(?!that\s+(?:the|an?|there|people|humans|we|he|she|they)\b))that\b")
+_THAT = re.compile(r"(?i)(^\W*|\b(?:(?:what|who|where|how|why|when)['’]s|is|was|are|were|does|did|do|would|will|can|could|should|has)\s+|\b(?:about|of|like|with|for|by|from|after|before|explain|mean|on|in|at|to|into|fix|use|make|translate|convert|improve|why|how|doing|say|said|give|rewrite|summari[sz]e)\s+(?!that\s+(?:the|an?|there|people|humans|we|he|she|they)\b))that\b")
 # "How long does it take to learn German?", "Is it true that …": the thing comes behind it.
-_IT_TO = re.compile(r"(?i)\bit(?:'s| is)?\s+((?:(?!used\b|able\b|going\b|needs?\b|wants?\b|has\b|have\b|supposed\b)\w+\s+){0,3})(?=(?:to|like|in|for|until|that|when|if)\s+\w)")
+_IT_TO = re.compile(r"(?i)\bit(?:'s| is)?\s+((?:(?!used\b|able\b|going\b|needs?\b|wants?\b|has\b|have\b|supposed\b|similar\b|same\b|different\b|work\b)\w+\s+){0,3})(?=(?:to|like|in|for|until|that|when|if)\s+\w)")
 _CLAUSE = re.compile(r"(?i)[,;:]\s|[.!?]+(?:\s|$)|\s[-–]\s|\b(?:and|but|because|when|while|if|that|whether|after|before|until|since|so (?:that|no)|und|aber|weil|wenn|dass|daß|ob|während|bis|nachdem|bevor|sodass|or (?=(?:is|are|was|were|does|do|did|can|will)\b))\b|(?<=\w )(?:who|where|to(?= \w))\b")
 _BACK = re.compile(r"(?i:\b(?:it|it's|this(?!\s+(?:universe|world|planet|\w+day)\b)|these|those(?!\s+who)|they|them|he|she|him|such(?!\s+(?:as|an? \w+ as))|the same (?:thing|task|topic|way|question|one|again|but)|the (?:above|former|latter|rest|others?|two)|(?:which|another|other|the \w+|last|next|first|second|better|best|right) ones?(?!\s+(?:is|was|has) the)|"
                    r"(?:any|some) (?:in|at|from|on|for|with)|(?<!is )(?<!are )(?<!was )(?<!were )(?<!will )(?<!can )(?<!has )(?<!have )(?<!out )(?<!be )there(?!'s|\s+(?:is|are|was|were|be|an?|any|no)\b)|"
