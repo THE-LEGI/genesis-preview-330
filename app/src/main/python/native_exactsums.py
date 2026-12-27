@@ -316,3 +316,23 @@ def by_chance(m, q):
             seen.add(a + secrets.randbelow(b - a + 1))
         return ', '.join(map(str, sorted(seen))) + '.'
     return write(a + secrets.randbelow(b - a + 1), q.de) + '.' if n == 1 else None
+
+
+# ---------------------------------------------------------------- "Is 17 × 23 = 401?"
+_SUM = r'(?P<a>[^=?]{3,120}?)'
+
+
+@rule(False, r'=|equal| is  :: (?:is|does|do|isn\'t|are) (?:it (?:true|right|correct) that )?' + _SUM + r' ?(?:=|(?:is )?equals?(?: to)?) ?(?P<b>-?{n})', r'right|correct|true :: (?:is|are) ' + _SUM + r' ?= ?(?P<b>-?{n}) (?:right|correct|true)')
+@rule(True, r'=|gleich :: (?:ist|sind|ergibt|stimmt(?: es,? dass)?,?) ' + _SUM + r' ?(?:=|gleich) ?(?P<b>-?{n})', r'richtig|korrekt|falsch|stimmt :: (?:ist|sind) ' + _SUM + r' ?= ?(?P<b>-?{n}) (?:richtig|korrekt|falsch)', r'stimmt :: ' + _SUM + r' ?= ?(?P<b>-?{n}),? stimmt das')
+def same(m, q):
+    """A sum that somebody else worked out, checked."""
+    a = re.sub(r'(?<=\d) ?x ?(?=\d)', ' × ', m['a'].strip()); got = None if re.fullmatch(r'-?' + DIGITS, a) else numbers.calculate(a, q.de); b = number(m['b'].strip(), q.de)
+    if not got or b is None:
+        return None
+    v = Fraction(got['value']) if not isinstance(got['value'], Fraction) else got['value']; told = write(b, q.de); right = got['answer'].split('\n')[0]; right = right if right.endswith('.') else right + '.'
+    if v == b:
+        return q.t('Yes. ', 'Ja. ') + right
+    places = len(re.split(r'[.,]', m['b'])[-1]) if re.search(r'[.,]\d', m['b']) else 0
+    if v.denominator != 1 and abs(v - b) * 10 ** places <= Fraction(1, 2):
+        return q.t('Yes, rounded. ', 'Ja, gerundet. ') + right
+    return q.t('No, not %s. ', 'Nein, nicht %s. ') % told + right
