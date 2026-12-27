@@ -169,12 +169,14 @@ _CODE = re.compile(r'```|;\s*$|\{\s*$|^\s*(?:def|class|import|public|function|co
 _SMALL = re.compile(r"(?i)^\W*(?:hallo|hi|hey|moin|servus|guten (?:morgen|tag|abend)|gute nacht|danke\w*|bitte\w*|ok(?:ay)?|ja|nein|super|toll|cool|gut|schön|prima|klasse|genau|stimmt|richtig|falsch|tschüss?|ciao|bye|hello|good (?:morning|evening|night)|thanks?|thank you|yes|no|nice|great|sorry|entschuldigung|hilfe|help|stop+|test|wie geht'?s?.*|how are you.*|was geht.*|what'?s up.*|(?:na,? )?wie läuft.{0,12}|was ist los|alles (?:klar|gut|ok(?:ay)?)|wie spät ist es|what time is it|was gibt(?:'s| es) neues|lol|haha\w*|hm+|na)\W*$")
 _ASKING = re.compile(r"(?i)\?|^\W*(?:wer|was|wann|wo|woher|wohin|woraus|wodurch|womit|wozu|wofür|wie|wieviel\w*|warum|wieso|weshalb|welche\w?|wem|wen|wessen|in welche\w|seit wann|bis wann|nenn\w*|vergleiche?|who|what|when|where|which|why|how|whose|whom|in which|since when|is|are|was|were|did|does|do|has|have|can|ist|sind|war|waren|hat|haben|gibt|kann|können|name|list|compare)\b")
 # Short messages that go on with the talk or give an order: "Weiter", "Go on", "Mehr Details", "Answer in English please". They name no thing.
-_TALK = re.compile(r"(?i)^\W*(?:weiter\w{0,3}|mehr|noch(?:mals?)?|nächste[nrs]?|genauer|ausführlicher|kürzer|länger|einfacher|deutlicher|continue|more|again|another|shorter|longer|simpler|nochmal|kein\w{0,2}|nicht|nichts|"
+_TALK = re.compile(r"(?i)^\W*(?:weiter\w{0,3}|mehr|noch(?:mals?)?|nächste[nrs]?|genauer|ausführlicher|kürzer|länger|einfacher|deutlicher|continue|more|again|another|shorter|longer|simpler|nochmal|kein\w{0,2}|nicht(?!-)|nichts|"
                    r"antworte\w{0,2}|answer|reply|sag|sags|say|sprich|speak|rede|talk|erkläre?|explain|erzähle?|tell|zeige?|show|gib|give|nimm|take|hole?|gehe?|komm|come|warte|wait|repariere?|repair|ändere?|change|wechs(?:le|ele)|tausche?|füge?|add|entferne?|remove|wiederhole?|repeat|lege|put|probiere?|try|benutze?|nutze|use|hilf|do|please|bitte|keep|mir|mich|me|"
                    r"(?:good|gute[srn]?|great|nice|super|tolle?[srn]?|wrong|falsche?[srn]?|richtige?[srn]?|neue?[srn]?|new|andere[srn]?|other) (?:job|work|arbeit|answer|antwort|idee|idea|spiel|game|chat|bild|picture|version|frage|question|thema|topic))\b")
 _TALK_ALONE = re.compile(r"(?i)^\W*(?:go|get|next|back|zurück|los|und|and|oder|or|aber|but|dann|then|doch|also|well|right|wrong|exactly|klar|sicher|natürlich|vielleicht|sure|maybe|perfekt|perfect|fertig|done|ready|egal|lecker|wichtig|besser|better|schneller|faster|langsamer|slower|anders|alles|everything|nothing|wow|ach|oh|aha|sprache|language|details?|quellen?|sources?|fehler|error|bug|code|programm?|app|bild|text|datei|file|antwort|answer|frage|question|thema|topic)$")
 # A verb inside a short message: "Das Rezept war lecker". Small letters only, "Cold War" is a name.
-_SAYS = re.compile(r"\s(?:war|waren|ist|sind|hat|haben|hatten?|wird|werden|wurden?|bin|bist|seid|was|were|is|are|am|has|have|had|will|would|works?|worked|geht|ging|klappt\w*|funktioniert\w*|passt|reicht|stimmt|fehlt|gefällt|schmeckt\w*|sieht|startet|öffnet|nicht|kein\w*|not|crash\w*|looks?|tastes?|likes?|liked|loved?|went|please|bitte|mir|mich|me)\b")
+_SAYS = re.compile(r"\s(?:war|waren|ist|sind|hat|haben|hatten?|wird|werden|wurden?|bin(?= [a-z])|bist|seid|was|were|is|are|am(?= [a-z])|has|have|had|will|would|works?|worked|geht|ging|klappt\w*|funktioniert\w*|passt|reicht|stimmt|fehlt|gefällt|schmeckt\w*|sieht|startet|öffnet|nicht(?!-)|kein\w*|not|crash\w*|looks?|tastes?|likes?|liked|loved?|went|please|bitte|mir|mich|me)\b")
+# "Sprache wechseln", "Den Fehler reparieren": things to do in the app. "Eier kochen" and "Krawatte binden" stand in a book.
+_TO_DO = re.compile(r"\s(?:(?:aus|um|ab|hin|an)?(?:wechseln|tauschen|ändern|stellen|schalten|speichern|laden|zeigen|geben|kürzen|bessern|brechen|benennen|fügen|passen)|verbessern|verändern|reparieren|beheben|löschen|entfernen|öffnen|schließen|starten|beenden|stoppen|senden|schicken|machen|wiederholen|erklären|übersetzen|sehen|hören|weitermachen|fortsetzen|anhalten)\W*$")
 # Which special book knows about it.
 _SPECIAL = (
     ('wiktionary', re.compile(r'(?i)\b(?:was (?:bedeutet|heißt)|bedeutung (?:von|des wort)|was ist (?:der plural|die mehrzahl)|plural von|mehrzahl von|synonym\w*|gegenteil von|antonym\w*|herkunft des wort|etymologie|wie (?:schreibt|buchstabiert) man|rechtschreibung|konjugation|steigerung von|was meint man mit|what does .{1,40} mean|meaning of|definition of|opposite of|plural of|past tense of|etymology|how (?:do you|to) spell|auf (?:englisch|deutsch|französisch|spanisch|italienisch)|in (?:english|german|french|spanish|italian))\b')),
@@ -217,8 +219,7 @@ def _name_only(said, words):
     """A few words without any question: only the name of a thing ("Photosynthese", "Battle of Hastings")."""
     if len(words) > 4 or len(said.split()) > 6 or not words[0][:1].isupper() or re.search(r'[.!]\s*$', said) or _SAYS.search(said):
         return False
-    # "Sprache wechseln", "Den Fehler reparieren": in German a thing ends with a capital letter.
-    return not (len(said.split()) > 1 and re.search(r'(?:^|\s)[a-zäöüß]+(?:en|ern|eln)\W*$', said) and (evidence.is_german(said) or not re.search(r'(?:men|children|garden|kitchen|gen|citizen|queen|green|seven|eleven|heaven|raven|oven|token)\W*$', said)))
+    return not _TO_DO.search(said)
 
 
 # ---- the answer to a question ----------------------------------------------------------------------------------------
@@ -418,10 +419,15 @@ def _recipe_text(one, hit, limit=6000):
     return '\n'.join(out)
 
 
-def _more(hits, shown, german):
-    """The names of other recipes that fit: who asks for pancakes may not mean corn pancakes."""
-    names = [h.title[find.SHELF.match(h.title).end():] for h in hits if h is not shown and h.fit > 0 and h.points >= 2.9 and find.SHELF.match(h.title) and any(_THINGS.search(p.chapter or '') for p in h.parts)]
-    return ('\n\nWeitere Rezepte in diesem Buch: ' if german else '\n\nMore recipes in this book: ') + ', '.join(names[:5]) + '.' if names else ''
+def _more(hits, shown, german, guides=False):
+    """The names of other recipes or guides that fit: who asks for pancakes may not mean corn pancakes, and who asks for a battery may have another phone."""
+    hits = [h for h in hits if h is not shown and h.fit > 0 and h.points >= 2.9]
+    if guides:
+        names = [h.title[:80] for h in hits if any(_STEP.match((p.chapter or '').split(' – ')[-1]) for p in h.parts)]
+    else:
+        names = [h.title[find.SHELF.match(h.title).end():] for h in hits if find.SHELF.match(h.title) and any(_THINGS.search(p.chapter or '') for p in h.parts)]
+    head = ('Weitere Anleitungen' if guides else 'Weitere Rezepte') + ' in diesem Buch: ' if german else 'More ' + ('guides' if guides else 'recipes') + ' in this book: '
+    return '\n\n' + head + ', '.join(dict.fromkeys(names[:5])) + '.' if names else ''
 
 
 def _short(text, most):
@@ -501,7 +507,7 @@ def look_up(core, text, language='', room=ROOM, names=()):
     if _WHOLE.search(said) or not _ASKING.search(said):                          # "How do I …", "Recipe for …": the whole guide, not only the parts that fit best
         own = (one.language() == 'de') == whole.german                           # in another language the model has to translate it
         if one.kind == 'ifixit' and (steps := _steps(one, hits[0], room)):
-            return {'rows': steps, 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, **({'answer': _guide_text(one, hits[0])} if own else {})}
+            return {'rows': steps, 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, **({'answer': _guide_text(one, hits[0]) + _more(hits, hits[0], whole.german, True)} if own else {})}
         if one.kind == 'wikibooks' and (found := _recipe(one, hits, room)):
             return {'rows': found[0], 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, **({'answer': _recipe_text(one, found[1]) + _more(hits, found[1], whole.german)} if own else {})}
     return {'rows': _rows(one, question_of, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, 'fit': round(hits[0].fit, 2)}

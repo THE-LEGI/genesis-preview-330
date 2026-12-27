@@ -322,7 +322,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 58. A new test opens memories that Gen77 really wrote, and the backups that Gen77 made of them: every row must still be there. It guards the owner's data in every later update.
 59. The offline books were tried with the real files: every page is read now, a programming manual opens for its language, a travel guide names the way and the sights, a repair guide gives every step in its order, a cook book gives the whole recipe, and a book about something else stays silent.
 60. Live data was tried with the real services: a product is found by the number under its bar code, a closed search by name is said honestly together with the way that is open, postal codes no longer lead to another country, and "this week" on a Sunday shows the next seven days.
-61. A repair guide and a recipe out of a book are shown complete, with every step in its order and without a model in between, other recipes that fit are named below, and the dictionary knows the forms of verbs, syllables and abbreviations.
+61. A repair guide and a recipe out of a book are shown complete, with every step in its order and without a model in between, other recipes and guides that fit are named below, and the dictionary knows the forms of verbs, syllables and abbreviations.
 62. Short talk such as "Weiter", "Go on" or "Answer in English" never opens a book, a name alone needs a page that is called like it, and names such as "Cold War" count whole.
 
 ## Update 77 — released (Gen77)

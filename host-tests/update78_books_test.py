@@ -347,6 +347,9 @@ def kinds():
     p = plan('Wie wechsle ich den Akku beim Testfon 12?')
     ok(p['answer'].startswith('**Testfon 12 Akku tauschen**\n\nMit dieser Anleitung') and '**Werkzeuge:** Spudger, Pinzette' in p['answer'] and '\n3. Erwärme die Unterkante 90 Sekunden lang (bzw. bis sie handwarm ist). Hebe das Display mit einem Saugheber an.\n4. Ziehe' in p['answer']
        and 'gekürzt' not in p['answer'] and 'seals' not in p['answer'] and p['answer'].endswith('/Testfon+12+Akku+tauschen/1') and p['origin'].endswith('without internet'), 'every step of the guide, and where it stands: ' + p['answer'])
+    ok('Weitere Anleitungen' not in p['answer'], 'one phone was named: no other guide')
+    p = plan('Wie wechsle ich den Akku beim Testfon?')
+    ok(p['answer'].startswith('**Testfon 12') and re.search(r'\n\nWeitere Anleitungen in diesem Buch: Testfon 12 [^\n]{0,8}Akku tauschen\.\n\nQuellen:', p['answer']), 'no model was named: she names the other guide too: ' + p.get('answer', ''))
     import copy
     big = copy.copy(hit)
     big.parts = [copy.copy(p) for p in hit.parts]
@@ -375,7 +378,7 @@ def kinds():
     for q in ('Weiter', 'Bitte weiter', 'Go on', 'Mehr Details', 'Answer in English please', 'Antworte auf Deutsch', 'Sprache wechseln', 'Change the language', 'Das Rezept war lecker', 'Den Fehler reparieren', 'Bild tauschen', 'Repariere das Programm', 'Fehler im Programm',
               'Zeig den Code', 'Gute Arbeit', 'Good job', 'Wrong answer', 'New game', 'Die App startet nicht', 'Shorter please', 'Noch einmal', 'Next', 'Pfannkuchen waren gut'):
         ok(not books.wanted(q), 'short talk is not for a book: ' + q)
-    for q in ('Photosynthese', 'Battle of Hastings', 'Cold War', 'Zweiter Weltkrieg', 'Gehirn', 'Wechselstrom', 'Holland', 'Los Angeles', 'Go slices', 'Erklärung der Menschenrechte', 'Right angle', 'Ancient women', 'Reifen wechseln', 'iPhone 12 Akku tauschen', 'Eiffelturm Höhe'):
+    for q in ('Photosynthese', 'Battle of Hastings', 'Cold War', 'Zweiter Weltkrieg', 'Gehirn', 'Wechselstrom', 'Holland', 'Los Angeles', 'Go slices', 'Erklärung der Menschenrechte', 'Right angle', 'Ancient women', 'Reifen wechseln', 'iPhone 12 Akku tauschen', 'Eiffelturm Höhe', 'Frankfurt am Main', 'Tamim bin Hamad Al Thani', 'Eier kochen', 'Krawatte binden', 'Nicht-alkoholische Fettleberhepatitis'):
         ok(books.wanted(q), 'the name of a thing: ' + q)
     ok(find.Question('What was the Cold War?').subject == ['Cold', 'War'] and find.Question('Cold War').spans[0] == 'Cold War' and 'Will' in find.Question('Who is Will Smith?').subject and find.Question('Was war der Kalte Krieg?').subject == ['Kalte', 'Krieg'], 'small words of one language are names in the other one')
     ok(plan('Schwarze Löcher') == {'wanted': True} and plan('Hallstatt')['wanted'] and 'synthesis_prompt' in plan('Hallstatt'), 'only a name: a page has to be called like it, and nobody thinks about it')
