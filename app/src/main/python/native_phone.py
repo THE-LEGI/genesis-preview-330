@@ -134,7 +134,7 @@ function behind(e){                                                     // the c
   var r=rect(e),x=r.left+Math.min(r.width/2,40),y=r.top+Math.min(r.height/2,20),l=d.elementsFromPoint(x,y),i=l.indexOf(e),a=[];
   if(i>=0)a=l.slice(i);else for(var z=e;z&&z.nodeType===1;z=z.parentElement)a.push(z);
   for(i=0;i<a.length;i++){var s=w.getComputedStyle(a[i]),c=tint(s.backgroundColor),clear=false;
-    if(a[i].tagName==='CANVAS')try{var q=rect(a[i]),p=a[i].getContext('2d').getImageData((x-q.left)*a[i].width/q.width,(y-q.top)*a[i].height/q.height,1,1).data;if(p[3]>150)return {c:[p[0],p[1],p[2],1],at:a[i]};clear=!p[3]}catch(z){return null}
+    if(a[i].tagName==='CANVAS')try{var q=rect(a[i]),p=inks.get(a[i]).getImageData((x-q.left)*a[i].width/q.width,(y-q.top)*a[i].height/q.height,1,1).data;if(p[3]>150)return {c:[p[0],p[1],p[2],1],at:a[i]};clear=!p[3]}catch(z){return null}
     if(!clear&&/^(?:CANVAS|IMG|VIDEO|svg)$/.test(a[i].tagName)||s.backgroundImage!=='none')return null;if(c&&c[3]>=.6)return {c:c,at:a[i]}}
   return {c:[0,0,0,1],at:null};                                           // the window behind a page is black
 }
@@ -185,7 +185,7 @@ function eyes(end){
   }
 }
 function over(press){                                                   // a layer over the things to press, with nothing on it that can be pressed: it only catches every tap
-  press.slice(0,30).forEach(function(e){
+  if(!anywhere)press.slice(0,30).forEach(function(e){
     var r=rect(e),t=d.elementFromPoint(r.left+r.width/2,r.top+r.height/2),out=null;if(!t||e.contains(t)||t.contains(e))return;
     for(;t&&!pages(t)&&!t.contains(e);t=t.parentElement)out=t;
     if(!out||!/fixed|absolute/.test(w.getComputedStyle(out).position)||hands.has(out)||out.closest('[data-keys]')||press.some(function(p){return out===p||out.contains(p)}))return;
@@ -200,7 +200,7 @@ function flat(){                                                        // tiles
 function pale(end){                                                        // drawings that have almost the colour of what lies behind them: they get a sheet of their own
   all(function(e){return e.tagName==='CANVAS'}).slice(0,6).forEach(function(c){
     var g=null,p,x,n=0,seen=0,dark=0;for(x=c;x&&!g;x=x.parentElement){var s=w.getComputedStyle(x),t=tint(s.backgroundColor);if(s.backgroundImage!=='none')return;if(t&&t[3]>=.6)g=t}
-    g=g||[0,0,0,1];try{x=c.getContext('2d');p=x.getImageData(0,0,c.width,c.height).data}catch(z){return}
+    g=g||[0,0,0,1];try{x=inks.get(c);p=x.getImageData(0,0,c.width,c.height).data}catch(z){return}
     for(var i=0,step=4*Math.max(1,Math.floor(p.length/160000));i<p.length;i+=step)if(p[i+3]>150){n++;var q=[p[i],p[i+1],p[i+2]];if(apart(q,g)>=1.7)seen++;if(bright(q)<.2)dark++}
     if(n?n*step/p.length>.6||seen>n*.12:!end||!hands.has(c)||c.__world||apart(ink(x.strokeStyle),g)>=1.7)return;                    // still nothing at the end: a sheet to draw on, so the pen counts
     rule(mark(c)||'canvas','background:'+((n?dark>n/2:bright(ink(x.strokeStyle))<.2)?'#fafafa':'#111'))});                    // not quite white, so that white words on it count as a fault

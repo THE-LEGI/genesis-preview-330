@@ -366,7 +366,7 @@ def fields(page):
 
 _LOOK = r"""(function(w,d){
 'use strict';
-var P=EventTarget.prototype,add=P.addEventListener,later=w.setTimeout.bind(w),first=Object.getOwnPropertyNames(w),taps=w.__genesisTaps=[],n=0,from=-1,inside=false,finger=false,did=new Map(),made=[],placed=new WeakSet(),seen=false,SAY=__SAY__,ASKED=__ASKED__,ODD=__ODD__,ACTS=__ACTS__,LACKS=__LACKS__,clicks=new WeakSet(),hands=new WeakSet();
+var P=EventTarget.prototype,add=P.addEventListener,later=w.setTimeout.bind(w),first=Object.getOwnPropertyNames(w),taps=w.__genesisTaps=[],n=0,from=-1,inside=false,finger=false,did=new Map(),made=[],placed=new WeakSet(),seen=false,SAY=__SAY__,ASKED=__ASKED__,ODD=__ODD__,ACTS=__ACTS__,LACKS=__LACKS__,clicks=new WeakSet(),hands=new WeakSet(),inks=new WeakMap(),anywhere=false;
 function hit(){n++}
 function holds(x,t){return new RegExp('(?:^|[^A-Za-z])'+x.replace(/[[\]]/g,'\\$&')+'(?:[^A-Za-z]|$)').test(t)}
 function wrap(o,k,f){var old=o&&o[k];if(typeof old==='function')try{o[k]=f(old)}catch(e){}}
@@ -375,11 +375,12 @@ function of(name){return w[name]&&w[name].prototype}
 function heard(e,t){                                                    // somebody waits for a finger on this element
   if(e instanceof Element){hands.add(e);if(t==='click')clicks.add(e)}
   if(/^(?:click|pointer(?:down|up)|mouse(?:down|up)|touch(?:start|end))$/.test(t)&&e instanceof Element&&e!==d.body&&e!==d.documentElement&&e.tagName!=='CANVAS'&&!e.hasAttribute('data-keys')&&taps.length<300&&taps.indexOf(e)<0)taps.push(e);
-  if(/^(?:pointer|mouse|touch|click$)/.test(t)&&(!e||e===w||e===d||e===d.body||e instanceof HTMLCanvasElement))finger=true;
+  if(/^(?:pointer|mouse|touch|click$)/.test(t)){if(!e||e===w||e===d||e===d.body)finger=anywhere=true;else if(e instanceof HTMLCanvasElement)finger=true}
 }
 P.addEventListener=function(t){heard(this,t);return add.apply(this,arguments)};
 [w,of('Document'),of('HTMLElement')].forEach(function(o){['click','pointerdown','pointerup','mousedown','mouseup','touchstart','touchend'].forEach(function(t){      // tile.onclick = …
   var x=o&&Object.getOwnPropertyDescriptor(o,'on'+t);if(x&&x.set&&x.configurable)Object.defineProperty(o,'on'+t,{get:x.get,set:function(f){if(typeof f==='function')heard(this||w,t);return x.set.call(this||w,f)},configurable:true,enumerable:true})})});
+wrap(of('HTMLCanvasElement'),'getContext',function(old){return function(t){var x=old.apply(this,arguments);if(x&&t==='2d')inks.set(this,x);return x}});      // the watcher only reads a canvas that her page has opened itself
 counts(of('CanvasRenderingContext2D'),'fillRect clearRect strokeRect fill stroke fillText strokeText drawImage putImageData');
 var drawn=[];['fillText','strokeText'].forEach(function(k){wrap(of('CanvasRenderingContext2D'),k,function(old){return function(t){ODD.forEach(function(x){if(drawn.indexOf(x)<0&&holds(x,String(t)))drawn.push(x)});return old.apply(this,arguments)}})});
 ['WebGLRenderingContext','WebGL2RenderingContext'].forEach(function(k){counts(of(k),'clear drawArrays drawElements')});
@@ -436,7 +437,7 @@ w.__genesisLook=function(){
   if(still.length)say(SAY[0].replace('{}',function(){return still.map(quoted).join(', ')}));
   if(!finger)[].slice.call(d.querySelectorAll('canvas'),0,6).forEach(function(c){            // a chart, and nobody has to draw in it with a finger
     if(!shown(c)||c.onpointerdown||c.onmousedown||c.ontouchstart||c.onclick||c.onmousemove||w.getComputedStyle(c).pointerEvents==='none')return;
-    var p;try{p=c.getContext('2d').getImageData(0,0,c.width,c.height).data}catch(e){return}
+    var p;try{p=(inks.get(c)||c.getContext('2d')).getImageData(0,0,c.width,c.height).data}catch(e){return}
     for(var i=3;i<p.length;i+=4)if(p[i])return;
     say(SAY[3].replace('{}',function(){return quoted(c.id||'canvas')}))});
   var text=(d.body?d.body.innerText:'')+' '+[].map.call(d.querySelectorAll('input,textarea'),function(e){return e.value}).join(' ');
