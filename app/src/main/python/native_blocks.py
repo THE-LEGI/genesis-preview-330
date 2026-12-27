@@ -984,13 +984,20 @@ w.confetti.reset=function(){if(fire)fire.reset()};(w.__gen=w.__gen||{}).confetti
 })(window);
 '''
 
+# the canvas of this name; when there is none, one is made: in the element of this name, or at the end of the page
+FIND = r'''function find(c,who,high){
+  var id=typeof c==='string'?c.replace(/^#/,''):'',x=c,at,y;if(id){x=document.getElementById(id);try{x=x||document.querySelector(c)}catch(e){}}if(x&&x.canvas)x=x.canvas;
+  if(!x&&id||x&&x.nodeType===1&&!x.getContext){
+    at=x&&!/^(?:HTML|SCRIPT|STYLE|INPUT|SELECT|TEXTAREA|IMG|BUTTON)$/.test(x.tagName)?x:document.body;y=x&&at===x&&at.querySelector('canvas');
+    if(!y&&at){y=document.createElement('canvas');if(!x)y.id=id;y.style.cssText='display:block;width:100%;height:'+(high||'220px');at.appendChild(y)}
+    x=y||x;
+  }
+  if(!x||!x.getContext)throw new Error(who+' needs a canvas element or its id');return x;
+}'''
 CHART = r'''(function(w){
 'use strict';
 var DARK=['#338ced','#e76624','#00a888','#d28e05','#e24d8b','#0aac23','#9887ef','#eb6263'],LIGHT=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
-function find(c,who){
-  var x=typeof c==='string'?document.getElementById(c.replace(/^#/,''))||document.querySelector(c):c;if(x&&x.canvas)x=x.canvas;
-  if(!x||!x.getContext)throw new Error(who+' needs a canvas element or its id');return x;
-}
+__FIND__
 function light(x){                                                    // is the ground behind the chart light?
   for(;x&&x.nodeType===1;x=x.parentElement){var m=/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/.exec(getComputedStyle(x).backgroundColor);if(m&&(m[4]===undefined||+m[4]>.5))return .3*m[1]+.59*m[2]+.11*m[3]>140}
   return true;
@@ -1073,9 +1080,9 @@ w.addEventListener('resize',function(){document.querySelectorAll('canvas').forEa
 PHYSICS = r'''(function(w){
 'use strict';
 var M=w.Matter;
+__FIND__
 w.physics=(w.__gen=w.__gen||{}).physics=function(c,more){
-  c=typeof c==='string'?document.getElementById(c.replace(/^#/,''))||document.querySelector(c):c;if(c&&c.canvas)c=c.canvas;
-  if(!c||!c.getContext)throw new Error('physics needs a canvas element or its id');
+  c=find(c,'physics','60vh');
   more=more||{};if(!c.hasAttribute('width')&&c.clientWidth)c.width=c.clientWidth;if(!c.hasAttribute('height')&&c.clientHeight)c.height=c.clientHeight;
   c.style.touchAction='none';
   var E=M.Engine.create(),g=c.getContext('2d'),things=[],hits=[],ticks=[],taps=[],paints=[],on=true,edge=[],W=0,H=0,pull=null,before=0,rest=0;
@@ -1144,7 +1151,7 @@ def source(name):
     """The code of one block."""
     if name == 'sound':
         return 'window.__zzfx=' + json.dumps(ZZFX + '\n;window.__sound=function(r){if(zzfxX.state==="suspended")zzfxX.resume();zzfx.apply(null,r)}') + ';\n' + SOUND
-    return {'confetti': CONFETTI_MODULE + '\n' + CONFETTI, 'chart': CHART, 'physics': MATTER + '\n' + PHYSICS}[name]
+    return {'confetti': CONFETTI_MODULE + '\n' + CONFETTI, 'chart': CHART.replace('__FIND__', FIND), 'physics': MATTER + '\n' + PHYSICS.replace('__FIND__', FIND)}[name]
 
 
 NAMES = ('sound', 'confetti', 'chart', 'physics')

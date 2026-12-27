@@ -90,9 +90,24 @@ again = A.fit(W.app_source(made['html'])); ok(again == (W.app_source(made['html'
 # scripts in the head find nothing of the page yet
 early = '<!DOCTYPE html><html><head><script>\nlet b = document.getElementById("b");\n</script><style>p{}</style></head><body><button id="b">B</button></body></html>'
 now, _e = A.fit(early); ok(now.index('<button') < now.index('<script>') and now.index('</script>') < now.index('</body>') and now.count('<script>') == 1, 'they move behind the body')
-both = early.replace('</body>', '<script>b.click()</script></body>'); ok(A.fit(both)[0] == both, 'but not when a script in the body may need them first')
-ok(A.fit(early.replace('</head><body>', '').replace('</body>', ''))[0].index('<script>') < 60, 'a page without a body stays')
+both = early.replace('</body>', '<script>b.click()</script></body>'); now2 = A.fit(both)[0]; ok(now2.index('<button') < now2.index('getElementById') < now2.index('b.click'), 'all of them, in their order')
+first = page('b()').replace('<body>', '<body><p>1</p><script>let a = 1</script><!-- <i> -->\n<div>2</div>'); now2 = A.fit(first)[0]; ok(now2.index('<div>2') < now2.index('let a = 1') < now2.index('b()'), 'also one that stands before an element of the body')
+for stays in (page('let a = 1', '<p>1</p>'), page('let a = 1').replace('<body>', '<body><script>let b = 2</script>\n<!-- <p> -->'), both.replace('let b =', 'document.write("x");let b ='), early.replace('</head><body>', '').replace('</body>', '').replace('</html>', '')):
+    ok(A.fit(stays)[0] == stays, ('it stays', stays[:200]))
 made = W.app_parse('```html\n' + early + '\n```')['html']; ok(W.app_source(made) == now and A.fit(W.app_source(made))[0] == now, 'and she sees the page as it is now')
+
+# an id that her script asks for and no element has
+ASK = 'const x = document.getElementById("%s");\nx.onclick = go;'
+for name, body, want in (('coin', '<button data-sound="coin">Coin</button><button data-sound="win">Win</button>', '<button id="coin" data-sound="coin">'), ('win', '<button>Coin</button><button>Win!</button>', '<button id="win">Win!'),
+                         ('startBtn', '<button class="b">Start</button><button class="b">Stop</button>', '<button id="startBtn" class="b">Start'), ('start-btn', '<button id="startBtn">Go</button>', 'getElementById("startBtn")'), ('addButton', '<input><button>One glass more</button>', '<button id="addButton">One'),
+                         ('nameInput', '<input placeholder="Name"><button>Add</button>', '<input id="nameInput" placeholder'), ('score', '<p>Hello</p><span class="score big">0</span>', '<span id="score" class="score big">'), ('list', '<ul class="list"></ul><p>1</p>', '<ul id="list" class="list">'),
+                         ('game', '<canvas width="30"></canvas>', '<canvas id="game" width="30">')):
+    now = A.fit(page(ASK % name, body))[0]; ok(want in now and now.count(' id=') == 1, (name, now))
+two = A.fit(page('const c = document.getElementById("one").getContext("2d");document.querySelector("#start").onclick = 1', '<canvas></canvas><button>Start</button>'))[0]; ok('<canvas id="one">' in two and '<button id="start">' in two, 'the only canvas, and more than one id')
+for name, body, js in (('coin', '<button class="coin">A</button><button class="coin">B</button>', ASK), ('score', '<p>Hello</p>', ASK), ('go', '<button id="go">Go</button>', ASK), ('b1', '<button>Go</button>', ASK + '\nlist.innerHTML = `<i id="b${n}">`;'), ('b1', '<button>b1</button>', ASK + '\nel.id = "b" + n;'),
+                       ('late', '<button>late</button>', ASK + '\nel.id = "late";'), ('startBtn', '<button>One</button><button>Two</button>', ASK), ('x', '<!-- <button>x</button> --><style>x{}</style>', ASK)):
+    was = page(js % name, body); ok(A.fit(was)[0] == was, ('nobody can know which one is meant', name, A.fit(was)[0]))
+ok(all('__FIND__' not in B.source(x) and 'function find(c,who,high)' in B.source(x) for x in ('chart', 'physics')), 'both make their canvas when there is none')
 
 # fields that nothing sets
 QUIZ = 'const list = [{q: "Capital of France?", options: ["Paris", "Rome"], right: 0}];\nfunction check(i) {\n  if (i === list[0].%s) show("yes");\n}'
@@ -102,7 +117,7 @@ for js, want in ((QUIZ % 'answer', [['answer', 4]]), (QUIZ % 'right', []), ('let
                  ('const m = /(?<year>\\d+)/.exec("1"); show(m.groups.year, m.index)', []), ('const f = {go() { return 1 }}; f.go()', []), ('const f = (a) => ({a}); show(f(1).a)', [])):
     got = [x for x in A.fields(page(js)) if x[0] not in ('split', 'exec', 'parse', 'dataset', 'style')]; ok(got == want, (js, got))
 ok(A.fields(page('const w = physics("p"); const b = w.ball(1, 2); show(b.x)')) == [], 'what a ready function gives is known')
-ok(len(A.fields(page(';'.join('a.f%d' % i for i in range(40))))) == 12, 'never too many')
+ok(len(A.fields(page(';'.join('a.f%d' % i for i in range(400))))) == 120, 'never too many')
 
 # the page for the test
 made = W.app_parse('TITLE: T\n```html\n' + page(QUIZ % 'answer') + '\n```')['html']; test = A.tried(made, W._GUARD, 'de')

@@ -5,7 +5,7 @@ as "play the sound here"; it asks for a field that no question of the quiz has, 
 listens to. None of this brings an error. So her page is read before it opens, and watched while its buttons are pressed:
 
   fit(page)      a ready function (native_blocks) takes the place of a copy of it, an empty function gets the sound or the confetti its name asks for,
-                 and scripts in the head move to the end of the page, where everything they look for is there. What is still empty is named.
+                 scripts that stand before their elements move behind them, and an element gets the id its script asks for. What is still empty is named.
   tried(html)    the page for the test: it notices which buttons changed nothing at all, and which fields nobody ever sets.
 
 What it finds is a doubt, no proof: a button may only set a colour for later. So a doubt gives her one more round, and the better version stays.
@@ -155,23 +155,66 @@ def _scripts(page):
 
 
 def _to_the_end(page):
-    """A script in the head runs before the page is built and finds none of its elements. When all of them stand there, they move behind the body."""
-    find = lambda x: [s for s in re.finditer(r'(?is)<script\b(?![^>]*\bdata-block)[^>]*>(.*?)</script\s*>', x) if not _OURS.search(s.group(1))]      # noqa: E731
-    head = re.search(r'(?is)<head\b[^>]*>(.*?)</head\s*>', page); end = [m.start() for m in re.finditer(r'(?i)</body\s*>', page)]
-    if not head or not end or _OURS.search(page) or end[-1] < head.end():
+    """A script that runs before the page is built finds none of its elements. Then all her scripts move behind them, in the same order."""
+    mine = [s for s in re.finditer(r'(?is)<script\b(?![^>]*\bdata-block)[^>]*>(.*?)</script\s*>', page) if not _OURS.search(s.group(1))]
+    ends = [m.start() for m in re.finditer(r'(?i)</body\s*>', page)] or [m.start() for m in re.finditer(r'(?i)</html\s*>', page)]
+    if not mine or not ends or _OURS.search(page) or 'document.write' in page or ends[-1] < mine[-1].end():
         return page
-    early = find(page[:head.end()])
-    if not early or find(page[head.end():]):                   # a script in the body may need what one in the head did before it
+    after = re.sub(r'(?is)<!--.*?-->|<(script|style|title|head)\b.*?</\1\s*>', ' ', page[mine[0].end():ends[-1]])
+    if not re.search(r'(?i)<(?!(?:script|style|link|meta|title|head|body|html|noscript|br|hr)\b)[a-z]', re.sub(r'(?is)^.*</head\s*>', ' ', after)):
         return page
-    page = page[:end[-1]] + ''.join(s.group(0) + '\n' for s in early) + page[end[-1]:]
-    for s in reversed(early):
-        page = page[:s.start()] + page[s.end():]
+    out = page[:ends[-1]] + ''.join(s.group(0) + '\n' for s in mine) + page[ends[-1]:]
+    for s in reversed(mine):
+        out = out[:s.start()] + out[s.end():]
+    return out
+
+
+_ASKED = re.compile(r"""(?:getElementById\(\s*|querySelector\(\s*(?=["'`]#))["'`]#?([\w-]+)["'`]\s*\)(\s*\??\.\s*getContext\b)?""")
+_KIND = (('button', r'btn|button|knopf|taste', r'button'), ('input', r'input|field|feld|eingabe', r'input|textarea|select'), ('canvas', r'canvas|chart|game|board|stage|diagramm|spielfeld', r'canvas'))
+_flat = lambda x: re.sub(r'[\W_]', '', x.lower())      # noqa: E731
+
+
+def _give_ids(page):
+    """Her script asks for an id that no element has. Where only one element can be meant, it gets the id: the button "Coin" for "coin", the only canvas for "game".
+    Where the id is only written in another way ("start-btn" and "startBtn"), the script gets the way of the page."""
+    blank = lambda m: re.sub(r'[^\n]', ' ', m.group(0)); bare = re.sub(r'(?is)<!--.*?-->|<(script|style)\b.*?</\1\s*>', blank, page)      # noqa: E731
+    seen = _scripts(page); code = '\n'.join(c for _a, c, _m in seen); ids = re.findall(r'(?i)\sid\s*=\s*["\']?([\w-]+)', bare)
+    made = set(re.findall(r"""\bid\s*[=:]\s*\\?["'`]([\w-]+)""", code)) | set(re.findall(r"""setAttribute\(\s*["'`]id["'`]\s*,\s*["'`]([\w-]+)""", code))
+    if re.search(r"""\bid\s*=\s*\\?["'`]?[\w-]*(?:\$\{|\\?["'`]["'`]?\s*\+)|\.id\s*=\s*(?!=)[^"'`\s]|["'`]id["'`]\s*,\s*(?:[^"'`\s]|["'`][\w-]*(?:\$\{|["'`]\s*\+))""", code):
+        return page                                            # ids that are put together while it runs: nobody can tell from outside which there are
+    asked = {}
+    for a, c, _m in seen:
+        for f in _ASKED.finditer(c):
+            asked.setdefault(f.group(1), []).append((a + f.start(1), a + f.end(1), bool(f.group(2))))
+    gone = [x for x in asked if x not in ids and x not in made]; edits = []; taken = set()
+    if not gone:
+        return page
+    tags = []
+    for t in re.finditer(r'(?i)<([a-z][a-z0-9]*)\b((?:[^<>"\']|"[^"]*"|\'[^\']*\')*)>', bare):
+        if t.group(1).lower() not in ('html', 'head', 'body', 'meta', 'title', 'link', 'br', 'hr', 'form') and not re.search(r'(?i)\sid\s*=', t.group(2)):
+            facts = re.findall(r'(?i)\s(?:data-[\w-]+|name|value|aria-label)\s*=\s*["\']?([^"\'>]+)', t.group(2)); kinds = ' '.join(re.findall(r'(?i)\sclass\s*=\s*["\']([^"\']*)', t.group(2))).split()
+            text = re.sub(r'&[#\w]+;', '', re.match(r'[^<]*', bare[t.end():]).group(0)); tags.append((t.end(1), t.group(1).lower(), {_flat(x) for x in facts}, {_flat(x) for x in kinds}, _flat(text)))
+    for x in gone:
+        same = [y for y in dict.fromkeys(ids) if _flat(y) == _flat(x) and y not in asked]
+        if len(same) == 1:
+            edits += [(s, e, same[0]) for s, e, _c in asked[x]]; continue
+        kind = next((k for k in _KIND if re.search(k[1], x, re.I)), None) or (_KIND[2] if any(c for _s, _e, c in asked[x]) else None)
+        core = _flat(re.sub(r'(?i)' + kind[1] + '|el(?:ement)?$|display$', '', x)) if kind else _flat(re.sub(r'(?i)el(?:ement)?$|display$|text$', '', x)); names = {_flat(x), core} - {''}
+        free = [t for t in tags if t[0] not in taken and (not kind or re.fullmatch(kind[2], t[1]))]
+        for fits in (lambda t: t[2] & names, lambda t: t[4] in names, lambda t: t[3] & names, lambda t: kind is not None and sum(1 for y in gone if re.search(kind[1], y, re.I) or any(c for _s, _e, c in asked[y])) == 1):
+            found = [t for t in free if fits(t)]
+            if len(found) == 1:
+                taken.add(found[0][0]); edits.append((found[0][0], found[0][0], ' id="%s"' % x))
+            if found:
+                break
+    for s, e, text in sorted(edits, reverse=True):
+        page = page[:s] + text + page[e:]
     return page
 
 
 def fit(page):
     """(page, names): ready functions in the place of copies, empty functions filled where their name says with what, and the names of those that stay empty."""
-    page = _to_the_end(page); seen = _scripts(page)
+    page = _give_ids(_to_the_end(page)); seen = _scripts(page)
     if sum(len(c) for _a, c, _m in seen) > 120000:
         return page, []
     marks = [h.group(1)[1:-1] for h in re.finditer(r'''(?is)\son\w+\s*=\s*("[^"]*"|'[^']*')''', page)]
@@ -217,6 +260,7 @@ def still_empty(names, german=False):
     return [('Die Funktion %s() tut noch nichts: In ihr steht nur eine Bemerkung oder eine Ausgabe, die niemand sieht. Schreib sie ganz aus.' if german
              else 'The function %s() does nothing yet: it holds only a remark or an output that nobody sees. Write what it has to do.') % n for n in names]
 
+
 # ---- fields that nobody sets ----------------------------------------------------------------------------------------------
 
 _READ = re.compile(r'(?<=[\w$\])])\s*\??\.\s*(%s)' % _NAME)
@@ -246,12 +290,12 @@ def fields(page):
         known.update(re.findall(r'(?<![\w$.?])(%s)\s*:' % _NAME, m)); known.update(re.findall(r'(?<=[,;|"\'`])\s*(%s)\s*(?=[,;|"\'`]|\\n)' % _NAME, c)); known.update(_short_keys(m)); known.update(re.findall(r'\(\?<(%s)>' % _NAME, c))
         known.update(f[0] for f in _functions(m, c)); known.update(re.findall(r'(?m)(?:^|[{;}]|\b(?:static|get|set|async)\b)\s*(%s)\s*(?:=(?!=)|;|\()' % _NAME, m))
         for f in _READ.finditer(m):
-            before = m[:f.start()]; name = f.group(1)
-            if _WRITE.match(m, f.end()) or re.search(r'(?:\+\+|--)\s*[\w$.\])]*$', before[-60:]):
+            before = m[max(0, f.start() - 60):f.start()]; name = f.group(1)
+            if _WRITE.match(m, f.end()) or re.search(r'(?:\+\+|--)\s*[\w$.\])]*$', before):
                 known.add(name)
             elif not re.search(r'\.\s*(?:dataset|style)\s*$', before[-20:]) and name not in reads:
                 reads[name] = page.count('\n', 0, a + f.start(1)) + 1
-    return [[n, line] for n, line in reads.items() if n not in known][:12]
+    return [[n, line] for n, line in reads.items() if n not in known][:120]
 
 
 # ---- while the buttons are pressed ------------------------------------------------------------------------------------------
@@ -312,7 +356,7 @@ def tried(html, guard, language='en'):
     return html.replace(guard, guard + script, 1)
 
 
-_IN_BLOCK = re.compile(r'(\b(physics|chart|sound|note|confetti) needs [^()]*) \(line \d+\)')      # the number counts the lines of the ready function, not those of her page
+_IN_BLOCK = re.compile(r'(\b(physics|chart|Chart|sound|note|confetti) needs [^()]*) \(line \d+\)')      # the number counts the lines of the ready function, not those of her page
 
 
 def split(said, empty=(), language='en'):
@@ -327,7 +371,7 @@ def hints(page, errors):
     """Lines for her next round: the line of the page that an error names, and the names of elements that are not there."""
     rows = page.split('\n'); out = []
     for e in errors:
-        x = re.search(r'\b(?:line|Zeile) (\d+)\b', str(e)); n = int(x.group(1)) if x else 0; own = re.search(r'\b(physics|chart|sound|note|confetti) needs\b', str(e))
+        x = re.search(r'\b(?:line|Zeile) (\d+)\b', str(e)); n = int(x.group(1)) if x else 0; own = re.search(r'\b(physics|chart|Chart|sound|note|confetti) needs\b', str(e))
         if own:
             n = next((i + 1 for i, r in enumerate(rows) if re.search(r'(?<![\w$.])%s\s*\(' % own.group(1), r)), 0)
         if 0 < n <= len(rows) and rows[n - 1].strip() and len(out) < 4:
