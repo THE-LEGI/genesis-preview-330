@@ -168,6 +168,13 @@ _OPINION = re.compile(r"(?i)\b(?:findest|magst|meinst|denkst|glaubst|empfiehlst|
 _CODE = re.compile(r'```|;\s*$|\{\s*$|^\s*(?:def|class|import|public|function|const|var|let)\s|Traceback \(most recent|\b\w+(?:Error|Exception)\b|=>|::|\b\w+\([^)]*\)\s*[;{]', re.M)
 _SMALL = re.compile(r"(?i)^\W*(?:hallo|hi|hey|moin|servus|guten (?:morgen|tag|abend)|gute nacht|danke\w*|bitte\w*|ok(?:ay)?|ja|nein|super|toll|cool|gut|schön|prima|klasse|genau|stimmt|richtig|falsch|tschüss?|ciao|bye|hello|good (?:morning|evening|night)|thanks?|thank you|yes|no|nice|great|sorry|entschuldigung|hilfe|help|stop+|test|wie geht'?s?.*|how are you.*|was geht.*|what'?s up.*|(?:na,? )?wie läuft.{0,12}|was ist los|alles (?:klar|gut|ok(?:ay)?)|wie spät ist es|what time is it|was gibt(?:'s| es) neues|lol|haha\w*|hm+|na)\W*$")
 _ASKING = re.compile(r"(?i)\?|^\W*(?:wer|was|wann|wo|woher|wohin|woraus|wodurch|womit|wozu|wofür|wie|wieviel\w*|warum|wieso|weshalb|welche\w?|wem|wen|wessen|in welche\w|seit wann|bis wann|nenn\w*|vergleiche?|who|what|when|where|which|why|how|whose|whom|in which|since when|is|are|was|were|did|does|do|has|have|can|ist|sind|war|waren|hat|haben|gibt|kann|können|name|list|compare)\b")
+# Short messages that go on with the talk or give an order: "Weiter", "Go on", "Mehr Details", "Answer in English please". They name no thing.
+_TALK = re.compile(r"(?i)^\W*(?:weiter\w{0,3}|mehr|noch(?:mals?)?|nächste[nrs]?|genauer|ausführlicher|kürzer|länger|einfacher|deutlicher|continue|more|again|another|shorter|longer|simpler|nochmal|kein\w{0,2}|nicht|nichts|"
+                   r"antworte\w{0,2}|answer|reply|sag|sags|say|sprich|speak|rede|talk|erkläre?|explain|erzähle?|tell|zeige?|show|gib|give|nimm|take|hole?|gehe?|komm|come|warte|wait|repariere?|repair|ändere?|change|wechs(?:le|ele)|tausche?|füge?|add|entferne?|remove|wiederhole?|repeat|lege|put|probiere?|try|benutze?|nutze|use|hilf|do|please|bitte|keep|mir|mich|me|"
+                   r"(?:good|gute[srn]?|great|nice|super|tolle?[srn]?|wrong|falsche?[srn]?|richtige?[srn]?|neue?[srn]?|new|andere[srn]?|other) (?:job|work|arbeit|answer|antwort|idee|idea|spiel|game|chat|bild|picture|version|frage|question|thema|topic))\b")
+_TALK_ALONE = re.compile(r"(?i)^\W*(?:go|get|next|back|zurück|los|und|and|oder|or|aber|but|dann|then|doch|also|well|right|wrong|exactly|klar|sicher|natürlich|vielleicht|sure|maybe|perfekt|perfect|fertig|done|ready|egal|lecker|wichtig|besser|better|schneller|faster|langsamer|slower|anders|alles|everything|nothing|wow|ach|oh|aha|sprache|language|details?|quellen?|sources?|fehler|error|bug|code|programm?|app|bild|text|datei|file|antwort|answer|frage|question|thema|topic)$")
+# A verb inside a short message: "Das Rezept war lecker". Small letters only, "Cold War" is a name.
+_SAYS = re.compile(r"\s(?:war|waren|ist|sind|hat|haben|hatten?|wird|werden|wurden?|bin|bist|seid|was|were|is|are|am|has|have|had|will|would|works?|worked|geht|ging|klappt\w*|funktioniert\w*|passt|reicht|stimmt|fehlt|gefällt|schmeckt\w*|sieht|startet|öffnet|nicht|kein\w*|not|crash\w*|looks?|tastes?|likes?|liked|loved?|went|please|bitte|mir|mich|me)\b")
 # Which special book knows about it.
 _SPECIAL = (
     ('wiktionary', re.compile(r'(?i)\b(?:was (?:bedeutet|heißt)|bedeutung (?:von|des wort)|was ist (?:der plural|die mehrzahl)|plural von|mehrzahl von|synonym\w*|gegenteil von|antonym\w*|herkunft des wort|etymologie|wie (?:schreibt|buchstabiert) man|rechtschreibung|konjugation|steigerung von|was meint man mit|what does .{1,40} mean|meaning of|definition of|opposite of|plural of|past tense of|etymology|how (?:do you|to) spell|auf (?:englisch|deutsch|französisch|spanisch|italienisch)|in (?:english|german|french|spanish|italian))\b')),
@@ -201,8 +208,17 @@ def wanted(text):
         return False
     if evidence.is_german(said) and text[:1].isupper() and not re.search(r'[\s„“"(-][A-ZÄÖÜ\d]', text) and not _SPECIAL[0][1].search(text):
         return False                           # a German sentence that names no thing at all: "Kannst du das wiederholen?"
-    # A few words without any question: only the name of a thing ("Photosynthese", "Battle of Hastings").
-    return asked_her or len(words) <= 4 and len(said.split()) <= 6 and words[0][:1].isupper() and not re.search(r'[.!]\s*$', said)
+    if not _ASKING.search(said) and (_TALK.match(said) or all(_TALK_ALONE.match(w) for w in words) and not _SPECIAL[3][1].search(said)):
+        return False                           # "Bitte weiter", "Zeig den Code", "Fehler im Programm"
+    return asked_her or _name_only(said, words)
+
+
+def _name_only(said, words):
+    """A few words without any question: only the name of a thing ("Photosynthese", "Battle of Hastings")."""
+    if len(words) > 4 or len(said.split()) > 6 or not words[0][:1].isupper() or re.search(r'[.!]\s*$', said) or _SAYS.search(said):
+        return False
+    # "Sprache wechseln", "Den Fehler reparieren": in German a thing ends with a capital letter.
+    return not (len(said.split()) > 1 and re.search(r'(?:^|\s)[a-zäöüß]+(?:en|ern|eln)\W*$', said) and (evidence.is_german(said) or not re.search(r'(?:men|children|garden|kitchen|gen|citizen|queen|green|seven|eleven|heaven|raven|oven|token)\W*$', said)))
 
 
 # ---- the answer to a question ----------------------------------------------------------------------------------------
@@ -278,7 +294,8 @@ def _rows(one, question, chosen):
 
 
 # "pancake recipe", "recipe for banana bread", "iPhone 12 Akku tauschen": asked without a question.
-_GUIDE = re.compile(r'(?i)^\W*(?:(?:[\w-]+ ){0,3}(?:rezepte?|recipes?)(?: (?:for|für|mit|with|of|von) .{2,60})?|.{3,60} (?:tauschen|wechseln|austauschen|ersetzen|reparieren|zerlegen|ausbauen|replacement|repair|teardown))\W*$')
+_GUIDE = re.compile(r"(?i)^\W*(?:(?:[\w-]+ ){0,3}(?:rezepte?|recipes?)(?: (?:for|für|mit|with|of|von) .{2,60})?|(?=.*(?:\d|akku|batterie|display|bildschirm|reifen|räder|festplatte|ssd|lüfter|kamera|tastatur|taste|buchse|lautsprecher|scheibe|glas|dichtung|filter|öl\b|kerze|brems|kette|schlauch|lampe|sicherung|motor|pumpe|"
+                    r"battery|screen|display|fan|keyboard|camera|port|speaker|tyre|tire|brake|chain|drive|iphone|ipad|macbook|galaxy|pixel|xbox|playstation|laptop|handy|phone)).{3,60} (?:tauschen|wechseln|austauschen|ersetzen|reparieren|zerlegen|ausbauen|replacement|repair|teardown))\W*$")
 # Questions that want the whole way to do something.
 _WHOLE = re.compile(r"(?i)^\W*(?:wie (?:\w+ )?(?:ich|man|wir)\b|how (?:to|do|can|should|would)\b|was brauche ich|what do i need)|\b(?:rezepte?|recipes?|anleitung|guide|tutorial)\b")
 _THINGS = re.compile(r'(?i)\b(?:zutaten|ingredients)\b')
@@ -487,7 +504,7 @@ def look_up(core, text, language='', room=ROOM, names=()):
             return {'rows': steps, 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, **({'answer': _guide_text(one, hits[0])} if own else {})}
         if one.kind == 'wikibooks' and (found := _recipe(one, hits, room)):
             return {'rows': found[0], 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, **({'answer': _recipe_text(one, found[1]) + _more(hits, found[1], whole.german)} if own else {})}
-    return {'rows': _rows(one, question_of, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name}
+    return {'rows': _rows(one, question_of, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, 'fit': round(hits[0].fit, 2)}
 
 
 def _word(core, text):
@@ -583,9 +600,10 @@ def chat_plan(core, data, language):
     asked = data.get('titles')
     names = titles_parse(asked) if isinstance(asked, str) else ()
     found = look_up(core, text, language, names=names)
-    if asked is None and 'answer' not in found and (found.get('known', True) if not found['rows'] else found['points'] < CLEAR and _NAME_ASKED.search(text)):
+    question = len(find.core_of(text)) < len(' '.join(text.split())) - 3 or _ASKING.search(text)          # a name alone is no question to think about: a page fits, or she answers as before
+    if asked is None and 'answer' not in found and question and (found.get('known', True) if not found['rows'] else found['points'] < CLEAR and _NAME_ASKED.search(text)):
         return {'wanted': True, 'titles_prompt': titles_prompt(text, 'de' if any(b.language() == 'de' for b in shelf(core)) else 'en')}
-    if not found['rows']:
+    if not found['rows'] or not question and found.get('fit', 1) < 0.4:          # only a name, and no page is called like it
         return {'wanted': True}
     import native_research as research
     rows, german = found['rows'], language == 'de'

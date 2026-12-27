@@ -189,11 +189,12 @@ class Question:
     def __init__(self, text, language='', aside=()):
         """aside: words that every page of the book is about, like "Python" in the manual of Python; they do not say which page is meant."""
         self.text = core_of(text)
-        self.german = evidence.is_german(self.text) or language == 'de' and not re.search(r'(?i)\b(?:the|what|who|how|which|when|where|is|of)\b', self.text)
+        self.german = evidence.is_german(re.sub(r'(?<=\w )War\b', '', self.text)) or language == 'de' and not re.search(r'(?i)\b(?:the|what|who|how|which|when|where|is|of)\b', self.text)
         found = [(m[0], m.start(), m.end()) for m in WORD.finditer(self.text)]
         self.words = [w for w, _, _ in found]
         loud = re.search(r'[a-zäöü]{2}', self.text)                   # "EXPLAIN" and "WHO" are names, "explain" and "who" are not
-        light = [w.lower() in LIGHT and not (loud and len(w) > 2 and w.isupper()) for w in self.words]
+        # "The Cold War", "the Isle of Man", "Who is Will Smith?": small words of one language are names in the other one.
+        light = [w.lower() in LIGHT and not (loud and len(w) > 2 and w.isupper()) and not (i and (w == 'War' or not self.german and w in ('Will', 'Man', 'Art', 'Hat', 'Die', 'May', 'Tag', 'Not'))) for i, w in enumerate(self.words)]
         if self.german and len(self.words) > 2 and self.words[1].lower() in ('ich', 'man', 'wir', 'es', 'er', 'sie', 'du'):
             light[0] = True                      # "Darf man …", "Brauche ich …": the first word is a verb
         low = [w.lower() for w in self.words]
@@ -204,7 +205,9 @@ class Question:
         # In German a name or a thing has a capital letter: "gebaut" is no title then.
         capitals = self.german and any(w[:1].isupper() for w in self.words[1:])
         top = [w for w in low if _TOP.match(w) and w not in _NOT_TOP]
-        asked = {w for i in self.asks for w in ASKS[i][0]}
+        # "Cold War", "Big Ben", "der Kalte Krieg": asked words with a capital letter in front of another one belong to the name.
+        own = {a for a, b in zip(self.words, self.words[1:]) if b[:1].isupper() and a in (('Kalte', 'Kalter', 'Kalten', 'Große', 'Großer', 'Großen', 'Tote', 'Totes', 'Toten', 'Hohe', 'Hohen', 'Heiße') if self.german else ('Cold', 'Big', 'Great', 'Deep', 'Dead', 'Hot', 'High'))}
+        asked = {w for i in self.asks for w in ASKS[i][0]} - {w.lower() for w in own}
         self.about = [w for w, l in zip(self.words, light) if not l and len(w) > 1]
         self.subject = [w for w in self.about if w.lower() not in asked and not (capitals and w[:1].islower() and not w[:1].isdigit())] or [w for w in self.about if w.lower() not in asked] or self.about
         self.subject = [w for w in self.subject if w.lower() not in aside] or self.subject

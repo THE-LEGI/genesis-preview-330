@@ -371,6 +371,14 @@ def kinds():
     ok(whole > short + 1000, 'only a guide out of a book goes in whole: %d %d' % (short, whole))
     for q in ('Gib mir ein Rezept für Pfannkuchen', 'Hast du ein Rezept für Pizzateig?', 'Can you give me a recipe for banana bread?', 'recipe for banana bread', 'pancake recipe', 'Testfon 12 Akku tauschen', 'Zeig mir, wie man Pfannkuchen macht', 'Wie viel Mehl brauche ich für Pfannkuchen?'):
         ok(books.wanted(q), 'a question for a book: ' + q)
+    # Short talk between two messages is no name of a thing. With real books "Go on" opened the board game Go.
+    for q in ('Weiter', 'Bitte weiter', 'Go on', 'Mehr Details', 'Answer in English please', 'Antworte auf Deutsch', 'Sprache wechseln', 'Change the language', 'Das Rezept war lecker', 'Den Fehler reparieren', 'Bild tauschen', 'Repariere das Programm', 'Fehler im Programm',
+              'Zeig den Code', 'Gute Arbeit', 'Good job', 'Wrong answer', 'New game', 'Die App startet nicht', 'Shorter please', 'Noch einmal', 'Next', 'Pfannkuchen waren gut'):
+        ok(not books.wanted(q), 'short talk is not for a book: ' + q)
+    for q in ('Photosynthese', 'Battle of Hastings', 'Cold War', 'Zweiter Weltkrieg', 'Gehirn', 'Wechselstrom', 'Holland', 'Los Angeles', 'Go slices', 'Erklärung der Menschenrechte', 'Right angle', 'Ancient women', 'Reifen wechseln', 'iPhone 12 Akku tauschen', 'Eiffelturm Höhe'):
+        ok(books.wanted(q), 'the name of a thing: ' + q)
+    ok(find.Question('What was the Cold War?').subject == ['Cold', 'War'] and find.Question('Cold War').spans[0] == 'Cold War' and 'Will' in find.Question('Who is Will Smith?').subject and find.Question('Was war der Kalte Krieg?').subject == ['Kalte', 'Krieg'], 'small words of one language are names in the other one')
+    ok(plan('Schwarze Löcher') == {'wanted': True} and plan('Hallstatt')['wanted'] and 'synthesis_prompt' in plan('Hallstatt'), 'only a name: a page has to be called like it, and nobody thinks about it')
     for q in ('Danke für das Rezept', 'Vielen Dank für die Hilfe mit dem Akku', 'Mein Rezept für Pfannkuchen ist super.', 'Ich möchte mein Passwort wechseln', 'Lass uns das Thema wechseln', 'Schreib mir ein Rezept für Pfannkuchen'):
         ok(not books.wanted(q), 'no question for a book: ' + q)
     # medicine, and what a book about something else only mentions
