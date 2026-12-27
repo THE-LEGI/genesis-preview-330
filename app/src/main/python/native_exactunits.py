@@ -86,8 +86,8 @@ def convert(v, a, b, de, how=True):
 _NEXT = {'feet': 'inches', 'metres': 'centimetres', 'hours': 'minutes', 'minutes': 'seconds', 'pounds': 'ounces', 'stone': 'pounds'}
 
 
-@rule(False, r'in |to |into |as  & 0|1|2|3|4|5|6|7|8|9|a |half|one|two|three|four|five|six|seven|eight|nine|ten|ty|½|¼|¾ :: (?:convert |change |turn |how (?:long|far|heavy|tall|big|fast|much|many) (?:is|are) )?' + IS + r'(?P<a>{n}) ?(?P<u>{u})(?:(?:,| and)? ?(?P<a2>{n}) ?(?P<u2>{u})?)? (?:in|to|into|as|expressed in) (?P<v>{u})', r'how many :: how many (?P<v>{u})(?: (?:are there|are|is|does|do|has|have|in|make|make up|equal|fit into|go into))+(?: (?:the|(?P<a>{n})))? ?(?P<u>{u})(?:(?: and)? (?P<a2>{n}) ?(?P<u2>{u})?)?(?: have| has| contain)?')
-@rule(True, r'in |zu |nach  & 0|1|2|3|4|5|6|7|8|9|ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|halb|zig|hundert|½|¼|¾ :: (?:rechne |wandle |konvertiere |wie (?:lang|weit|schwer|groß|schnell) (?:ist|sind) )?' + IST + r'(?P<a>{n}) ?(?P<u>{u})(?:(?:,| und)? ?(?P<a2>{n}) ?(?P<u2>{u})?)? (?:in|zu|nach) (?P<v>{u})(?: um| umrechnen| umwandeln| umgerechnet)?', r'wie ?viel|wieviel|wie viel :: wie ?viele? (?P<v>{u})(?: (?:sind|ist|hat|haben|entsprechen|entspricht|passen in|gehen in|sind in|in|ergeben))+(?: (?:der|die|das|dem|(?P<a>{n})))? ?(?P<u>{u})(?:(?: und)? (?P<a2>{n}) ?(?P<u2>{u})?)?')
+@rule(False, r'in |to |into |as  & 0|1|2|3|4|5|6|7|8|9|a |an |half|one|two|three|four|five|six|seven|eight|nine|ten|ty|eleven|twelve|dozen|couple|hundred|thousand|million|billion|½|¼|¾|⅓|⅔|⅕|⅛ :: (?:convert |change |turn |how (?:long|far|heavy|tall|big|fast|much|many) (?:is|are) )?' + IS + r'(?P<a>{n}) ?(?P<u>{u})(?:(?:,| and)? ?(?P<a2>{n}) ?(?P<u2>{u})?)? (?:in|to|into|as|expressed in) (?P<v>{u})', r'how many :: how many (?P<v>{u})(?: (?:are there|are|is|does|do|has|have|in|make|make up|equal|fit into|go into))+(?: (?:the|(?P<a>{n})))? ?(?P<u>{u})(?:(?: and)? (?P<a2>{n}) ?(?P<u2>{u})?)?(?: have| has| contain)?')
+@rule(True, r'in |zu |nach  & 0|1|2|3|4|5|6|7|8|9|ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|halb|zig|hundert|tausend|million|milliard|dutzend|½|¼|¾|⅓|⅔|⅕|⅛ :: (?:rechne |wandle |konvertiere |wie (?:lang|weit|schwer|groß|schnell) (?:ist|sind) )?' + IST + r'(?P<a>{n}) ?(?P<u>{u})(?:(?:,| und)? ?(?P<a2>{n}) ?(?P<u2>{u})?)? (?:in|zu|nach) (?P<v>{u})(?: um| umrechnen| umwandeln| umgerechnet)?', r'wie ?viel|wieviel|wie viel :: wie ?viele? (?P<v>{u})(?: (?:sind|ist|hat|haben|entsprechen|entspricht|passen in|gehen in|sind in|in|ergeben))+(?: (?:der|die|das|dem|(?P<a>{n})))? ?(?P<u>{u})(?:(?: und)? (?P<a2>{n}) ?(?P<u2>{u})?)?')
 def units(m, q):
     g = m.groupdict(); v = number(g['a'], q.de) if g.get('a') else Fraction(1); a, b = unit(g['u'], q.de), unit(g['v'], q.de)
     if v is None or not a or not b or a == b:
@@ -104,8 +104,8 @@ _TEMP = {'celsius': 'c', 'c': 'c', 'fahrenheit': 'f', 'f': 'f', 'kelvin': 'k', '
 _T = r'(?:(?:°|degrees?|grad|deg) ?)?(?:celsius|fahrenheit|kelvin|c|f|k)'
 
 
-@rule(False, r'celsius|fahrenheit|kelvin|°|degree|deg| f | c | k |f in|c in|f to|c to|k to|k in :: (?:convert |change |turn |how (?:hot|warm|cold|much) is )?' + IS + r'(?P<a>{n}) ?(?P<u>' + _T + r') (?:in|to|into|as) (?P<v>' + _T + r')')
-@rule(True, r'celsius|fahrenheit|kelvin|°|grad| f | c | k |f in|c in|k in :: (?:rechne |wandle |wie (?:warm|heiß|kalt) (?:ist|sind) )?' + IST + r'(?P<a>{n}) ?(?P<u>' + _T + r') (?:in|zu|nach) (?P<v>' + _T + r')(?: um| umrechnen| umgerechnet)?')
+@rule(False, r'celsius|fahrenheit|kelvin|°|degree|deg| f | c | k |f in|c in|f to|c to|k to|k in| as  :: (?:convert |change |turn |how (?:hot|warm|cold|much) is )?' + IS + r'(?P<a>{n}) ?(?P<u>' + _T + r') (?:in|to|into|as) (?P<v>' + _T + r')')
+@rule(True, r'celsius|fahrenheit|kelvin|°|grad| f | c | k |f in|c in|k in|f zu|c zu|k zu|f nach|c nach|k nach :: (?:rechne |wandle |wie (?:warm|heiß|kalt) (?:ist|sind) )?' + IST + r'(?P<a>{n}) ?(?P<u>' + _T + r') (?:in|zu|nach) (?P<v>' + _T + r')(?: um| umrechnen| umgerechnet)?')
 def degrees(m, q):
     v = number(m['a'], q.de); a, b = (_TEMP[re.sub(r'^(?:°|degrees?|grad|deg) ?', '', m[k])] for k in 'uv')
     if v is None or a == b:
@@ -122,8 +122,8 @@ _LITRES = r'(?:l|litres?|liters?|litern?)'
 _KM = r'(?:km|kilomet(?:er|re)s?|kilometern?)'
 
 
-@rule(False, r'mpg :: (?:convert )?' + IS + r'(?P<a>{n}) ?(?:mpg|miles per gallon) (?:in|to) (?:l|litres|liters) ?(?:/|per) ?100 ?' + _KM, r'mpg :: (?:convert )?' + IS + r'(?P<b>{n}) ?' + _LITRES + r' ?(?:/|per|on) ?100 ?' + _KM + r' (?:in|to) (?:mpg|miles per gallon)')
-@rule(True, r'mpg :: (?:rechne )?' + IST + r'(?P<a>{n}) ?(?:mpg|meilen pro gallone) in (?:l|litern?) ?(?:/|pro|auf) ?100 ?' + _KM + r'(?: um)?', r'mpg :: (?:rechne )?' + IST + r'(?P<b>{n}) ?' + _LITRES + r' ?(?:/|pro|auf) ?100 ?' + _KM + r' in (?:mpg|meilen pro gallone)(?: um)?')
+@rule(False, r'mpg|gallon :: (?:convert )?' + IS + r'(?P<a>{n}) ?(?:mpg|miles per gallon) (?:in|to) (?:l|litres|liters) ?(?:/|per) ?100 ?' + _KM, r'mpg|gallon :: (?:convert )?' + IS + r'(?P<b>{n}) ?' + _LITRES + r' ?(?:/|per|on) ?100 ?' + _KM + r' (?:in|to) (?:mpg|miles per gallon)')
+@rule(True, r'mpg|gallone :: (?:rechne )?' + IST + r'(?P<a>{n}) ?(?:mpg|meilen pro gallone) in (?:l|litern?) ?(?:/|pro|auf) ?100 ?' + _KM + r'(?: um)?', r'mpg|gallone :: (?:rechne )?' + IST + r'(?P<b>{n}) ?' + _LITRES + r' ?(?:/|pro|auf) ?100 ?' + _KM + r' in (?:mpg|meilen pro gallone)(?: um)?')
 def mpg(m, q):
     g = m.groupdict(); v = number(g.get('a') or g.get('b'), q.de)
     if not v or v <= 0:
@@ -169,7 +169,7 @@ def distance(m, q):
 
 
 @rule(False, r'how fast|average speed|pace|speed :: (?:how fast (?:is|was|am i|was i|do i run|did i run|is that|is it|are)|what (?:is|was) (?:the |my )?(?:average )?(?:speed|pace)(?: (?:of|for|if i run))?|(?:the )?pace (?:for|of))(?: (?:if i (?:run|drive|cycle|walk)|for|with|when i (?:run|drive|cycle|walk)))? (?P<a>{n}) ?(?P<u>' + _WAY + r') in (?P<s>{s}|\d{1,2}:\d\d(?::\d\d)?)', r'how fast|pace|speed :: (?P<a>{n}) ?(?P<u>' + _WAY + r') in (?P<s>{s}|\d{1,2}:\d\d(?::\d\d)?)[,.;:]? (?:how fast (?:is|was) (?:that|it|i)|what (?:is|was) (?:the |my )?(?:average )?(?:pace|speed))')
-@rule(True, r'wie schnell|tempo|pace|geschwindigkeit :: (?:wie schnell (?:ist|sind|bin ich|war ich|war|ist man)|was ist (?:mein|das|die) (?:tempo|pace|geschwindigkeit|durchschnittsgeschwindigkeit)(?: (?:bei|von|für))?|(?:tempo|pace) (?:bei|von|für))(?: (?:bei|mit))? (?P<a>{n}) ?(?P<u>' + _WAY + r') in (?P<s>{s}|\d{1,2}:\d\d(?::\d\d)?)', r'wie schnell|tempo|pace :: (?P<a>{n}) ?(?P<u>' + _WAY + r') in (?P<s>{s}|\d{1,2}:\d\d(?::\d\d)?)[,.;:]? (?:wie schnell (?:ist|war|bin) (?:das|ich|es)|was ist (?:mein|das|die) (?:tempo|pace|geschwindigkeit))')
+@rule(True, r'wie schnell|tempo|pace|geschwindigkeit :: (?:wie schnell (?:ist|sind|bin ich|war ich|war|ist man)|was ist (?:mein|das|die) (?:tempo|pace|geschwindigkeit|durchschnittsgeschwindigkeit)(?: (?:bei|von|für))?|(?:tempo|pace) (?:bei|von|für))(?: (?:bei|mit))? (?P<a>{n}) ?(?P<u>' + _WAY + r') in (?P<s>{s}|\d{1,2}:\d\d(?::\d\d)?)', r'wie schnell|tempo|pace|geschwindigkeit :: (?P<a>{n}) ?(?P<u>' + _WAY + r') in (?P<s>{s}|\d{1,2}:\d\d(?::\d\d)?)[,.;:]? (?:wie schnell (?:ist|war|bin) (?:das|ich|es)|was ist (?:mein|das|die) (?:tempo|pace|geschwindigkeit))')
 def pace(m, q):
     a = number(m['a'], q.de); u = unit(m['u'], q.de); s = m['s']; t = re.fullmatch(r'(?:(\d{1,2}):)?(\d{1,2}):(\d\d)', s); seconds = int(t[1] or 0) * 3600 + int(t[2]) * 60 + int(t[3]) if t else (span(s, q.de) or (1, 0))
     if not t:
@@ -185,8 +185,8 @@ _RATE = r'(?:mbit/s|mbps|mbit|megabits? per second|megabit pro sekunde|megabit|g
 _SIZE = r'(?:kb|mb|gb|tb|megabytes?|gigabytes?|terabytes?)'
 
 
-@rule(False, r'download|load|copy|upload|transfer & how long :: how long (?:does it take to|will it take to|does|would it take to|does a|to)? ?(?:download|load|copy|upload|transfer)(?:ing)?(?: of| a| an)? (?P<a>{n}) ?(?P<u>' + _SIZE + r')(?: file| game| take| of data)* (?:at|with|on|over) (?P<b>{n}) ?(?P<v>' + _RATE + r')(?: take)?', r'download|load|copy|upload|transfer & how long :: how long (?:does|will|would) (?:it take for )?(?:a )?(?P<a>{n}) ?(?P<u>' + _SIZE + r') (?:download|file|upload|game)(?: take)? (?:at|with|on|over) (?P<b>{n}) ?(?P<v>' + _RATE + r')(?: take)?')
-@rule(True, r'wie lange & lad|load|kopier :: wie lange (?:dauert(?: es)?|lädt|lade ich|brauche ich)(?:,? (?:für|der|ein|einen|den|das|um|eine))*(?: (?:download|herunterladen|laden|upload|kopieren|datei))?(?: von| mit)?,? ?(?P<a>{n}) ?(?P<u>' + _SIZE + r')(?: (?:herunterzuladen|zu laden|runterzuladen|zu kopieren|download|datei))? (?:bei|mit) (?P<b>{n}) ?(?P<v>' + _RATE + r')(?: (?:herunterzuladen|zu laden|herunterladen|runterzuladen))?')
+@rule(False, r'load|copy|transfer & how long :: how long (?:does it take to|will it take to|does|would it take to|does a|to)? ?(?:download|load|copy|upload|transfer)(?:ing)?(?: of| a| an)? (?P<a>{n}) ?(?P<u>' + _SIZE + r')(?: file| game| take| of data)* (?:at|with|on|over) (?P<b>{n}) ?(?P<v>' + _RATE + r')(?: take)?', r'load|game|file & how long :: how long (?:does|will|would) (?:it take for )?(?:a )?(?P<a>{n}) ?(?P<u>' + _SIZE + r') (?:download|file|upload|game)(?: take)? (?:at|with|on|over) (?P<b>{n}) ?(?P<v>' + _RATE + r')(?: take)?')
+@rule(True, r'wie lange & b |b,|byte|bit|gb|mb|kb|tb :: wie lange (?:dauert(?: es)?|lädt|lade ich|brauche ich)(?:,? (?:für|der|ein|einen|den|das|um|eine))*(?: (?:download|herunterladen|laden|upload|kopieren|datei))?(?: von| mit)?,? ?(?P<a>{n}) ?(?P<u>' + _SIZE + r')(?: (?:herunterzuladen|zu laden|runterzuladen|zu kopieren|download|datei))? (?:bei|mit) (?P<b>{n}) ?(?P<v>' + _RATE + r')(?: (?:herunterzuladen|zu laden|herunterladen|runterzuladen))?')
 def download(m, q):
     a, b = number(m['a'], q.de), number(m['b'], q.de); u, v = unit(m['u'], q.de), unit(m['v'], q.de)
     if None in (a, b, u, v) or a <= 0 or b <= 0:
@@ -195,8 +195,8 @@ def download(m, q):
     return q.t('at least %s: %s are %s MB a second. Real downloads are often slower.', 'mindestens %s: %s sind %s MB in der Sekunde. Echte Downloads sind oft langsamer.') % (span_text(max(1, round(seconds)), q.de), write(b, q.de) + ' ' + _U[v][6], show(b * _U[v][1] / 10 ** 6, q.de)[1])
 
 
-@rule(False, r'watt|w |kw  & kwh|kilowatt :: (?:what does|how much does|what do|how much do|how much is|what is the cost of|cost of)(?: it cost to run)?(?: running)?(?: an?| the)? (?P<a>{n})[ -]?(?P<u>w|watts?|kw|kilowatts?)(?: [a-z]+){0,3}?(?: cost)?(?: (?:to run|running|that runs|when it runs|if it runs|if i use it))?(?: for)? (?P<h>{n}) hours?(?P<day> (?:a|per|each|every) day)?(?: cost)? (?:at|if a kwh costs|with)(?: a price of)? (?P<c1>{c})? ?(?P<p>{n}) ?(?P<c>{c}|cents?|ct)? ?(?:/|per|a)? ?(?:kwh|kilowatt hours?)?')
-@rule(True, r'watt|kw & kwh|kilowatt|strom :: (?:was|wie ?viel) kostet(?: es| der strom für)?(?: einen?| der| das| ein)? (?P<a>{n})[ -]?(?P<u>w|watt|kw|kilowatt)(?:[ -][a-zäöüß]+){0,2}?(?: (?:für|wenn (?:er|es|sie|das gerät)))?(?: (?:läuft|laufen))? (?P<h>{n}) stunden?(?P<day> (?:am|pro|jeden) tag)?(?: läuft)? (?:bei|mit|zu)(?: einem (?:strompreis|preis) von)? (?P<p>{n}) ?(?P<c>{c}|cents?|ct)?(?: ?(?:/|pro|je|die) ?(?:kwh|kilowattstunde))?')
+@rule(False, r'watt|w |kw|w- & hour|kwh|kilowatt :: (?:what does|how much does|what do|how much do|how much is|what is the cost of|cost of)(?: it cost to run)?(?: running)?(?: an?| the)? (?P<a>{n})[ -]?(?P<u>w|watts?|kw|kilowatts?)(?: [a-z]+){0,3}?(?: cost)?(?: (?:to run|running|that runs|when it runs|if it runs|if i use it))?(?: for)? (?P<h>{n}) hours?(?P<day> (?:a|per|each|every) day)?(?: cost)? (?:at|if a kwh costs|with)(?: a price of)? (?P<c1>{c})? ?(?P<p>{n}) ?(?P<c>{c}|cents?|ct)? ?(?:/|per|a)? ?(?:kwh|kilowatt hours?)?')
+@rule(True, r'watt|w |kw|w- & stunde|kwh|kilowatt|strom :: (?:was|wie ?viel) kostet(?: es| der strom für)?(?: einen?| der| das| ein)? (?P<a>{n})[ -]?(?P<u>w|watt|kw|kilowatt)(?:[ -][a-zäöüß]+){0,2}?(?: (?:für|wenn (?:er|es|sie|das gerät)))?(?: (?:läuft|laufen))? (?P<h>{n}) stunden?(?P<day> (?:am|pro|jeden) tag)?(?: läuft)? (?:bei|mit|zu)(?: einem (?:strompreis|preis) von)? (?P<p>{n}) ?(?P<c>{c}|cents?|ct)?(?: ?(?:/|pro|je|die) ?(?:kwh|kilowattstunde))?')
 def power(m, q):
     g = m.groupdict(); a, h, p = (number(g[k], q.de) for k in ('a', 'h', 'p')); c = g.get('c') or g.get('c1') or '€'
     if None in (a, h, p) or min(a, h, p) <= 0:

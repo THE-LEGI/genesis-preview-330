@@ -28,6 +28,8 @@
 #include <unistd.h>
 #include <cstdio>
 #include <functional>
+#include <map>
+#include "reckon.h"
 #if defined(__aarch64__) && defined(GENESIS_REQUIRE_DOTPROD)
 #include <sys/auxv.h>
 #include <asm/hwcap.h>
@@ -49,7 +51,7 @@ struct Sureness { double sum = 0, first = 0, lowest = 0, lead = 0, head_sum = 0,
 Sureness last_sureness;                 // guarded by engine_mutex, like the chat slot
 // What the engine did for its last answer, for the diagnosis and the tests: words copied and words tried for copying, whole-vocabulary checks of the
 // answer form, the kind of conversation memory (see Memory) and the words of the fixed beginning that came from its file.
-struct Work { int copied = 0, guessed = 0, filtered = 0, memory = 0, restored = 0; };
+struct Work { int copied = 0, guessed = 0, filtered = 0, memory = 0, restored = 0, sums = 0; };
 Work last_work;                         // guarded by engine_mutex
 // Is the first sentence of s (from its byte `from` on) over when a piece beginning with `next` follows? "St. Petersburg", "U.S. state" and "3. Oktober" do not end one.
 bool sentence_over(const std::string &s, size_t from, char next) {
@@ -360,10 +362,30 @@ std::vector<llama_token> tokenize(const llama_vocab *vocab, const std::string &t
 // Chooses one word after the other. The answer form is checked after the choice: most words fit by themselves, and checking one word is quick.
 // Only when the chosen one leaves the form, the whole vocabulary is filtered (150,000 words, slow) and the choice is made again. So no word
 // outside the form can come out, exactly as if all had been filtered first.
+//
+// The words she wrote last count a little less, so that she does not repeat herself. Digits are left out of that: a right number needs its digits
+// again and again, and a small push is enough for a wrong one. For the same reason a digit is never drawn by chance: when the most probable next
+// word is one, it is taken.
 struct Chooser {
     SamplerPtr chain{nullptr, llama_sampler_free}, form{nullptr, llama_sampler_free};
     std::vector<llama_token_data> words;
     int filtered = 0;      // how often the slow way was needed
+    const llama_vocab *vocab = nullptr;
+    float repeat = 1.0f;
+    std::vector<llama_token> recent; size_t turn = 0;      // the last 64 words she wrote, the oldest one at `turn`
+    std::map<llama_token, bool> numbers;
+    bool number(llama_token t) {      // nothing but digits (some models put a blank in front)?
+        const auto known = numbers.find(t);
+        if (known != numbers.end()) return known->second;
+        char piece[24];
+        const int n = llama_token_to_piece(vocab, t, piece, sizeof(piece), 0, true);
+        bool only = n > 0 && n <= static_cast<int>(sizeof(piece)), some = false;
+        for (int i = 0; only && i < n; ++i) { if (reckon::digit(piece[i])) some = true; else only = i == 0 && piece[i] == ' '; }
+        return numbers[t] = only && some;
+    }
+    void wrote(llama_token t) {
+        if (recent.size() < 64) recent.push_back(t); else { recent[turn] = t; turn = (turn + 1) % recent.size(); }
+    }
     llama_token from(llama_token_data_array &p) {
         llama_sampler_apply(chain.get(), &p);
         require(p.selected >= 0 && static_cast<size_t>(p.selected) < p.size, "Sampling failed.");
@@ -371,22 +393,51 @@ struct Chooser {
     }
     llama_token_data_array all(const float *score) {
         for (size_t i = 0; i < words.size(); ++i) words[i] = {static_cast<llama_token>(i), score[i], 0.0f};
+        if (repeat != 1.0f) for (size_t i = 0; i < recent.size(); ++i) {
+            const auto t = static_cast<size_t>(recent[i]);
+            if (t >= words.size() || number(recent[i]) || std::find(recent.begin(), recent.begin() + static_cast<long>(i), recent[i]) != recent.begin() + static_cast<long>(i)) continue;
+            words[t].logit = words[t].logit <= 0 ? words[t].logit * repeat : words[t].logit / repeat;
+        }
         return {words.data(), words.size(), -1, false};
     }
-    llama_token choose(const float *score) {
+    llama_token free_word(const float *score, bool no_number) {
+        std::vector<llama_token> banned;
+        for (;;) {
+            auto p = all(score);
+            for (const llama_token t : banned) words[static_cast<size_t>(t)].logit = -INFINITY;
+            size_t top = 0;
+            for (size_t i = 1; i < words.size(); ++i) if (words[i].logit > words[top].logit) top = i;
+            const llama_token word = number(static_cast<llama_token>(top)) ? static_cast<llama_token>(top) : from(p);
+            if (!no_number || !number(word) || banned.size() > 63) return word;
+            banned.push_back(word);
+        }
+    }
+    llama_token choose(const float *score, bool no_number) {
+        if (!form) { const llama_token word = free_word(score, no_number); llama_sampler_accept(chain.get(), word); wrote(word); return word; }
         auto p = all(score);
         llama_token word = from(p);
-        if (form) {
-            llama_token_data one{word, 0.0f, 0.0f};
-            llama_token_data_array alone{&one, 1, -1, false};
-            llama_sampler_apply(form.get(), &alone);
-            if (one.logit < 0.0f) { ++filtered; p = all(score); llama_sampler_apply(form.get(), &p); word = from(p); }   // refused words have the score -infinity
-            llama_sampler_accept(form.get(), word);
-        }
-        llama_sampler_accept(chain.get(), word);
+        llama_token_data one{word, 0.0f, 0.0f};
+        llama_token_data_array alone{&one, 1, -1, false};
+        llama_sampler_apply(form.get(), &alone);
+        if (one.logit < 0.0f) { ++filtered; p = all(score); llama_sampler_apply(form.get(), &p); word = from(p); }   // refused words have the score -infinity
+        llama_sampler_accept(form.get(), word);
+        llama_sampler_accept(chain.get(), word); wrote(word);
         return word;
     }
 };
+
+// 1 / 3 = 0.333333333: do the digits behind the decimal mark only repeat now? The most probable next digit would then follow for ever.
+bool endless(const std::string &s) {
+    size_t from = s.size();
+    while (from > 0 && reckon::digit(s[from - 1])) --from;
+    if (s.size() - from < 9 || from < 2 || (s[from - 1] != '.' && s[from - 1] != ',') || !reckon::digit(s[from - 2])) return false;
+    for (size_t p = 1; p <= 6; ++p) {
+        const size_t n = (8 + p) / p * p;                     // whole repetitions with nine digits or more
+        if (s.size() - from < n || (p == 1 && s.back() == '0')) continue;
+        if (std::equal(s.end() - static_cast<long>(n - p), s.end(), s.end() - static_cast<long>(n))) return true;
+    }
+    return false;
+}
 
 // When she writes a program or a page again, most of it already stands in her question. The words that followed the last ones there are then
 // good guesses for the next ones. This looks for the longest earlier place that ends like the text now (`next` is the newest word, not yet in
@@ -514,7 +565,7 @@ std::string generate(const std::string &path, const std::string &question, const
     if (from_file && reuse < fixed) { evaluate(tokens, reuse, fixed); StartFile(tokens, fixed, chat.memory).write(); reuse = fixed; }
     evaluate(tokens, reuse, tokens.size());
 
-    Chooser chooser;
+    Chooser chooser; chooser.vocab = vocab;
     chooser.words.resize(static_cast<size_t>(llama_vocab_n_tokens(vocab)));
     chooser.chain.reset(llama_sampler_chain_init(llama_sampler_chain_default_params()));
     require(bool(chooser.chain), "Sampler initialization failed.");
@@ -525,7 +576,7 @@ std::string generate(const std::string &path, const std::string &question, const
         if (chooser.form) grammar_runs.fetch_add(1);
     }
     auto add = [&](llama_sampler *part) { llama_sampler_chain_add(chooser.chain.get(), part); };
-    add(llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, active_grammar.empty() ? 1.05f : 1.0f, 0.0f, 0.0f));
+    chooser.repeat = active_grammar.empty() ? 1.05f : 1.0f;
     add(llama_sampler_init_top_k(40));
     add(llama_sampler_init_top_p(temp <= 0.35f ? 0.9f : 0.95f, 1));
     add(llama_sampler_init_min_p(0.05f, 1));
@@ -573,14 +624,45 @@ std::string generate(const std::string &path, const std::string &question, const
         return true;
     };
     Sureness sure; size_t answer_from = 0;
+    // The calculator (reckon.h): when a number stands behind an equals sign and the sum in front of it gives another one, the words from there on are
+    // taken back and the right number is written. `number` = the place of a result that is not checked yet; until then nobody sees it, so what is seen
+    // never changes.
+    struct Mark { size_t bytes, words; int generated, answer, reasoning; Sureness sure; };
+    std::vector<Mark> marks;      // where each of her last words began
+    constexpr size_t none = std::string::npos;
+    size_t number = none; const bool reckons = can_cut && !chooser.form; reckon::Notes sums;
+    if (reckons) reckon::prepare(sums, question);
+    enum Checked { SAME, CHANGED, FAILED };
+    auto check_sum = [&](bool over) {      // over: no more text comes
+        const auto r = reckon::behind(out, number, over);
+        if (r.state == reckon::Result::WAIT) return SAME;
+        size_t begin = number;
+        const std::string right = r.state == reckon::Result::READY ? reckon::right(out, number, r, question, sums, begin) : std::string();
+        number = none;
+        size_t k = marks.size();
+        while (k > 0 && marks[k - 1].bytes > begin) --k;
+        if (right.empty() || k == 0) return SAME;
+        const Mark from = marks[k - 1];
+        const std::string text = out.substr(from.bytes, begin - from.bytes) + right + out.substr(r.end);
+        const auto extra = tokenize(vocab, text, false);
+        if (from.words + extra.size() + 4 >= static_cast<size_t>(n_ctx)) return SAME;
+        if (!forget() || !llama_memory_seq_rm(llama_get_memory(chat.ctx.get()), 0, static_cast<llama_pos>(from.words), -1)) return FAILED;
+        chat.tokens.resize(from.words); pos = static_cast<llama_pos>(from.words); marks.resize(k - 1);
+        out.replace(from.bytes, none, text); scan = from.bytes > 8 ? from.bytes - 8 : 0; sure = from.sure; ++last_work.sums;
+        const int n = static_cast<int>(extra.size());
+        generated = from.generated + n; answer_tokens = from.answer + (in_reasoning ? 0 : n); reasoning_tokens = from.reasoning + (in_reasoning ? n : 0);
+        for (const llama_token t : extra) { chooser.wrote(t); if (!advance(t, false)) return FAILED; }
+        return CHANGED;
+    };
     while (generated < max_new) {
         soft_require(!cancelled.load(), "Cancelled.");
         if (stopped(&active_deadline)) { finish = 5; break; }
         if (static_cast<int>(pos) + 2 >= n_ctx) { finish = 4; break; }
         const float *score = llama_get_logits_ith(chat.ctx.get(), row);
         require(score != nullptr, "The engine gave no scores.");
-        const llama_token token = chooser.choose(score);
-        if (llama_vocab_is_eog(vocab, token)) { finish = 3; break; }
+        const llama_token token = chooser.choose(score, !chooser.form && endless(out));
+        if (llama_vocab_is_eog(vocab, token)) { finish = number != none && check_sum(true) == FAILED ? stopped(&active_deadline) ? 5 : 6 : 3; break; }
+        if (reckons) { if (marks.size() > 255) marks.erase(marks.begin(), marks.begin() + 128); marks.push_back({out.size(), chat.tokens.size(), generated, answer_tokens, reasoning_tokens, sure}); }
         char piece[4096];
         const int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
         if (n < 0 || n > static_cast<int>(sizeof(piece))) { finish = 6; break; }
@@ -598,17 +680,22 @@ std::string generate(const std::string &path, const std::string &question, const
         }
         if (out.size() + static_cast<size_t>(n) > 64000) { finish = 7; break; }
         scan = out.size() > 8 ? out.size() - 8 : 0;
+        const size_t fresh = out.size();
         out.append(piece, static_cast<size_t>(n)); ++generated;
+        if (reckons && !sums.off && number == none && (number = reckon::begins(out, fresh)) != none && reckon::in_code(out)) number = none;
+        const Checked checked = number == none ? SAME : check_sum(false);
+        if (checked == FAILED) { finish = stopped(&active_deadline) ? 5 : 6; break; }
         // Reasoning detection: "<think>" opens, "</think>" closes (only the first block counts).
         if (!reasoning_seen && out.find("<think>", scan) != std::string::npos) { reasoning_seen = true; in_reasoning = true; }
         if (in_reasoning && out.find("</think>", scan) != std::string::npos) { in_reasoning = false; sure = {}; answer_from = out.size(); }     // only the answer counts
         else if (!reasoning_seen && out.find("</think>", scan) != std::string::npos) { reasoning_seen = true; reasoning_tokens += answer_tokens; answer_tokens = 0; }
-        if (in_reasoning) ++reasoning_tokens; else ++answer_tokens;
+        if (checked == SAME) { if (in_reasoning) ++reasoning_tokens; else ++answer_tokens; }
         const long now = elapsed();
-        if (now - last >= 200) { notify(out, 2, generated, now, warm, static_cast<int>(reuse)); last = now; }
-        if (!advance(token, !in_reasoning)) { finish = stopped(&active_deadline) ? 5 : 6; break; }
+        if (now - last >= 200) { notify(number == none ? out : out.substr(0, number - (out[number - 1] == '-' ? 1 : reckon::ends(out, number, "−") ? 3 : 0)), 2, generated, now, warm, static_cast<int>(reuse)); last = now; }
+        if (checked == SAME && !advance(token, !in_reasoning)) { finish = stopped(&active_deadline) ? 5 : 6; break; }
         // Reasoning budget exhausted: close the block so the model answers within its answer budget.
         if (in_reasoning && reasoning_tokens >= std::max(reasoning_budget, 64)) {
+            if (number != none && check_sum(true) == FAILED) { finish = stopped(&active_deadline) ? 5 : 6; break; }
             const std::string close = "\n</think>\n\n";
             auto extra = tokenize(vocab, close, false);
             if (static_cast<int>(pos) + static_cast<int>(extra.size()) + 2 >= n_ctx) { finish = 4; break; }
@@ -722,8 +809,8 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_org_genesis_preview_NativeChat_sur
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_org_genesis_preview_NativeChat_lastWork(JNIEnv *env, jclass) {
     Work w; { std::lock_guard<std::mutex> serial(engine_mutex); w = last_work; }
-    const jint v[5] = {w.copied, w.guessed, w.filtered, w.memory, w.restored};
-    auto a = env->NewIntArray(5); if (a) env->SetIntArrayRegion(a, 0, 5, v); return a;
+    const jint v[6] = {w.copied, w.guessed, w.filtered, w.memory, w.restored, w.sums};
+    auto a = env->NewIntArray(6); if (a) env->SetIntArrayRegion(a, 0, 6, v); return a;
 }
 extern "C" JNIEXPORT jint JNICALL Java_org_genesis_preview_NativeChat_grammarRuns(JNIEnv *, jclass) { return grammar_runs.load(); }
 extern "C" JNIEXPORT void JNICALL Java_org_genesis_preview_NativeChat_release(JNIEnv *, jclass) {

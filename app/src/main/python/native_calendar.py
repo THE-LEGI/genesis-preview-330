@@ -5,6 +5,7 @@ follow Jean Meeus, Astronomical Algorithms (chapters 27 and 49), good to about a
 import datetime as dt
 import math
 import re
+import unicodedata
 
 DAY = dt.timedelta(days=1)
 
@@ -295,7 +296,14 @@ def _table():
                 en, _, de = name.partition('/'); de = de or en
                 for x in (en, de):
                     _ZONES.setdefault(x.lower(), (en, de, zone))
+        for x in list(_ZONES):
+            _ZONES.setdefault(_plain(x), _ZONES[x])
     return _ZONES
+
+
+def _plain(s):
+    """'são paulo' as many people type it: 'sao paulo'."""
+    return ''.join(c for c in unicodedata.normalize('NFD', s) if not unicodedata.combining(c))
 
 
 def places(text, de=False):

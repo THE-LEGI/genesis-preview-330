@@ -1728,7 +1728,7 @@ public class MainActivity extends Activity {
         if(!mathFlag&&!problem.isEmpty()){TextView reason=label(problem,13);reason.setTextColor(problemColor());body.addView(reason);}
         if(t.optBoolean("incomplete")){
             boolean stoppedTurn="stopped".equals(t.optString("finish"));
-            TextView reason=label(stoppedTurn?Lang.t("Stopped · what was written is kept","Gestoppt · das Geschriebene bleibt erhalten"):"Incomplete · "+t.optString("reason"),13);reason.setTextColor(stoppedTurn?secondary():problemColor());body.addView(reason);
+            TextView reason=label(stoppedTurn?Lang.t("Stopped · what was written is kept","Gestoppt · das Geschriebene bleibt erhalten"):Lang.t("Not complete · ","Nicht vollständig · ")+GenWindows.end(t.optString("finish")),13);reason.setTextColor(stoppedTurn?secondary():problemColor());body.addView(reason);
             // Only the latest turn can be continued; never silently restart an old conversation.
             if(t.optBoolean("latest"))body.addView(button("Continue answer",v->{question.setText("Continue answer");sendChat();}));
         }
@@ -1738,7 +1738,7 @@ public class MainActivity extends Activity {
         // Update 78: where it came from and the way to its details stand in one line.
         LinearLayout foot=new LinearLayout(this);foot.setGravity(android.view.Gravity.CENTER_VERTICAL);
         if(!provenanceLabel.isEmpty()){TextView sourceLabel=label(provenanceLabel,12);sourceLabel.setTextColor(secondary());foot.addView(sourceLabel,new LinearLayout.LayoutParams(0,-2,1));}
-        TextView origin=label(Lang.ui("Answer details"),12);origin.setTextColor(secondary());origin.setMinHeight(dp(48));origin.setGravity(android.view.Gravity.CENTER_VERTICAL);origin.setFocusable(true);origin.setBackground(actionBackground(Color.TRANSPARENT));origin.setOnClickListener(v->new PrivateDialogBuilder(this).setTitle("Answer details").setMessage(t.optString("origin")+"\n"+t.optString("created")).setPositiveButton("Close",null).show());foot.addView(origin);body.addView(foot);
+        TextView origin=label(Lang.ui("Answer details"),12);origin.setTextColor(secondary());origin.setMinHeight(dp(48));origin.setGravity(android.view.Gravity.CENTER_VERTICAL);origin.setFocusable(true);origin.setBackground(actionBackground(Color.TRANSPARENT));origin.setOnClickListener(v->windows.facts(t));foot.addView(origin);body.addView(foot);
         body.addView(answerActions(t));
     }
     /** Update 78: how sure she was of a fact from her own head, and what came out when she looked it up. A tap shows the pages. */
@@ -2157,6 +2157,7 @@ public class MainActivity extends Activity {
             if(kept.isEmpty())throw ex;
             return new JSONObject().put("answer",kept).put("stopped",true).put("native_model",true).put("model_name",model.optString("name",model.optString("architecture"))).put("origin","Local llama.cpp").put("runtime",new JSONObject().put("millis",(int)Math.min(900000,elapsed[0])).put("tokens",Math.min(8192,count[0])).put("reused",reused[0]).put("finish","stopped"));
         }
+        final int[] work=NativeChat.lastWork();final int sums=work==null||work.length<6?0:work[5];
         final org.json.JSONArray sure=Steps.numbers(NativeChat.sureness());// Update 78: how certain she was of every word; her head turns it into "right about 7 times out of 10"
         // Only the answer is shown and saved; the private reasoning is discarded.
         Reasoning split=Reasoning.split(result);
@@ -2169,7 +2170,7 @@ public class MainActivity extends Activity {
             JSONObject u=call("facts_used",ask);
             if(!u.has("error")&&!u.optString("footer").isEmpty()&&answer.length()+u.optString("footer").length()<15900){factsUsed=u.optInt("used");reportUsed=u.optBoolean("report");answer=answer+"\n\n"+u.optString("footer");}
         }
-        return new JSONObject().put("answer",answer).put("native_model",true).put("model_name",model.optString("name",model.optString("architecture"))).put("origin","Local llama.cpp").put("runtime",new JSONObject().put("millis",elapsed[0]).put("tokens",count[0]).put("reused",reused[0]).put("finish",finish[0]).put("first_ms",first[0]).put("prepare_ms",prepare[0]).put("history_turns",historyTurns).put("budget_tokens",policy.tokens).put("prompt_tokens",promptCount[0]).put("preflight_ms",preflightMs).put("cached_tokens",cachedCount[0]).put("think_budget",policy.thinkBudget).put("thinking",GenerationPolicy.effortName(policy.thinkBudget)).put("reasoned",!split.thinking.isEmpty()).put("key_facts",factsUsed).put("own_report",reportUsed).put("task",policy.task.name().toLowerCase(java.util.Locale.ROOT)).put("sure",sure));
+        return new JSONObject().put("answer",answer).put("native_model",true).put("model_name",model.optString("name",model.optString("architecture"))).put("origin","Local llama.cpp").put("runtime",new JSONObject().put("millis",elapsed[0]).put("tokens",count[0]).put("reused",reused[0]).put("finish",finish[0]).put("first_ms",first[0]).put("prepare_ms",prepare[0]).put("history_turns",historyTurns).put("budget_tokens",policy.tokens).put("prompt_tokens",promptCount[0]).put("preflight_ms",preflightMs).put("cached_tokens",cachedCount[0]).put("think_budget",policy.thinkBudget).put("thinking",GenerationPolicy.effortName(policy.thinkBudget)).put("reasoned",!split.thinking.isEmpty()).put("key_facts",factsUsed).put("own_report",reportUsed).put("task",policy.task.name().toLowerCase(java.util.Locale.ROOT)).put("sure",sure).put("sums",sums));
     }
 
     private android.content.SharedPreferences modelPrefs(){return getSharedPreferences("genesis_models",MODE_PRIVATE);}

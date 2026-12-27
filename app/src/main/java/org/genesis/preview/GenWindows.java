@@ -6,8 +6,13 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
 import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -156,6 +161,50 @@ final class GenWindows extends Windows {
             h.ask("work_wish", data("kind", at[0] == 1 ? "program" : "app", "request", s, "examples", at[0] == 1 ? examples.getText().toString().trim() : ""), r -> { h.tell(Lang.t("I have noted it. I begin as soon as I am free, and I write to you when it works.", "Ich habe es mir notiert. Ich fange an, sobald ich frei bin, und schreibe dir, wenn es geht.")); h.changed(); h.begin(); d.dismiss(); });
         }); quiet(d); needs(d, what, 2, "");
     }
+
+    // ---- where an answer came from ----
+
+    /** What answered, when, and what happened on the way. Only facts that were measured. */
+    void facts(final JSONObject t) {
+        final JSONObject f = t.optJSONObject("facts") == null ? new JSONObject() : t.optJSONObject("facts"); final String origin = t.optString("origin"); final JSONObject seen = t.optJSONObject("checked");
+        final Rows rows = new Rows(a, LOOK, () -> true); final LinearLayout page = new LinearLayout(a); page.setOrientation(LinearLayout.VERTICAL); page.setPadding(px(6), 0, px(6), px(8));
+        final class Lines { void add(int sign, String name, String more) { page.addView(rows.tell(sign, name, () -> more), new LinearLayout.LayoutParams(-1, -2)); } }
+        final Lines p = new Lines(); final String[] from = source(origin, t.optString("model")); p.add(from[0].equals("me") ? R.drawable.ic_cpu : from[0].equals("rules") ? R.drawable.ic_list_checks : from[0].equals("web") ? R.drawable.ic_globe_simple : from[0].equals("online") ? R.drawable.ic_cloud : R.drawable.ic_info, Lang.t("Where it comes from", "Woher sie kommt"), from[1]);
+        long at = 0; try { SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT); utc.setTimeZone(TimeZone.getTimeZone("UTC")); Date d = utc.parse(t.optString("created")); at = d == null ? 0 : d.getTime() / 1000; } catch (ParseException ignored) { }
+        String when = at > 0 ? when(at) : ""; if (f.optInt("ms") >= 1000) when += (when.isEmpty() ? "" : " · ") + Lang.t("took ", "dauerte ") + time(f.optInt("ms")) + (f.optInt("first") >= 1000 ? Lang.t(", first words after ", ", erste Wörter nach ") + time(f.optInt("first")) : "");
+        if (!when.isEmpty()) p.add(R.drawable.ic_clock, Lang.t("When", "Wann"), when);
+        if (f.optBoolean("think")) p.add(R.drawable.ic_lightbulb, Lang.t("Thinking", "Nachdenken"), Lang.t("I thought about it before I answered", "Ich habe erst nachgedacht und dann geantwortet"));
+        final int sums = f.optInt("sums"); if (sums > 0) p.add(R.drawable.ic_seal_check, Lang.t("Sums", "Rechnungen"), sums == 1 ? Lang.t("While I wrote, I checked my sums and corrected one result", "Beim Schreiben habe ich nachgerechnet und ein Ergebnis berichtigt") : Lang.t("While I wrote, I checked my sums and corrected " + sums + " results", "Beim Schreiben habe ich nachgerechnet und " + sums + " Ergebnisse berichtigt"));
+        final int keys = f.optInt("keys"); if (keys > 0 || f.optBoolean("report")) p.add(R.drawable.ic_brain, Lang.t("From my memory", "Aus meinem Gedächtnis"), (keys == 0 ? "" : keys == 1 ? Lang.t("One fact that I looked up before", "Ein Fakt, den ich früher nachgesehen habe") : Lang.t(keys + " facts that I looked up before", keys + " Fakten, die ich früher nachgesehen habe")) + (f.optBoolean("report") ? (keys == 0 ? "" : " · ") + Lang.t("One of my reports", "Einer meiner Berichte") : ""));
+        final int ten = t.optInt("unsure"); final String r = seen == null ? "" : seen.optString("r");
+        if (r.equals("fits")) p.add(R.drawable.ic_seal_check, Lang.t("Looked up", "Nachgesehen"), Lang.t("Pages on the web say the same", "Seiten im Netz sagen dasselbe")); else if (r.equals("wrong")) p.add(R.drawable.ic_warning_circle, Lang.t("Looked up", "Nachgesehen"), Lang.t("Pages on the web say something else", "Seiten im Netz sagen etwas anderes"));
+        else if (ten > 0) p.add(R.drawable.ic_question, Lang.t("How sure I am", "Wie sicher ich bin"), Lang.t("About " + ten + " in 10 such answers of mine are right", "Von 10 solchen Antworten stimmen bei mir etwa " + ten)); else if (from[0].equals("me")) p.add(R.drawable.ic_globe_simple, Lang.t("Web", "Netz"), Lang.t("Not checked with the web", "Nicht mit dem Netz abgeglichen"));
+        if (t.optBoolean("incomplete")) p.add(R.drawable.ic_warning_circle, Lang.t("Not complete", "Nicht vollständig"), end(t.optString("finish")));
+        Cards.join(page); h.window().setTitle(Lang.t("Answer details", "Antwortdetails")).setView(scroll(page)).setNegativeButton(close(), null).show();
+    }
+    /** Why an answer ended before it was complete. */
+    static String end(String finish) {
+        switch (finish) {
+            case "stopped": return Lang.t("It was stopped. What was written is kept", "Sie wurde gestoppt. Das Geschriebene bleibt erhalten");
+            case "timeout": return Lang.t("The time for one answer was used up", "Die Zeit für eine Antwort war aufgebraucht");
+            case "decode": return Lang.t("The engine had to stop", "Das Rechenwerk musste anhalten");
+            default: return Lang.t("The room for one answer was used up", "Der Platz für eine Antwort war aufgebraucht");
+        }
+    }
+    private static String time(int ms) { int s = Math.round(ms / 1000f); return s < 60 ? s + " s" : s / 60 + " min" + (s % 60 == 0 ? "" : " " + s % 60 + " s"); }
+    /** What kind of source it was ("me", "rules", "online", "web" or "") and its name in plain words. */
+    static String[] source(String origin, String model) {
+        String low = origin.toLowerCase(Locale.ROOT);
+        if (origin.startsWith("Local llama.cpp")) { String name = model.isEmpty() && origin.contains(" · ") ? origin.split(" · ")[1] : model; return new String[]{"me", Lang.t("My language model on this phone", "Mein Sprachmodell auf diesem Handy") + (name.isEmpty() ? "" : ": " + name)}; }
+        if (low.contains("exact")) return new String[]{"rules", Lang.t("Worked out by fixed rules on this phone, without a language model", "Mit festen Regeln auf diesem Handy ausgerechnet, ohne Sprachmodell")};
+        if (origin.startsWith("Online Groq") || origin.startsWith("OpenAI API")) return new String[]{"online", Lang.t("An online service", "Ein Online-Dienst") + ": " + (origin.startsWith("OpenAI") ? "OpenAI" : "Groq") + (model.isEmpty() ? "" : " · " + model)};
+        if (low.contains("live data")) return new String[]{"web", Lang.t("Live data from the web", "Live-Daten aus dem Netz") + after(origin, "live data")};
+        if (low.contains("offline knowledge")) return new String[]{"rules", Lang.t("A book on this phone", "Ein Buch auf diesem Handy") + after(origin, "offline knowledge")};
+        if (origin.startsWith("Public ") || low.contains("web search") || low.contains("genesis browser") || low.contains("research · ")) return new String[]{"web", Lang.t("Pages from the web", "Seiten aus dem Netz")};
+        if (origin.equals("GENESIS wrote first")) return new String[]{"me", Lang.t("I wrote this by myself", "Das habe ich von selbst geschrieben")};
+        return new String[]{"", Lang.t("A function of the app, without a language model", "Eine Funktion der App, ohne Sprachmodell")};
+    }
+    private static String after(String origin, String name) { int i = origin.toLowerCase(Locale.ROOT).indexOf(name + " · "); return i < 0 ? "" : ": " + origin.substring(i + name.length() + 3).replaceAll(" · .*", ""); }
 
     // ---- how she gets better ----
 
