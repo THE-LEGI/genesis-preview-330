@@ -367,11 +367,11 @@ final class FaceView extends View {
         }
         private static void leaf(float bx, float by, float nx, float ny, float l, float wd, int i, float[] o, int n) {
             float px = -ny, py = nx;
-            o[n] = bx + px * wd / 2f; o[n + 1] = by + py * wd / 2f;
+            o[n] = bx + px * wd / 2f * i; o[n + 1] = by + py * wd / 2f * i;   // * i: the left lash is the mirror of the right one, never a twisted shape
             o[n + 2] = bx + nx * l * 0.55f + px * wd * 0.9f * i; o[n + 3] = by + ny * l * 0.55f + py * wd * 0.9f * i - 0.10f * l;
             o[n + 4] = bx + nx * l; o[n + 5] = by + ny * l - 0.25f * l;
             o[n + 6] = bx + nx * l * 0.45f - px * wd * 0.3f * i; o[n + 7] = by + ny * l * 0.45f - py * wd * 0.3f * i - 0.02f * l;
-            o[n + 8] = bx - px * wd / 2f; o[n + 9] = by - py * wd / 2f;
+            o[n + 8] = bx - px * wd / 2f * i; o[n + 9] = by - py * wd / 2f * i;
         }
         /** Update 79: her head as a ball of the face's radius that turns where she looks. Points p[from..to) (x, y pairs, relative to ox, oy)
          * become points on the turned face: parts near the edge get narrower and never leave her head, and lashes, brows and mouth stay where they belong. */
