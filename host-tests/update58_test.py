@@ -16,7 +16,7 @@ for name,text in (('rules',RULES),('brain',BRAIN),('screen',SCREEN)):
     ok(not re.search(r'java\.net|HttpsURLConnection|WebView|NativeChat|bridge|call\(',text),name+' uses no network, model or bridge')
 # Three ways to open it
 ok('ChessScreen.open(a)' in STUDIO and 'Lang.t("Chess", "Schach")' in STUDIO,'tile on the Create page')
-ok('case AddSheet.GAMES:gamesMenu();break;' in MAIN and 'if(i==0)ChessScreen.open(this);' in MAIN,'entry in the + menu')
+ok('case AddSheet.GAMES:net.games();break;' in MAIN and MAIN.count('ChessScreen.open(this)')==2 and 'case CHESS:hideKeyboard();stopSpeech();ChessScreen.open(this);return;' in MAIN,'entry in the + menu')
 m=re.search(r'text\.matches\("(\(\?is\)\^\\\\s\*\(\?:\(\?:let.*?)"\)\)\{question\.setText\(""\);keepDraft\(\);hideKeyboard\(\);stopSpeech\(\);ChessScreen\.open\(this\)',MAIN)
 ok(m is not None,'chat phrase opens the board')
 pattern=re.compile(m.group(1).replace('\\\\','\\').replace("\\'","'"))
@@ -52,7 +52,7 @@ ok('ChessTintTest' in CI,'colour rule test runs in CI')
 ok('edge = dp(4); root.setPadding(edge, pad, edge, pad)' in SCREEN and 'boardCap = Math.max(dp(140), have - rest);' in SCREEN,'the board fills the screen width and still leaves room for the buttons')
 # Games in the + menu, and one step back
 MAIN58=src('MainActivity.java');VIEW58=src('Viewer.java')
-ok('Lang.t("Games", "Spiele")' in src('AddSheet.java') and 'private void gamesMenu()' in MAIN58 and 'Lang.t("♟  Chess","♟  Schach")' in MAIN58,'Games entry with chess inside')
+ok('Lang.t("Games", "Spiele")' in src('AddSheet.java') and 'Lang.t("Chess", "Schach")' in src('SmallWindows.java') and 'h.go(SetupWindows.Do.CHESS)' in src('SmallWindows.java') and 'h.go(SetupWindows.Do.TIC_TAC_TOE)' in src('SmallWindows.java'),'Games entry with chess inside')
 ok('askTask()' not in MAIN58 and 'a task"' not in src('AddSheet.java'),'the single task entry is gone from the + menu')
 ok('Give me a task list' in MAIN58 and 'Give me a big job' in MAIN58,'task list and big job stay')
 ok('dialogParent.put(dialog,from)' in MAIN58 and 'parent.show()' in MAIN58,'a closed window leads back to the one before')

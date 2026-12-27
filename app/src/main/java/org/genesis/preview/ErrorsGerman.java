@@ -67,8 +67,7 @@ final class ErrorsGerman {
         m.put("The storyboard has no scenes.", "Das Storyboard hat keine Szenen.");
         m.put("Secure media key unavailable.", "Der sichere Medienschlüssel ist nicht verfügbar.");
         m.put("No picture folder.", "Kein Bilderordner.");
-        m.put("The picture collection refused the file.", "Die Bildersammlung hat die Datei abgelehnt.");
-        m.put("The picture could not be saved.", "Das Bild konnte nicht gespeichert werden.");
+        m.put("Android's gallery refused the file.", "Die Galerie von Android hat die Datei abgelehnt.");
         m.put("No folder for the file.", "Kein Ordner für die Datei.");
         m.put("The memory card has too little room for this file.", "Auf der Speicherkarte ist zu wenig Platz für diese Datei.");
         m.put("The collection refused the file.", "Die Sammlung hat die Datei abgelehnt.");

@@ -5,8 +5,8 @@ import java.util.function.BooleanSupplier;
 
 /** Bounded copies and PCM16 WAV processing; no Android dependencies. */
 final class MediaFiles {
-    static final long INPUT_LIMIT=32L*1024*1024;
-    static final long OUTPUT_LIMIT=32L*1024*1024;
+    static final long INPUT_LIMIT=256L*1024*1024;// about 25 minutes of music as a WAV file
+    static final long OUTPUT_LIMIT=256L*1024*1024;
     static final int MAX_SIDE=1600;
     static void copy(InputStream in,OutputStream out,long limit,BooleanSupplier cancelled)throws IOException {
         if(in==null||out==null)throw new IOException("File unavailable.");

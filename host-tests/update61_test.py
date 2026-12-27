@@ -31,6 +31,6 @@ ok(MENU.count('frames(')==2 and 'if (index == row.at) return; row.choose(index);
 ok('dye(); count("spins"); save(); for (Runnable r : recolour) r.run();' in MENU and 'recolour.clear();' in MENU,'another board gives the controls its colour without building the page again')
 ok('new Thread(() -> {' in SCREEN[SCREEN.index('void dress('):SCREEN.index('int kept()')] and 'if (closed || mine != dressing) return; dressed = colours;' in SCREEN,'the piece pictures are coloured beside the screen, and late ones are ignored')
 MAIN=src('MainActivity.java')
-ok('Tic Tac Toe' in MAIN and 'if(i==0)ChessScreen.open(this);else TicTacScreen.open(this);' in MAIN,'Games holds chess and Tic Tac Toe (built in Update 70)')
+ok('case TIC_TAC_TOE:hideKeyboard();stopSpeech();TicTacScreen.open(this);return;' in MAIN and 'case CHESS:hideKeyboard();stopSpeech();ChessScreen.open(this);return;' in MAIN,'Games holds chess and Tic Tac Toe (built in Update 70)')
 ok('scripts/host-tests.sh' in CI,'CI runs this test')
 print('update61 ok',count)

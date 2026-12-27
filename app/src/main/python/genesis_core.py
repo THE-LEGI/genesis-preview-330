@@ -9354,7 +9354,39 @@ def web_notice120(url,result):
     with WEB120_LOCK:
         items=web_inbox120(); matches=[x for x in items if x['url']==link and not x['resolved']]
         if matches:
-            item=max(matches,key=lambda x:x['last']);item['message']=access_reason170(result,True);web_inbox_save120(items)
+            item=max(matches,key=lambda x:x['last']);item['message']=access_reason170(result,True);item['why']=refusal_why(result);web_inbox_save120(items)
+
+def refusal_why(result):
+    """One word for the reason why a page did not open; refusal_words() makes a sentence of it in the language of the app."""
+    code=result.get('http_status');reason=str(result.get('reason','')).lower();kind=result.get('error_kind')
+    if 'robots' in reason:return 'robots'
+    if code==401 or 'sign in' in reason or 'sign-in' in reason or 'logged in' in reason:return 'login'
+    if code==402 or 'subscribe' in reason:return 'subscription'
+    if code==429:return 'rate'
+    if code in (403,451):return 'access'
+    if code in (404,410):return 'gone'
+    if kind in ('dns','tls','timeout','network'):return kind
+    if 'javascript' in reason or 'human' in reason or 'challenge' in reason:return 'person'
+    return 'unavailable'
+
+REFUSALS={
+    'robots':('The website does not want programs to read this page.','Die Website will nicht, dass Programme diese Seite lesen.'),
+    'login':('The page needs a sign-in. If you sign in there once by hand in my browser window, I can read it.','Die Seite braucht eine Anmeldung. Wenn du dich dort einmal von Hand in meinem Browserfenster anmeldest, kann ich sie lesen.'),
+    'subscription':('The page may need a subscription.','Die Seite braucht vielleicht ein Abo.'),
+    'rate':('I asked too often in a short time. Later it may work.','Ich habe in kurzer Zeit zu oft gefragt. Später klappt es vielleicht.'),
+    'access':('The website did not let me in.','Die Website hat mich nicht hineingelassen.'),
+    'gone':('This page does not exist any more.','Diese Seite gibt es nicht mehr.'),
+    'dns':('I did not find this website.','Ich habe diese Website nicht gefunden.'),
+    'tls':('The secure connection did not work.','Die sichere Verbindung hat nicht geklappt.'),
+    'timeout':('The website did not answer in time.','Die Website hat nicht rechtzeitig geantwortet.'),
+    'network':('The connection did not work.','Die Verbindung hat nicht geklappt.'),
+    'person':('The page wants to see a person first. Open it yourself once.','Die Seite will zuerst einen Menschen sehen. Öffne sie einmal selbst.'),
+    'unavailable':('I could not read this page.','Ich konnte diese Seite nicht lesen.'),
+}
+def refusal_words(item,de=False):
+    """Why this page did not open. Entries from before Update 78 have only their kind."""
+    words=REFUSALS.get(item.get('why') or item.get('kind')) or REFUSALS['unavailable'];code=item.get('http_status')
+    return words[1 if de else 0]+(' (HTTP '+str(code)+')' if isinstance(code,int) and code>=400 and code not in (401,402,404,410,429) else '')
 
 # Fixed local slots: no remote model fetch, arbitrary paths or pickle checkpoints.
 CREATOR170_SLOTS={'control':('control/canny-sd15.safetensors','ControlNet Canny SD 1.5'), 'ip':('ip/ip-adapter-sd15.safetensors','IP-Adapter SD 1.5'), 'vision':('ip/clip-vision.safetensors','CLIP Vision (passend zum Adapter)'), 'lora':('lora/style.safetensors','LoRA SD 1.5'), 'upscale':('upscale/esrgan.safetensors','ESRGAN 4×')}

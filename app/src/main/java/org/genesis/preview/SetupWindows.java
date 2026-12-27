@@ -35,7 +35,7 @@ final class SetupWindows extends Windows {
         TALK, HANDS_FREE, HUSH, SPEECH_PAGE, PHONE_LANGUAGE, REFERENCE, LABORATORY, VOICE_REPORT,
         INSTALL, FILE, BUILDS, GITHUB, GITHUB_OFF, BUILD, BUILD_OFF, SOURCE, PROGRESS, FOLDER, NOTICES, HISTORY, UNBLOCK,
         WORK, MESSAGE, ENGINE, WEB, PLACE, SCREEN, SCREEN_HELP, PICTURES, EYES, PROTECTION,
-        SELF_TEST, DIAGNOSTICS, SERVICES, TOOLS, WORKSPACE, CHARTER, CHATS_WITH,
+        SELF_TEST, DIAGNOSTICS, SERVICES, TOOLS, LEARN, WORKSPACE, CHARTER, CHATS_WITH, CHESS, TIC_TAC_TOE,
         KEY, KEY_OFF, LOCAL, FREE, FAST, STRONG, ACCESS, PROBE
     }
     interface Host extends PluginWindows.Host {
@@ -50,6 +50,8 @@ final class SetupWindows extends Windows {
         void say(String text, String lang);
         /** Voices that need the internet may be used, or not. */
         void online(boolean on);
+        /** She may search the internet and read public pages, or not. */
+        void web(boolean on);
         /** Looks for a new version, or loads it. {@code line} tells how far it is; {@code then} gets version, newer, ready and size, or failed. */
         void release(boolean load, Consumer<String> line, GenWindows.Then then);
         /** Where her answers come from: local, free, fast, quality or another service. */

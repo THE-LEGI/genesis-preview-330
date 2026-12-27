@@ -32,7 +32,6 @@ final class UiGerman {
         put("Read aloud", "Vorlesen");
         put("Continue answer", "Antwort fortsetzen");
         put("New chat", "Neuer Chat");
-        put("Original model response · review required", "Ursprüngliche Modellantwort · Prüfung nötig");
         // Common buttons
         put("Cancel", "Abbrechen");
         put("Close", "Schließen");
@@ -42,12 +41,10 @@ final class UiGerman {
         put("Search", "Suchen");
         put("Remove", "Entfernen");
         put("Install", "Installieren");
-        put("Enable", "Einschalten");
         put("Turn on", "Einschalten");
         put("Turn off", "Ausschalten");
         put("Not yet", "Noch nicht");
         put("Open settings", "Einstellungen öffnen");
-        put("Open in browser", "Im Browser öffnen");
         put("Review", "Prüfen");
         put("Run", "Ausführen");
         put("Start", "Starten");
@@ -62,7 +59,6 @@ final class UiGerman {
         put("Send", "Senden");
         put("Record", "Aufnehmen");
         put("Analyze", "Analysieren");
-        put("Mark resolved", "Als erledigt markieren");
         // Main menu
         put("GENESIS", "GENESIS");
         put("Research & learning", "Recherche & Lernen");
@@ -86,9 +82,6 @@ final class UiGerman {
         put("Learn from a public topic", "Aus einem öffentlichen Thema lernen");
         put("Learn from extended public evidence", "Aus erweiterten öffentlichen Belegen lernen");
         put("Research results", "Rechercheergebnisse");
-        put("Research notifications", "Recherche-Benachrichtigungen");
-        put("Turn internet off", "Internet ausschalten");
-        put("Enable internet research?", "Internet-Recherche einschalten?");
         put("Confirm public research", "Öffentliche Recherche bestätigen");
         // Model
         put("Release loaded model", "Geladenes Modell freigeben");
@@ -104,8 +97,6 @@ final class UiGerman {
         put("Install downloaded update", "Heruntergeladenes Update installieren");
         put("Check builds on GitHub", "Builds auf GitHub ansehen");
         put("Check for updates", "Nach Updates suchen");
-        put("Update notifications", "Update-Benachrichtigungen");
-        put("Notifications", "Benachrichtigungen");
         put("What do you need?", "Was brauchst du?");
         put("Find a package", "Paket finden");
     }

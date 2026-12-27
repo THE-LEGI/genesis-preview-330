@@ -1420,7 +1420,7 @@ final class Viewer {
         return Lang.t("The connection was lost.", "Die Verbindung ist abgerissen.");
     }
     /** Shows a file that was just saved: inside Gen, or for a document in the app the phone has for it. */
-    private static void openSaved(Activity a, Host h, Uri uri, String mime, String name) {
+    static void openSaved(Activity a, Host h, Uri uri, String mime, String name) {
         if (mime.startsWith("video/") || mime.startsWith("audio/")) { play(a, h, uri, mime, name, null); return; }
         if (mime.startsWith("image/")) { savedPicture(a, h, uri, name); return; }
         if (PaperFile.readable(mime, name)) { PaperScreen.open(a, uri, name); return; }      // Update 78: Gen reads documents herself

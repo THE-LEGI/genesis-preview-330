@@ -113,7 +113,7 @@ MAIN=src(*J,'MainActivity.java');SOLO=src(*J,'SoloJob.java');VIEW=src(*J,'Viewer
 ok('"work_next"' in src(*J,'SelfWorkLoop.java') and 'new SelfWorkLoop(c, new QuietHands(c)' in src(*J,'GenSide.java') and 'selfGrow' not in MAIN,'her idle loop takes the next step from the core, beside the window and behind other apps alike')
 ok("if data.get('answer') is None and _drive().result_due(_core):return json.dumps({'idle':'project result','step':'project_result'})" in BR,'a finished project comes before a new search')
 LIFE=src(*J,'LifeWindows.java')
-ok('life.projects();' in MAIN and 'case GenPage.PROJECTS:ownWork();return;' in MAIN and 'memories.note(id);' in MAIN and 'case GenPage.CLOSED:soloMenu();return;' in MAIN and 'life.closed();' in MAIN,'the window "Her own work"')
+ok('life.projects();' in MAIN and 'case GenPage.PROJECTS:ownWork();return;' in MAIN and 'case GenPage.CLOSED:soloMenu();return;' in MAIN and 'life.closed();' in MAIN,'the window "Her own work"')
 ok('On my own I never install or buy anything, never sign in anywhere, never send your data and never change my own rules.' in LIFE,'the window says what she never does alone')
 # Work while Gen is closed. Since update 78 it lives in SelfWork and its helpers; SoloJob is only the door the window of Gen still uses.
 W={k:src(*J,k+'.java') for k in ('SelfWork','SelfWorkLoop','SelfWorkJob','SelfWorkService','SelfWorkNotice','SelfWorkReceiver','QuietHands','QuietBox','Say','WorkRules','SayRules','Heat','Head','Hands','GenTile')}

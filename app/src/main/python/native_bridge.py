@@ -531,6 +531,7 @@ def _native_history(limit=24,full=False):
                 except (ValueError,TypeError,AttributeError):pass
             if mode=='chat' and not problem:problem=evolution.math_claim_problem(a) or reasoning.question_problem(q,a)
             items.append({'id':ident,'question':q[:2000],'answer':a if full else a[:6000],'origin':str(provenance)[:200],'created':t,'excerpt':len(q)>2000 or len(a)>6000,'finish':finish,'incomplete':finish!='eos','reason':_FINISH_REASONS[finish],'problem':problem,**more})
+            if problem:items[-1]['note']=native_english.noted(problem)      # Update 78: in her words and in the language of the app; 'problem' stays for the checks
             if not q.strip():items[-1]['wrote_first']=conversations.LOOKED if more.get('looked') else conversations.WROTE_FIRST      # Update 78: she wrote without being asked
             if '```' in a and ('llama.cpp' in provenance or provenance.startswith(('Online','OpenAI'))):      # Update 78: a program she only wrote never ran here, and the answer says so
                 line=langs.unrun(a,native_english.language()=='de')
@@ -1183,13 +1184,14 @@ def _command(command,payload):
                 if command=='inbox':
                     with _core.WEB120_LOCK:
                         items=_core.web_inbox120()
-                        return json.dumps({'items':[{'id':x['id'],'url':_core.web_safe_link120(x.get('url','')),'message':native_english.shown(x.get('message',''))[:500],'resolved':bool(x.get('resolved')),'count':int(x.get('count',1))} for x in items[:80]]})
+                        return json.dumps({'items':[{'id':x['id'],'url':_core.web_safe_link120(x.get('url','')),'message':_core.refusal_words(x,native_english.language()=='de'),'resolved':bool(x.get('resolved')),'count':int(x.get('count',1))} for x in items[:80]]})
                 if command=='resolve_notice':
                     if data.get('confirmed') is not True:raise ValueError('Confirm dismissal.')
                     with _core.WEB120_LOCK:
-                        items=_core.web_inbox120();match=next((x for x in items if x['id']==data.get('id')),None)
-                        if match is None:raise ValueError('Notification not found.')
-                        match['resolved']=True;_core.web_inbox_save120(items)
+                        items=_core.web_inbox120();match=[x for x in items if data.get('id') in ('all',x['id'])]
+                        if not match and data.get('id')!='all':raise ValueError('Notification not found.')
+                        for x in match:x['resolved']=True
+                        _core.web_inbox_save120(items)
                     return json.dumps(_status())
                 if command=='new_chat':
                     if data.get('confirmed') is not True:raise ValueError('Confirm a new chat.')

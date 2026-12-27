@@ -432,8 +432,12 @@ final class CreateStudio {
         final int[] quality = {"quality".equals(t.modeId) ? 1 : 0}, size = {t.width <= 0 || t.width < t.height ? 0 : t.width == t.height ? 1 : 2}, up = {t.hires ? 1 : t.upscale};
         TextView qualityIs = words("", 13, WINDOW.soft), sizeIs = words("", 13, WINDOW.soft), upIs = words("", 13, WINDOW.soft); final Runnable[] tell = new Runnable[1];
         Button packButton = button(Lang.t("Model: ", "Modell: ") + packNames[pi[0]], false, null);
-        packButton.setOnClickListener(v -> h.dialog().setTitle(Lang.t("Picture model", "Bildmodell")).setSingleChoiceItems(packNames, pi[0], (d, i) -> {
-            pi[0] = i; packButton.setText(Lang.t("Model: ", "Modell: ") + packNames[i]); tell[0].run(); d.dismiss(); }).setNegativeButton(Lang.t("Close", "Schließen"), null).setNeutralButton(Lang.t("More models", "Weitere Modelle"), (d, i) -> h.models("")).show());
+        packButton.setOnClickListener(v -> {
+            final ListWindow[] w = new ListWindow[1];
+            w[0] = ListWindow.open(a, h.dialog().setNegativeButton(Lang.t("Back", "Zurück"), null).setNeutralButton(Lang.t("More models", "Weitere Modelle"), (d, i) -> h.models("")), Lang.t("Picture model", "Bildmodell"), "", (item, row) -> {
+                pi[0] = (Integer) item.about; packButton.setText(Lang.t("Model: ", "Modell: ") + packNames[pi[0]]); tell[0].run(); w[0].close();
+            }, x -> { List<ListWindow.Item> out = new ArrayList<>(); for (int i = 0; i < packNames.length; i++) out.add(new ListWindow.Item(i == pi[0] ? R.drawable.ic_check_circle : R.drawable.ic_palette, packNames[i], i == pi[0] ? Lang.t("In use", "Ausgewählt") : "", i == pi[0], i)); x.show(out); });
+        });
         box.addView(packButton);
         PillTabs speeds = choice(box, qualityIs, new String[] {Lang.t("Fast", "Schnell"), Lang.t("Quality", "Qualität")}, quality[0], i -> { quality[0] = i; tell[0].run(); });
         choice(box, sizeIs, Lang.german() ? SIZES_DE : SIZES_EN, size[0], i -> { size[0] = i; tell[0].run(); });

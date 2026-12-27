@@ -300,6 +300,12 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 36. All windows behind Settings are new: voice, updates, status, learning from the screen, thinking and online help, body check, advanced. Every row says what it does and what is set now, a choice counts at once, and what cannot be taken back is held.
 37. The Update Center has one button that looks for the new version, loads it and installs it. All messages about updates, keys and voice are in plain words, in both languages.
 38. Repaired: the key for updates from source files was refused although it was right, because the repository is public now.
+39. Gen reads documents: PDF, Word, Excel, PowerPoint, OpenDocument, e-books, mails and web pages (+ → Document, or "Share"/"Open with"). She answers with the page beside it, shows what to do until when, and compares two versions. Scans need the plugin "Reading glasses" (1.4 GB).
+40. Gen leads a team (Gen → My team): a second AI on the phone gives a second opinion without seeing her answer, all take the same exam, and once a week she looks for better models. Only the owner adds, exchanges or removes a model.
+41. A translator without the internet: "translate … into Turkish" with Hy-MT3 (1.3 GB), 100 languages.
+42. Media tools are one new window: change a picture with a live preview, take a picture out of a video, even out a sound, read the facts of a file.
+43. The bell counts only what she wrote and news about updates. Websites that refused her stand in one list with the reason in plain words. "Search the internet" has one switch.
+44. The last old windows (games, new document, new video, passwords, picture model, research question) have the new look and both languages, and notes under an answer are in plain words.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.

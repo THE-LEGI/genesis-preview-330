@@ -141,7 +141,7 @@ else:raise RuntimeError('Chat research did not complete through the public adapt
 print('Web search path:',adb('logcat','-d','-s','GENESIS_WEB').strip().splitlines()[-1:],flush=True)
 wait_node('Answer details')
 if int(result[1])==0:
-    find_in_chat('No readable source evidence. Review the access notes and retry with a different public topic.')
+    find_in_chat('I found no page that I could read. Please try it with other words.')
     if result[3]!='none' or 'first-output' in metrics():raise RuntimeError('Research without evidence unexpectedly invoked local generation')
 elif result[3]!='local':raise RuntimeError('Research evidence was not summarized by the installed local model: synthesis='+result[3])
 synthesized=result[3]=='local'

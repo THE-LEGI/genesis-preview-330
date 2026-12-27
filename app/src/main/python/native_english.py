@@ -753,3 +753,34 @@ def german(message):
 def shown(message):
     """The message in the language the app currently runs in."""
     return english(message) if _language=='en' else german(message)
+
+# Update 78: what the chat says about a problem that the core noted with an answer. The noted text itself stays as it
+# is: the checks, her memory and older turns read it.
+_NOTED=(
+    (r'Math review: (.+?) equals (.+?), not (.+?)\. A .*','I made a mistake here: {0} = {1}, not {2}.','Hier habe ich mich verrechnet: {0} = {1}, nicht {2}.'),
+    (r'Math review: (.+?) = (.+?), not (.+?)\. A .*','I made a mistake here: {0} = {1}, not {2}.','Hier habe ich mich verrechnet: {0} = {1}, nicht {2}.'),
+    (r'Math review: (-?\d+) is not prime \(prime .*','This is wrong: {0} is not a prime number, because a prime number is larger than 1.','Das stimmt nicht: {0} ist keine Primzahl, denn eine Primzahl ist größer als 1.'),
+    (r'Math review: (\d+) is not prime \((.+?)\)\..*','This is wrong: {0} is not a prime number ({1}).','Das stimmt nicht: {0} ist keine Primzahl ({1}).'),
+    (r'Question-aware check: the exact local result is (.+?)\.? Review the model answer\.','I calculated it again. The exact result is {0}.','Ich habe nachgerechnet. Das genaue Ergebnis ist {0}.'),
+    (r'(?:GENESIS identity review|Possible inaccurate app-identity claim|Possible inconsistent GENESIS identity: ).*','What I say about myself here may be wrong. I am Gen, and a language model on this phone helps me to write.','Was ich hier über mich sage, stimmt vielleicht nicht. Ich bin Gen, und ein Sprachmodell auf diesem Handy hilft mir beim Schreiben.'),
+    (r'Possible (?:unsupported self-awareness|inconsistent GENESIS identity or unsupported).*','Here I say more about myself than I can show. Nobody can prove that I am conscious.','Hier sage ich mehr über mich, als ich zeigen kann. Niemand kann beweisen, dass ich ein Bewusstsein habe.'),
+    (r'Owner marked this answer incorrect.*','You marked this answer as wrong. I do not use it any more.','Du hast diese Antwort als falsch markiert. Ich benutze sie nicht mehr.'),
+    (r'No readable source evidence\..*','I found no page that I could read. Please try it with other words.','Ich habe keine Seite gefunden, die ich lesen konnte. Versuch es bitte mit anderen Worten.'),
+    (r'Some sources? (?:services were )?unavailable.*','Some of the sources did not answer.','Einige der Quellen haben nicht geantwortet.'),
+    (r'Removed citations to sources that were not provided\.','I took out numbers of sources that do not exist.','Ich habe Quellennummern herausgenommen, die es nicht gibt.'),
+    (r'The summary cites no source\..*','My summary names no source. Please rely on the passages below it.','Meine Zusammenfassung nennt keine Quelle. Verlass dich bitte auf die Stellen darunter.'),
+    (r'Provider returned no structured citations\..*','The online service named no sources. Please check this answer yourself.','Der Online-Dienst hat keine Quellen genannt. Prüf diese Antwort bitte selbst.'),
+    (r'Some steps were unsupported;.*','I could not do all of the steps.','Ich konnte nicht alle Schritte machen.'),
+    (r'Some steps unavailable;.*','Some of the steps did not work.','Einige der Schritte haben nicht geklappt.'),
+    (r'Cache unavailable or expired\.','I do not have this research any more.','Diese Recherche habe ich nicht mehr.'),
+    (r'Readiness has actionable items;.*','Some points need attention. They stand in the report.','Einige Punkte brauchen Aufmerksamkeit. Sie stehen im Bericht.'),
+    (r'Invalid or out-of-budget expression\.','I cannot calculate this.','Das kann ich nicht ausrechnen.'),
+)
+def noted(problem):
+    """The words for a noted problem in the language of the app; a text without own words comes back as it is."""
+    import re
+    text=str(problem or '').strip()
+    for form,en,de in _NOTED:
+        m=re.fullmatch(form,text,re.S)
+        if m:return (en if _language=='en' else de).format(*m.groups())
+    return shown(text)

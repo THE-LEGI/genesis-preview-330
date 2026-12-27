@@ -270,7 +270,7 @@ def decimal_claim_problem(answer):
         a,op,b,c=m.groups()
         if not re.search('[.,]',a+b+c) or None in (numbers.sign(a),numbers.sign(b),numbers.sign(c)):continue
         v=numbers.wrong(a,op,b,c)
-        if v is not None:return f'Math review: {a} {op} {b} equals {numbers.write(v,numbers.decimal_sign((a,b,c),True)[0]==",")[0]}, not {c}. A standalone decimal equation conflicts with exact arithmetic; review the model answer.'
+        if v is not None:return f'Math review: {a} {op} {b} equals {numbers.write(v[0],v[1]==",")[0]}, not {c}. A standalone decimal equation conflicts with exact arithmetic; review the model answer.'
     return ''
 
 def math_claim_problem(answer):
