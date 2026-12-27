@@ -468,30 +468,35 @@ def _sentence(text):
 
 def facts(core, m, now=None, german=False, limit=6):
     """The true sentences about her present state, newest and most telling first. The model may only use these when she speaks about herself."""
+    return [text for _key, text in fact_rows(core, m, now, german)][:limit]
+
+
+def fact_rows(core, m, now=None, german=False):
+    """The same with what each sentence is about: body, mood, focus, want, likes, promises."""
     now = int(now if now is not None else time.time()); k = 'de' if german else 'en'
     out = []
     n = needs(m, None, now); s = fresh_sense(m, now)
     body = [n[x][k] for x in ('energy', 'coolness') if x in n]
     if body:
-        out.append(('Mein Körper (das Handy): ' if german else 'My body (the phone): ') + ', '.join(body) + '.')
+        out.append(('body', ('Mein Körper (das Handy): ' if german else 'My body (the phone): ') + ', '.join(body) + '.'))
     word = mood(m, False, now)
     if word['key'] != 'calm':
         said = ('Gerade hänge ich fest' if word['key'] == 'stuck' else 'Gerade bin ich ' + word[k].lower()) if german else 'Right now I am ' + word[k].lower()
-        out.append(said + ('. Der Grund: ' if german else '. The reason: ') + _sentence(word['why_' + k]))
+        out.append(('mood', said + ('. Der Grund: ' if german else '. The reason: ') + _sentence(word['why_' + k])))
     f = m.get('focus')
     if f and now - f.get('since', 0) < 86400:
         why = why_words(f, german)
-        out.append(('Zuletzt beschäftigte mich ' if german else 'What I turned to last ') + '(' + ago(now - f['since'], german) + '): ' + f[k].rstrip('. ') + '.' + ((' Der Grund: ' if german else ' The reason: ') + _sentence(why) if why else ''))
+        out.append(('focus', ('Zuletzt beschäftigte mich ' if german else 'What I turned to last ') + '(' + ago(now - f['since'], german) + '): ' + f[k].rstrip('. ') + '.' + ((' Der Grund: ' if german else ' The reason: ') + _sentence(why) if why else '')))
     w = m.get('want')
     if w and w.get(k):
-        out.append(('Als Nächstes möchte ich: ' if german else 'Next I would like to: ') + w[k][:1] + _sentence(w[k])[1:])
+        out.append(('want', ('Als Nächstes möchte ich: ' if german else 'Next I would like to: ') + w[k][:1] + _sentence(w[k])[1:]))
     liked = likes(m, german)
     if liked:
-        out.append((('Ich arbeite gern an: ' if german else 'I like working on: ') + ', '.join('%s (%d %s %d %s)' % (x['name'], x['good'], 'von' if german else 'of', x['n'], 'Suchen brachten etwas' if german else 'searches gave me something') for x in liked[:2]) + '.'))
+        out.append(('likes', ('Ich arbeite gern an: ' if german else 'I like working on: ') + ', '.join('%s (%d %s %d %s)' % (x['name'], x['good'], 'von' if german else 'of', x['n'], 'Suchen brachten etwas' if german else 'searches gave me something') for x in liked[:2]) + '.'))
     p = record.promise_words(core, german)
     if p:
-        out.append(p)
-    return out[:limit]
+        out.append(('promises', p))
+    return out
 
 
 def lines(core, limit=12, german=False, now=None):

@@ -54,6 +54,7 @@ def asked(text):
     return next((name for name, pattern in _ASKS if pattern.fullmatch(k)), '')
 
 
+_FIRST = {'thinking': ('focus', 'want', 'mood'), 'want': ('want', 'likes', 'focus'), 'likes': ('likes', 'want')}
 _SKILLS = ((re.compile(r'(?i)\b(?:program\w*|cod(?:e|ing))\b'), ('program', 'app')), (re.compile(r'(?i)\b(?:math\w*|reckoning|calculat\w*|rechnen|mathe\w*)\b'), ('sum',)),
            (re.compile(r'(?i)\b(?:search\w*|suchen?|research\w*|recherch\w*)\b'), ('search',)), (re.compile(r'(?i)\b(?:remember\w*|erinner\w*|merken)\b'), ('recall',)), (re.compile(r'(?i)\b(?:writ(?:e|ing)|schreiben)\b'), ('write',)))
 
@@ -67,7 +68,10 @@ _DOES = {'program': ('I write a program, run it on this phone and keep it only w
 
 def true_facts(core, kind, german=False, model='', text=''):
     """The measured sentences that fit this question. Everything she says about herself has to come from these."""
-    m = mind.load(core); out = mind.facts(core, m, german=german)
+    m = mind.load(core); rows = mind.fact_rows(core, m, german=german)
+    if kind in _FIRST:                                # what the question asks for stands first, and what has nothing to do with it stays out
+        rows = sorted((r for r in rows if r[0] in _FIRST[kind]), key=lambda r: _FIRST[kind].index(r[0]))
+    out = [text for _key, text in rows][:6]
     if kind in ('state', 'thinking', 'want', 'inside'):
         s = work.state(core, model=model)
         if s['doing']:
@@ -87,6 +91,8 @@ def true_facts(core, kind, german=False, model='', text=''):
             rows = [record.standing(core, x, model=model) for x in asked_for]
             out = [record.standing_words(s, german) for s in ([s for s in rows if s['n']] or rows[:1])] + ([_DOES[asked_for[0]][1 if german else 0]] if asked_for[0] in _DOES else []) + out
         else:
+            if not any(f['kept'] or any(e['word'] not in ('first', 'same') for e in f['exams']) for f in growth.show(core, model, german)['families']):
+                out.append('Noch hat keine Änderung an meiner Arbeitsweise bewiesen, dass sie besser ist. Ob ich besser geworden bin, kann ich deshalb noch nicht sagen.' if german else 'No change of my way of working has proven to be better yet, so I cannot say yet that I got better.')
             out += [x['words'] for x in known if x['words']]
         if not out:
             out = ['Ich habe noch nichts Messbares über mich; ich fange gerade erst an, mich zu prüfen.' if german else 'I have nothing measured about myself yet; I am only starting to test myself.']

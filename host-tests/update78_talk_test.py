@@ -125,6 +125,15 @@ for k in range(6):
     record.note(core, 'program', k < 4, 'test', 'x', 'M', None, 1000, 10, True, 'x', now)
 ok(talk.true_facts(core, 'grow', model='M', text='How good are you at programming?')[0].startswith('Programs: 4 of 6 right'), 'the skill that was asked for comes first')
 
+# ---- what the question asks for stands first ---------------------------------------------------------------------------------------------
+core = fresh(); m = mind.load(core); mind.sense(core, m, {'battery': 21, 'plugged': False, 'celsius': 31.0, 'free_mb': 2400}, now)
+m['want'] = {'en': 'check my fact about bridges', 'de': 'meinen Merksatz über Brücken prüfen', 'why': 'relevance'}; m['focus'] = {'en': 'write a summary', 'de': 'eine Zusammenfassung schreiben', 'why': 'relevance', 'since': now - 60, 'key': 'x'}; mind.save(core, m)
+keys = [k for k, _t in mind.fact_rows(core, m, now)]
+ok(keys[:4] == ['body', 'mood', 'focus', 'want'] and mind.facts(core, m, now) == [t for _k, t in mind.fact_rows(core, m, now)][:6], 'every sentence says what it is about')
+ok(talk.true_facts(core, 'want')[0] == 'Next I would like to: check my fact about bridges.' and talk.true_facts(core, 'thinking')[0].startswith('What I turned to last'), 'the wish first, or the thought first')
+ok(not any('battery' in f for k in ('want', 'thinking', 'likes') for f in talk.true_facts(core, k) if f.startswith('My body')) and talk.true_facts(core, 'state')[0].startswith('My body'), 'her body only where it is asked')
+ok(any('cannot say yet that I got better' in f for f in talk.true_facts(core, 'grow', text='Did you get better?')) and not any('got better' in f for f in talk.true_facts(core, 'grow', text='How good are you at programming?')), 'no proof, no claim to be better')
+
 # ---- German -------------------------------------------------------------------------------------------------------------------------------
 core = fresh('de'); m = mind.load(core); mind.sense(core, m, {'battery': 21, 'plugged': False, 'celsius': 31.0, 'free_mb': 2400}, now); mind.save(core, m)
 r = say('Wie geht es dir?', 'Ich bin nur ein Sprachmodell.')
