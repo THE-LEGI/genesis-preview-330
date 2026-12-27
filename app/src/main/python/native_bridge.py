@@ -212,6 +212,10 @@ def _live():
     import native_live
     return native_live
 
+def _team():
+    import native_team
+    return native_team
+
 def _prompt_hint(query=""):
     fresh=''
     try:
@@ -236,7 +240,7 @@ _CONTEXT_START=None   # first turn id of the cached conversation window (see evo
 # Update 78: a prompt that plans a search, judges a page or writes a report is clean. Nothing about the owner travels with it: no
 # profile, no chat, no lessons, no notes, no earlier reports. The words such a prompt brings back are searched on the public web.
 # The app says so with the field "model_prompt". When a caller forgets it, the bridge still knows, because it handed the prompt out itself.
-_LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_heard','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth','programs')   # native_life
+_LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_heard','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth','programs','team','opinion')   # native_life
 _BOOKS=('books_folder','books_list','books_close','book_rows','book_search','book_page','book_link')   # native_books
 _LIVE=('live_ask','live_next','live_place')   # native_live
 _EARS=('ears_summary','ears_ask','ears_remember','ears_keep')   # native_ears
@@ -349,6 +353,7 @@ def _identity_reply(text):
     if not isinstance(text,str) or not text.strip() or len(text)>2000 or text.lstrip().startswith(('"',"'",'“','`')) or "\n" in text or "\r" in text:return None
     # Update 78: "Are you conscious?" gets what is open, and what goes on in her right now, measured.
     if research is not None and _talk().asked(text)=='inside':return {'answer':_talk().inside(_core,_de(text),_model_name()),'origin':_talk().ORIGIN}
+    if research is not None and _team().about(text):return {'answer':_team().told(_core,_de(text)),'origin':'My team · counted on this phone'}   # Update 78: who works for her, and who is better at what
     kind=identity.intent(intents.key(text))
     if kind=='review':
         c=_capabilities()
@@ -519,7 +524,7 @@ def _native_history(limit=24,full=False):
                     d=json.loads(meta); provenance=d.get('native_label') or (_core.origin_reply210(d).split('\n')[0])
                     finish=d.get('native_finish','eos'); problem=str(d.get('native_problem',''))[:300]
                     if not isinstance(finish,str) or finish not in _FINISH_REASONS:finish='eos'
-                    more={k:d[n] for k,n in (('unsure','unsure78'),('checked','checked78'),('looked','look78'),('facts','facts78'),('model','model')) if d.get(n)}      # Update 78: how sure she was, and what came out when she looked it up
+                    more={k:d[n] for k,n in (('unsure','unsure78'),('checked','checked78'),('second','second78'),('looked','look78'),('facts','facts78'),('model','model')) if d.get(n)}      # Update 78: how sure she was, and what came out when she looked it up or asked her team
                 except (ValueError,TypeError,AttributeError):pass
             if mode=='chat' and not problem:problem=evolution.math_claim_problem(a) or reasoning.question_problem(q,a)
             items.append({'id':ident,'question':q[:2000],'answer':a if full else a[:6000],'origin':str(provenance)[:200],'created':t,'excerpt':len(q)>2000 or len(a)>6000,'finish':finish,'incomplete':finish!='eos','reason':_FINISH_REASONS[finish],'problem':problem,**more})
@@ -533,6 +538,9 @@ def _native_history(limit=24,full=False):
             r=rated.get(t['id'])
             if r:t['rating']=r['rating'];t['rating_reason']=r['reason']
     except Exception:pass
+    if any('unsure' in t for t in items):
+        try:_team().under(_core,items)      # Update 78: one sentence below an answer she was not sure of: what a guest of her team says about it
+        except Exception:pass
     return list(reversed(items))
 
 def _access_mode():
@@ -1089,6 +1097,7 @@ def _command(command,payload):
                 if command in ('model_info','staged_model_info'):
                     folder=(_root/'native-model').resolve()
                     slot=data.get('slot','chat')
+                    if slot=='guest' and command=='staged_model_info':return json.dumps(_team().staged(data.get('path')))   # Update 78: a guest, looked at by plain code before the engine sees it
                     if slot not in ('chat','embed'):raise ValueError('Invalid model slot.')
                     path=folder/('local.gguf' if slot=='chat' else 'embed.gguf')
                     if command=='staged_model_info':
@@ -1105,6 +1114,8 @@ def _command(command,payload):
                     pooling=meta.get('pooling_type')
                     # Chat: tested Qwen2/Qwen3 instruction models only; an embedding model is never used for chat.
                     compatible=meta.get('architecture') in ('qwen2','qwen3') and pooling is None if slot=='chat' else pooling in (1,2,3)
+                    # Update 78: another kind of model may lead only when it was a guest and the owner made this very file the leader.
+                    if slot=='chat' and command=='model_info' and not compatible and pooling is None:compatible=_team().led(_core,meta.get('architecture',''),meta.get('size_bytes',0))
                     result={'installed':True,'slot':slot,'name':meta.get('name',''),'architecture':meta.get('architecture',''),'quantization':meta.get('quantization',''),'size_bytes':meta.get('size_bytes',0),'compatible_candidate':compatible}
                     if slot=='embed':result['prefixes']=semantic.profile(meta)
                     return json.dumps(result)
@@ -1404,6 +1415,12 @@ def _command(command,payload):
                         except Exception:
                             c.execute('ROLLBACK TO learning_observation')
                         finally:c.execute('RELEASE learning_observation')
+                    if 'doubt' in result78:   # Update 78: as soon as the owner leaves her alone, a guest of her team checks it, unless the pages of the web have settled it by then
+                        try:_team().unsure(_core,q,a,result78['doubt'])
+                        except Exception:pass
+                    if kind=='model' and meta.get('native_finish','eos')=='eos' and not result78.get('doubt',{}).get('alone'):   # Update 78: the key "Second opinion" below the answer, when another model is here that could say something about it
+                        try:result78['second']=_team().worth(_core,q,turn)
+                        except Exception:pass
                     result={**_status(),**result78}
                     if kind in ('model','cloud','nexus'):
                         # Optional: a failure here must never lose the recorded chat.
