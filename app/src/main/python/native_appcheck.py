@@ -229,7 +229,8 @@ def loosen(code, m=None):
 
 
 _ARROW = r'(?:\(\s*(?:%s)?\s*\)|%s)\s*=>\s*' % (_NAME, _NAME)
-_PLACES = (r'(?:(?P<who>%s)\s*\.\s*)?addEventListener\s*\(\s*(["\'`])\s*\2\s*,\s*' % _NAME, r'(?:(?P<who>%s)\s*)?\.\s*on[a-z]+\s*=\s*' % _NAME, r'(?<![\w$.])(?P<who>)(?:set(?:Timeout|Interval)|requestAnimationFrame)\s*\(\s*')
+_EVENT = r'on(?:click|dblclick|change|input|submit|load|resize|scroll|wheel|focus|blur|ended|error|(?:key|pointer|mouse|touch|drag|animation|transition)[a-z]+|drop|contextmenu|toggle|close|play|pause|timeupdate|visibilitychange|message)'
+_PLACES = (r'(?:(?P<who>%s)\s*\.\s*)?addEventListener\s*\(\s*(["\'`])\s*\2\s*,\s*' % _NAME, r'(?:(?P<who>%s)\s*)?\.\s*%s\s*=\s*' % (_NAME, _EVENT), r'(?<![\w$.])(?P<who>)(?:set(?:Timeout|Interval)|requestAnimationFrame)\s*\(\s*')
 _NAMED = tuple(re.compile(p + r'(?P<arrow>%s)(?P<name>%s)(?=\s*(?:[,;)}]|\n|$))' % (_ARROW, _NAME)) for p in _PLACES)
 _CALLED = tuple(re.compile(p + r'(?P<name>%s)\s*(?P<open>\()' % _NAME) for p in _PLACES)
 
@@ -257,6 +258,145 @@ def _handlers(page):
     return re.sub(r'(?i)(<[a-z][^<>]*\son(?:click|change|input|submit|pointer\w+|mouse\w+|touch\w+)\s*=\s*(["\']))\s*(%s)\s*;?\s*\2' % _NAME, lambda x: '%s%s(%s)%s' % (x.group(1), x.group(3), wants(x.group(3)), x.group(2)) if x.group(3) in mine else x.group(0), page)
 
 
+_MEANT = r'\(\s*(?:(["\'`])(?:[A-Ga-g][#b]?\d|%s)\1|\d{2,4})\s*[,)]' % '|'.join('click tick coin jump hit shoot explosion power win lose beep wrong drum laser boom success error'.split())
+
+
+def _shadows(page):
+    """function press(note) { note("C4") }: her own parameter hides the ready function of the same name. With a tone or the name of a sound in it, the ready one is meant."""
+    edits = []
+    for a, c, m in _scripts(page):
+        for f in re.finditer(r'(?<![\w$.])(sound|note)\s*(?=\()', m):
+            if re.search(r'function\s*$', m[:f.start()]) or not re.match(_MEANT, c[f.end():f.end() + 60]):
+                continue
+            k = _left(m, f.start())
+            while k >= 0:
+                head = m[:k].rstrip(); takes = m[k] == '{' and (re.search(r'\(([^()]*)\)\s*(?:=>)?$', head) or re.search(r'(?<![\w$.])(%s)\s*=>$' % _NAME, head))
+                if takes and f.group(1) in re.findall(_NAME, takes.group(1)) and not re.search(r'\b(?:if|for|while|switch|catch|with)\s*$', head[:takes.start()]):
+                    edits.append(a + f.start()); break
+                k = _left(m, k)
+    for at in sorted(edits, reverse=True):
+        page = page[:at] + '__gen.' + page[at:]
+    return page
+
+
+_CALM_CALLS = re.compile(r'(?:^|\.)(?:log|warn|error|getComputedStyle|String|Boolean|Number|if|while|switch|clearTimeout)$')
+_BOXES = re.compile(r'(?i)grid|board|game|list|container|wrap|box|area|field|piano|keyboard|option|choice|answer|button|item|card|tile|cell|key|pad|stage|app|root')
+_TEXTS = re.compile(r'(?i)score|point|message|result|status|feedback|time|question|title|text|celebrat|sound|confetti|info|head|counter|level|lives|output|total')
+
+
+def _left(m, i):
+    """The bracket that is open around place i, or -1."""
+    deep = 0
+    for k in range(i - 1, -1, -1):
+        if m[k] in ')]}':
+            deep += 1
+        elif m[k] in '([{':
+            if not deep:
+                return k
+            deep -= 1
+    return -1
+
+
+def _arrives(m, name, mine):
+    """Can an element with this name get into the page? Follows it through lists, other names and her own functions. In doubt the answer is yes."""
+    known, todo = {name}, [name]
+
+    def add(x):
+        if x and x not in known:
+            known.add(x); todo.append(x)
+    while todo:
+        v = todo.pop()
+        for f in re.finditer(r'(?<![\w$])(?:(?<=\.\.\.)|(?<!\.))%s(?![\w$])' % re.escape(v), m):
+            before = m[:f.start()].rstrip(); end = f.end()
+            before = before[:-3].rstrip() if before.endswith('...') else before
+            while re.match(r'\s*\[', m[end:end + 20]):                                                      # list[i] counts like the list
+                end = _close(m, end + m[end:].index('['))
+                if end < 0:
+                    return True
+            after = m[end:end + 400].lstrip()
+            each = re.match(r'(?:\.\s*[\w$]+\s*\([^()]*\)\s*)*\.\s*(?:forEach|map|filter|some|every|find|slice|sort)\s*\(\s*(?:function\s*)?\(?\s*(%s)' % _NAME, after)
+            if each:
+                add(each.group(1))
+                if re.match(r'\.\s*(?:map|filter|find|slice|sort)', after):
+                    return True
+                continue
+            if re.match(r'\.\s*(?:outerHTML|cloneNode|parentNode|parentElement)\b', after):
+                return True
+            if re.match(r'\.|=>|=(?![=>])|[-+*/]=|\+\+|--|[=!]==?|instanceof', after) or before.endswith('!') or re.search(r'[=!]==?$', before):
+                continue
+            loop = re.search(r'(%s)\s+of$' % _NAME, before)
+            if loop:
+                add(loop.group(1)); continue
+            if re.search(r'\b(?:const|let|var|function|in)$', before):
+                continue
+            to = re.search(r'(%s)((?:\s*\[[^\[\]]*\]|\s*\.\s*%s)*)\s*=$' % (_NAME, _NAME), before)
+            if to:
+                if '.' in to.group(2):                                                                     # a list inside an object: she may read it anywhere
+                    return True
+                add(to.group(1)); continue
+            k = _left(m, f.start())
+            if k < 0 or m[k] != '(' or not re.search(r'[(,]$', before):
+                return True
+            shut = _close(m, k); who = re.search(r'((?:%s\s*\.\s*)*%s)\s*$' % (_NAME, _NAME), m[:k]); who = re.sub(r'\s', '', who.group(1)) if who else ''
+            if shut > 0 and re.match(r'\s*=>', m[shut:shut + 9]) or re.search(r'\bfunction(?:\s+%s)?\s*$' % _NAME, m[:k]):
+                continue                                                                                   # a parameter of the same name
+            if re.fullmatch(r'%s\.(?:push|unshift)' % _NAME, who):
+                add(who.split('.')[0])
+            elif who in mine:
+                deep = n = 0                                                                               # which argument of her own function is it?
+                for x in m[k + 1:f.start()]:
+                    deep += (x in '([{') - (x in ')]}'); n += x == ',' and not deep
+                takes = mine[who][n] if n < len(mine[who]) else ''
+                if takes and not re.fullmatch(_NAME, takes):
+                    return True
+                add(takes)
+            elif not _CALM_CALLS.search(who):
+                return True
+    return False
+
+
+def _box(page, words):
+    """The empty part of the page that is meant for these things: the line that finds it, or ''."""
+    best = (0, ''); stem = lambda x: re.sub(r'(?:elements?|els?|container|box|list|area|wrapper|s)$', '', x.lower().replace('-', '').replace('_', '')) or x.lower()      # noqa: E731
+    wanted = [stem(w) for w in words if len(stem(w)) > 2]
+    for f in re.finditer(r'(?is)<(div|ul|ol|section|main|nav|p)\b([^>]*)>\s*</\1\s*>', re.sub(r'(?is)<!--.*?-->|<(script|style)\b.*?</\1\s*>', '', page)):
+        ident = re.search(r'(?i)\bid\s*=\s*["\']?([\w-]+)', f.group(2)); kinds = re.search(r'(?i)\bclass\s*=\s*["\']([^"\']+)', f.group(2)); names = ([ident.group(1)] if ident else []) + (kinds.group(1).split() if kinds else [])
+        if not names:
+            continue
+        worth = 3 if any(stem(n).startswith(w) or w.startswith(stem(n)) and len(stem(n)) > 2 for n in names for w in wanted) else 0 if any(_TEXTS.search(n) for n in names) else 2 if any(_BOXES.search(n) for n in names) else 0
+        if worth > best[0]:
+            best = (worth, 'document.getElementById("%s")' % ident.group(1) if ident else 'document.querySelector(".%s")' % names[0])
+    return best[1]
+
+
+def _place(page):
+    """Things that she makes and never puts into the page, because the line is forgotten: they go into the empty part that is meant for them, and a new round starts empty."""
+    edits, cleared = [], set()
+    for a, c, m in _scripts(page):
+        mine = {f[0]: f[4] for f in _functions(m, c)}
+        for f in re.finditer(r'(?<![\w$.])(?:const|let|var)\s+(%s)\s*=\s*document\s*\.\s*createElement\s*(\()' % _NAME, m):
+            tag = re.match(r'\s*["\'`](div|button|li|span|p|label|section|article)["\'`]\s*\)', c[f.end():]); name = f.group(1)
+            if not tag or len(re.findall(r'(?<![\w$.])(?:const|let|var)\s+%s\s*=' % re.escape(name), m)) > 1 or _arrives(m, name, mine):
+                continue
+            kinds = re.findall(r'(?<![\w$.])%s\s*\.\s*(?:className\s*=|classList\s*\.\s*add\s*\()\s*["\'`]([\w -]+)["\'`]' % re.escape(name), c); kept = re.findall(r'(%s)(?:\s*\[[^\[\]]*\])?\s*=\s*%s\s*[;\n]|(%s)\s*\.\s*push\s*\(\s*%s\s*\)' % (_NAME, re.escape(name), _NAME, re.escape(name)), m)
+            where = _box(page, [name] + [w for k in kinds for w in k.split()] + [x or y for x, y in kept]); end = _close(m, f.start(2))
+            edits.append((a + end + (1 if m[end:end + 1] == ';' else 0), '%s %s.append(%s);' % ('' if m[end:end + 1] == ';' else ';', where or 'document.body', name)))
+            k, start = _left(m, f.start()), -1                                                             # the outermost loop around it, inside one function
+            while k >= 0 and m[k] == '{':
+                head = m[:k].rstrip(); each = re.search(r'\.\s*forEach\s*\(\s*(?:function\s*)?(?:\([^()]*\)|%s)\s*(?:=>)?$' % _NAME, head); shut = head.endswith(')') and _left(m, len(head) - 1); loop = shut is not False and re.search(r'\b(?:for|while)\s*$', head[:shut])
+                if each:
+                    start = max(m.rfind(x, 0, each.start()) for x in ';{}\n') + 1; k = _left(m, start)
+                elif loop:
+                    start = loop.start(); k = _left(m, start)
+                else:
+                    break
+            if start >= 0 and k >= 0 and where and (k, where) not in cleared:
+                cleared.add((k, where)); edits.append((a + start, ' %s.replaceChildren(); ' % where))
+    for at, text in sorted(edits, reverse=True):
+        page = page[:at] + text + page[at:]
+    return page
+
+
 def lacks(page):
     """Classes that her script looks for though nothing in the page ever has one of them. The watcher looks again when everything was pressed."""
     code = '\n'.join(c for _a, c, _m in _scripts(page)); asked = []; rest = code
@@ -271,7 +411,7 @@ def lacks(page):
 
 def fit(page):
     """(page, names): ready functions in the place of copies, empty functions filled where their name says with what, and the names of those that stay empty."""
-    page = _handlers(_give_ids(_to_the_end(phone.points(page))))
+    page = _shadows(_place(_handlers(_give_ids(_to_the_end(phone.points(page))))))
     for a, c, m in reversed(_scripts(page)):
         page = page[:a] + loosen(c, m) + page[a + len(c):]
     seen = _scripts(page)

@@ -317,6 +317,8 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 53. Her small apps fit the phone: words are readable, nothing lies beside the screen, a finger hits the right place in a picture that is shown smaller, a game that only knows keys gets arrow buttons, and answers that never appear are noticed.
 54. The photo of the camera tile is really gone when its window closes.
 55. She repairs more slips of her small apps by herself: a function that is named but never called, an invisible layer that catches every tap, cards that are only a line, a ground painted over the falling balls, a drawing that nobody can see.
+56. Cards or answers that she makes and forgets to put into the page go into their place by themselves, sounds work also when her own names hide them, and the numbers above the bars of a chart are complete.
+57. A new test opens memories that Gen77 really wrote, and the backups that Gen77 made of them: every row must still be there. It guards the owner's data in every later update.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.

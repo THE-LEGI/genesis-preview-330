@@ -957,7 +957,7 @@ function sound(name,loud){
 }
 function note(pitch,seconds,loud){
   var m=/^\s*([a-h])([#b]?)(-?\d)?\s*$/i.exec(String(pitch)),n=m?12*((m[3]===undefined?4:+m[3])+1)+STEP[m[1].toLowerCase()]+(m[2]==='#'?1:m[2]==='b'?-1:0):Number(pitch);
-  if(!(n>=0))return;
+  if(!(n>=0)){if(/[a-z]{3}/i.test(pitch))sound(pitch);return}           // note('coin')
   if(seconds>20)seconds/=1000;                                          // somebody counted in milliseconds
   var hz=!m&&n>127?n:440*Math.pow(2,(n-69)/12),long=Math.min(4,seconds>0?+seconds:.4);
   play([loud>=0&&loud<=2?loud:1,0,hz,.005,long*.35,long*.65,1,1.5]);
@@ -968,6 +968,8 @@ if(A){                                                                // no soun
   A.play=function(){var s=this.querySelector('source');sound(this.getAttribute('src')||s&&s.getAttribute('src')||this.id,this.volume);return Promise.resolve()};
   A.pause=A.load=function(){};
 }
+var B=w.HTMLElement&&w.HTMLElement.prototype;                          // <div id="coin-sound">, used like a sound file
+if(B&&!B.play){B.play=function(){sound(this.id||this.className);return Promise.resolve()};B.pause=B.load=function(){}}
 })(window);
 '''
 
@@ -1005,8 +1007,8 @@ function light(x){                                                    // is the 
   return true;
 }
 function words(v){var a=Math.abs(v);return a>=1e6?+(v/1e6).toFixed(1)+'M':a>=1e4?+(v/1e3).toFixed(1)+'k':String(+v.toFixed(a<1?2:a<100?1:0))}
-function nice(low,high,n){
-  var raw=(high-low)/n||1,p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p,s=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p,a=Math.floor(low/s+1e-9)*s,out=[];
+function nice(low,high,n,whole){
+  var raw=(high-low)/n||1,p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p,s=Math.max(whole?1:0,(f<=1?1:f<=2?2:f<=2.5&&(!whole||p>=10)?2.5:f<=5?5:10)*p),a=Math.floor(low/s+1e-9)*s,out=[];
   for(var v=a;v<high+s*.999&&out.length<20;v+=s)out.push(+v.toPrecision(12));return out;
 }
 var last=new WeakMap();
@@ -1049,7 +1051,7 @@ function chart(c,kind,labels,values,names){
   var count=Math.max.apply(null,rows.map(function(r){return r.length}).concat([labels.length,1])),all=[].concat.apply([],rows),low=Math.min.apply(null,all.concat([0])),top=Math.max.apply(null,all.concat([low===0?0:low]));
   if(kind==='line'&&low>=0&&top>0){var least=Math.min.apply(null,all);if(least>top*.5)low=least-(top-least)*.2;if(low<0)low=0}
   if(top===low)top=low+1;
-  var ticks=nice(low,top,high<160?2:4),y0=ticks[0],y1=ticks[ticks.length-1],wide=Math.max.apply(null,ticks.map(function(t){return g.measureText(words(t)).width})),head=rows.length>1?legend(rows.map(function(r,i){return names[i]||String(i+1)}),14)+18:12;
+  var ticks=nice(low,top,high<160?2:4,all.every(function(v){return v%1===0})),y0=ticks[0],y1=ticks[ticks.length-1],wide=Math.max.apply(null,ticks.map(function(t){return g.measureText(words(t)).width})),head=rows.length>1?legend(rows.map(function(r,i){return names[i]||String(i+1)}),14)+18:kind==='line'?12:22;                    // room for the numbers above the bars
   var L=wide+16,R=box-8,T=head,B=high-26,Y=function(v){return B-(v-y0)/(y1-y0)*(B-T)},step=(R-L)/count;
   ticks.forEach(function(t){g.fillStyle=t===0?base:line;g.fillRect(L,Math.round(Y(t)),R-L,1);text(words(t),L-8,Y(t),'right',soft)});
   var jump=Math.max(1,Math.ceil(count*30/(R-L)));for(var i=0;i<count;i+=jump)if(labels[i]!==undefined)text(labels[i],L+step*(i+.5),high-12,'center',soft,step*jump-4);
@@ -1176,7 +1178,8 @@ def used(page):
     """The blocks this page calls. A function of the same name in the page wins: then nothing is added (see native_appcheck.fit)."""
     code = '\n'.join(re.findall(r'(?is)<script\b[^>]*>(.*?)</script\s*>', page)); marks = ' '.join(re.findall(r'(?is)\son\w+\s*=\s*("[^"]*"|\'[^\']*\')', page))
     code = re.sub(r'(?m)(^|[\s;{}])//[^\n]*', r'\1', re.sub(r'(?s)/\*.*?\*/', ' ', code))
-    found = [b for b, call in (('sound', r'__gen\.(?:sound|note)\b'), ('confetti', r'__gen\.confetti\b')) if re.search(call, code)] + (['sound'] if re.search(r'(?i)<audio\b', page) else [])
+    found = [b for b, call in (('sound', r'__gen\.(?:sound|note)\b'), ('confetti', r'__gen\.confetti\b')) if re.search(call, code)] + (
+        ['sound'] if re.search(r'(?i)<audio\b', page) or re.search(r'\.\s*play\s*\(', code) and re.search(r'(?i)<(?!audio|video|canvas|script|style)\w+\b[^<>]*\sid\s*=\s*["\']?[\w-]*(?:sound|audio|music|melody|beep|jingle)', page) else [])
     for name, block, call in _CALLS:
         if block not in found and re.search(r'(?<![\w$.])(?:window\.)?' + call, code + '\n' + marks) and not re.search(r'\bfunction\s+%s\b|\bclass\s+%s\b|\b(?:const|let|var)\s+(?:[\w$]+\s*(?:=[^,;\n]*)?,\s*)*%s\b' % (name, name, name), code):
             found.append(block)
