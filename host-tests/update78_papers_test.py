@@ -91,6 +91,8 @@ ok(t.count('\n') == 2, 'a paragraph is one paragraph, whatever its lines')
 kerned = b'BT /F1 12 Tf 70 700 Td [(Rech) 15 (nungs) -20 (betrag) -330 (und) -300 (Datum)] TJ ET BT /F1 12 Tf 70 670 Td 3 Tc (GESPERRT) Tj 0 Tc ET BT 1 0 0 1 70 640 Tm /F1 12 Tf (Summe) Tj 1 0 0 1 115 640 Tm (brutto) Tj ET'
 t = text(made([kerned]))
 ok('Rechnungsbetrag und Datum' in t and 'GESPERRT' in t and 'Summe brutto' in t, 'spaces come from the gaps, not from the pieces a program writes')
+t = text(made([at(70, 700, 'Hallo Welt') + b''.join(at(70, 650 - 10 * i, 'winzig', 11 / 2 ** (i + 7)) for i in range(6)) + at(70, 500, 'nichts', 0)]))
+ok('Hallo Welt' in t, 'letters far too small to be seen do not stop the reading of a page')
 cmap = b'/CIDInit /ProcSet findresource begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 4 beginbfchar <0001> <0066006C> <0002> <00DF> <0003> <0053> <0004> <00FC> endbfchar 1 beginbfrange <0010> <0029> <0061> endbfrange endcmap end'
 own = ['<< /Type /Font /Subtype /Type0 /BaseFont /AAAAAA+Own /Encoding /Identity-H /DescendantFonts [7 0 R] /ToUnicode 9 0 R >>']
 # object numbers: one page, so the extra objects are 7, 8, 9, ... (7 is also /X0, which is not used)

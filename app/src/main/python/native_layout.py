@@ -40,7 +40,7 @@ class Seg:
         self.x0, self.x1 = min(b.x0 for b in bits), max(b.x1 for b in bits)
         letters = {}
         for b in bits:
-            k = (round(b.size, 1), round(b.y, 1))
+            k = (round(b.size, 1) or 0.1, round(b.y, 1))      # nobody can see letters of no size, but they may stand there
             letters[k] = letters.get(k, 0) + len(b.text)
         (self.size, self.y) = max(letters, key=lambda k: (letters[k], k[0]))
         n = sum(len(b.text) for b in bits) or 1
