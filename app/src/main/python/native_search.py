@@ -89,9 +89,9 @@ def warm(core, lock, after=None):
             pass                        # it is tried again after the next start
 
 
-def notes(core, *heads, limit=None):
-    """(id, text, created) of every note that begins with one of these first lines, newest first."""
-    for row in _rows(core, heads):
+def notes(core, *heads, limit=None, before=0):
+    """(id, text, created) of every note that begins with one of these first lines, newest first. before: only those with a smaller number, for the next part of a long list."""
+    for row in _rows(core, heads, before):
         if isinstance(row[1], str) and row[1].startswith(heads):
             yield row[0], row[1], str(row[2] or '')
             if limit is not None:
@@ -100,13 +100,13 @@ def notes(core, *heads, limit=None):
                     return
 
 
-def _rows(core, heads):
+def _rows(core, heads, before=0):
     mine = index(core)
     if mine is None:
         with core.db() as c:
-            yield from list(c.execute('SELECT id,body,created FROM notes ORDER BY id DESC'))
+            yield from [r for r in c.execute('SELECT id,body,created FROM notes ORDER BY id DESC') if not before or r[0] < before]
         return
-    ids = mine.with_head(heads)
+    ids = [i for i in mine.with_head(heads) if not before or i < before]
     for k in range(0, len(ids), 40):
         part = ids[k:k + 40]
         with core.db() as c:

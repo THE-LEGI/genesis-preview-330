@@ -96,8 +96,9 @@ final class SpeechText {
         }
         s = lines.toString();
         s = s.replaceAll("\\s+[—–]\\s+|\\s*—\\s*", ", ");
-        s = s.replaceAll("\\s\\(([^()\\n]{1,120})\\)", ", $1,").replaceAll(",([.!?;:])", "$1");
+        s = s.replaceAll("\\s\\(([^()\\n]{1,120})\\)", ", $1,").replaceAll(",([.!?;:])", "$1").replaceAll("([:;]),", "$1");
         s = s.replaceAll("[\"“”„«»]", "");
+        s = mathSigns(s, en);
         if (en) s = symbolsEnglish(s);
         s = dropPictographs(s);
         s = applyDictionary(s, dictionary);
@@ -135,6 +136,57 @@ final class SpeechText {
         return s;
     }
 
+    // ---------- signs of mathematics (Update 78: her exact answers use them) ----------
+    private static final String UP = "⁰¹²³⁴⁵⁶⁷⁸⁹", DOWN = "₀₁₂₃₄₅₆₇₈₉";
+    private static final Pattern SIGNS = Pattern.compile("[²³⁴⁵⁶⁷⁸⁹⁰¹⁻√∛π∞≈≠≤≥±÷×·−′″₀₁₂₃₄₅₆₇₈₉∫°^]");
+    private static final String[][] SQUARE = {{"mm", "millimeters", "millimeter"}, {"cm", "centimeters", "zentimeter"}, {"dm", "decimeters", "dezimeter"}, {"km", "kilometers", "kilometer"}, {"m", "meters", "meter"}, {"ft", "feet", "fuß"}, {"in", "inches", "zoll"}};
+
+    /** "x² ≈ 7.07" as words, in both languages. The voices of phones read such signs differently or leave them out. */
+    static String mathSigns(String s, boolean en) {
+        if (!SIGNS.matcher(s).find()) return s;
+        for (String[] u : SQUARE) {
+            s = s.replaceAll("(?<=[\\d\\s])" + u[0] + "²", Matcher.quoteReplacement(en ? " square " + u[1] : " Quadrat" + u[2])).replaceAll("(?<=[\\d\\s])" + u[0] + "³", Matcher.quoteReplacement(en ? " cubic " + u[1] : " Kubik" + u[2]));
+        }
+        s = s.replaceAll("([a-zA-Z])[′']{1}\\((\\w)\\)", en ? "$1 prime of $2" : "$1 Strich von $2").replaceAll("([a-zA-Z])(?:″|′′)\\((\\w)\\)", en ? "$1 double prime of $2" : "$1 zwei Strich von $2");
+        s = s.replaceAll("(?<=\\d)(?=[a-zA-Z](?![a-zA-Z]))", " ").replaceAll("(?<=[\\d)²³⁴⁵⁶⁷⁸⁹πx])/(?=[\\d(√πx])", en ? " over " : " durch ");        // 5x is "5 x", x³/6 is "x cubed over 6"
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i); int up = UP.indexOf(c), low = DOWN.indexOf(c);
+            if (up >= 0 || c == '⁻') {
+                StringBuilder n = new StringBuilder(); int k = i;
+                for (; k < s.length() && (UP.indexOf(s.charAt(k)) >= 0 || s.charAt(k) == '⁻'); k++) n.append(s.charAt(k) == '⁻' ? (en ? "minus " : "minus ") : String.valueOf(UP.indexOf(s.charAt(k))));
+                String p = n.toString(); out.append(en ? "2".equals(p) ? " squared" : "3".equals(p) ? " cubed" : " to the power of " + p : " hoch " + p); i = k - 1;
+                if (k < s.length() && (Character.isLetterOrDigit(s.charAt(k)) || s.charAt(k) == '(')) out.append(' ');
+                continue;
+            }
+            if (low >= 0) { out.append(' ').append(low); if (i + 1 < s.length() && DOWN.indexOf(s.charAt(i + 1)) < 0 && Character.isLetterOrDigit(s.charAt(i + 1))) out.append(' '); continue; }
+            String w = null;
+            switch (c) {
+                case '√': w = en ? "square root of" : "Wurzel aus"; break;
+                case '∛': w = en ? "cube root of" : "dritte Wurzel aus"; break;
+                case 'π': w = en ? "pie" : "Pi"; break;
+                case '∞': w = en ? "infinity" : "unendlich"; break;
+                case '≈': w = en ? "is about" : "ist ungefähr"; break;
+                case '≠': w = en ? "is not" : "ist nicht"; break;
+                case '≤': w = en ? "is at most" : "ist höchstens"; break;
+                case '≥': w = en ? "is at least" : "ist mindestens"; break;
+                case '^': w = en ? "to the power of" : "hoch"; break;
+                case '±': w = en ? "plus or minus" : "plus minus"; break;
+                case '÷': w = en ? "divided by" : "geteilt durch"; break;
+                case '×': case '·': w = en ? "times" : "mal"; break;
+                case '−': w = "minus"; break;
+                case '∫': w = en ? "integral of" : "Integral von"; break;
+                default: break;
+            }
+            if (w == null) { out.append(c); continue; }
+            if (c == '·' && !(i > 0 && i + 1 < s.length() && !Character.isWhitespace(s.charAt(i - 1)) && !Character.isWhitespace(s.charAt(i + 1)))) { out.append(c); continue; }      // " · " between two words is a pause, not a sum
+            if (out.length() > 0 && !Character.isWhitespace(out.charAt(out.length() - 1)) && "([".indexOf(out.charAt(out.length() - 1)) < 0) out.append(' ');
+            out.append(w); if (i + 1 < s.length() && !Character.isWhitespace(s.charAt(i + 1)) && ".,;:!?)]".indexOf(s.charAt(i + 1)) < 0) out.append(' ');
+        }
+        s = out.toString();
+        return en ? s : s.replaceAll("\\s=\\s", " gleich ");
+    }
+
     // ---------- English symbols, abbreviations, units ----------
     private static String symbolsEnglish(String s) {
         s = s.replaceAll("\\s*(?:→|->|=>)\\s*", " to ");
@@ -145,7 +197,7 @@ final class SpeechText {
         s = s.replaceAll("\\s=\\s", " equals ");
         s = s.replaceAll("(?<=\\s|^)~\\s?(?=\\d)", "about ");
         s = s.replaceAll("(?<=\\s|^)#(?=\\d)", "number ");
-        s = s.replaceAll("(?<=\\p{L})/(?=\\p{L})", " or ");
+        s = s.replaceAll("(?<=\\p{L})(?<!\\d\\s{0,2}[a-zA-Z]{1,3})/(?=\\p{L})", " or ");        // "and/or", but not 120 km/h
         s = s.replace("…", "...");
         return s;
     }
@@ -174,7 +226,7 @@ final class SpeechText {
     }
 
     private static final String[][] UNITS = {
-        {"km/h", "kilometers per hour", "kilometer per hour"}, {"mph", "miles per hour", "mile per hour"},
+        {"km/h", "kilometers per hour", "kilometer per hour"}, {"m/s", "meters per second", "meter per second"}, {"mph", "miles per hour", "mile per hour"},
         {"°C", "degrees Celsius", "degree Celsius"}, {"°F", "degrees Fahrenheit", "degree Fahrenheit"}, {"°", "degrees", "degree"},
         {"%", "percent", "percent"}, {"km", "kilometers", "kilometer"}, {"kg", "kilograms", "kilogram"}, {"cm", "centimeters", "centimeter"},
         {"mm", "millimeters", "millimeter"}, {"ml", "milliliters", "milliliter"}, {"mg", "milligrams", "milligram"},

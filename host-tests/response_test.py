@@ -13,10 +13,10 @@ with tempfile.TemporaryDirectory() as d:
  ok(call('create',password=pw,confirm=pw)['unlocked'],'fresh owner')
  for question in ('Who are you?',' WHO ARE YOU?! ','What is your name?','Wer bist du?','Introduce yourself'):
   r=call('ask',text=question);ok('GENESIS' in r.get('answer','') and not r.get('needs_model'),question+' built-in')
- ok(any(w in call('ask',text='What can you do?')['answer'] for w in ('fehlt noch eine Modelldatei','model file is still missing')),'honest missing model capability')
+ ok(any(w in call('ask',text='What can you do?')['answer'] for w in ('dafür fehlt mir noch eines: Einstellungen → Plugins → Sprachmodell','I still need one for that: Settings → Plugins → Language model')),'honest missing model capability')
  ok(call('ask',text='What is your version?')['answer'].startswith(('GENESIS '+b._core.VERSION)),'version identity')
  ok(call('ask',text='Hello!')['answer']=='Hello! How can I help?','greeting route')
- ok(call('ask',text='What is the average of 2, 4, 6?')['answer']=='Average: 4','existing arithmetic tool')
+ ok(call('ask',text='What is the average of 2, 4, 6?')['answer'].startswith('Average 4'),'existing arithmetic tool')
  ok(call('ask',text='Who are you in a fictional story about robots?').get('needs_model'),'compound prompt not intercepted')
  ok(call('ask',text='Continue answer').get('continuation') is None,'no fabricated continuation')
  for finish in ('length','timeout','decode','output','eos'):

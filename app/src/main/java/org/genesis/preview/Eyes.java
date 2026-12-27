@@ -53,9 +53,8 @@ final class Eyes {
     static String look(Context c, Bitmap picture, String question, boolean brief, NativeVision.Progress progress) throws IOException {
         ImageCatalog.Pack pack = installed(c);
         if (pack == null || !NativeVision.available())
-            throw new IOException(Lang.t("Download a picture-understanding model first (Create → Picture models → Eyes).",
-                "Lade zuerst ein Modell für Bildverständnis (Erstellen → Bildmodelle → Eyes)."));
-        if (picture == null) throw new IOException(Lang.t("This file is not a picture GENESIS can read.", "Diese Datei ist kein Bild, das GENESIS lesen kann."));
+            throw new IOException(Lang.t("I need my eyes first. Load them under Settings → Plugins → Eyes.", "Ich brauche zuerst meine Augen. Lade sie unter Einstellungen → Plugins → Augen."));
+        if (picture == null) throw new IOException(Lang.t("I cannot read this file as a picture.", "Ich kann diese Datei nicht als Bild lesen."));
         int[] size = VisionPolicy.fit(picture.getWidth(), picture.getHeight(), VisionPolicy.MAX_SIDE);
         Bitmap scaled = size[0] == picture.getWidth() && size[1] == picture.getHeight() ? picture : Bitmap.createScaledBitmap(picture, size[0], size[1], true);
         int[] pixels = new int[size[0] * size[1]];

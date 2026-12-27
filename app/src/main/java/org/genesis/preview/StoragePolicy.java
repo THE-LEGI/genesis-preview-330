@@ -25,6 +25,13 @@ final class StoragePolicy {
         if(s.length()>80)s=s.substring(0,80);
         return s;
     }
+    /** Update 78: a copy of her memory that she has written herself. In a folder of the owner only such files may ever be tidied away. */
+    static boolean ownCopy(String name){return name!=null&&name.matches("gen-\\d{8}-\\d{6}-[0-9a-f]{6}\\.gvault");}
+    /** Her own copies that are not among the {@code keep} newest. Their names begin with the time, so the order of the names is the order of the copies. */
+    static java.util.List<String> older(java.util.Collection<String> names,int keep){
+        java.util.List<String> own=new java.util.ArrayList<>();for(String n:names)if(ownCopy(n)&&!own.contains(n))own.add(n);
+        own.sort(java.util.Comparator.reverseOrder());return own.size()<=keep?new java.util.ArrayList<>():new java.util.ArrayList<>(own.subList(Math.max(0,keep),own.size()));
+    }
     static String hex(byte[] bytes){StringBuilder s=new StringBuilder(bytes.length*2);for(byte b:bytes)s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();}
     static final class Result {
         final long size;final String digest;

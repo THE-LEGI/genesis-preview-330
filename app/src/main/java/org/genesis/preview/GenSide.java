@@ -93,8 +93,17 @@ final class GenSide {
     void news() { later = 0; rests = Why.NONE; soon(SETTLE); }
     /** The owner says: begin now. */
     void begin() { later = 0; rests = Why.NONE; soon(0); }
-    /** The owner answered one of her messages. That works at any time, also when her own work is switched off. */
-    void answered(String id, String text) {
+    /**
+     * The owner answered one of her messages. That works at any time, also when her own work is switched off. Her head keeps the words at once, so they
+     * survive also when the app is closed before she begins; then {@code kept} runs. Without {@code kept} a failure is tried again with her next step.
+     */
+    void answered(final String id, final String text, final Runnable kept) {
+        if (text.isEmpty()) { owed(id, text); return; }                                    // her head has these words already
+        JSONObject d = new JSONObject(); try { d.put("id", id).put("text", text); } catch (JSONException ignored) {}
+        ask("work_heard", d, r -> { owed(id, ""); if (kept != null) kept.run(); }, kept != null ? null : () -> owed(id, text));
+    }
+    /** The owner waits for a reply: that is her next step. */
+    private void owed(String id, String text) {
         SelfWorkLoop l = loop; if (l != null && !l.stopped()) { l.message(id, text); return; }
         mail.add(new String[]{id, text}); soon(0);
     }
@@ -155,12 +164,14 @@ final class GenSide {
     // ---- her core, beside everything else ----
 
     /** A short question to her core. The answer comes on the main thread. A problem is shown by the window, then nothing comes back. */
-    void ask(String command, JSONObject data, GenWindows.Then then) {
+    void ask(String command, JSONObject data, GenWindows.Then then) { ask(command, data, then, null); }
+    /** The same; {@code failed} runs when it did not work, after the problem has been shown. */
+    void ask(String command, JSONObject data, GenWindows.Then then, Runnable failed) {
         if (closed || !h.alive()) return;
         ASIDE.execute(() -> {
             JSONObject r; try { r = h.call(command, data); } catch (Exception | LinkageError e) { r = new JSONObject(); try { r.put("error", e instanceof IllegalStateException && e.getMessage() != null ? e.getMessage() : "Operation failed (" + e.getClass().getSimpleName() + ")."); } catch (JSONException ignored) {} }
             final JSONObject answer = r;
-            main.post(() -> { if (closed || !h.alive()) return; String trouble = answer.optString("error"); if (!trouble.isEmpty()) h.problem(trouble); else if (then != null) then.then(answer); });
+            main.post(() -> { if (closed || !h.alive()) return; String trouble = answer.optString("error"); if (!trouble.isEmpty()) { h.problem(trouble); if (failed != null) failed.run(); } else if (then != null) then.then(answer); });
         });
     }
 

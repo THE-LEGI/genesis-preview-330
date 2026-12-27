@@ -71,8 +71,9 @@ ok(R.facts_used('Cats are nice animals.',[parts])==[],'unused facts are not name
 foot=R.facts_footer([parts],german=True)
 ok(foot.startswith('Aus meinen Notizen') and 'https://a.example/p' in foot and R.facts_footer([])=='','footer names the source')
 ok("command=='facts'" in BRIDGE and "command=='fact_delete'" in BRIDGE and "_action_owner_auth(data);ident=data.get('id')" in BRIDGE,'facts page commands; delete is an owner action')
-ok('key_fact_context' in JAVA and '!tool.has("model_prompt")' in JAVA and '"facts_used"' in JAVA,'chat offers the facts only for ordinary messages')
-ok('private void myFacts()' in JAVA and 'this::myFacts' in JAVA,'page of what she learned')
+ok('key_fact_context' in JAVA and 'made=tool.has("model_prompt")&&!tool.has("answer")' in JAVA and 'if(!made&&!context.optString("key_fact_context")' in JAVA and '"facts_used"' in JAVA,'chat offers the facts only for ordinary messages')
+MEMORY=open(os.path.join(ROOT,'app','src','main','java','org','genesis','preview','MemoryWindows.java'),encoding='utf-8').read()
+ok('case MemoryPage.LEARNED:myFacts();return;' in JAVA and 'memories.facts();' in JAVA and '"fact_delete", data("id", f.optInt("id"))' in MEMORY and 'return () -> h.owner(title, password -> h.ask(command, with(what, "password", password, "confirmed", true)' in MEMORY,'page of what she learned; forgetting needs a held button and the owner')
 
 # 1. self-study
 ok(R.study_next(core)['id']==3,'newest report with an open point is picked')

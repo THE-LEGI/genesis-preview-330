@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as d:
   for phrase in ('Offline convert: 2 km to kg','Offline convert: -1 K to C','Offline convert: 1 USD to EUR','Offline date: 2025-02-29 + 1','Offline date: 9999-12-31 + 1','Offline statistics: NaN, 1','Offline statistics: 1,,2','Offline convert:','Offline report: private','Offline statistics: '+','.join(['1']*101),'Offline convert: __import__("os")'):
    ok('error' in call('ask',text=phrase),'offline reject '+phrase[:50])
   ok(off.reply('Explain offline tools') is None,'unrelated prompt not intercepted')
-  ok('x = 2.' in call('local_only_ask',text='Local only: Solve 2x+3=7')['answer'],'local-only exact answer')
+  ok('x = 2' in call('local_only_ask',text='Local only: Solve 2x+3=7')['answer'],'local-only exact answer')
   ok(call('local_only_ask',text='Local only: Why do stars shine?')['needs_model'],'local-only free-form route')
   ok('error' in call('local_only_ask',text='Local only:'),'empty local-only prompt rejected')
   with patch.object(b.autonomy,'command',side_effect=AssertionError('unexpected worker')),patch.object(b.memory,'command',side_effect=AssertionError('unexpected memory')),patch.object(b.research,'investigation_command',side_effect=AssertionError('unexpected research')):
@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as d:
  ok(call('voice_ask',text='Hallo',language='de')['answer']=='Hallo! Wie geht es dir?','German voice greeting')
  ok(call('voice_ask',text='Wer bist du?',language='de')['answer'].startswith('Ich bin GENESIS '),'German identity')
  ok(call('voice_ask',text='What is 12 plus 7?',language='en')['answer']=='19','spoken exact arithmetic')
- ok('x = 2.' in call('voice_ask',text='Solve 2x+3=7',language='en')['answer'],'spoken exact equation')
+ ok('x = 2' in call('voice_ask',text='Solve 2x+3=7',language='en')['answer'],'spoken exact equation')
  ok(call('voice_ask',text='Why do stars shine?',language='en')['needs_model'],'free-form speech uses local model')
  ok('error' in call('voice_ask',text='Hello',language='fr'),'unsupported speech language denied')
  ok('error' in call('voice_ask',text='x'*501,language='en'),'bounded automatic transcript')
@@ -50,7 +50,9 @@ with tempfile.TemporaryDirectory() as d:
  import native_reasoning as rr
  cases=[('Solve 2x+3=7','x = 2.'),('Solve (x+2)/3=5','x = 13.'),('Solve 3x+2=2x-8','x = -10.'),('Solve 0.1x=0.3','x = 3.'),('Solve x/2=0.25','x = 0.5.'),('Solve 3x=1','x = 1/3'),('Solve x=x','Infinitely many'),('Solve x=x+1','No solution'),('Solve x*x=4','Nonlinear'),('Solve x/(x-1)=2','Variable denominator'),('Solve x/0=1','Division by zero'),('What percentage of 200 is 50?','25%.'),('50 is what percent of 200?','25%.'),('percentage change from 100 to 80','-20%.'),('Increase 100 by 20%','120.'),('Decrease 25 by 10%','22.5.'),('Percentage change from -20 to -10','convention-dependent'),('What percent of 0 is 10?','undefined')]
  for q,expected in cases:
-  r=call('ask',text=q);ok(expected in r.get('answer','') and r.get('origin')==rr.ORIGIN,'exact reasoning: '+q)
+  r=rr.reply(q) or {};ok(expected in r.get('answer','') and r.get('origin')==rr.ORIGIN,'exact reasoning: '+q)
+ for q,expected in [('Solve 2x+3=7','**x = 2**'),('Solve 3x+2=2x-8','**x = −10**'),('Solve 3x=1','**x = 1/3'),('Solve x=x+1','No solution'),('Solve x*x=4','**x = −2 or x = 2**'),('Solve x/(x-1)=2','**x = 2**')]:
+  r=call('ask',text=q);ok(r.get('answer','').startswith(expected) or expected in r.get('answer',''),'the school math answers first: '+q)
  for q in ('Write a story about solving 2x=4','Solve x in a fictional story','Translate "solve 2x=4"','Solve x=__import__("os")','Solve x=2; print(3)','What percent of my salary is rent?'):
   ok(rr.reply(q) is None,'unrelated request not intercepted: '+q)
  for q in ('Solve x=1234567890','Solve x=1 2','Solve x='+('('*20)+'1'+(')'*20),'Solve x=2**3'):
@@ -151,10 +153,10 @@ with tempfile.TemporaryDirectory() as d:
  ok(not call('native_context')['messages'],'stale identity removed from model context')
  call('remember',text='Cedar engine uses a green battery.')
  ok('Cedar engine' in call('ask',text='Search my memory for Cedar engine')['answer'],'natural memory request routes locally')
- ok(call('ask',text='What is the average of 2, 4, 6?')['answer']=='Average: 4','calculation preserved')
+ ok(call('ask',text='What is the average of 2, 4, 6?')['answer'].startswith('Average 4'),'calculation preserved')
  ok(call('ask',text='Read this public page https://example.com/article').get('error'),'direct URL route observes web setting')
  ok(not call('ask',text='Who are you and what are your skills?').get('needs_model'),'compound identity and skills route')
- ok('Average: 4' in call('ask',text='Combine: What is the average of 2, 4, 6? | What is the median of 1, 3, 9?')['answer'],'multiple deterministic steps')
+ ok('Average 4' in call('ask',text='Combine: What is the average of 2, 4, 6? | What is the median of 1, 3, 9?')['answer'],'multiple deterministic steps')
  ok('Not executed' in call('ask',text='Combine: Search the internet for cats | Remember that this is a test')['answer'],'plan cannot send web queries or write notes')
  ok('error' in call('ask',text='Combine: one step'),'bounded plan length')
  ok('Saved in encrypted memory' in call('ask',text='Remember that Cedar engine has a red switch.')['answer'],'explicit chat note storage')
@@ -240,7 +242,7 @@ with tempfile.TemporaryDirectory() as d:
   ok('error' in call('document_analysis',mode=mode,text=value),'malformed/oversized document blocked '+mode)
  ok('no actions executed' in call('ask',text='Workflow preview: 2+2 | 4+4')['answer'],'workflow preview no execution')
  r=call('ask',text='Local workflow: What is the average of 2, 4, 6? | Remember that unsafe step | Search online for cats')
- ok('1 completed / 2 unavailable' in r['answer'] and 'Average: 4' in r['answer'],'workflow only executes supported local tools')
+ ok('1 completed / 2 unavailable' in r['answer'] and 'Average 4' in r['answer'],'workflow only executes supported local tools')
  plan='What is the average of 2, 4, 6? | What is the median of 1, 3, 9?'
  ok('workflow #1 saved' in call('ask',text='Save workflow: '+plan)['answer'],'encrypted plan saved')
  ok('Identical workflow' in call('ask',text='Save workflow: '+plan)['answer'],'duplicate plan preserves progress')
@@ -256,7 +258,7 @@ with tempfile.TemporaryDirectory() as d:
  try:lab.run_workflow(b._core,1,step,cancelled)
  except ValueError:pass
  ok('1/2' in call('ask',text='View workflow: 1')['answer'],'interrupted workflow checkpoint')
- r=call('ask',text='Run saved workflow: 1');ok('2/2' in r['answer'] and 'Median: 3' in r['answer'],'resume from exact checkpoint')
+ r=call('ask',text='Run saved workflow: 1');ok('2/2' in r['answer'] and 'Median 3' in r['answer'],'resume from exact checkpoint')
  ok('2/2' in call('ask',text='Run saved workflow: 1')['answer'],'completed workflow idempotent')
  ok('error' in call('ask',text='Delete workflow: 1'),'explicit deletion confirmation')
  ok('Deleted workflow #1' in call('ask',text='Delete workflow: 1 confirm')['answer'],'delete only selected workspace')
@@ -279,7 +281,7 @@ media=(pathlib.Path(__file__).resolve().parents[1]/'app/src/main/java/org/genesi
 checks=[
  ('explicit conversation consent', 'setTitle(handsFree?"Hands-free conversation · local":"Voice conversation · local")' in java and 'No automatic message submission or audio upload.' in java),
  ('explicit hands-free approval and gated transcript', 'voiceTurns.start(handsFree)' in java and 'voiceTurns.armAutomatic(result)' in java and 'if(!voiceTurns.pending(token))return;' in java and 'sendChat(true);' in java),
- ('hands-free draft and privacy gates', '!question.getText().toString().equals(result)' in java and 'voiceTurns.cancelAutomatic()' in java and 'voiceAutomatic?call("voice_ask"' in java and '!voiceAutomatic&&recallNotes' in java and 'if(!localOnly&&!voiceAutomatic&&!"local".equals(cloudMode))' in java),
+ ('hands-free draft and privacy gates', '!question.getText().toString().equals(result)' in java and 'voiceTurns.cancelAutomatic()' in java and 'voiceAutomatic?call("voice_ask"' in java and 'meaning=personal&&!voiceAutomatic&&' in java and 'personal=!localOnly&&!made&&' in java and 'if(!localOnly&&!voiceAutomatic&&!"local".equals(cloudMode))' in java),
  ('local-only routing', 'if(LocalMemoryRoute.localOnly(text))' in java and 'ask(text,requestGeneration,false,"en",true)' in java and 'localOnly?call("local_only_ask"' in java and '!localOnly&&!voiceAutomatic&&!"local".equals(cloudMode)' in java),
  ('foreground only', 'resumed&&active&&unlocked&&!closed&&!busy&&!deviceLocked()' in java and 'stopSpeech();super.onPause();' in java),
  # Update 30: on-device first; the phone's regular speech service only after the owner allowed it.

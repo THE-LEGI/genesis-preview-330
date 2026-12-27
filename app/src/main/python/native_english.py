@@ -405,6 +405,7 @@ GERMAN={
     'This page is not in my library.':'Diese Seite ist nicht in meiner Bibliothek.',
     'Open the Gen page to change this.':'Öffne die Seite „Gen“, um das zu ändern.',
     'Confirm the self-study setting.':'Bestätige die Einstellung für das Selbststudium.',
+    'Choose 1 to 60 searches a day.':'Wähle 1 bis 60 Suchen am Tag.',
     'No fact check is running.':'Es läuft keine Merksatz-Prüfung.',
     'Confirm the learning goals.':'Bestätige die Lernziele.',
     'Invalid learning goals.':'Ungültige Lernziele.',

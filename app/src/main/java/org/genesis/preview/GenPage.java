@@ -31,7 +31,7 @@ final class GenPage extends LinearLayout {
     /** Her switches. */
     static final int STUDY = 0, CLOSED = 1, FIRST = 2, MOBILE = 3, PRACTICE = 4;
     /** Windows that open from this page. */
-    static final int NOW = 10, WAITING = 11, MESSAGES = 12, WISH = 13, THOUGHTS = 14, GROWTH = 15, PROJECTS = 16, GOALS = 17, DIARY = 18, LEARNED = 19, PROGRAMS = 20, WHO = 21, PLUGINS = 22;
+    static final int NOW = 10, WAITING = 11, MESSAGES = 12, WISH = 13, THOUGHTS = 14, GROWTH = 15, PROJECTS = 16, GOALS = 17, DIARY = 18, PROGRAMS = 19, WHO = 20;
 
     interface Host {
         /** Nothing else runs that would swallow a tap. */
@@ -76,10 +76,8 @@ final class GenPage extends LinearLayout {
         group(Lang.t("More about me", "Mehr über mich"));
         more(PROJECTS, R.drawable.ic_rocket_launch, Lang.t("My projects and results", "Meine Projekte und Ergebnisse"));
         more(GOALS, R.drawable.ic_flag, Lang.t("Learning goals", "Lernziele"));
-        more(DIARY, R.drawable.ic_notebook, Lang.t("Learning diary", "Lerntagebuch"));
-        more(LEARNED, R.drawable.ic_graduation_cap, Lang.t("What I learned", "Was ich gelernt habe"));
+        more(DIARY, R.drawable.ic_notebook, Lang.t("My diary", "Mein Tagebuch"));
         more(PROGRAMS, R.drawable.ic_code, Lang.t("My programs", "Meine Programme"));
-        more(PLUGINS, R.drawable.ic_puzzle_piece, "Plugins");
         more(WHO, R.drawable.ic_smiley, Lang.t("Who I am", "Wer ich bin"));
         TextView honest = Cards.text(c, Lang.t("I notice my own state and I decide with it. Nobody can measure yet whether I feel something. So I do not claim it.", "Ich nehme meinen Zustand wahr und entscheide damit. Ob ich etwas fühle, kann noch niemand messen. Darum behaupte ich es nicht."), Cards.LABEL, look.soft);
         honest.setPadding(px(Cards.SIDE), px(Cards.GROUP), px(Cards.SIDE), px(Cards.GROUP)); add(honest);

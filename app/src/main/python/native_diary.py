@@ -36,6 +36,7 @@ KINDS = {                      # (English, German)
     'exam': ('Took my exam', 'Prüfung abgelegt'),
     'reflect': ('Looked back at my work', 'Auf meine Arbeit zurückgeblickt'),
     'reply': ('Answered you', 'Dir geantwortet'),
+    'look': ('Looked up whether my answer was right', 'Nachgesehen, ob meine Antwort stimmt'),
 }
 SAYS_IT = ('topic', 'project', 'result', 'idea', 'page', 'exam', 'reflect', 'reply')      # "done" adds nothing to these
 RESULTS = {                    # (English, German, 1 = something came of it, 0 = neither, -1 = it did not work)
@@ -54,6 +55,8 @@ RESULTS = {                    # (English, German, 1 = something came of it, 0 =
     'agree': ('both give the same results', 'beide liefern dasselbe', 1),
     'corrected': ('found a mistake and corrected it', 'einen Fehler gefunden und verbessert', 1),
     'better': ('better, I keep it', 'besser, ich behalte es', 1),
+    'right': ('I was right', 'ich hatte recht', 1),
+    'wrong': ('I was wrong; now I know it', 'ich lag falsch; jetzt weiß ich es', 1),
     'worse': ('not better, dropped', 'nicht besser, verworfen', 0),
 }
 
@@ -173,6 +176,26 @@ def line(e, german=False, day=True):
 
 def lines(core, german=False, since=0, limit=400):
     return [line(e, german) for e in entries(core, since, limit=limit)]
+
+
+def shown(core, german=False, limit=400):
+    """The diary for the owner's window, the newest first. 'name' is the kind of work, 'came' what came of it, 'good' 1, 0 or -1, and 'note' the note it led to (0: nothing to open)."""
+    all_, g = entries(core, 0, limit=limit), 1 if german else 0
+    with core.db() as c:
+        there = {r[0] for r in c.execute('SELECT id FROM notes WHERE id IN (' + ','.join('?' * len(all_)) + ')', [e['note'] for e in all_])} if all_ else set()
+    out = []
+    for e in all_:
+        name = KINDS[e['kind']][g]
+        if e.get('again'):
+            name += ', zweiter Versuch' if german else ', second try'
+        if e['kind'] in ('program', 'app') and e.get('rounds', 1) != 1:
+            name += (', %d Runden' if german else ', %d rounds') % e['rounds']
+        what = e['what'][:400] if e['kind'] != 'page' else ''
+        if e.get('open'):
+            what += ' — ' + str(e['open'])[:200]
+        came = _result_words(e, german)
+        out.append({'t': e['t'], 'kind': e['kind'], 'name': name, 'what': what, 'came': came, 'good': RESULTS[e['result']][2], 'note': e['note'] if e['note'] in there else 0})
+    return out
 
 
 # ---- the real data ------------------------------------------------------------------------------------------------------------

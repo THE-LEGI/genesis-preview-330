@@ -13,6 +13,14 @@ final class GenerationPolicy {
     private static final Pattern PARTS=Pattern.compile("\\b(first|second|third|and then|after that|afterwards|step \\d|in which order|plan|schedule|budget|decide|decision|should i|which is better|which one|better option|recommend|what would happen|what happens if|explain why|difference between|versus|vs\\.?|if .{3,80} then|zuerst|zweitens|danach|anschließend|in welcher reihenfolge|zeitplan|entscheiden|entscheidung|soll ich|was ist besser|welche[rs]? ist besser|empfiehl|empfehlen|was wäre wenn|was passiert wenn|erkläre warum|unterschied zwischen|wenn .{3,80} dann)\\b");
     private static final Pattern SMALL_TALK=Pattern.compile("^(hi|hello|hey|hallo|thanks|thank you|danke|ok|okay|good morning|good night|guten morgen|gute nacht|how are you|wie geht'?s( dir)?|wie geht es dir)[ .!?]*$");
     private static final Pattern NUMBER=Pattern.compile("\\d+(?:[.,]\\d+)?");
+    /** Update 78: a word problem asks for an amount and gives at least two. Measured with the 1.7B model, old engine: 512 tokens of private reasoning 22 of 24 right, 192 tokens 17 of 24. */
+    private static final Pattern AMOUNT=Pattern.compile("\\b(how (?:much|many|long|far|old|tall|fast|heavy|big|large|high|deep|wide|expensive|often|soon)|what (?:is|was|are|were|will be|would be) (?:the|her|his|their|my|our|your|its) (?:new |old |original |regular |full |usual |final |total |average |combined |remaining )*(?:total|average|sum|difference|price|cost|costs|profit|loss|number|amount|speed|share|change|weight|age|area|length|distance|balance|bill|salary|ratio)|what (?:percentage|percent|fraction)|what (?:does|do|will|would) .{1,60} (?:cost|pay|weigh|earn)|in total|altogether|wie ?(?:viele?n?|lange|weit|alt|hoch|schnell|schwer|gro(?:ß|ss)|teuer|oft|tief|breit|lang)|was (?:kostet|kosten|zahl(?:e|t|en)|bezahl(?:e|t|en)|verdien(?:e|t|en)|wieg(?:t|en))|wie lautet|insgesamt|im durchschnitt|welcher (?:anteil|preis|betrag))\\b");
+    private static final Pattern GIVEN=Pattern.compile("\\d+(?:[.,:/]\\d+)*|\\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|fifty|hundred|dozen|twice|double|triple|half|third|quarter|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwanzig|dreißig|fünfzig|hundert|dutzend|doppelt|halb|halbe|hälfte|drittel|viertel|\\w+mal so)\\b");
+    static boolean wordProblem(String text){
+        String key=text.toLowerCase(Locale.ROOT);if(key.length()<40||!AMOUNT.matcher(key).find())return false;
+        java.util.regex.Matcher m=GIVEN.matcher(key);int given=0;while(m.find()&&given<2)given++;
+        return given>=2;
+    }
     static final int EFFORT_NONE=0,EFFORT_LIGHT=1,EFFORT_NORMAL=2,EFFORT_DEEP=3;
     /** Update 56: how hard a message is, 0 to 3. From this she decides herself how long she thinks before she answers:
      *  not at all for small talk and simple facts, briefly for a question with a twist, fully for reasoning,
@@ -42,12 +50,18 @@ final class GenerationPolicy {
     private GenerationPolicy with(int tokens,int seconds,int thinkBudget){return new GenerationPolicy(tokens,seconds,task,temperature,thinkBudget);}
     /** Update 78: for a model that never thinks before it answers. It writes its way into the answer instead, so the answer gets that room as well. */
     GenerationPolicy direct(){return thinkBudget<0?this:with(Math.min(2048,tokens+thinkBudget),seconds,-1);}
+    /** Update 78: the temperature and the private reasoning that measured best for this kind of prompt. The room for the answer stays; reasoning gets the time it needs. */
+    GenerationPolicy way(double temperature,int think){
+        final int budget=Math.max(0,Math.min(4096,think));
+        return new GenerationPolicy(tokens,budget>0?Math.max(seconds,840):seconds,task,Double.isNaN(temperature)?this.temperature:(float)Math.max(0,Math.min(1.5,temperature)),budget);
+    }
     static Task classify(String text,boolean continuation){
         if(continuation)return Task.CONTINUATION;
         String key=text.toLowerCase(Locale.ROOT).trim();
         if(SHORT.matcher(key).find())return Task.SHORT;
         if(REASON.matcher(key).find())return Task.REASONING;
         if(CREATIVE.matcher(key).find())return Task.CREATIVE;
+        if(wordProblem(key))return Task.REASONING;
         if(FACTUAL.matcher(key).find())return Task.FACTUAL;
         return Task.GENERAL;
     }
@@ -72,7 +86,7 @@ final class GenerationPolicy {
         int effort=effort(text);
         if(task==Task.REASONING){
             // Several parts on top of the reasoning words: she works through it step by step, with more room and time.
-            boolean deep=long_||effort>=EFFORT_DEEP;
+            boolean deep=long_||effort>=EFFORT_DEEP&&!wordProblem(key);      // a word problem needs a clear way, not a longer one
             return new GenerationPolicy(long_?1024:deep?768:640,deep?900:600,task,temp,deep?1024:512);
         }
         // Update 56: no reasoning word, but the message has a twist or several parts: a short thought before the answer.

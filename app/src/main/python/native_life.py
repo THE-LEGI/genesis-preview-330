@@ -14,7 +14,7 @@ import native_shelf as shelf
 import native_work as work
 import native_workshop as workshop
 
-COMMANDS = ('work_next', 'work_result', 'work_saved', 'work_messages', 'work_told', 'work_state', 'work_drop', 'work_wish', 'work_clear', 'make', 'mind', 'mind_facts', 'mind_clear', 'growth', 'programs')
+COMMANDS = ('work_next', 'work_result', 'work_saved', 'work_messages', 'work_told', 'work_heard', 'work_state', 'work_drop', 'work_wish', 'work_clear', 'make', 'mind', 'mind_facts', 'mind_clear', 'growth', 'programs')
 _ID = re.compile(r'[A-Za-z0-9_:-]{1,24}')
 
 
@@ -54,6 +54,8 @@ def run(core, command, data, model=''):
     if command == 'work_told':
         ident = data.get('id'); how = data.get('how')
         return {'known': isinstance(ident, str) and bool(_ID.fullmatch(ident)) and isinstance(how, str) and work.told(core, ident, how)}
+    if command == 'work_heard':
+        return work.heard(core, data, model=model)
     if command == 'work_state':
         return work.state(core, model=model)
     if command == 'work_drop':
@@ -107,7 +109,7 @@ def make(core, data, language, model):
         spec = data.get('spec') if isinstance(data.get('spec'), dict) else None
         if spec is not None and (not isinstance(spec.get('code'), str) or len(spec['code']) > 12000 or not isinstance(spec.get('tests'), list)):
             raise ValueError('The tool has no usable code.')
-        return making.start(core, data.get('kind'), data.get('request'), _text(data, 'examples', 6000), language, spec, _text(data, 'html', 40000), _text(data, 'wish', 4000), lang=_text(data, 'lang', 20))
+        return making.start(core, data.get('kind'), data.get('request'), _text(data, 'examples', 6000), language, spec, _text(data, 'html', 200000), _text(data, 'wish', 4000), lang=_text(data, 'lang', 20))
     if op == 'page':                                           # a saved program in JavaScript, ready for the sealed box
         spec = data.get('spec'); spec = spec if isinstance(spec, dict) else {}
         if not isinstance(spec.get('code'), str) or not spec['code'].strip() or len(spec['code']) > 12000 or spec.get('lang', 'js') != 'js':

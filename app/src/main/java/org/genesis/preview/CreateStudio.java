@@ -52,8 +52,8 @@ final class CreateStudio {
         void export(MediaVault.Item item);
         void openGame(MediaVault.Item item);
         void runTool(MediaVault.Item item);
-        void importPictureModel();
-        long totalRamMb();
+        /** Update 78: the window "Picture models" of the plugins; {@code why} says what it is needed for, "" when the owner just looks. */
+        void models(String why);
     }
 
     /** Update 78: colours inside windows. They are always dark, also when the app itself is light. */
@@ -77,20 +77,19 @@ final class CreateStudio {
         sub.setTextColor(h.secondary()); page.addView(sub);
 
         GridLayout tiles = new GridLayout(a); tiles.setColumnCount(2); tiles.setUseDefaultMargins(false);
-        tile(tiles, R.drawable.ic_image, Lang.t("Picture", "Bild"), Lang.t("Photo, art, anime", "Foto, Kunst, Anime"), v -> pictureDialog(null));
+        tile(tiles, R.drawable.ic_image, Lang.t("Picture", "Bild"), Lang.t("Photo, art, anime", "Foto, Kunst, Anime"), v -> pictureDialog(null)).columnSpec = GridLayout.spec(0, 2, 1f);      // seven tiles: the picture gets a line of its own
         tile(tiles, R.drawable.ic_file_text, Lang.t("Document", "Dokument"), "Word · Excel · PowerPoint · PDF", v -> h.createDocument());
         tile(tiles, R.drawable.ic_game_controller, Lang.t("Game", "Spiel"), Lang.t("Playable HTML5 game", "Spielbares HTML5-Spiel"), v -> h.createGame());
-        tile(tiles, R.drawable.ic_chess, Lang.t("Chess", "Schach"), Lang.t("Play against Gen, offline", "Gegen Gen spielen, offline"), v -> ChessScreen.open(a));
+        tile(tiles, R.drawable.ic_chess, Lang.t("Chess", "Schach"), Lang.t("Play against me, offline", "Spiel gegen mich, offline"), v -> ChessScreen.open(a));
         tile(tiles, R.drawable.ic_film_slate, Lang.t("Video", "Video"), Lang.t("Slides, text, narration", "Folien, Text, Sprecher"), v -> h.createVideo());
-        tile(tiles, R.drawable.ic_code, Lang.t("Program", "Programm"), Lang.t("She writes, tests and fixes it", "Sie schreibt, testet und repariert es"), v -> h.createTool());
+        tile(tiles, R.drawable.ic_code, Lang.t("Program", "Programm"), Lang.t("I write, test and fix it", "Ich schreibe, teste und repariere es"), v -> h.createTool());
         tile(tiles, R.drawable.ic_app_window, Lang.t("Mini app", "Mini-App"), Lang.t("A page with its own interface", "Eine Seite mit eigener Oberfläche"), v -> h.createApp());
-        tile(tiles, R.drawable.ic_download_simple, Lang.t("Picture models", "Bildmodelle"), Lang.t("Download or import", Veil.text("0b242a203d693c491317490540435b35312720212c3d")), v -> modelsDialog());
         page.addView(tiles);
 
         page.addView(section(Lang.t("In progress", "In Arbeit")));
         jobs = new JobCards(a, h, look, WORK, new JobCards.Next() {
             @Override public void open(String id) { CreateStudio.this.open(id); }
-            @Override public void create(String packId) { StudioService.PictureTask t = new StudioService.PictureTask(); t.packId = packId; pictureDialog(t); }
+            @Override public void create(String packId) { paint(packId); }
             @Override public void again(StudioJobs.Job job) { StudioJobs.Job j = StudioService.submit(a, job.kind, job.title, job.payload); if (j != null) jobs.hide(job.id); started(j); }
             @Override public void files() { Viewer.myFiles(a, viewer()); }
             @Override public void saved(android.net.Uri picture, String name) { Viewer.savedPicture(a, viewer(), picture, name); }
@@ -127,7 +126,7 @@ final class CreateStudio {
         return t;
     }
 
-    private void tile(GridLayout grid, int icon, String title, String detail, View.OnClickListener l) {
+    private GridLayout.LayoutParams tile(GridLayout grid, int icon, String title, String detail, View.OnClickListener l) {
         LinearLayout t = new LinearLayout(a); t.setOrientation(LinearLayout.VERTICAL); t.setPadding(h.dp(14), h.dp(12), h.dp(14), h.dp(12));
         t.setBackground(h.card()); t.setMinimumHeight(h.dp(88)); t.setClickable(true); t.setFocusable(true); t.setOnClickListener(l);
         t.addView(Icons.view(a, icon, h.accent(), Icons.BIG), new LinearLayout.LayoutParams(h.dp(24), h.dp(24)));
@@ -136,7 +135,7 @@ final class CreateStudio {
         t.setContentDescription(title + ". " + detail);
         GridLayout.LayoutParams p = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f));
         p.width = 0; p.setMargins(h.dp(4), h.dp(4), h.dp(4), h.dp(4));
-        grid.addView(t, p);
+        grid.addView(t, p); return p;
     }
 
     void refreshJobs() { jobs.refresh(); }
@@ -352,9 +351,7 @@ final class CreateStudio {
     private View pad(View v) { FrameLayout f = new FrameLayout(a); f.setPadding(h.dp(20), h.dp(8), h.dp(20), 0); f.addView(v); return f; }
 
     private void upscale(MediaVault.Item it, int factor) {
-        ImageCatalog.Pack up = ImageCatalog.find(factor == 4 ? "upscaler-x4" : "upscaler-x2");
-        Runnable go = () -> { StudioService.UpscaleTask t = new StudioService.UpscaleTask(); t.itemId = it.id; t.factor = factor; started(StudioService.submit(a, StudioJobs.UPSCALE, it.title, t)); };
-        if (new ImageModels(StudioService.modelDir(a)).installed(up)) go.run(); else offerDownload(up, go);
+        sharpener(factor); StudioService.UpscaleTask t = new StudioService.UpscaleTask(); t.itemId = it.id; t.factor = factor; started(StudioService.submit(a, StudioJobs.UPSCALE, it.title, t));
     }
 
     /** Update 78: everything the owner had chosen comes back: format, what to avoid, sharpening. Older pictures tell their format by their shape. */
@@ -400,14 +397,13 @@ final class CreateStudio {
         return w + " × " + high + " px";
     }
 
+    /** Update 78: a new picture with this model; the plugins lead here when it is loaded. */
+    void paint(String pack) { StudioService.PictureTask t = new StudioService.PictureTask(); t.packId = pack; pictureDialog(t); }
     void pictureDialog(StudioService.PictureTask preset) {
         ImageModels models = new ImageModels(StudioService.modelDir(a));
         List<ImageCatalog.Pack> packs = usable(models);
         if (packs.isEmpty()) {
-            h.dialog().setTitle(Lang.t("First, a picture model", "Zuerst ein Bildmodell"))
-                .setMessage(Lang.t("GENESIS paints pictures on this phone and needs a picture model once (2–8 GB, over Wi-Fi recommended).",
-                    "GENESIS malt Bilder auf diesem Handy und braucht dafür einmal ein Bildmodell (2–8 GB, am besten über WLAN)."))
-                .setNegativeButton(Lang.t("Later", "Später"), null).setPositiveButton(Lang.t("Choose model", "Modell wählen"), (d, w) -> modelsDialog()).show();
+            h.models(Lang.t("To create a picture I need a picture model. Load one here once.", "Um ein Bild zu erstellen, brauche ich ein Bildmodell. Lade hier einmal eines."));
             return;
         }
         StudioService.PictureTask t = preset != null ? preset : new StudioService.PictureTask();
@@ -429,7 +425,7 @@ final class CreateStudio {
         TextView qualityIs = words("", 13, WINDOW.soft), sizeIs = words("", 13, WINDOW.soft), upIs = words("", 13, WINDOW.soft); final Runnable[] tell = new Runnable[1];
         Button packButton = button(Lang.t("Model: ", "Modell: ") + packNames[pi[0]], false, null);
         packButton.setOnClickListener(v -> h.dialog().setTitle(Lang.t("Picture model", "Bildmodell")).setSingleChoiceItems(packNames, pi[0], (d, i) -> {
-            pi[0] = i; packButton.setText(Lang.t("Model: ", "Modell: ") + packNames[i]); tell[0].run(); d.dismiss(); }).show());
+            pi[0] = i; packButton.setText(Lang.t("Model: ", "Modell: ") + packNames[i]); tell[0].run(); d.dismiss(); }).setNegativeButton(Lang.t("Close", "Schließen"), null).setNeutralButton(Lang.t("More models", "Weitere Modelle"), (d, i) -> h.models("")).show());
         box.addView(packButton);
         PillTabs speeds = choice(box, qualityIs, new String[] {Lang.t("Fast", "Schnell"), Lang.t("Quality", "Qualität")}, quality[0], i -> { quality[0] = i; tell[0].run(); });
         choice(box, sizeIs, Lang.german() ? SIZES_DE : SIZES_EN, size[0], i -> { size[0] = i; tell[0].run(); });
@@ -479,14 +475,7 @@ final class CreateStudio {
                 problem.setVisibility(View.VISIBLE); return;
             }
             // Update 34: a missing sharpener is fetched automatically; jobs run in order, so it is ready before the picture needs it.
-            ImageCatalog.Pack sharpener = task.upscale > 0 ? ImageCatalog.find(task.upscale == 4 ? "upscaler-x4" : "upscaler-x2") : null;
-            boolean fetch = sharpener != null && !models.installed(sharpener) && !downloading(sharpener);
-            dlg.dismiss();
-            if (fetch) {
-                download(sharpener);
-                android.widget.Toast.makeText(a, Lang.t("Downloading the sharpener first (", "Lade zuerst den Schärfer (") + ImageModels.gb(models.missingBytes(sharpener))
-                    + Lang.t("), then the picture starts.", "), danach startet das Bild."), android.widget.Toast.LENGTH_LONG).show();
-            }
+            dlg.dismiss(); if (task.upscale > 0) sharpener(task.upscale);
             started(StudioService.submit(a, StudioJobs.PICTURE, StudioService.title(task.prompt), task));
         }));
         dlg.show();
@@ -532,115 +521,11 @@ final class CreateStudio {
 
     // ------------------------------------------------------------------------------------------ models
 
-    /** Update 78: every model keeps its card while the window is open; a download runs inside its own button. */
-    void modelsDialog() {
-        final ImageModels models = new ImageModels(StudioService.modelDir(a)); LinearLayout box = column(16);
-        final AlertDialog[] holder = new AlertDialog[1]; final List<ModelCard> cards = new ArrayList<>();
-        for (ImageCatalog.Pack p : ImageCatalog.PACKS) { ModelCard c = new ModelCard(models, p, holder); cards.add(c); box.addView(c, line(h.dp(4), h.dp(4))); }
-        for (ImageModels.Custom own : models.list()) box.addView(ownCard(models, own), line(h.dp(4), h.dp(4)));
-        box.addView(button(Lang.t("Import own model (.safetensors)…", Veil.text("022c29203d2c200d3b0a0d09415f142e283e2a213d3a480400074c051d4726232b31362720420416408ead95")), false, v -> { if (holder[0] != null) holder[0].dismiss(); h.importPictureModel(); }));
-        TextView note = h.label(Lang.t("Downloads come only from Hugging Face and are kept only when size and SHA-256 match exactly.",
-            "Downloads kommen nur von Hugging Face und werden nur behalten, wenn Größe und SHA-256 genau stimmen."), 12);
-        note.setTextColor(WINDOW.soft); box.addView(note);
-        ScrollView sv = new ScrollView(a); sv.addView(box);
-        final StudioJobs.Listener live = j -> main.post(() -> { for (ModelCard c : cards) if (c.is(j)) c.update(); });
-        sv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View v) { StudioService.JOBS.listen(live); }
-            @Override public void onViewDetachedFromWindow(View v) { StudioService.JOBS.unlisten(live); }
-        });
-        holder[0] = h.dialog().setTitle(Lang.t("Picture models", "Bildmodelle")).setView(sv).setNegativeButton(Lang.t("Close", "Schließen"), null).create();
-        holder[0].show();
-    }
-
-    private LinearLayout modelCard(String title) {
-        LinearLayout c = free(new LinearLayout(a)); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(h.dp(14), h.dp(10), h.dp(14), h.dp(12));
-        GradientDrawable g = new GradientDrawable(); g.setColor(WINDOW.surface); g.setCornerRadius(h.dp(16)); c.setBackground(g); c.addView(words(title, 15, WINDOW.text)); return c;
-    }
-    /** An own model. Its file came from the owner, so removing it wants to be held. */
-    private View ownCard(final ImageModels models, final ImageModels.Custom own) {
-        final LinearLayout c = modelCard(own.label);
-        c.addView(words((own.family.equals("sdxl") ? "SDXL" : "SD 1.5") + " · " + ImageModels.gb(own.size) + Lang.t(" · own model", " · eigenes Modell")
-            + (models.packFor(own) == null ? Lang.t("\nNeeds the matching built-in pack for its support files.", "\nBraucht das passende eingebaute Paket für die Zusatzdateien.") : ""), 12, WINDOW.soft));
-        final HoldButton[] b = new HoldButton[1];
-        b[0] = new HoldButton(a, WINDOW, Lang.t("Hold to remove", "Zum Entfernen halten"), Lang.t("Removed", "Entfernt"), () -> {
-            if (inUse(own.id) || !models.removeCustom(own.id)) { b[0].post(b[0]::again); c.addView(words(inUse(own.id) ? Lang.t("A picture needs this model right now.", "Ein Bild braucht dieses Modell gerade.") : Lang.t("Removing failed.", "Entfernen fehlgeschlagen."), 12, WINDOW.accent)); return; }
-            c.postDelayed(() -> c.setVisibility(View.GONE), 900);
-        });
-        c.addView(b[0].shape(0, 14), line(h.dp(6), 0)); return c;
-    }
-    /** True while a waiting or running picture still needs this model. */
-    private static boolean inUse(String packId) {
-        for (StudioJobs.Job j : StudioService.JOBS.snapshot()) if (!j.finished() && j.payload instanceof StudioService.PictureTask && packId.equals(((StudioService.PictureTask) j.payload).packId)) return true;
-        return false;
-    }
-
-    /** One picture model: what it is, and the one thing that can be done with it right now. */
-    private final class ModelCard extends FrameLayout {
-        private final ImageModels models; private final ImageCatalog.Pack p; private final AlertDialog[] window; private final TextView facts, says; private final ProgressButton load; private final Button stop; private final HoldButton remove; private boolean loaded, stopped;
-
-        ModelCard(ImageModels models, ImageCatalog.Pack p, AlertDialog[] window) {
-            super(a); this.models = models; this.p = p; this.window = window; LinearLayout c = modelCard(p.label); addView(c);
-            facts = words("", 12, WINDOW.soft); c.addView(facts);
-            load = new ProgressButton(a, WINDOW, "", true); c.addView(load, line(h.dp(4), 0));
-            stop = quiet(h, WINDOW, Lang.t("Stop", "Stoppen"), v -> { stopped = true; StudioJobs.Job j = loading(p); if (j != null) StudioService.cancel(j.id); jobs.refresh(); update(); }); c.addView(stop, line(h.dp(2), 0));
-            says = words("", 12, WINDOW.accent); says.setVisibility(GONE); c.addView(says);
-            remove = new HoldButton(a, WINDOW, Lang.t("Hold to remove", "Zum Entfernen halten"), Lang.t("Removed", "Entfernt"), this::drop).shape(0, 14); c.addView(remove, line(h.dp(6), 0)); update();
-        }
-        boolean is(StudioJobs.Job j) { return j.payload instanceof StudioService.DownloadTask && p.id.equals(((StudioService.DownloadTask) j.payload).packId); }
-
-        void update() {
-            boolean installed = models.installed(p), weak = h.totalRamMb() > 0 && p.minRamMb > h.totalRamMb() + 600; StudioJobs.Job j = installed ? null : loading(p);
-            facts.setText(Lang.t(p.noteEn, p.noteDe) + "\n" + p.sizeText() + " · " + p.license + (installed ? Lang.t(" · installed", " · installiert") : ""));
-            if (weak) say(Lang.t("Needs more RAM than this phone has.", "Braucht mehr RAM, als dieses Handy hat."));
-            remove.setVisibility(installed || remove.confirmed() ? VISIBLE : GONE); stop.setVisibility(j != null && !j.cancel.get() ? VISIBLE : GONE);
-            if (j != null) { load.setVisibility(VISIBLE); load.start(); load.note(j.cancel.get() ? Lang.t("Stopping…", "Stoppe…") : j.state == StudioJobs.State.QUEUED ? Lang.t("Waiting…", "Wartet…") : j.stage); load.progress(j.cancel.get() || j.state == StudioJobs.State.QUEUED ? -1f : j.progress); loaded = true; return; }
-            if (installed) {
-                boolean paints = !p.modes.isEmpty();
-                if (load.running() && paints) load.finish(Lang.t("Create a picture", "Bild erstellen"), v -> { close(); StudioService.PictureTask t = new StudioService.PictureTask(); t.packId = p.id; pictureDialog(t); });
-                else if (!loaded || !paints) load.setVisibility(GONE);
-                return;
-            }
-            load.setVisibility(weak ? GONE : VISIBLE); String label = label();
-            if (load.running()) { load.setOnClickListener(this::start); load.back(label); fault(); } else load.reset(label, this::start);
-        }
-        /** A download that was stopped before goes on where it was. */
-        private String label() {
-            boolean begun = false; for (ImageCatalog.FileSpec f : p.files) if (models.partial(f) > 0) begun = true;
-            return (begun ? Lang.t("Continue · ", "Weiterladen · ") : Lang.t("Download ", "Laden ")) + ImageModels.gb(models.missingBytes(p));
-        }
-        private void start(View v) { says.setVisibility(GONE); stopped = false; load.start(); download(p); update(); }
-        private void fault() {
-            if (stopped) return; StudioJobs.Job last = null; for (StudioJobs.Job j : StudioService.JOBS.snapshot()) if (is(j)) last = j;
-            if (last != null && last.state == StudioJobs.State.FAILED && !last.error.isEmpty()) say(last.error);
-        }
-        private void say(String t) { says.setText(t); says.setVisibility(VISIBLE); }
-        private void drop() {
-            if (inUse(p.id)) { remove.post(remove::again); say(Lang.t("A picture needs this model right now.", "Ein Bild braucht dieses Modell gerade.")); return; }
-            models.remove(p);
-            if (models.installed(p)) { remove.post(remove::again); say(Lang.t("Removing failed.", "Entfernen fehlgeschlagen.")); return; }
-            loaded = false; postDelayed(() -> { remove.again(); says.setVisibility(GONE); update(); }, 900);
-        }
-        private void close() { if (window[0] != null) window[0].dismiss(); }
-    }
-
-    private void offerDownload(ImageCatalog.Pack p, Runnable then) {
-        h.dialog().setTitle(p.label).setMessage(Lang.t("This sharpener is needed once (", "Dieser Schärfer wird einmal gebraucht (") + ImageModels.gb(new ImageModels(StudioService.modelDir(a)).missingBytes(p))
-                + Lang.t("). After the download your picture is enlarged by itself.", "). Nach dem Laden wird dein Bild von selbst vergrößert."))
-            .setNegativeButton(Lang.t("Cancel", "Abbrechen"), null).setPositiveButton(Lang.t("Download", "Laden"), (d, w) -> { if (!downloading(p)) download(p); then.run(); }).show();
-    }
-
-    /** The download of this pack that is waiting or running, or null. */
-    private static StudioJobs.Job loading(ImageCatalog.Pack p) {
-        for (StudioJobs.Job j : StudioService.JOBS.snapshot()) if (!j.finished() && StudioJobs.DOWNLOAD.equals(j.kind) && (p.label.equals(j.title) || j.payload instanceof StudioService.DownloadTask && p.id.equals(((StudioService.DownloadTask) j.payload).packId))) return j;
-        return null;
-    }
-    /** True while a download of this pack is already waiting or running, so it is not queued twice. */
-    private static boolean downloading(ImageCatalog.Pack p) { return loading(p) != null; }
-
-    private void download(ImageCatalog.Pack p) {
-        if (downloading(p)) return;
-        StudioService.DownloadTask t = new StudioService.DownloadTask(); t.packId = p.id;
-        started(StudioService.submit(a, StudioJobs.DOWNLOAD, p.label, t));
+    /** The owner's wish since Update 34: a sharpener that is missing loads by itself when a picture needs it. The picture that was asked for waits for it. */
+    private void sharpener(int factor) {
+        ImageCatalog.Pack p = ImageCatalog.find(factor == 4 ? "upscaler-x4" : "upscaler-x2"); ImageModels m = new ImageModels(StudioService.modelDir(a)); if (m.installed(p) || Loads.now(p.id) != null) return;
+        long missing = m.missingBytes(p); if (Loads.begin(a, p.id, true) == null) return;
+        android.widget.Toast.makeText(a, Lang.t("I load the sharpener first (", "Ich lade zuerst den Schärfer (") + Lang.size(missing) + Lang.t("). Then the picture starts.", "). Danach startet das Bild."), android.widget.Toast.LENGTH_LONG).show();
     }
 
     static int color(String hex) { return Color.parseColor(hex); }

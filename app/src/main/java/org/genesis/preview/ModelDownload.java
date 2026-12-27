@@ -16,6 +16,30 @@ final class ModelDownload {
     private ModelDownload() {}
     interface Opener { HttpURLConnection open(URI uri, long from) throws IOException; }
     interface Progress { void update(long done, long total); }
+    /** Update 78: the line broke off, or the server is busy right now. The same may work a little later; every other fault would come again. */
+    static final class Broken extends IOException { Broken(String why) { super(why); } }
+    /** Update 78: how a load that nobody watches waits. */
+    interface Way {
+        /** The owner does not want it any more. */
+        boolean stopped();
+        /** There is no internet right now, or only one that costs data volume and the owner has not allowed that. */
+        boolean closed();
+        /** Comes back after so many seconds, when the way is open then, or at once when the load was stopped. */
+        void rest(int seconds);
+    }
+    private static final int TRIES = 6;
+    /** The same as {@link #fetch}, with patience: it waits while the way is closed, and when the line breaks off it goes on where it was. It gives up after some tries that brought nothing. */
+    static String patiently(Way way, Opener opener, URI url, File part, long size, String sha256, long maxBytes, Progress progress) throws IOException {
+        for (int failed = 0; ; ) {
+            way.rest(failed == 0 ? 0 : Math.min(60, 3 << failed)); if (way.stopped()) throw new IOException("Download paused.");
+            final long before = part.length(); final boolean[] shut = {false};
+            try { return fetch(opener, url, part, size, sha256, maxBytes, () -> way.stopped() || (shut[0] = way.closed()), progress); }
+            catch (IOException e) {
+                if (way.stopped()) throw e; if (shut[0]) { failed = 0; continue; }
+                failed = part.length() > before ? 1 : failed + 1; if (!(e instanceof Broken) || failed > TRIES) throw e;
+            }
+        }
+    }
 
     static boolean allowedStart(URI u) {
         return u != null && "https".equals(u.getScheme()) && "huggingface.co".equals(lower(u.getHost())) && u.getUserInfo() == null
@@ -85,11 +109,12 @@ final class ModelDownload {
                     if (declared >= 0 && declared != size) { part.delete(); throw new IOException("Model size on the server does not match the catalog."); }
                     append = false;
                 } else if (code == 416 && have > 0) { part.delete(); have = 0; digest.reset(); continue; }
+                else if (code == 408 || code == 429 || code >= 500) throw new Broken("Download failed (HTTP " + code + ").");
                 else throw new IOException("Download failed (HTTP " + code + ").");
                 if (!append) { digest.reset(); have = 0; }
                 try (InputStream in = h.getInputStream(); FileOutputStream out = new FileOutputStream(part, append)) {
                     byte[] buf = new byte[256 * 1024]; int n; long lastReport = -1;
-                    while ((n = in.read(buf)) != -1) {
+                    while ((n = read(in, buf)) != -1) {
                         if (cancelled.getAsBoolean()) { out.getFD().sync(); throw new IOException("Download paused. Start it again to continue."); }
                         if (have + n > size) { out.close(); part.delete(); throw new IOException("Server sent more data than expected."); }
                         out.write(buf, 0, n); digest.update(buf, 0, n); have += n;
@@ -99,11 +124,14 @@ final class ModelDownload {
                 }
             } finally { h.disconnect(); }
         }
-        if (have != size) throw new IOException("Download incomplete. Start it again to continue.");
+        if (have != size) throw new Broken("Download incomplete. Start it again to continue.");
         String got = hex(digest.digest());
         if (!got.equals(sha256)) { part.delete(); throw new IOException("Checksum mismatch: the file was discarded."); }
         return got;
     }
+
+    /** A fault of the line, told apart from one of the storage. */
+    private static int read(InputStream in, byte[] buf) throws IOException { try { return in.read(buf); } catch (IOException e) { throw new Broken("The connection broke off. Start it again to continue."); } }
 
     /** Production opener: HTTPS only, manual redirects limited to Hugging Face hosts. */
     static Opener https(BooleanSupplier cancelled) {
@@ -117,7 +145,7 @@ final class ModelDownload {
                 h.setRequestProperty("User-Agent", "GENESIS-Model-Manager"); h.setRequestProperty("Accept-Encoding", "identity");
                 if (from > 0) h.setRequestProperty("Range", "bytes=" + from + "-");
                 int code;
-                try { code = h.getResponseCode(); } catch (IOException e) { h.disconnect(); throw new IOException("No connection to Hugging Face. Check the internet connection."); }
+                try { code = h.getResponseCode(); } catch (IOException e) { h.disconnect(); throw new Broken("No connection to Hugging Face. Check the internet connection."); }
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                     String next = h.getHeaderField("Location"); h.disconnect();
                     if (next == null) throw new IOException("Download redirect missing.");

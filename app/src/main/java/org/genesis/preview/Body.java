@@ -199,8 +199,8 @@ final class Body {
                 lines.add(Lang.t("Most internet data, last 24 hours:", "Meiste Internetdaten, letzte 24 Stunden:"));
                 for (Map.Entry<String, Long> e : top(last, 5)) {
                     Long old = before.get(e.getKey()); boolean odd = !before.isEmpty() && BodyRules.unusualData(e.getValue(), old == null ? 0 : old);
-                    lines.add("  • " + label(pm, e.getKey()) + " · " + BodyRules.size(e.getValue()) + (odd ? Lang.t("  ← unusual", "  ← ungewöhnlich") : ""));
-                    if (odd) warnings.add(new BodyRules.Finding(BodyRules.WARN, "data:" + e.getKey(), label(pm, e.getKey()) + Lang.t(" used ", " hat in einem Tag ") + BodyRules.size(e.getValue()) + Lang.t(" of data in one day, far more than on its usual day.", " Daten verbraucht, weit mehr als an einem üblichen Tag.")));
+                    lines.add("  • " + label(pm, e.getKey()) + " · " + Lang.size(e.getValue()) + (odd ? Lang.t("  ← unusual", "  ← ungewöhnlich") : ""));
+                    if (odd) warnings.add(new BodyRules.Finding(BodyRules.WARN, "data:" + e.getKey(), label(pm, e.getKey()) + Lang.t(" used ", " hat in einem Tag ") + Lang.size(e.getValue()) + Lang.t(" of data in one day, far more than on its usual day.", " Daten verbraucht, weit mehr als an einem üblichen Tag.")));
                 }
             }
         } catch (Exception ignored) {}
@@ -215,7 +215,7 @@ final class Body {
                 }
                 if (sm != null && Build.VERSION.SDK_INT >= 26) try { StorageStats s = sm.queryStatsForPackage(android.os.storage.StorageManager.UUID_DEFAULT, p.packageName, android.os.Process.myUserHandle()); sizes.put(p.packageName, s.getAppBytes() + s.getDataBytes() + s.getCacheBytes()); } catch (Exception ignored) {}
             }
-            if (!sizes.isEmpty()) { lines.add(Lang.t("Largest apps on the phone:", "Größte Apps auf dem Handy:")); for (Map.Entry<String, Long> e : top(sizes, 5)) lines.add("  • " + label(pm, e.getKey()) + " · " + BodyRules.size(e.getValue())); }
+            if (!sizes.isEmpty()) { lines.add(Lang.t("Largest apps on the phone:", "Größte Apps auf dem Handy:")); for (Map.Entry<String, Long> e : top(sizes, 5)) lines.add("  • " + label(pm, e.getKey()) + " · " + Lang.size(e.getValue())); }
             if (!fresh.isEmpty()) { lines.add(Lang.t("New or updated in the last 3 days (first suspects if the phone changed):", "Neu oder aktualisiert in den letzten 3 Tagen (erste Verdächtige, wenn sich das Handy verändert hat):")); for (int i = 0; i < Math.min(8, fresh.size()); i++) lines.add("  • " + fresh.get(i)); }
         } catch (Exception ignored) {}
         return lines;

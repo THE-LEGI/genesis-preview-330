@@ -62,7 +62,7 @@ final class FileList extends LinearLayout {
         FrameLayout head = new FrameLayout(a); head.setBackgroundColor(h.surface()); LinearLayout bar = new LinearLayout(a); bar.setGravity(Gravity.CENTER_VERTICAL);
         TextView t = new TextView(a); t.setText(title); t.setTextSize(17); t.setTextColor(h.text()); t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); t.setPadding(h.dp(4), 0, h.dp(64), 0);
         bar.addView(close, new LayoutParams(h.dp(56), h.dp(56))); bar.addView(t, new LayoutParams(0, -2, 1f)); head.addView(bar, new FrameLayout.LayoutParams(-1, h.dp(56)));
-        search = new SearchExpand(a, look, Lang.t("Search the files", "Dateien durchsuchen"), Gravity.END, q -> { query = q.toLowerCase(Locale.ROOT); fill(false); }); search.setVisibility(GONE);
+        search = new SearchExpand(a, look, Lang.t("Search the files", "Dateien durchsuchen"), Gravity.END, q -> { query = q.toLowerCase(Locale.ROOT); fill(false); }).over(t); search.setVisibility(GONE);
         search.field.setOnKeyListener((v, code, e) -> { if (code != KeyEvent.KEYCODE_BACK || !search.isOpen()) return false; if (e.getAction() == KeyEvent.ACTION_UP) search.open(false); return true; });
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-1, h.dp(46), Gravity.CENTER_VERTICAL); sp.setMargins(h.dp(56), 0, h.dp(8), 0); head.addView(search, sp); addView(head, new LayoutParams(-1, -2));
         choices = new FrameLayout(a); choices.setPadding(h.dp(12), h.dp(10), h.dp(12), h.dp(2)); addView(choices, new LayoutParams(-1, -2));

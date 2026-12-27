@@ -35,7 +35,7 @@ final class NativeChat {
     static native float[] sureness();
     /** Update 78: what the engine did for its last answer: words copied from the question, words tried for copying, how often the whole vocabulary was
      *  checked against the answer form, the kind of conversation memory (0 = 16 bits, 1 = keys with 8, 2 = keys and values with 8), words of the fixed
-     *  beginning read from its file. */
+     *  beginning read from its file, results of sums that were corrected while she wrote (reckon.h). */
     static native int[] lastWork();
     static native void release();
     /** Frees only the embedding model; the chat model and its conversation cache stay loaded. */
@@ -45,10 +45,19 @@ final class NativeChat {
     /** Size of the persistent conversation context in tokens (0 when none is allocated). */
     static native int contextTokens();
     private static native boolean isCached(byte[] path);
-    private static native byte[] generate(byte[] path,byte[] prompt,byte[][] history,byte[] system,int threads,int batchThreads,int maxTokens,int seconds,float temperature,int thinkBudget,int kvBudgetMb,Progress progress);
+    private static native byte[] generate(byte[] path,byte[] prompt,byte[][] history,byte[] system,int fixedBytes,int threads,int batchThreads,int maxTokens,int seconds,float temperature,int thinkBudget,int kvBudgetMb,Progress progress);
     private static native float[] embed(byte[] path,byte[] text,int threads);
     static final String DEFAULT_SYSTEM="You are GENESIS, a helpful assistant. Do not invent tool results.";
     static final int DEFAULT_KV_MB=256;
+    /** Update 78: the chat's system text begins the same way at every start of the app (who she is, her rules, the version). Behind it stand her own
+     *  notes, which change. The engine keeps what it read of that beginning in a file beside the model; her notes and the owner's words never get there.
+     *  Returns the length of the beginning in bytes, 0 for every other text. */
+    static final String CHAT_SYSTEM="You are GENESIS, speaking in the first person through the active language model",OWN_NOTES=" Your own character notes, written by you";
+    static int fixedBytes(String system){
+        if(!system.startsWith(CHAT_SYSTEM))return 0;
+        int end=system.indexOf(OWN_NOTES);
+        return (end<0?system:system.substring(0,end)).getBytes(StandardCharsets.UTF_8).length;
+    }
     static boolean cached(String path){return AVAILABLE&&isCached(path.getBytes(StandardCharsets.UTF_8));}
     static String ask(String path,String prompt,int threads){return ask(path,prompt,new String[0],threads,threads,null);}
     static String ask(String path,String prompt,String[] history,int threads,int batchThreads,Progress progress) {
@@ -64,7 +73,7 @@ final class NativeChat {
         byte[][] previous=new byte[history.length][];
         for(int i=0;i<history.length;i++)previous[i]=history[i].getBytes(StandardCharsets.UTF_8);
         return partialText(generate(path.getBytes(StandardCharsets.UTF_8),prompt.getBytes(StandardCharsets.UTF_8),previous,system.getBytes(StandardCharsets.UTF_8),
-            threads,batchThreads,policy.tokens,policy.seconds,policy.temperature,policy.thinkBudget,kvBudgetMb,progress));
+            fixedBytes(system),threads,batchThreads,policy.tokens,policy.seconds,policy.temperature,policy.thinkBudget,kvBudgetMb,progress));
     }
     /** L2-normalized sentence embedding from a GGUF embedding model (mean/CLS pooling). */
     static float[] embedding(String path,String text,int threads){

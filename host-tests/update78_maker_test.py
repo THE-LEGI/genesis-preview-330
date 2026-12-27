@@ -35,10 +35,7 @@ def fresh(language='en'):
     return b._core
 
 
-def box(html, inputs):
-    s = re.findall(r'<script>(.*?)</script>', html, flags=re.S)
-    js = 'var window=globalThis;try{(0,eval)(%s)}catch(e){}\ntry{(0,eval)(%s)}catch(e){if(window.onerror)window.onerror(e.message,"",0)}\nvar O=[];%s.forEach(function(i){var r=JSON.parse(window.__genesisRun(i));O.push([i,r.ok?"ok":"error",r.out])});console.log(JSON.stringify(O))' % (json.dumps(s[0]), json.dumps('\n'.join(s[1:])), json.dumps(inputs))
-    return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, timeout=20, encoding='utf-8').stdout.strip().split('\n')[-1])
+from fakebox import box                      # noqa: E402  node stands in for the sealed page
 
 
 def draft(code, tests, name='Try'):
@@ -204,6 +201,7 @@ def window_checks():
     ok(making.kept(core, 'tool-1', 'Qwen3-1.7B') == {'title': 'Comma count', 'again': True} and making.open_job(core) == {}, 'it is kept and the window is free')
     s = record.standing(core, 'program', model='Qwen3-1.7B'); ok(s['n'] == 1, 'it stands in her record')
     st = work.state(core); ok([x['text'] for x in st['wishes']] == ['count the entries between semicolons and commas in a line'], 'she wants to look at it a second time')
+    told = [e for e in diary.entries(core, 0) if e['kind'] == 'program']; ok([(e['what'], e['result'], e['rounds']) for e in told] == [('Comma count', 'works', 1)], 'the program stands in her diary: ' + str(told))
     # by herself: the second program agrees
     second = 'function run(input) {\n  let n = 1;\n  for (const c of input) if (c === ",") n++;\n  return String(n);\n}'
     ev = by_herself(core, Model(draft(second, ['a,b => 2', 'x => 1', 'a,b,c => 3'])), now + 100)
@@ -212,6 +210,7 @@ def window_checks():
     # a shelf program in the window
     o = window(core, Model(), kind='program', request='count the words', examples='a b c => 3'); ok(o['shelf'] and o['end'] == 'works' and 'From my shelf' in o['log'], 'a known task is done at once')
     making.kept(core, 'tool-2'); ok(not work.load(core)['wishes'] and record.standing(core, 'program', model='Qwen3-1.7B')['n'] == 2, 'a program of the shelf needs no second look and is no new result')
+    ok(len([e for e in diary.entries(core, 0) if e['kind'] == 'program']) == 1, 'and no new line in her diary')
     # the second program finds a mistake in the first
     wrong = 'function run(input) {\n  return String(input.split(";").length);\n}'; right = 'function run(input) {\n  return input === "" ? "0" : String(input.split(";").length);\n}'
     o = window(core, Model(draft(wrong, ['a;b => 2', 'x => 1', 'a;b;c => 3'], 'Parts')), kind='program', request='count the semicolon separated entries, nothing gives zero'); making.kept(core, 'tool-3')
@@ -224,6 +223,7 @@ def window_checks():
     bad = [draft(SPLIT.replace('" "', '"|"/*%d*/' % i), GOOD) for i in range(6)]
     o = window(core, Model(*bad), kind='program', request='count the words but a hyphen joins two of them', examples='a-b c => 2\na  c => 2'); ok(o['end'] == 'fails', 'six tries fail')
     wid = making.failed(core, 'Qwen3-1.7B'); w = work.load(core)['wishes']; ok(wid and len(w) == 1 and w[0]['tries'] == 1 and w[0]['rest'] > now and len(w[0]['fixed']) == 2, 'the task stays with her, with the examples')
+    ok(any(e['kind'] == 'program' and e['result'] == 'fails' and 'hyphen' in e['what'] and e['rounds'] > 1 for e in diary.entries(core, 0)), 'the diary says that it does not work yet')
     good = draft(WORDS, ['a-b => 1', 'a b => 2', 'x => 1'], 'Hyphen words')
     ev = by_herself(core, Model(good, draft(OTHER, ['a-b => 1', 'a b => 2', 'x => 1'])), now + 4 * 3600)          # and at once the second look
     said = [e['message'] for e in ev if e.get('message')]; ok(any('Finished: Hyphen words' in s['title'] and 'Your examples and my own tests pass' in s['text'] for s in said) and any(e.get('save') for e in ev), 'later she brings the finished program')

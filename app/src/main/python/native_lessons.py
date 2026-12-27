@@ -277,7 +277,7 @@ def listing(core, language='en'):
     if not on:
         text = ('Lernen ist aus. Ich behalte nichts Neues und benutze das Gelernte nicht.\n\n' if de else 'Learning is off. I keep nothing new and do not use what I learned.\n\n') + text
     return {'on': on, 'count': len(items), 'text': text,
-            'items': [{'id': x['id'], 'kind': x.get('kind', ''), 'text': x['text'][:200]} for x in reversed(items)]}
+            'items': [{'id': x['id'], 'kind': x.get('kind', ''), 'text': x['text'], 'created': str(x.get('created', '')), 'used': int(x.get('used') or 0)} for x in reversed(items)]}
 
 
 def forget(core, ident=None, everything=False):

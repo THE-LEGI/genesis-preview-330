@@ -78,7 +78,7 @@ public final class BodyRulesTest {
         for (long t = NOW - 5 * 24 * H; t <= NOW; t += 2 * H) { weekData.put(s(t, 20 + (level % 80), false).put("temp", t == NOW - 48 * H ? 412 : 300).put("phone_free", (60 - (NOW - t > 60 * H ? 0 : 3)) * GB)); level -= 4; }
         List<String> week = BodyRules.week(weekData, exits, NOW);
         String all = String.join("\n", week);
-        ok(week.size() >= 5 && all.contains("41.2 °C (warm)") && all.contains("less by 3.0 GB") && all.contains("closed for low memory 1 time(s)"), "the weekly report names heat, storage change and her own endings");
+        ok(week.size() >= 5 && all.contains("41.2 °C (warm)") && all.contains("less by 3.2 GB") && all.contains("closed for low memory 1 time(s)"), "the weekly report names heat, storage change and her own endings");
         // questions about the phone
         ok(BodyRules.asksAboutBody("Why is my phone so slow?") && BodyRules.asksAboutBody("Warum ist mein Akku so schnell leer?") && BodyRules.asksAboutBody("How is the battery health?"), "questions about the phone's state are recognised");
         ok(!BodyRules.asksAboutBody("Which phone should I buy?") && !BodyRules.asksAboutBody("Why is the sky blue?") && !BodyRules.asksAboutBody("Tell me about lithium battery chemistry"), "other questions are left alone");

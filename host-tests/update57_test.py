@@ -67,6 +67,7 @@ ok('rating' not in src_l.split('"""')[2] and 'TABLE' not in src_l,'lessons never
 for cmd in ("command=='lessons'","command=='lesson_forget'","command=='lessons_setting'"):ok(cmd in BRIDGE,cmd)
 ok("result['learned']=lessons.capture(_core,q," in BRIDGE and "taught=lessons.context(_core,query)" in BRIDGE,'kept after a chat, used before an answer')
 ok('showLearned(r.optJSONArray("learned"))' in JAVA and 'call("lesson_forget",new JSONObject().put("id",taught.optInt(i)))' in JAVA,'shown with undo')
-ok('private void lessonsMenu()' in JAVA and 'What I learned from you' in JAVA and '{"lessons","What the owner taught you' in JAVA,'one place to see and forget lessons')
+MEMORY=open(os.path.join(ROOT,'app','src','main','java','org','genesis','preview','MemoryWindows.java'),encoding='utf-8').read()
+ok('case MemoryPage.LESSONS:lessonsMenu();return;' in JAVA and 'memories.lessons();' in JAVA and 'Your corrections and rules' in MEMORY and 'h.ask("lesson_forget", data("id"' in MEMORY and '{"lessons","What the owner taught you' in JAVA,'one place to see and forget lessons')
 ok('scripts/host-tests.sh' in CI,'runs in CI')
 print('update57 ok',n)

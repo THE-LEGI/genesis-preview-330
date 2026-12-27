@@ -32,20 +32,27 @@ public final class StudioService extends Service {
         byte[] sourceRgb; int sourceWidth, sourceHeight; float strength = 0.6f;
     }
     static final class UpscaleTask { String itemId; int factor = 2; /** Update 71: a picture from a website instead of one from the gallery. */ byte[] data; String name, from; /** Update 78: where that picture was saved, so it can be opened. */ PictureSaver.Saved kept; }
-    static final class DownloadTask { String packId; }
+    /** A pack of ImageCatalog, or (Update 78) a model of ModelCatalog: her language model or her memory model. See {@link Loads}. */
+    static final class DownloadTask {
+        String packId;
+        /** The owner allowed mobile data for it. */ volatile boolean mobile;
+        /** It waits until there is Wi-Fi, or any internet at all. */ volatile boolean waits;
+    }
     /** Videos are rendered by {@link VideoEngine}; the task carries its own renderer. */
     interface VideoTask { MediaVault.Item render(Context c, MediaVault vault, StudioJobs.Job job, StudioJobs jobs) throws IOException; }
 
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    /** Update 78: one thread for what is made, one for what is loaded. */
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(), loader = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
-    private PowerManager.WakeLock wake;
-    private boolean working;
+    private PowerManager.WakeLock wake; private long held;
+    private volatile boolean making; private boolean loading, painted;
     private long lastNotice;
     private final StudioJobs.Listener listener = j -> main.post(this::notice);
 
     /** Adds a job and wakes the worker. Returns null when the queue is full or the service cannot start. */
     static StudioJobs.Job submit(Context c, String kind, String title, Object payload) {
-        StudioJobs.Job j = JOBS.add(kind, title, payload, System.currentTimeMillis());
+        boolean needed = payload instanceof DownloadTask && needed(((DownloadTask) payload).packId);
+        StudioJobs.Job j = JOBS.add(kind, title, payload, System.currentTimeMillis(), needed);
         if (j == null) return null;
         try {
             Intent i = new Intent(c, StudioService.class).setAction(RUN);
@@ -57,9 +64,12 @@ public final class StudioService extends Service {
         return j;
     }
 
+    /** A picture that was asked for after this download may need it. */
+    private static boolean needed(String id) { Loads.Kind k = Loads.kind(id); return k == Loads.Kind.PAINTER || k == Loads.Kind.SHARPENER; }
+
     static void cancel(long id) {
         StudioJobs.Job j = JOBS.find(id);
-        if (JOBS.cancel(id, System.currentTimeMillis()) && j != null && j.state == StudioJobs.State.RUNNING && !StudioJobs.DOWNLOAD.equals(j.kind)) ImageEngine.cancel();
+        if (JOBS.cancel(id, System.currentTimeMillis()) && j != null && j.state == StudioJobs.State.RUNNING && !j.loads()) ImageEngine.cancel();
     }
 
     static File modelDir(Context c) { return StorageHome.dir(c, "picture-models"); }
@@ -87,14 +97,18 @@ public final class StudioService extends Service {
         return START_NOT_STICKY;
     }
 
+    /** Gives both lanes their next job. The picture engine leaves the memory as soon as nothing is made any more. */
     private void pump() {
-        if (working) return;
-        StudioJobs.Job j = JOBS.start(System.currentTimeMillis());
-        if (j == null) { finishIfIdle(); return; }
-        working = true;
+        long now = System.currentTimeMillis(); StudioJobs.Job make = making ? null : JOBS.start(now, false), load = loading ? null : JOBS.start(now, true);
+        if (make != null) { making = painted = true; work(worker, make); }
+        if (load != null) { loading = true; work(loader, load); }
+        if (!making && painted) { painted = false; ImageEngine.release(); }
+        finishIfIdle();
+    }
+    private void work(ExecutorService lane, StudioJobs.Job j) {
         acquireWake();
         notice();
-        worker.execute(() -> {
+        lane.execute(() -> {
             try { run(j); }
             catch (IOException | RuntimeException | OutOfMemoryError e) {
                 boolean stopped = e instanceof IOException && ImageEngine.cancelled((IOException) e);
@@ -102,7 +116,7 @@ public final class StudioService extends Service {
                 JOBS.fail(j, msg, System.currentTimeMillis());
             }
             main.post(() -> {
-                working = false; releaseWake();
+                if (j.loads()) loading = false; else making = false; if (!making && !loading) releaseWake();
                 if (j.state == StudioJobs.State.DONE || j.state == StudioJobs.State.FAILED) announce(j);
                 pump();
             });
@@ -110,8 +124,7 @@ public final class StudioService extends Service {
     }
 
     private void finishIfIdle() {
-        if (working || JOBS.busy()) return;
-        ImageEngine.release();
+        if (making || loading || JOBS.busy()) return;
         stopForeground(true); OneNotice.clear(this, OneNotice.STUDIO);
         stopSelf();
     }
@@ -140,7 +153,7 @@ public final class StudioService extends Service {
         }
         if (p == null || p.modes.isEmpty()) throw new IOException(Lang.t("This picture model is not available.", "Dieses Bildmodell ist nicht verfügbar."));
         if (ImageCatalog.find(id) != null && !models.installed(p))
-            throw new IOException(Lang.t("Download the picture model first (Create → Picture models).", "Lade zuerst das Bildmodell herunter (Erstellen → Bildmodelle)."));
+            throw new IOException(Lang.t("I need this picture model first. Load it under Settings → Plugins → Picture models.", "Ich brauche zuerst dieses Bildmodell. Lade es unter Einstellungen → Plugins → Bildmodelle."));
         return p;
     }
 
@@ -317,6 +330,7 @@ public final class StudioService extends Service {
     }
 
     private void download(StudioJobs.Job j, DownloadTask t) throws IOException {
+        ModelCatalog.Entry e = ModelCatalog.find(ModelCatalog.ENTRIES, t.packId); if (e != null) { model(j, t, e); return; }
         ImageCatalog.Pack p = ImageCatalog.find(t.packId);
         if (p == null) throw new IOException("Unknown picture model.");
         ImageModels models = new ImageModels(modelDir(this));
@@ -324,16 +338,67 @@ public final class StudioService extends Service {
         File dir = models.dir();
         if (!dir.isDirectory()) dir.mkdirs();
         if (dir.getUsableSpace() < missing + ModelStore.RESERVE)
-            throw new IOException(Lang.t("Not enough free storage: " + ImageModels.gb(missing) + " needed.",
-                "Nicht genug freier Speicher: " + ImageModels.gb(missing) + " nötig."));
+            throw new IOException(Lang.t("Not enough free storage: " + Lang.size(missing) + " needed.",
+                "Nicht genug freier Speicher: " + Lang.size(missing) + " nötig."));
         // Update 78: a download that goes on begins where it stopped. Only what is loaded now counts for the time that is left.
         final java.util.Set<String> whole = models.whole(p); long all = 0; for (ImageCatalog.FileSpec f : p.files) all += f.size;
-        if (missing < all) JOBS.progress(j, Lang.t("Checking what is there already…", "Prüfe, was schon da ist…"), Math.min(0.99f, (all - missing) / (float) all));
+        if (missing < all) JOBS.progressFrom(j, Lang.t("Checking what is there already…", "Prüfe, was schon da ist…"), Math.min(0.99f, (all - missing) / (float) all), System.currentTimeMillis());
         final boolean[] runs = {false};
-        models.download(p, ModelDownload.https(j.cancel::get), j.cancel::get, (file, index, count, done, size) -> {
-            String line = Lang.t("Downloading ", "Lade ") + index + "/" + count + " · " + (done / 1048576) + " / " + (size / 1048576) + " MB"; float share = Math.min(0.99f, ImageModels.share(p, whole, index, done));
+        final ModelDownload.Way way = way(j, t); final ModelDownload.Opener wire = ModelDownload.https(j.cancel::get); final long total = all;
+        models.download(p, (url, part, size, sha256, seen) -> ModelDownload.patiently(way, wire, url, part, size, sha256, ModelDownload.PICTURE_MAX_BYTES, seen), (file, index, count, done, size) -> {
+            float share = ImageModels.share(p, whole, index, done); String line = Lang.part((long) (share * (double) total), total); share = Math.min(0.99f, share);
             if (runs[0]) JOBS.progress(j, line, share); else { runs[0] = true; JOBS.progressFrom(j, line, share, System.currentTimeMillis()); }
+            stayAwake();
         });
+        JOBS.done(j, "", System.currentTimeMillis());
+    }
+
+    /** Nobody has to watch a load: it waits for Wi-Fi, unless the owner has allowed mobile data for it, and goes on by itself after a break. */
+    private ModelDownload.Way way(final StudioJobs.Job j, final DownloadTask t) {
+        return new ModelDownload.Way() {
+            private long asked = -10_000; private boolean shut;
+            @Override public boolean stopped() { return j.cancel.get(); }
+            @Override public boolean closed() {
+                long now = SystemClock.elapsedRealtime(); if (now - asked > 2000) { asked = now; shut = !BookService.online(StudioService.this) || !t.mobile && BookService.mobile(StudioService.this); }
+                return shut && (!t.mobile || !BookService.online(StudioService.this));
+            }
+            @Override public void rest(int seconds) {
+                final long since = SystemClock.elapsedRealtime(), until = since + seconds * 1000L; boolean slept = false;
+                while (!stopped()) {
+                    boolean no = closed(); long now = SystemClock.elapsedRealtime(); if (!no && now >= until) break;
+                    if (no != t.waits) { t.waits = no; JOBS.progress(j, no ? BookService.online(StudioService.this) ? Lang.t("Waits for Wi-Fi", "Wartet auf WLAN") : Lang.t("Waits for the internet", "Wartet auf das Internet") : Lang.t("Goes on…", "Geht weiter…"), j.progress); }
+                    if (no && !making && now - since > 60_000L && awake()) { slept = true; releaseWake(); }          // hours without Wi-Fi must not cost the battery
+                    try { Thread.sleep(no ? 2500 : 300); } catch (InterruptedException e) { j.cancel.set(true); }
+                }
+                t.waits = false; if (slept) acquireWake();
+                if (SystemClock.elapsedRealtime() - since > 2000L) JOBS.progressFrom(j, Lang.t("Goes on…", "Geht weiter…"), Math.max(0f, j.progress), System.currentTimeMillis());      // the time of waiting tells nothing about the speed
+            }
+        };
+    }
+
+    /**
+     * Update 78: her language model or her memory model. The one she has goes on working until every byte of the new one is here and right; then the new
+     * one takes its place in one step, and the engine notices by itself that it is another file. Size and SHA-256 must be those of the list.
+     */
+    private void model(StudioJobs.Job j, DownloadTask t, ModelCatalog.Entry e) throws IOException {
+        File dir = Loads.dir(this), part = ModelStore.downloadPart(dir, e.id);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create model folder.");
+        for (String old : new String[]{"chat", "embed"}) ModelStore.downloadPart(dir, old).delete();       // halves from before Update 78: nobody knows of which model
+        long begun = Math.min(e.size, part.length()), missing = e.size - begun;
+        if (dir.getUsableSpace() < missing + ModelStore.RESERVE)
+            throw new IOException(Lang.t("Not enough free storage: " + Lang.size(missing) + " needed.", "Nicht genug freier Speicher: " + Lang.size(missing) + " nötig."));
+        if (begun > 0) JOBS.progressFrom(j, Lang.t("Checking what is there already…", "Prüfe, was schon da ist…"), Math.min(0.99f, begun / (float) e.size), System.currentTimeMillis());
+        final boolean[] runs = {false};
+        String sha = ModelDownload.patiently(way(j, t), ModelDownload.https(j.cancel::get), e.url(), part, e.size, e.sha256, ModelStore.MAX_BYTES, (done, all) -> {
+            String line = Lang.part(done, all); float share = Math.min(0.99f, done / (float) all);
+            if (runs[0]) JOBS.progress(j, line, share); else { runs[0] = true; JOBS.progressFrom(j, line, share, System.currentTimeMillis()); }
+            stayAwake();
+        });
+        JOBS.progress(j, Lang.t("Putting it in its place…", "Setze es ein…"), 0.99f);
+        try { ModelStore.publish(dir, e.slot, part, j.cancel::get, f -> {}, true); }
+        catch (IOException x) { throw x; } catch (Exception x) { throw new IOException("Could not publish model."); }
+        getSharedPreferences("genesis_models", MODE_PRIVATE).edit().putString(e.slot + "_sha256", sha).putLong(e.slot + "_size", e.size).putString(e.slot + "_id", e.id).commit();
+        for (ModelCatalog.Entry o : ModelCatalog.forSlot(ModelCatalog.ENTRIES, e.slot)) if (Loads.now(o.id) == null) ModelStore.downloadPart(dir, o.id).delete();      // what was begun of another one for the same place
         JOBS.done(j, "", System.currentTimeMillis());
     }
 
@@ -376,13 +441,15 @@ public final class StudioService extends Service {
 
     private Notification notification() {
         StudioJobs.Job r = JOBS.running();
-        PendingIntent show = Places.open(this, Places.CREATE);
+        PendingIntent show = Places.open(this, r != null && r.loads() ? Places.PLUGINS : Places.CREATE);
         PendingIntent stop = PendingIntent.getService(this, 31002, new Intent(this, StudioService.class).setAction(CANCEL), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);OneNotice.join(this,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
-        String what = r == null ? Lang.t("Preparing…", "Bereite vor…") : kindLabel(r.kind);
+        String what = r == null ? Lang.t("Preparing…", "Bereite vor…") : label(r);
         String detail = r == null ? "" : r.stage;
         long eta = r == null ? -1 : r.etaSeconds(System.currentTimeMillis());
         if (eta >= 0) detail += Lang.t(" · about ", " · noch etwa ") + StudioJobs.duration(eta);
+        StudioJobs.Job beside = r == null || r.loads() ? null : JOBS.loading();
+        if (beside != null) detail += " · " + Loads.name(Loads.kind(Loads.id(beside))) + (beside.progress >= 0 ? " " + Math.round(beside.progress * 100) + " %" : "…");
         int waiting = JOBS.waiting();
         if (waiting > 0) detail += Lang.t(" · " + waiting + " waiting", " · " + waiting + " wartend");
         b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("GENESIS · " + what).setContentText(detail)
@@ -392,11 +459,12 @@ public final class StudioService extends Service {
         return b.build();
     }
 
+    /** What this job does, in a few words. */
+    static String label(StudioJobs.Job j) { return j.loads() ? Loads.doing(Loads.kind(Loads.id(j))) : kindLabel(j.kind); }
     static String kindLabel(String kind) {
         switch (kind) {
             case StudioJobs.PICTURE: return Lang.t("Creating a picture", "Erstelle ein Bild");
             case StudioJobs.UPSCALE: return Lang.t("Upscaling a picture", "Vergrößere ein Bild");
-            case StudioJobs.DOWNLOAD: return Lang.t("Downloading a picture model", "Lade ein Bildmodell");
             case StudioJobs.VIDEO: return Lang.t("Rendering a video", "Erstelle ein Video");
             default: return Lang.t("Working", "Arbeite");
         }
@@ -412,34 +480,35 @@ public final class StudioService extends Service {
     /** A finished or (Update 78) a failed job, while Gen is not on the screen. Both have their own notice, so a failure never covers a finished work. */
     private void announce(StudioJobs.Job j) {
         if (MainActivity.visible) return; final boolean failed = j.state == StudioJobs.State.FAILED;
-        PendingIntent show = Places.open(this, Places.CREATE);
+        PendingIntent show = Places.open(this, j.loads() ? Places.PLUGINS : Places.CREATE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, DONE_CHANNEL) : new Notification.Builder(this);OneNotice.join(this,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
-        String text = failed ? unfinished(j.kind) + (j.error.isEmpty() ? "" : " " + j.error) : StudioJobs.DOWNLOAD.equals(j.kind) ? Lang.t("Picture model installed and verified.", "Bildmodell installiert und geprüft.")
+        String text = failed ? unfinished(j) + (j.error.isEmpty() ? "" : " " + j.error) : j.loads() ? Loads.ready(Loads.kind(Loads.id(j)))
             : Lang.t("Your creation is ready in the gallery.", "Dein Werk ist in der Galerie bereit.");
         b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("GENESIS").setContentText(text).setContentIntent(show).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE); if (failed) b.setStyle(new Notification.BigTextStyle().bigText(text));
         try { getSystemService(NotificationManager.class).notify(failed ? FAILED_NOTICE : DONE_NOTICE, b.build()); } catch (RuntimeException ignored) {}
     }
     /** What did not work, in one short sentence; the reason follows. */
-    static String unfinished(String kind) {
-        switch (kind) {
+    static String unfinished(StudioJobs.Job j) {
+        if (j.loads()) return Loads.broken(Loads.kind(Loads.id(j)));
+        switch (j.kind) {
             case StudioJobs.UPSCALE: return Lang.t("The picture could not be enlarged.", "Das Bild ließ sich nicht vergrößern.");
-            case StudioJobs.DOWNLOAD: return Lang.t("The picture model is not loaded completely.", "Das Bildmodell ist nicht ganz geladen.");
             case StudioJobs.VIDEO: return Lang.t("The video was not finished.", "Das Video ist nicht fertig geworden.");
             default: return Lang.t("The picture was not finished.", "Das Bild ist nicht fertig geworden.");
         }
     }
 
-    private void acquireWake() {
+    private synchronized void acquireWake() {
         try {
-            PowerManager pm = getSystemService(PowerManager.class);
-            wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GENESIS:Studio");
-            wake.setReferenceCounted(false);
-            wake.acquire(JOB_LIMIT_MS);
+            if (wake == null) { wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GENESIS:Studio"); wake.setReferenceCounted(false); }
+            wake.acquire(JOB_LIMIT_MS); held = SystemClock.elapsedRealtime();
         } catch (RuntimeException ignored) {}
     }
+    /** A large download over a slow line takes longer than any limit for a picture. As long as bytes arrive, the phone stays awake for it. */
+    private synchronized void stayAwake() { if (wake != null && SystemClock.elapsedRealtime() - held > JOB_LIMIT_MS / 3) acquireWake(); }
 
-    private void releaseWake() {
+    private synchronized boolean awake() { return wake != null && wake.isHeld(); }
+    private synchronized void releaseWake() {
         if (wake != null) { try { if (wake.isHeld()) wake.release(); } catch (RuntimeException ignored) {} wake = null; }
     }
 
@@ -448,9 +517,8 @@ public final class StudioService extends Service {
     @Override public void onDestroy() {
         OneNotice.clear(this, OneNotice.STUDIO);
         JOBS.unlisten(listener);
-        StudioJobs.Job r = JOBS.running();
-        if (r != null) cancel(r.id);
-        worker.shutdownNow();
+        for (StudioJobs.Job r : JOBS.snapshot()) if (r.state == StudioJobs.State.RUNNING) cancel(r.id);
+        worker.shutdownNow(); loader.shutdownNow();
         releaseWake();
         super.onDestroy();
     }

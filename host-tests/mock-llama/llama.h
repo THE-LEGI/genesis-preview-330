@@ -38,7 +38,7 @@ enum llama_load_mode { LLAMA_LOAD_MODE_AUTO = -1, LLAMA_LOAD_MODE_NONE = 0, LLAM
 // Token ids: 2 = end of generation, 5000 "<think>", 5001 "</think>", 1000 + byte for every other byte.
 namespace mock {
 constexpr llama_token EOG = 2, THINK = 5000, END_THINK = 5001;
-enum Mode { NORMAL, LENGTH, DECODE, OUTPUT, EMPTY, THINK_MODEL, THINK_OPEN, EMBED, LARGE, COPY, NEVER, STIFF };
+enum Mode { NORMAL, LENGTH, DECODE, OUTPUT, EMPTY, THINK_MODEL, THINK_OPEN, EMBED, LARGE, COPY, NEVER, STIFF, SUMS };
 inline Mode mode_of(const std::string &path) {
     const std::string name = path.substr(path.find_last_of('/') + 1);
     if (name.rfind("length-", 0) == 0) return LENGTH;
@@ -52,6 +52,7 @@ inline Mode mode_of(const std::string &path) {
     if (name.rfind("copy-", 0) == 0) return COPY;
     if (name.rfind("never-", 0) == 0) return NEVER;
     if (name.rfind("stiff-", 0) == 0) return STIFF;
+    if (name.rfind("sums-", 0) == 0) return SUMS;
     return NORMAL;
 }
 inline uint32_t &last_seed() { static uint32_t s = LLAMA_DEFAULT_SEED; return s; }
@@ -79,6 +80,7 @@ struct llama_context {
     bool gentle = false; std::vector<float> scores;      // raw scores of the last output, with the scripted word in front
     ggml_threadpool_t pool = nullptr, pool_batch = nullptr, pool_last = nullptr;
     int32_t kind = 0;                 // the types of keys and values
+    llama_pos hole = 0, hole_at = 0;  // words were taken out of the middle and the rest was not moved up yet
 };
 struct llama_memory_i { llama_context *ctx; };
 typedef struct llama_memory_i *llama_memory_t;
@@ -104,7 +106,7 @@ inline bool llama_model_has_decoder(const llama_model *) { return true; }
 inline bool llama_model_is_recurrent(const llama_model *) { return false; }
 inline bool llama_model_is_hybrid(const llama_model *) { return false; }
 inline const llama_vocab *llama_model_get_vocab(const llama_model *m) {
-    static llama_vocab v[12]; v[m->mode].mode = m->mode; return &v[m->mode];
+    static llama_vocab v[13]; v[m->mode].mode = m->mode; return &v[m->mode];
 }
 // LARGE resembles a 1.7B Qwen3 (28 layers, 8 KV heads, head size 128), STIFF is the same without 8-bit memory; others a tiny model.
 inline bool mock_large(const llama_model *m) { return m->mode == mock::LARGE || m->mode == mock::STIFF; }
@@ -184,9 +186,20 @@ inline enum llama_pooling_type llama_pooling_type(const llama_context *c) { retu
 inline llama_memory_t llama_get_memory(const llama_context *c) { static llama_memory_i m; m.ctx = const_cast<llama_context *>(c); return &m; }
 inline void llama_memory_clear(llama_memory_t m, bool) { m->ctx->kv.clear(); }
 inline bool llama_memory_seq_rm(llama_memory_t m, llama_seq_id seq, llama_pos p0, llama_pos p1) {
-    if (seq != 0 || p1 >= 0 || p0 < 0) return false;
+    auto &kv = m->ctx->kv;
+    if (p1 >= 0) {      // words in the middle: the rest must be moved up before the next step (llama_memory_seq_add)
+        if (seq != 0 || p0 < 0 || p1 <= p0 || static_cast<size_t>(p1) > kv.size() || m->ctx->hole) std::abort();
+        kv.erase(kv.begin() + p0, kv.begin() + p1); m->ctx->hole = p1 - p0; m->ctx->hole_at = p0; return true;
+    }
+    if (seq != 0 || p0 < 0) return false;
     if (static_cast<size_t>(p0) < m->ctx->kv.size()) m->ctx->kv.resize(static_cast<size_t>(p0));
     return true;
+}
+
+inline bool llama_memory_can_shift(llama_memory_t) { return true; }
+inline void llama_memory_seq_add(llama_memory_t m, llama_seq_id seq, llama_pos p0, llama_pos p1, llama_pos delta) {
+    if (seq != 0 || p1 != -1 || !m->ctx->hole || p0 != m->ctx->hole_at + m->ctx->hole || delta != -m->ctx->hole) std::abort();      // exactly the hole is closed
+    m->ctx->hole = 0;
 }
 
 inline llama_batch_ext *llama_batch_ext_init(llama_context *c) { return new llama_batch_ext{c, {}, {}, {}, {}}; }
@@ -208,6 +221,7 @@ inline bool llama_batch_ext_set_output_logits(llama_batch_ext *b, int32_t idx, b
 }
 inline bool llama_batch_ext_set_output_embd(llama_batch_ext *b, int32_t idx, bool v) { return llama_batch_ext_set_output_logits(b, idx, v); }
 inline int32_t llama_process(llama_context *c, enum llama_process_type type, llama_batch_ext *b) {
+    if (c->hole) std::abort();
     if (type != LLAMA_PROCESS_TYPE_DECODE || b->tok.empty()) return -1;
     const auto pool = b->tok.size() > 1 ? c->pool_batch : c->pool;
     if ((pool && !mock::pools().count(pool)) || (c->pool_last && c->pool_last != pool && !mock::pools().count(c->pool_last))) std::abort();
@@ -251,7 +265,8 @@ inline llama_sampler *llama_sampler_init_dist(uint32_t seed) { mock::last_seed()
 // Scripted output, a function of the tokens before it (so the scores of several rows are the same as those of single ones, as in the real engine).
 // NORMAL: "ABC"; LENGTH: endless "A"; DECODE: "AB…" (second fed token fails); OUTPUT: 4096-byte pieces; EMPTY: nothing; THINK models: reasoning
 // "r…" until "</think>" is in memory (written by the model after 8 tokens, or forced by the engine), then "OK"; COPY: writes the text between { and }
-// of the question again, with '*' for every '#'.
+// of the question again, with '*' for every '#'; SUMS: writes that text too and goes on behind a number that the engine replaced; '#' stands
+// for '=' (a sum that already stands in the question is not hers) and '~' for "</think>".
 inline llama_token mock_word(const llama_context *c, size_t upto) {
     using namespace mock;
     const size_t k = upto - c->reply;
@@ -272,6 +287,22 @@ inline llama_token mock_word(const llama_context *c, size_t upto) {
         const auto open = std::find(c->kv.begin(), c->kv.begin() + static_cast<long>(c->reply), 1000 + '{');
         const size_t at = static_cast<size_t>(open - c->kv.begin()) + 1 + k;
         return at >= c->reply || c->kv[at] == 1000 + '}' ? EOG : c->kv[at] == 1000 + '#' ? 1000 + '*' : c->kv[at];
+    }
+    case SUMS: {
+        const auto open = std::find(c->kv.begin(), c->kv.begin() + static_cast<long>(c->reply), 1000 + '{');
+        const auto figure = [](llama_token t) { return (t >= 1000 + '0' && t <= 1000 + '9') || t == 1000 + '.' || t == 1000 + ','; };
+        size_t at = static_cast<size_t>(open - c->kv.begin()) + 1, i = c->reply;
+        const auto over = [&] { return at >= c->reply || c->kv[at] == 1000 + '}'; };
+        while (i < upto && !over()) {
+            const bool mine_minus = c->kv[i] == 1000 + '-' && i + 1 < upto && figure(c->kv[i + 1]), own_minus = c->kv[at] == 1000 + '-' && figure(c->kv[at + 1]);
+            if (mine_minus != own_minus) { mine_minus ? ++i : ++at; continue; }      // the engine changed the sign
+            if (!figure(c->kv[i])) { ++i; ++at; continue; }
+            size_t mine = i, own = at; while (mine < upto && figure(c->kv[mine])) ++mine;
+            while (own < c->reply && figure(c->kv[own])) ++own;
+            if (mine == upto) { at = std::min(own, at + (mine - i)); break; }      // the number is not finished, or it is as long as the scripted one
+            i = mine; at = own;
+        }
+        return over() ? EOG : c->kv[at] == 1000 + '~' ? END_THINK : c->kv[at] == 1000 + '#' ? 1000 + '=' : c->kv[at];
     }
     default: return EOG;
     }

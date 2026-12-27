@@ -42,10 +42,10 @@ public final class MusicRulesTest {
         ok(MusicRules.waiting(3, 2, 4) == 1 && MusicRules.waiting(3, 2, 5) == 0 && MusicRules.waiting(3, 2, 9) == 0 && MusicRules.waiting(3, 2, 2) == 0 && MusicRules.waiting(3, 2, 3) == 2 && MusicRules.waiting(3, 0, 4) == 0, "the count of waiting songs follows the player");
         // Update 78: songs that cannot be played
         ok(MusicRules.pass(1, 3, MusicRules.REPEAT_OFF) == 2 && MusicRules.pass(2, 3, MusicRules.REPEAT_OFF) == -1 && MusicRules.pass(2, 3, MusicRules.REPEAT_ALL) == 0 && MusicRules.pass(1, 3, MusicRules.REPEAT_ONE) == 2 && MusicRules.pass(0, 0, MusicRules.REPEAT_ALL) == -1, "a broken song leads to the next one, and the list does not start over by itself");
-        Lang.set(Lang.GERMAN, "de"); java.util.List<String> one = java.util.Collections.singletonList("Mein Lied"), three = java.util.Arrays.asList("a", "b", "c");
+        Lang.set(Lang.GERMAN); java.util.List<String> one = java.util.Collections.singletonList("Mein Lied"), three = java.util.Arrays.asList("a", "b", "c");
         ok(MusicRules.skipped(one).equals("„Mein Lied“ ließ sich nicht abspielen, ich habe es übersprungen.") && MusicRules.skipped(three).startsWith("3 Titel ließen sich nicht abspielen") && MusicRules.silent(three).contains("Speicherkarte") && !MusicRules.silent(one).contains("Speicherkarte"), "one message for skipped songs");
         String longOne = MusicRules.skipped(java.util.Collections.singletonList("x".repeat(38) + "🎵🎵 and more")); ok(longOne.contains("x…“") && longOne.length() < 100, "a long title is shortened, never inside a sign: " + longOne);
-        Lang.set(Lang.ENGLISH, "en"); ok(MusicRules.skipped(one).equals("“Mein Lied” could not be played, so I skipped it.") && MusicRules.silent(three).startsWith("3 songs in a row"), "English too");
+        Lang.set(Lang.ENGLISH); ok(MusicRules.skipped(one).equals("“Mein Lied” could not be played, so I skipped it.") && MusicRules.silent(three).startsWith("3 songs in a row"), "English too");
         System.out.println("PASS music rules " + n + " checks");
     }
 }

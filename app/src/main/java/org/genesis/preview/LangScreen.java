@@ -14,7 +14,6 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -170,11 +169,11 @@ final class LangScreen {
     private static CharSequence plain(String text) { SpannableString s = new SpannableString(text); s.setSpan(new TypefaceSpan("sans-serif"), 0, text.length(), 0); return s; }
     static TextView mono(Context c, Motion.Look k, String text) { TextView t = Cards.text(c, text, Cards.DETAIL, k.text); t.setTypeface(Typeface.MONOSPACE); t.setTextIsSelectable(true); t.setHighlightColor(MotionMath.alpha(k.accent, 0.35f)); return t; }
     /** The program itself on a page. Closed at first when it is not what the owner came for. */
-    static void program(Page p, LinearLayout c, String code, boolean open) {
+    static void program(Page p, LinearLayout c, String lang, String code, boolean open) {
         Activity a = p.a; LinearLayout all = p.card(), head = new LinearLayout(a); head.setGravity(Gravity.CENTER_VERTICAL); head.setPadding(p.px(Cards.SIDE), 0, 0, 0); head.setMinimumHeight(p.px(56)); head.setBackground(p.press());
         head.addView(Cards.text(a, Lang.t("The code", "Der Code"), Cards.READ, p.k.text), new LinearLayout.LayoutParams(0, -2, 1f)); head.addView(word(a, p.k, R.drawable.ic_copy, Lang.t("Copy", "Kopieren"), Lang.t("Copy the code", "Code kopieren"), v -> copy(a, code)));
         ImageView arrow = p.arrow(); LinearLayout.LayoutParams s = new LinearLayout.LayoutParams(p.px(16), p.px(16)); s.setMarginEnd(p.px(Cards.SIDE)); head.addView(arrow, s); all.addView(head);
-        TextView t = mono(a, p.k, code); t.setTextSize(13); t.setHorizontallyScrolling(true); HorizontalScrollView side = new HorizontalScrollView(a); side.addView(t); FrameLayout in = new FrameLayout(a); in.setPadding(p.px(Cards.SIDE), 0, p.px(Cards.SIDE), p.px(Cards.SIDE)); in.addView(side);
+        TextView t = mono(a, p.k, ""); t.setText(RichText.code(code, lang == null || lang.isEmpty() ? "js" : lang, p.k)); t.setTextSize(13); t.setHorizontallyScrolling(true); HorizontalScrollView side = new HorizontalScrollView(a); side.addView(t); FrameLayout in = new FrameLayout(a); in.setPadding(p.px(Cards.SIDE), 0, p.px(Cards.SIDE), p.px(Cards.SIDE)); in.addView(side);
         Fold f = new Fold(a, head, arrow, Lang.t("The code", "Der Code"), in); all.addView(f); c.addView(all, wide(p.px(Cards.GROUP))); if (open) f.set(true);
     }
     private static void copy(Context c, String text) {
@@ -240,7 +239,6 @@ final class LangScreen {
             if (delete != null && !delete.confirmed()) LangScreen.show(delete, deletable);
         }
     }
-    private static boolean mobile(Context c) { try { ConnectivityManager m = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE); return m != null && m.getActiveNetwork() != null && m.isActiveNetworkMetered(); } catch (RuntimeException e) { return false; } }
 
     /** A full page of its own, like the gallery: a title, a key that closes it, and what stands below. */
     static class Page {
@@ -371,7 +369,7 @@ final class LangScreen {
             private String facts(boolean runs) {
                 String size = LangPacks.mb(s.size) + place() + ".";
                 if (s.here) return (s.hindrance.isEmpty() ? "" : s.hindrance + " ") + Lang.t("It takes ", "Sie belegt ") + size + (s.frees * 10 < s.size * 9 ? Lang.t(" Deleting it frees ", " Löschen macht ") + LangPacks.mb(s.frees) + Lang.t(", because another language needs the rest.", " frei, weil eine andere Sprache den Rest braucht.") : "");
-                if (!s.hindrance.isEmpty()) return s.hindrance; String data = mobile(a) ? Lang.t(" You are not on Wi-Fi now, so it uses your mobile data.", " Du bist gerade nicht im WLAN, das geht also von deinen mobilen Daten ab.") : "";
+                if (!s.hindrance.isEmpty()) return s.hindrance; String data = BookService.mobile(a) ? Lang.t(" You are not on Wi-Fi now, so it uses your mobile data.", " Du bist gerade nicht im WLAN, das geht also von deinen mobilen Daten ab.") : "";
                 return runs ? Lang.t("It then takes ", "Sie belegt dann ") + size + data : LangPacks.mb(s.need) + (s.begun ? Lang.t(" are still to load.", " sind noch zu laden.") : Lang.t(" to load.", " zu laden.")) + Lang.t(" Then it takes ", " Dann belegt sie ") + size + data;
             }
             private boolean loads(LangPacks.Load l) { return JOBS.containsKey(id) || l != null && l.id.equals(id); }
@@ -448,7 +446,7 @@ final class LangScreen {
             result = column(a); copy = word(a, k, R.drawable.ic_copy, Lang.t("Copy", "Kopieren"), Lang.t("Copy the output", "Ausgabe kopieren"), v -> copy(a, whole)); result.addView(group(Lang.t("Output", "Ausgabe"), copy));
             LinearLayout card = column(a); card.setBackground(Cards.shape(a, k.surface, Cards.CARD)); card.setPadding(px(Cards.SIDE), px(12), px(Cards.SIDE), px(12)); output = mono(a, k, ""); card.addView(output); fault = Cards.text(a, "", Cards.DETAIL, k.dangerText); fault.setTextIsSelectable(true); card.addView(fault, wide(0)); result.addView(card, wide(0));
             line = Cards.text(a, "", Cards.LABEL, k.soft); line.setPadding(px(Cards.SIDE), px(6), px(Cards.SIDE), 0); line.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); result.addView(line); result.setVisibility(View.GONE); c.addView(result, wide(0));
-            program(this, c, code, !text.isEmpty());
+            program(this, c, lang, code, !text.isEmpty());
         }
         private String name() { return p != null ? p.name : lang.equals("js") ? "JavaScript" : lang; }
         private View group(String title, View end) { LinearLayout r = new LinearLayout(a); r.setGravity(Gravity.BOTTOM); r.addView(Cards.group(a, k, title), new LinearLayout.LayoutParams(0, -2, 1f)); if (end != null) r.addView(end); return r; }

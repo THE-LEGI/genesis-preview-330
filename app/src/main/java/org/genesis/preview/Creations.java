@@ -56,7 +56,7 @@ final class Creations extends LinearLayout {
         super(activity);
         a = activity; h = host; this.look = look; this.work = work; this.open = open; setOrientation(VERTICAL);
         FrameLayout head = new FrameLayout(a); title.setPadding(0, 0, 0, 0); head.addView(title, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL | Gravity.START));
-        search = new SearchExpand(a, look, Lang.t("Search your creations", "Deine Werke durchsuchen"), Gravity.END, q -> { query = q.toLowerCase(Locale.ROOT); chosen(); });
+        search = new SearchExpand(a, look, Lang.t("Search your creations", "Deine Werke durchsuchen"), Gravity.END, q -> { query = q.toLowerCase(Locale.ROOT); chosen(); }).over(title);
         search.setVisibility(GONE); search.field.setOnKeyListener((v, code, e) -> { if (code != KeyEvent.KEYCODE_BACK || !search.isOpen()) return false; if (e.getAction() == KeyEvent.ACTION_UP) search.open(false); return true; });
         head.addView(search, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL)); LayoutParams hp = new LayoutParams(-1, -2); hp.topMargin = h.dp(12); addView(head, hp);
         PillTabs kinds = new PillTabs(a, look, new String[] {Lang.t("All", "Alle"), Lang.t("Pictures", "Bilder"), Lang.t("Documents", "Dokumente"), Lang.t("Games", "Spiele"), "Videos", Lang.t("Tools", "Werkzeuge")}, 0, i -> { kind = KINDS[i]; chosen(); });

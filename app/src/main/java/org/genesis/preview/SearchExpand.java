@@ -8,6 +8,7 @@ import android.graphics.RectF;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.view.View;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -51,6 +52,9 @@ final class SearchExpand extends FrameLayout {
         field.setOnKeyListener((v, code, e) -> { if (code == KeyEvent.KEYCODE_BACK && open && query().isEmpty() && e.getAction() == KeyEvent.ACTION_UP) { open(false); return true; } return false; });
         words();
     }
+    private View under;
+    /** The words that the open field lies over. They fade while it grows, so no letter looks out beside its round end. */
+    SearchExpand over(View words) { under = words; return this; }
     String query() { return field.getText().toString().trim(); }
     boolean isOpen() { return open; }
     private void tell() { String q = query(); if (q.equals(told)) return; told = q; if (change != null) change.text(q); }
@@ -66,7 +70,7 @@ final class SearchExpand extends FrameLayout {
         if (Motion.off(getContext()) || !isLaidOut()) { move.jump(on); settle(); invalidate(); } else { move.go(on); loop.start(); }
     }
     private boolean advance(float s) { boolean more = move.step(s); settle(); return more; }
-    private void settle() { float w = getWidth(); if (w > 0) field.setTranslationX(left(w, Math.min(w, MotionMath.mix(SIZE * d, w, Math.max(0f, move.open.at))))); field.setAlpha(move.hint); if (!open && move.hint <= 0f && field.getVisibility() == VISIBLE) field.setVisibility(INVISIBLE); }
+    private void settle() { if (under != null) under.setAlpha(1f - Math.max(0f, Math.min(1f, move.open.at))); float w = getWidth(); if (w > 0) field.setTranslationX(left(w, Math.min(w, MotionMath.mix(SIZE * d, w, Math.max(0f, move.open.at))))); field.setAlpha(move.hint); if (!open && move.hint <= 0f && field.getVisibility() == VISIBLE) field.setVisibility(INVISIBLE); }
     @Override protected void onDetachedFromWindow() { removeCallbacks(tell); loop.stop(); move.jump(open); settle(); super.onDetachedFromWindow(); }
 
     private float left(float w, float wide) { float free = w - wide; return side == Gravity.START ? 0f : side == Gravity.END ? free : free / 2f; }

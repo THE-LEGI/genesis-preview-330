@@ -96,11 +96,11 @@ final class ImageModels {
         File src = file(cp);
         // Own models have no download note; their size and checksum were checked on import.
         boolean verified = ready(cp) || (!dropOriginal && src.isFile() && src.length() == cp.size);
-        if (!verified) throw new IOException(Lang.t("Download the picture model first (Create → Picture models).", "Lade zuerst das Bildmodell herunter (Erstellen → Bildmodelle)."));
+        if (!verified) throw new IOException(Lang.t("I need this picture model first. Load it under Settings → Plugins → Picture models.", "Ich brauche zuerst dieses Bildmodell. Lade es unter Einstellungen → Plugins → Bildmodelle."));
         long need = cp.size * 7 / 10 + 512L * 1024 * 1024;
         if (dir.getUsableSpace() < need)
-            throw new IOException(Lang.t("Not enough free storage to prepare the model (" + gb(need) + " needed).",
-                "Zu wenig freier Speicher, um das Modell vorzubereiten (" + gb(need) + " nötig)."));
+            throw new IOException(Lang.t("Not enough free storage to prepare the model (" + Lang.size(need) + " needed).",
+                "Zu wenig freier Speicher, um das Modell vorzubereiten (" + Lang.size(need) + " nötig)."));
         ImageCatalog.FileSpec vaeSpec = p.file(ImageCatalog.VAE);
         File vae = vaeSpec != null && ready(vaeSpec) ? file(vaeSpec) : null;
         File tmp = new File(dir, cp.localName + COMPACT + ".tmp");
@@ -123,8 +123,14 @@ final class ImageModels {
 
     interface FileProgress { void update(ImageCatalog.FileSpec file, int index, int count, long done, long total); }
 
+    /** Brings one file, all of it and checked, and returns its SHA-256. */
+    interface Fetch { String fetch(java.net.URI url, File part, long size, String sha256, ModelDownload.Progress progress) throws IOException; }
+
     /** Downloads every missing file of a pack, resuming partial files. */
     void download(ImageCatalog.Pack p, ModelDownload.Opener opener, BooleanSupplier cancelled, FileProgress progress) throws IOException {
+        download(p, (url, part, size, sha256, seen) -> ModelDownload.fetch(opener, url, part, size, sha256, ModelDownload.PICTURE_MAX_BYTES, cancelled, seen), progress);
+    }
+    void download(ImageCatalog.Pack p, Fetch fetch, FileProgress progress) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create the picture model folder.");
         int i = 0;
         for (ImageCatalog.FileSpec f : p.files) {
@@ -132,7 +138,7 @@ final class ImageModels {
             if (present(f)) continue;
             final int index = i;
             File part = new File(dir, f.localName + ".part");
-            String sha = ModelDownload.fetch(opener, f.url(), part, f.size, f.sha256, ModelDownload.PICTURE_MAX_BYTES, cancelled,
+            String sha = fetch.fetch(f.url(), part, f.size, f.sha256,
                 (done, total) -> { if (progress != null) progress.update(f, index, p.files.size(), done, total); });
             if (!sha.equals(f.sha256)) { part.delete(); throw new IOException("Checksum mismatch: the file was discarded."); }
             File target = file(f);
@@ -313,5 +319,4 @@ final class ImageModels {
         if (!tmp.renameTo(target)) { tmp.delete(); throw new IOException("Cannot write " + target.getName()); }
     }
 
-    static String gb(long bytes) { return String.format(Locale.ROOT, "%.1f GB", bytes / 1073741824.0); }
 }

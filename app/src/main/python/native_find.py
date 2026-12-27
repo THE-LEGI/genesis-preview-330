@@ -5,6 +5,8 @@ import time
 
 import native_bags as bags
 import native_drive as drive
+import native_feedback as feedback
+import native_lessons as lessons
 import native_remember as remember
 import native_research as research
 import native_search as finder
@@ -152,8 +154,12 @@ def _chats(core, words, until):
     return best, whole
 
 
-def find(core, query, hits=()):
-    """{'items': [{'kind','id','title','text','when','link','places'}], 'count': {kind: all that fit}, 'whole': False when pages or old chats wait for the next search}."""
+def find(core, query, hits=(), only='', most=PER_KIND):
+    """{'items': [{'kind','id','title','text','when','link','places'}], 'count': {kind: all that fit}, 'whole': False when pages or old chats wait for the next search}.
+
+    only: one kind alone, then up to 'most' of it, for the list behind "Show all"."""
+    if only and only not in ORDER or type(most) is not int or not 1 <= most <= 200:
+        raise ValueError('Invalid page.')
     query = ' '.join(str(query or '').split())[:200]
     words = _Words(query)
     if len(query) < 2 or not words.all:
@@ -166,17 +172,17 @@ def find(core, query, hits=()):
         groups[kind].append((score, created, {'kind': kind, 'id': ident, 'title': title, 'text': shown, 'when': created[:10], 'link': link}))
     until = time.monotonic() + SECONDS
     known = {x['link'] for _, _, x in groups['page'] if x['link']}
-    pages, all_pages = _pages(core, words, until)
+    pages, all_pages = _pages(core, words, until) if only in ('', 'page') else ([], True)
     more = 0
     for score, _, ident in sorted(pages, key=lambda p: (-round(p[0], 2), -p[1])):
-        if more >= PER_KIND:
+        if more >= most:
             break
         page = research.library_page(core, ident)
         if page and page['url'] not in known:
             more += 1
             groups['page'].append((score, page['day'], {'kind': 'page', 'id': 0, 'page': ident, 'title': page['title'], 'text': words.passage(page['text']), 'when': page['day'], 'link': page['url']}))
-    chats, all_chats = _chats(core, words, until + SECONDS)
-    for conv, (score, turn, places) in sorted(chats.items(), key=lambda c: (-round(c[1][0], 2), -c[1][1]))[:PER_KIND]:
+    chats, all_chats = _chats(core, words, until + SECONDS) if only in ('', 'chat') else ({}, True)
+    for conv, (score, turn, places) in sorted(chats.items(), key=lambda c: (-round(c[1][0], 2), -c[1][1]))[:most]:
         with core.db() as c:
             asked, answer, created, title = c.execute('SELECT h.prompt,h.answer,h.created,(SELECT title FROM conversations WHERE id=?) FROM history h WHERE h.id=?', (conv, turn)).fetchone()
         asked, answer = (x if isinstance(x, str) else '' for x in (asked, answer))
@@ -185,13 +191,41 @@ def find(core, query, hits=()):
     items = []
     for kind in ORDER:
         groups[kind].sort(key=lambda g: (round(g[0], 2), g[1]), reverse=True)
-        items += [g[2] for g in groups[kind][:PER_KIND]]
-    count = {k: len(g) for k, g in groups.items() if g}
+        items += [g[2] for g in groups[kind][:most]] if only in ('', kind) else []
+    count = {k: len(g) for k, g in groups.items() if g and only in ('', k)}
     if pages:
         count['page'] = count.get('page', 0) - more + len(pages)
     if chats:
         count['chat'] = len(chats)
     return {'items': items, 'count': count, 'whole': all_pages and all_chats}
+
+
+def state(core):
+    """How much of each kind she keeps, for the second lines of the Memory page. It is only counted, nothing is opened."""
+    mine = finder.index(core)
+
+    def many(*heads):
+        return len(mine.with_head(heads)) if mine else sum(1 for _ in finder.notes(core, *heads))
+    with core.db() as c:
+        chats = c.execute('SELECT count(*) FROM conversations v WHERE EXISTS (SELECT 1 FROM chat_turns t WHERE t.conv=v.id)').fetchone()[0]
+    rated = feedback.summary(core, 'en')
+    learned = lessons.listing(core, 'en')
+    return {'told': len(core.note_ids_of('owner')), 'facts': many(research.KEY_FACT_HEAD), 'reports': many(research.REPORT_HEAD, research.JOB_HEAD), 'pages': research.library_info(core, 0)['pages'], 'chats': chats,
+            'lessons': learned['count'], 'learning': learned['on'], 'up': rated['up'], 'down': rated['down'], 'recall': feedback.recall_enabled(core), 'remember': remember.enabled(core), 'screen': len(core.note_ids_of('screen'))}
+
+
+def page(core, ident):
+    """One page of her library, to read."""
+    found = research.library_page(core, ident) if isinstance(ident, str) else None
+    if not found:
+        raise ValueError('This page is not in my library.')
+    return {'id': 0, 'page': ident, 'kind': 'page', 'title': found['title'], 'text': found['text'][:60000], 'link': found['url'], 'when': found['day'], 'topic': found['topic']}
+
+
+def drop_page(core, ident):
+    """The owner takes one page out of her library."""
+    research.library_drop(core, ident)
+    return {'deleted': True}
 
 
 def note(core, ident):
@@ -203,7 +237,10 @@ def note(core, ident):
     kind, title, text, link = describe(d['text'], origin)
     with core.db() as c:
         created = c.execute('SELECT created FROM notes WHERE id=?', (ident,)).fetchone()[0]
-    return {'id': ident, 'kind': kind, 'title': title, 'text': text[:60000], 'link': link, 'when': str(created or '')[:16]}
+    out = {'id': ident, 'kind': kind, 'title': title, 'text': text[:60000], 'link': link, 'when': str(created or '')[:16]}
+    if kind == 'fact':
+        out['fact'] = {**research.fact_parts(d['text']), 'id': ident, 'created': out['when']}         # the same parts as in the list of all facts
+    return out
 
 
 def forget(core, ident):

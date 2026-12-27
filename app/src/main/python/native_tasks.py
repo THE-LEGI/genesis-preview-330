@@ -4,8 +4,9 @@ One task per line: [name, task, [[input, expected output], ...], kind of the out
 returns one text, exactly like the programs of her workshop. The first example is shown to her, the others stay hidden: her
 program runs in the sealed box and is compared here, so it can never see what was expected.
 
-Made from MultiPL-E (github.com/nuprl/MultiPL-E, MIT licence), which translated MBPP (Google Research, CC BY 4.0) and HumanEval
-(OpenAI, MIT licence) to JavaScript. Tasks whose values do not fit into plain text were left out.
+Made from the dataset MultiPL-E (huggingface.co/datasets/nuprl/MultiPL-E, MIT licence), which translated MBPP (Google Research,
+CC BY 4.0) and HumanEval (OpenAI, MIT licence) to JavaScript. Tasks whose values do not fit into plain text were left out.
+They only test programs; no model is trained with them.
 """
 import json
 
