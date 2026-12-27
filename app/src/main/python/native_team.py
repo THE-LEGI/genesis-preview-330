@@ -929,7 +929,7 @@ def lay(core, text='', question='', answer='', able=(), leader=None, by='owner',
     """Begins an opinion. {'no': True}: this message asks for none, or there is nothing to check; {'said': …}: the answer at once; {'o': …}: the state of the new one."""
     wants, before = 'team', []
     if text.strip():
-        o = translate.lay(core, text, able)
+        o = translate.lay(core, text, able, leader)
         if o:
             return {'o': o}
         wants, question = asked(text); answer = ''

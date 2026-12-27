@@ -3,6 +3,8 @@
 A small translator writes better in other languages than her own model does. Measured on 27 Dec 2026 with 272 sentences of a public test set (NTREX-128,
 eight languages against German and English): chrF 56.2 against 51.0 of Qwen3 4B 2507, better in 196 sentences, worse in 71, and ahead in every language.
 In the form the engine of the app makes of the task it is about as good: 55.6 against 49.9 in the first 96 of them.
+Short sentences (fewer than 60 letters, most of them from Tatoeba) between German, English, French, Spanish and Italian are the exception: 25 better, 25 worse of 79.
+There her own model does it at once and nothing has to be loaded. In the other languages the translator is ahead with short sentences, too: 45 better, 19 worse of 84 below 40 letters.
 When the owner has loaded it, she gives it every "translate …" and "übersetze …"; without it, or when it cannot answer, her own model does it as before.
 It is a helper, not a judge: it takes no exam, never gives a second opinion and can never lead.
 
@@ -63,7 +65,7 @@ _WORDS = {'de': set('der die das und ich du ist nicht ein eine mit für auf wir 
 
 def _tongue(text):
     """German, English, or '' when neither can be seen."""
-    words = re.findall(r'[^\W\d_]+', text.lower())[:200]; de, en = (sum(w in _WORDS[k] for w in words) for k in ('de', 'en')); return 'de' if de > en else 'en' if en > de else ''
+    words = re.findall(r'[^\W\d_]+', text.lower())[:200]; de, en = (sum(w in _WORDS[k] for w in words) for k in ('de', 'en')); return 'de' if de > en or de and de == en and re.search('[äöüß]', text) else 'en' if en > de else ''
 
 
 def _left(text, said, code):
@@ -109,6 +111,7 @@ def asked(text, german=False):
 
 PIECE = 700                       # letters it reads at once: small models lose sentences in longer ones
 MOST = 10000                      # letters for all languages together: what comes out has to fit into one message of the chat
+SHORT, NEAR, STRONG = 60, ('de', 'en', 'fr', 'es', 'it'), 2 * 10**9      # shorter sentences in these languages her own model translates as well, when it is as large as the one that was measured (Qwen3 4B): see above
 _LETTERS = {'han': '\u3400-\u9fff', 'kana': '\u3040-\u30ff\u3400-\u9fff', 'hangul': '\uac00-\ud7af', 'cyrillic': '\u0400-\u04ff', 'arabic': '\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff', 'hebrew': '\u0590-\u05ff', 'greek': '\u0370-\u03ff\u1f00-\u1fff',
             'thai': '\u0e00-\u0e7f', 'lao': '\u0e80-\u0eff', 'tibetan': '\u0f00-\u0fff', 'myanmar': '\u1000-\u109f', 'khmer': '\u1780-\u17ff', 'georgian': '\u10a0-\u10ff', 'armenian': '\u0530-\u058f', 'ethiopic': '\u1200-\u137f', 'devanagari': '\u0900-\u097f',
             'bengali': '\u0980-\u09ff', 'gurmukhi': '\u0a00-\u0a7f', 'gujarati': '\u0a80-\u0aff', 'oriya': '\u0b00-\u0b7f', 'tamil': '\u0b80-\u0bff', 'telugu': '\u0c00-\u0c7f', 'kannada': '\u0c80-\u0cff', 'malayalam': '\u0d00-\u0d7f', 'sinhala': '\u0d80-\u0dff'}
@@ -197,8 +200,13 @@ def _before(core):
     return ''
 
 
-def lay(core, text, able):
-    """The state of the translation the owner asks for, or None: the message asks for none, no translator is on this phone, or a dictionary of hers knows the word."""
+def _herself(text, to, leader):
+    """A short sentence her own model translates as well as the translator. Then no other model is loaded for it."""
+    return len(text) < SHORT and (leader or {}).get('size', 0) >= STRONG and _tongue(text) != '' and all(c in NEAR for c in to)
+
+
+def lay(core, text, able, leader=None):
+    """The state of the translation the owner asks for, or None: the message asks for none, no translator is on this phone, a dictionary of hers knows the word, or her own model does it as well."""
     import native_team as team
     guest = next((g for g in able if fits(g)), None); x = asked(text, native_english.language() == 'de') if guest else None
     if not x:
@@ -213,7 +221,7 @@ def lay(core, text, able):
                 return None
         except Exception:
             pass
-    return plan(t, x['to'], guest) if re.search(r'[^\W\d_]', t) else None
+    return plan(t, x['to'], guest) if re.search(r'[^\W\d_]', t) and not _herself(t, x['to'], leader) else None
 
 
 def plan(text, to, guest, now=None):
