@@ -14,7 +14,8 @@ Diese Version ist nicht auf einem echten Handy getestet.
 - Sie programmiert in 13 Sprachen und testet alles auf dem Handy.
 - Ihre kleinen Apps probiert sie selbst aus: Sie tippt jeden Knopf an und bessert nach, was nichts tut. Die Apps passen aufs Handy: lesbare Farben, nichts neben dem Rand, Pfeiltasten für Spiele.
 - Sie liest PDF, Word, Excel und mehr: Antworten mit Seite, Fristen, Vergleich von zwei Fassungen.
-- Ohren, Bücher ohne Netz, genaue Live-Daten, Übersetzer: Einstellungen → Plugins. Große Teile lädt sie nur, wenn du tippst.
+- Ohren, Bücher ohne Netz, Übersetzer: Einstellungen → Plugins. Große Teile lädt sie nur, wenn du tippst.
+- Genaue Live-Daten mit Quelle: Wetter, Geld, Feiertage, Fußball. Der Schalter ist in den Einstellungen.
 
 **Neues Aussehen**
 - Alle Seiten und Fenster sind neu, mit den Animationen aus deinem Video, klaren Zeichen und ihrem Gesicht.
@@ -47,7 +48,8 @@ This version is not tested on a real phone.
 - She programs in 13 languages and tests everything on the phone.
 - She tries her small apps out herself: she taps every button and repairs what does nothing. The apps fit the phone: readable colours, nothing beside the edge, arrow buttons for games.
 - She reads PDF, Word, Excel and more: answers with the page, deadlines, comparing two versions.
-- Ears, books without a network, exact live data, a translator: Settings → Plugins. She loads large parts only when you tap.
+- Ears, books without a network, a translator: Settings → Plugins. She loads large parts only when you tap.
+- Exact live data with the source: weather, money, holidays, football. The switch is in the settings.
 
 **New look**
 - All pages and windows are new, with the animations of your video, clear signs and her face.
