@@ -231,7 +231,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                             '--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,LocalNetworkAccessChecksWebRTC', start.as_uri()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         end = time.time() + 40
-        while time.time() < end and not ({'usual-result', 'guarded-result', 'steady-result'} | {'press-' + n for n in APPS} | {'game-' + n for n in native_creations.GAMES} <= set(hits) and sum(1 for k in packets if k[0] == 'open') >= 25):
+        # every page that reports something at its end; the building blocks wait for a ball that falls, so they are the last ones
+        awaited = {'usual-result', 'guarded-result', 'steady-result', 'blocks', 'loud-open', 'loud-still'} | {'press-' + n for n in APPS} | {'game-' + n for n in native_creations.GAMES} | {'tried-' + n for n in TRIED}
+        while time.time() < end and not (awaited <= set(hits) and sum(1 for k in packets if k[0] == 'open') >= 25):
             time.sleep(0.2)
         time.sleep(3)                                                           # a leak of the sealed pages would show up as fast as those of the open ones
     finally:
