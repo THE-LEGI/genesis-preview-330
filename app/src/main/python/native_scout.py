@@ -28,7 +28,8 @@ WEIGHTS = (300000000, 5000000000)
 FILES = (('Q8_0', 2000000000), ('Q4_K_M', 2700000000))       # the best form of the numbers that this phone can hold in its memory
 HELPER = 0.45                                                 # bytes per weight: a file with fewer is only a part of a model
 # Models the app offers by itself. A test compares this list with ModelCatalog.java.
-LISTED = frozenset(('ibm-granite/granite-4.2-3b-GGUF', 'mistralai/Ministral-3-3B-Instruct-2512-GGUF', 'tencent/Hy-MT3-1.8B-GGUF'))
+LISTED = frozenset(('mistralai/Ministral-3-3B-Instruct-2512-GGUF', 'tencent/Hy-MT3-1.8B-GGUF'))
+WEAKER = frozenset(('ibm-granite/granite-4.2-3b-GGUF',))      # measured already and of less help than the one that is offered (see ModelCatalog.java), so she does not suggest it
 
 EVERY, FIRST, BACK = 7 * 86400, 120 * 86400, 10 * 86400       # once a week; the first look goes four months back, the later ones ten days further than the last one
 AT_ONCE, OPEN, LATER, SEEN = 3, 2, 12, 400
@@ -66,7 +67,7 @@ def unfit(x, since=0):
         return 'odd'
     g = x.get('gguf') if isinstance(x.get('gguf'), dict) else {}; card = x.get('cardData') if isinstance(x.get('cardData'), dict) else {}; licence = card.get('license'); n = g.get('total')
     licence = licence[0] if isinstance(licence, list) and len(licence) == 1 else licence
-    if x['id'] in LISTED:
+    if x['id'] in LISTED | WEAKER:
         return 'listed'
     if _time(x.get('createdAt')) < since:
         return 'old'

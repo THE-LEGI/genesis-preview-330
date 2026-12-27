@@ -317,10 +317,17 @@ def hangs(question):
 
 # ---- one opinion ----------------------------------------------------------------------------------------------------
 
-# What the measurement with the real models said (see the numbers at RULES): how a question of each kind is asked, and whether a guest makes her better there.
-WORK = {'sum': 1, 'logic': 1, 'reading': 1, 'german': 1, 'fact': 0}
-RULES = {'sum': True, 'logic': True, 'reading': True, 'german': True, 'fact': True, 'open': False}
-LEFT = {'differ': 0.5, 'open': 0.3}        # how often her answer is right when a guest says something else, and when she does not get the same answer again
+# Measured on 26 and 27 Dec 2026 with Qwen3 4B 2507 as her and Ministral 3 3B as the guest: questions with a key, German and English, both answered without seeing each other.
+# 1. The test that was planned before (168 questions, her 8 tries and its 3). Which sign tells better whether her first answer is right: "the guest says something else", or "fewer than 6 of her 8 tries
+#    are equal"? The sign of the guest was the better one 18 times and the worse one 23 times (p = 0.83; facts 13 to 18, German 5 to 5). A vote of her five and its three answers against her eight:
+#    3 times better, once worse (p = 0.31). The guest has won neither. So there is no vote, and a guest is asked only when the owner wants it (ALARM).
+# 2. Looked at afterwards, so it is a hint and no proof: what a yes is worth. Her first answer was right when she said the same again / when the guest said the same:
+#      facts 137 of 149 / 115 of 117     German 36 of 49 / 28 of 31     texts 22 of 25 / 19 of 19     sums 15 of 16 / 11 of 11     puzzles 11 of 11 / 7 of 9
+#    When they differed, the guest was right in 0 of 8 tries at sums and in 2 of 19 at puzzles. So there "are you sure?" asks only herself (RULES).
+ALARM = False      # True: after a doubt of her own she asks a guest by herself, when the web has not settled it (unsure, doubted). Only when a guest has won the planned test; the sentence in TeamScreen.about belongs to it
+WORK = {'sum': 1, 'logic': 1, 'reading': 1, 'german': 1, 'fact': 0}      # 1: a few lines of work before the answer: 22 of 24 sums right with it, 7 of 36 without; for facts it was no help (22 of 24 with it, 36 of 36 without)
+RULES = {'sum': False, 'logic': False, 'reading': True, 'german': True, 'fact': True, 'open': False}
+LEFT = {'differ': 0.5, 'open': 0.2}        # how often her answer was right when a guest said something else (20 of 38), and when she did not get the same answer again (9 of 40)
 
 
 def _exact(question, german):
@@ -363,7 +370,7 @@ def plan(core, question, answer='', before=(), able=(), leader=None, by='owner',
     if hang and o['kind'] == 'open':
         o['kind'] = kind_of(str(list(before)[-1][0]))            # "and in Tokyo?" asks for the same as the question before it
     g = choose(core, able, leader, o['kind']); wide = o['kind'] == 'open'
-    if g and (wants == 'team' and by == 'owner' or RULES.get(o['kind'])):
+    if g and (wants == 'team' and by == 'owner' or RULES.get(o['kind']) and (by == 'owner' or ALARM)):
         o['guest'] = {k: g[k] for k in ('id', 'label', 'family')}
     else:
         o['why'] = 'rule' if g else 'none'; o['other'] = g['label'] if g else ''
@@ -549,7 +556,7 @@ def outcome(core, o, leader=None, look=False, shown=True):
         text += ' ' + w('%s says: %s (%s).', '%s sagt: %s (%s).') % (name, other, count(m, o['theirs'])) if other else ''
     if out['known']:
         text += (' ' if end == 'agree' else '\n') + out['known']
-    if end in ('differ', 'open') and look:
+    if end in ('differ', 'open') and look and o['kind'] != 'reading':          # the owner's own text stands on no page
         import native_research as research
         try:
             out['look'] = research.query_text(core, o['q']); text += ('\n' if '\n' in text else ' ') + w('I look it up.', 'Ich schaue nach.')
@@ -1008,7 +1015,7 @@ def opinion(core, data, model=''):
 # ---- in her own work: an opinion the owner does not wait for --------------------------------------------------------
 
 def unsure(core, question, answer, doubt, now=None):
-    """She doubts the answer the owner has just read in the window. As soon as the owner leaves Gen alone, her own work asks a guest, if that helps with such questions and
+    """She doubts the answer the owner has just read in the window. As soon as the owner leaves Gen alone, her own work asks a guest, if that helps (ALARM, RULES) and
     the pages of the web have not settled it by then. doubt: what native_talk.doubt says about it; when there is no web, its line then tells what she will do."""
     import native_work as work
     s = work.load(core)

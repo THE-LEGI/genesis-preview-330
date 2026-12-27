@@ -2,7 +2,7 @@
 
 What the real models can do was measured with the real engine on a computer; here it is checked that the rules hold: who may answer, what a guest gets
 to read, who decides, what is written down, and that nothing is installed, exchanged or deleted without the owner."""
-import json, os, pathlib, random, re, struct, sys, tempfile, time
+import contextlib, json, os, pathlib, random, re, struct, sys, tempfile, time
 ROOT = pathlib.Path(__file__).resolve().parents[1]; PY = ROOT / 'app/src/main/python'; JAVA = ROOT / 'app/src/main/java/org/genesis/preview'
 sys.path.insert(0, str(PY)); sys.dont_write_bytecode = True
 os.environ['TZ'] = 'Europe/Berlin'; time.tzset()
@@ -326,6 +326,34 @@ def quiet_core(language='en'):
 ALL = closed.KINDS + ('program',)
 
 
+@contextlib.contextmanager
+def alone():
+    """As if a guest had won the planned test: she asks it by herself after a doubt."""
+    team.ALARM = True
+    try:
+        yield
+    finally:
+        team.ALARM = False
+
+
+def rule_checks():
+    """What the measurement with the real models said, kind by kind."""
+    core = fresh('de'); wer, summe, reihe = 'Wann fiel die Berliner Mauer?', 'Ein Heft kostet 80 Cent. Was kosten 7 Hefte, wenn es ab 5 Heften 10 % Rabatt gibt? Wie viel ist es zusammen?', 'Anna steht vor Ben, Ben steht vor Cleo. Wer steht ganz hinten?'
+    ok([k for k in closed.KINDS if team.RULES[k]] == ['reading', 'german', 'fact'] and team.kind_of(summe) == 'sum' and team.kind_of(reihe) == 'logic', 'she asks a guest by herself only where it was a help')
+    for q, text in ((summe, '504 Cent'), (reihe, 'Cleo')):
+        for sure, guest in ((True, []), (False, ['guest'] * 2)):
+            said(q, text + '.'); m = Models([text], [text]); r = run_opinion(m, text='Bist du sicher?' if sure else 'Frag die anderen')
+            ok([x.get('who') for x in m.asked('guest')] == guest and ('war es bei solchen Fragen keine Hilfe' in r['text']) == sure and r['end'] == ('alone' if sure else 'agree'), ('"sure?" asks only herself, and she says why: ' if sure else '"ask the others" asks the guest: ') + r['text'])
+        doubt = lambda x, a: 'o' in team.lay(core, question=x, answer=a, able=[GRANITE], leader=LEADER, by='doubt')
+        with alone(): ok(not doubt(q, text) and doubt(wer, '1990'), 'switched on, a doubt of her own asks a guest about a fact, and not about this one')
+        ok(not team.ALARM and not doubt(q, text) and not doubt(wer, '1990'), 'the guest has not won the planned test, so she asks none by herself')
+    ok(('by myself when I am not sure' in java('TeamScreen')) == team.ALARM, 'and the page says what is so')
+    # A question about the owner's own text: when they differ it stays open, and nothing of it is looked up.
+    page = 'Liebe Gruppe, unser Treffen war zuerst für Dienstag um 14 Uhr in Raum 13 geplant. Emma kann da nicht, deshalb hatte ich Freitag um 15 Uhr vorgeschlagen. Das passt leider Jonas nicht. Wir treffen uns also am Mittwoch um 11:45 Uhr, und zwar in Raum 2, weil der andere belegt ist. Bringt bitte eure Listen mit. An welchem Wochentag findet das Treffen statt?'
+    for q, mine, his, look in ((page, 'Mittwoch', 'Samstag', False), (wer, '1989', '1961', True)):
+        said(q, mine + '.'); r = run_opinion(Models([mine], [his]), text='Bist du sicher?', can={**CAN, 'web': True}); ok(r['end'] == 'differ' and bool(r['look']) == look and 'Wir sind uns nicht einig, darum ist das offen.' in r['text'], ('nothing of the text goes to the web: ' if q == page else 'a fact is looked up: ') + r['text'].replace('\n', ' / '))
+
+
 def exam_checks():
     ok(team.sound(), 'the judge tells forty right and forty wrong answers apart'); names = closed.exam()
     ok(len(names) == 120 and all(sum(closed.kind(x) == k for x in names) == 24 for k in closed.KINDS) and sum(closed.task(int(x[1:]))['lang'] == 'de' for x in names) == 60, 'the exam: 24 questions of every kind, half of them German')
@@ -394,14 +422,17 @@ def notice_checks():
     ok([x.get('guest', '') for x in ph.steps if x['what'] == 'dir antworten'] == ['', '', '', GRANITE['id'], GRANITE['id']] and team.shown_log(core)[0]['end'] == 'differ', 'one change to the guest, and it is written down')
     core = quiet_core('de'); said(q, 'Die Hauptstadt von Australien ist Sydney.'); ph = Phone(core, SKILL); ph.say = {'': ['Sydney'], GRANITE['id']: ['Canberra']}; ph.trouble = lambda step: 'memory' if step.get('guest') else ''
     ph.owner = 'Frag die anderen'; ok(ph.live(12, lambda: ph.messages) and 'zu wenig Arbeitsspeicher' in ph.messages[0]['text'] and 'Sydney (3 von 3 Mal)' in ph.messages[0]['text'], 'no room for the guest: she answers all the same, and says it: ' + ph.messages[0]['text'])
-    # She doubts by herself, without the web.
+    # She doubts by herself, without the web. As long as no guest has won the planned test, she asks nobody; with the switch on a guest is asked before the owner reads the answer.
     q = 'In which year was the Glen Alder bridge opened?'; core = quiet_core(); ph = Phone(core, SKILL); ph.sure = [-3.0, 0, -9.0, 12, 20, -3.0, -9.0, 12]; ph.say = {'': ['The bridge was opened in 1931.', '1931'], GRANITE['id']: ['1931']}
-    ph.owner = q; ok(mind.doubtful(q, ph.sure, 'Qwen3 4B'), 'she is not sure about this answer')
-    ok(ph.live(12, lambda: ph.messages) and ph.messages[0]['text'].startswith('The bridge was opened in 1931.') and 'I was not sure here, so I checked it.' in ph.messages[0]['text'] and 'Granite 4.2 3B says so too' in ph.messages[0]['text'], 'then a guest is asked before the owner reads it: ' + ph.messages[0]['text'].replace('\n', ' '))
-    core = quiet_core(); ph = Phone(core, SKILL); ph.sure = [-3.0, 0, -9.0, 12, 20, -3.0, -9.0, 12]; ph.say = {'': ['The bridge was opened in 1931.', '1929'], GRANITE['id']: ['1929']}; ph.owner = q
-    ok(ph.live(12, lambda: ph.messages) and '1931' not in ph.messages[0]['text'] and 'The answer is: 1929.' in ph.messages[0]['text'], 'when both say something else than her first idea, the first idea is not said at all: ' + ph.messages[0]['text'])
-    core = quiet_core(); ph = Phone(core, SKILL, guests=()); ph.sure = [-3.0, 0, -9.0, 12, 20, -3.0, -9.0, 12]; ph.say = {'': ['The bridge was opened in 1931.']}; ph.owner = q; ph.live(6, lambda: ph.messages)
-    ok(len([x for x in ph.steps if x['op'] == 'ask']) == 1 and ph.messages[0]['text'] == 'The bridge was opened in 1931.', 'without a guest everything is as before')
+    ph.owner = q; ph.live(6, lambda: ph.messages); ok(mind.doubtful(q, ph.sure, 'Qwen3 4B') and len([x for x in ph.steps if x['op'] == 'ask']) == 1 and ph.messages[0]['text'] == 'The bridge was opened in 1931.', 'by herself she asks no guest: ' + ph.messages[0]['text'])
+    with alone():
+        q = 'In which year was the Glen Alder bridge opened?'; core = quiet_core(); ph = Phone(core, SKILL); ph.sure = [-3.0, 0, -9.0, 12, 20, -3.0, -9.0, 12]; ph.say = {'': ['The bridge was opened in 1931.', '1931'], GRANITE['id']: ['1931']}
+        ph.owner = q; ok(mind.doubtful(q, ph.sure, 'Qwen3 4B'), 'she is not sure about this answer')
+        ok(ph.live(12, lambda: ph.messages) and ph.messages[0]['text'].startswith('The bridge was opened in 1931.') and 'I was not sure here, so I checked it.' in ph.messages[0]['text'] and 'Granite 4.2 3B says so too' in ph.messages[0]['text'], 'then a guest is asked before the owner reads it: ' + ph.messages[0]['text'].replace('\n', ' '))
+        core = quiet_core(); ph = Phone(core, SKILL); ph.sure = [-3.0, 0, -9.0, 12, 20, -3.0, -9.0, 12]; ph.say = {'': ['The bridge was opened in 1931.', '1929'], GRANITE['id']: ['1929']}; ph.owner = q
+        ok(ph.live(12, lambda: ph.messages) and '1931' not in ph.messages[0]['text'] and 'The answer is: 1929.' in ph.messages[0]['text'], 'when both say something else than her first idea, the first idea is not said at all: ' + ph.messages[0]['text'])
+        core = quiet_core(); ph = Phone(core, SKILL, guests=()); ph.sure = [-3.0, 0, -9.0, 12, 20, -3.0, -9.0, 12]; ph.say = {'': ['The bridge was opened in 1931.']}; ph.owner = q; ph.live(6, lambda: ph.messages)
+        ok(len([x for x in ph.steps if x['op'] == 'ask']) == 1 and ph.messages[0]['text'] == 'The bridge was opened in 1931.', 'without a guest everything is as before')
 
 
 def page_checks():
@@ -708,7 +739,7 @@ def hands_checks():
 
 
 def main():
-    for part in (head_checks, store_checks, asked_checks, opinion_checks, exam_checks, page_checks, notice_checks, later_checks, translate_checks, scout_checks, hands_checks):
+    for part in (head_checks, store_checks, asked_checks, opinion_checks, rule_checks, exam_checks, page_checks, notice_checks, alone()(later_checks), translate_checks, scout_checks, hands_checks):
         part()
     print(n, 'team checks passed')
 
