@@ -25,12 +25,15 @@ final class PaperPicture {
     static final class Look {
         /** Quarter turns to the right until it stands upright, and the degrees its lines fall to the right after that. */
         int quarters; double tilt;
-        /** The box of the writing in the picture that was turned and made level, and how tall its small letters are there (an "n"). */
-        double left, top, right, bottom, letter; int[] rows = {}; int dust;
+        /** The box of the writing in the picture that was turned and made level, and how tall its small letters are there (an "n"). x, y: the points of the writing, from its corner. */
+        double left, top, right, bottom, letter; int[] rows = {}, x = {}, y = {}; int dust;
         /** How many times lighter a photo from a dark room has to become; 1 for all others. */
         double light = 1;
         /** Nothing is written on this page. */
         boolean empty() { return rows.length == 0; }
+        int wide() { return (int) (right - left); }
+        /** How many points of writing every row has between these two columns. */
+        int[] rows(int from, int to) { if (from <= 0 && to >= wide()) return rows; int[] n = new int[rows.length]; for (int i = 0; i < y.length; i++) if (x[i] >= from && x[i] < to) n[y[i]]++; return n; }
     }
 
     /**
@@ -40,26 +43,67 @@ final class PaperPicture {
     static List<Piece> pieces(byte[] grey, int w, int h, double letter, int cell, int most, int all) { return pieces(look(grey, w, h), w, h, letter, cell, most, all); }
 
     static List<Piece> pieces(Look l, int w, int h, double letter, int cell, int most, int all) {
-        if (l.empty()) return Collections.emptyList(); List<int[]> bands = bands(l); double wide = l.right - l.left, high = 0; for (int[] b : bands) high += b[1] - b[0];
-        double s = Math.min(Math.min(letter / Math.max(2, l.letter), 4), Math.sqrt((double) all * cell * cell / (wide * high))); int across = Math.max(2, (int) Math.ceil(wide * s / cell - 0.15)); s = Math.min(s * 1.15, across * cell / wide);
+        if (l.empty()) return Collections.emptyList(); List<int[]> parts = parts(l); double size = 1; for (int[] p : parts) size += (double) (p[1] - p[0]) * (p[3] - p[2]);
+        double large = Math.min(Math.min(letter / Math.max(2, l.letter), 4), Math.sqrt((double) all * cell * cell / size));
         List<Piece> out = new ArrayList<>(); double r = Math.toRadians(l.tilt), cos = Math.cos(r), sin = Math.sin(r);
         // the quarter turns first: a point of the picture as it lies becomes one of the picture as it stands
         double[] q = l.quarters == 1 ? new double[]{0, 1, -1, 0, h, 0} : l.quarters == 2 ? new double[]{-1, 0, 0, -1, w, h} : l.quarters == 3 ? new double[]{0, -1, 1, 0, 0, w} : new double[]{1, 0, 0, 1, 0, 0};
-        for (int[] band : bands) {
-            int[] cuts = cuts(l, band[0], band[1], (int) Math.ceil(across * Math.ceil((band[1] - band[0]) * s / cell) / most));
+        for (int[] part : parts) {
+            double wide = part[3] - part[2]; int across = Math.max(2, (int) Math.ceil(wide * large / cell - 0.15)); double s = Math.min(large * 1.15, across * cell / wide);
+            int[] cuts = cuts(l.rows(part[2], part[3]), part[0], part[1], (int) Math.ceil(across * Math.ceil((part[1] - part[0]) * s / cell) / most), l.letter, wide);
             for (int i = 0; i + 1 < cuts.length; i++) {
-                double t = l.top + cuts[i], b = l.top + cuts[i + 1]; if (b - t < 2) continue; int tall = Math.max(2, (int) Math.ceil((b - t) * s / cell - 0.1)) * cell; double e = (across * cell - wide * s) / 2 - l.left * s, f = (tall - (b - t) * s) / 2 - t * s;
+                double t = l.top + cuts[i], b = l.top + cuts[i + 1]; if (b - t < 2) continue; int tall = Math.max(2, (int) Math.ceil((b - t) * s / cell - 0.1)) * cell; double e = (across * cell - wide * s) / 2 - (l.left + part[2]) * s, f = (tall - (b - t) * s) / 2 - t * s;
                 // x' = s (cos x + sin y) + e, y' = s (cos y - sin x) + f, with x and y after the quarter turns
                 out.add(new Piece(across * cell, tall, Math.max(0, (int) Math.ceil(t * s + f)), Math.min(tall, (int) (b * s + f)), l.light, s * (cos * q[0] + sin * q[1]), s * (cos * q[1] - sin * q[0]), s * (cos * q[2] + sin * q[3]), s * (cos * q[3] - sin * q[2]), s * (cos * q[4] + sin * q[5]) + e, s * (cos * q[5] - sin * q[4]) + f));
             }
         }
         return out;
     }
-    /** The parts of the page with writing on them, {first row, row behind the last}: large gaps between them are not shown to her. */
-    private static List<int[]> bands(Look l) {
-        List<int[]> out = new ArrayList<>(); int gap = (int) (6 * l.letter), edge = (int) Math.ceil(1.5 * l.letter), n = l.rows.length, last = -1;
-        for (int y = 0; y < n; y++) { if (l.rows[y] <= l.dust) continue; if (last < 0 || y - last > gap) out.add(new int[]{Math.max(last < 0 ? 0 : last + edge, y - edge), 0}); last = y; out.get(out.size() - 1)[1] = Math.min(n, y + 1 + edge); }
-        return out;
+    /** The parts of the page with writing on them, in the order they are read: {first row, row behind the last, first column, column behind the last}. Large gaps between them are not shown to her. Where text stands in columns, every column is a part of its own. */
+    static List<int[]> parts(Look l) { List<int[]> out = new ArrayList<>(); parts(l, 0, l.rows.length, 0, l.wide(), out); return out; }
+    private static void parts(Look l, int top, int bottom, int left, int right, List<int[]> out) {
+        int gap = (int) (6 * l.letter), edge = (int) Math.ceil(1.5 * l.letter), last = -1, dust = Math.max(1, l.dust * (right - left) / Math.max(1, l.wide())); int[] rows = l.rows(left, right); List<int[]> bands = new ArrayList<>();
+        for (int y = top; y < bottom; y++) { if (rows[y] <= dust) continue; if (last < 0 || y - last > gap) bands.add(new int[]{Math.max(last < 0 ? top : last + edge, y - edge), 0}); last = y; bands.get(bands.size() - 1)[1] = Math.min(bottom, y + 1 + edge); }
+        for (int[] b : bands) {
+            int[] g = gutter(l, b[0], b[1], left, right); if (g == null) { out.add(new int[]{b[0], b[1], left, right}); continue; }
+            if (g[0] > b[0]) parts(l, b[0], g[0], left, right, out); parts(l, g[0], g[1], left, g[2], out); parts(l, g[0], g[1], g[2], right, out); if (g[1] < b[1]) parts(l, g[1], b[1], left, right, out);
+        }
+    }
+    private static final int DOT = 4;
+    /** The gap between two columns of running text: {first row, row behind the last, the middle of the gap}; null when there is none. The gaps of a table do not count: between its words there are more of them. */
+    private static int[] gutter(Look l, int top, int bottom, int left, int right) {
+        int m = (right - left) / DOT, n = (bottom - top) / DOT, gap = Math.max(3, (int) Math.ceil(1.7 * l.letter / DOT)), least = (int) Math.ceil(Math.max(0.2 * l.wide(), 16 * l.letter) / DOT), high = (int) Math.ceil(20 * l.letter / DOT); if (m < 2 * least + gap || n < high) return null;
+        int[][] sum = new int[n][m + 1]; for (int i = 0; i < l.y.length; i++) { int x = l.x[i] - left, y = l.y[i] - top; if (x >= 0 && y >= 0 && x / DOT < m && y / DOT < n) sum[y / DOT][x / DOT + 1]++; } for (int[] row : sum) for (int x = 0; x < m; x++) row[x + 1] += row[x];
+        int[] best = null, no = {-1, -1, -1}; int most = high - 1, space = Math.max(3, (int) (3.2 * l.letter / DOT)), speck = (int) (0.15 * l.letter * l.letter);
+        for (int x = least; x + gap + least <= m; x++) for (int y = 0, from = 0; y <= n; y++) {
+            if (y < n && sum[y][x + gap] - sum[y][x] <= speck) continue; int a = from, b = y; from = y + 1; while (a < b && sum[a][m] == 0) a++; while (b > a && sum[b - 1][m] == 0) b--;
+            if (b - a <= most || no[0] == a && no[1] == b && x < no[2] + gap) continue;
+            if (!clean(sum, a, b, x, gap)) continue;
+            if (columns(sum, a, b, 0, x, gap, least, space) && columns(sum, a, b, x + gap, m, gap, least, space)) { most = b - a; best = new int[]{a, b, x, x + gap}; } else no = new int[]{a, b, x};
+        }
+        if (best == null) return null; int from = best[2], to = best[3]; while (from > 0 && empty(sum, best, from - 1)) from--; while (to < m && empty(sum, best, to)) to++;      // the whole width of the gap
+        int[] rows = l.rows(left, right); int far = (int) (1.3 * l.letter) + DOT;      // a line that goes across both columns has tall letters and tails, they stay with it
+        boolean above = false, below = false; for (int y = 0; y < best[0]; y++) above |= sum[y][m] > 0; for (int y = best[1]; y < n; y++) below |= sum[y][m] > 0;
+        return new int[]{above ? quiet(rows, top + best[0] * DOT, 1, far) : top, below ? quiet(rows, top + best[1] * DOT, -1, far) : bottom, left + (from + to) * DOT / 2};
+    }
+    /** The next row without ink from here on, or the emptiest one that is not further away than this. */
+    private static int quiet(int[] rows, int from, int step, int far) { int best = from; for (int k = 0; k <= far; k++) { int y = from + step * k; if (y < 0 || y >= rows.length) break; if (rows[y] < rows[Math.min(rows.length - 1, best)]) best = y; if (rows[y] == 0) return y; } return best; }
+    private static boolean empty(int[][] sum, int[] rows, int x) { int ink = 0; for (int y = rows[0]; y < rows[1]; y++) ink += sum[y][x + 1] - sum[y][x]; return ink * 6 <= rows[1] - rows[0]; }
+    /** Only some specks of a bad copy may lie in a gap. */
+    private static boolean clean(int[][] sum, int top, int bottom, int x, int gap) { int dirt = 0; for (int y = top; y < bottom; y++) if (sum[y][x + gap] != sum[y][x]) dirt++; return dirt * 8 <= bottom - top; }
+    /** One column of running text, or more of them beside each other. */
+    private static boolean columns(int[][] sum, int top, int bottom, int left, int right, int gap, int least, int space) {
+        if (flows(sum, top, bottom, left, right, space)) return true;
+        for (int x = left + least; x + gap + least <= right; x++) if (clean(sum, top, bottom, x, gap) && flows(sum, top, bottom, left, x, space) && columns(sum, top, bottom, x + gap, right, gap, least, space)) return true; return false;
+    }
+    /** Do lines of running text stand here? Many of them reach from one side to the other without a space that is larger than the ones between words; the rows of a table hardly ever do. */
+    private static boolean flows(int[][] sum, int top, int bottom, int left, int right, int space) {
+        int with = 0, full = 0;
+        for (int y = top; y + 1 < bottom; y++) {
+            int first = -1, last = -1, large = 0; for (int x = left; x < right; x++) { if (sum[y][x + 1] == sum[y][x] && sum[y + 1][x + 1] == sum[y + 1][x]) continue; if (first < 0) first = x; else large = Math.max(large, x - last - 1); last = x; }
+            if (first < 0) continue; with++; if ((last - first + 1) * 10 >= (right - left) * 6 && large <= space) full++;
+        }
+        return with * 10 >= (bottom - top) * 4 && full * 20 >= with * 7;
     }
 
     /** Looks at the small picture of a page (0 = black, 255 = white). */
@@ -73,9 +117,10 @@ final class PaperPicture {
         if (above(text, wide, high, l.tilt) < 0) { p = turned(p, wide, high, 2); text = turned(text, wide, high, 2); l.quarters += 2; }      // letters reach up more often than down: nearly every line has tall ones, few have a tail
         l.letter = letter(text, wide, high, l.tilt); p = swept(p, found[2], wide, high, l.letter); if (p.length < 40) return l;
         double r = Math.toRadians(l.tilt), cos = Math.cos(r), sin = Math.sin(r); int off = (int) Math.ceil(Math.abs(sin) * Math.max(wide, high)) + 2; int[] rows = new int[high + 2 * off], cols = new int[wide + 2 * off];
-        for (int q : p) { double x = q % wide, y = q / wide; rows[at(cos * y - sin * x + off, rows)]++; cols[at(cos * x + sin * y + off, cols)]++; }
+        l.x = new int[p.length]; l.y = new int[p.length]; for (int i = 0; i < p.length; i++) { double x = p[i] % wide, y = p[i] / wide; rows[l.y[i] = at(cos * y - sin * x + off, rows)]++; cols[l.x[i] = at(cos * x + sin * y + off, cols)]++; }
         l.dust = Math.max(1, wide / 500); int[] v = ends(rows, l.dust), u = ends(cols, Math.max(1, high / 700)); int pad = WIDE / 70; l.top = v[0] - pad; l.bottom = v[1] + pad; l.left = u[0] - pad; l.right = u[1] + pad;
         l.rows = new int[(int) (l.bottom - l.top)]; for (int i = 0; i < l.rows.length; i++) { int y = (int) l.top + i; l.rows[i] = y < 0 || y >= rows.length ? 0 : rows[y]; }
+        int k = 0; for (int i = 0; i < p.length; i++) { int x = l.x[i] - (int) l.left, y = l.y[i] - (int) l.top; if (x >= 0 && y >= 0 && x < l.wide() && y < l.rows.length) { l.x[k] = x; l.y[k++] = y; } } l.x = Arrays.copyOf(l.x, k); l.y = Arrays.copyOf(l.y, k);
         l.left -= off; l.right -= off; l.top -= off; l.bottom -= off; return l;
     }
     private static int at(double v, int[] in) { return Math.max(0, Math.min(in.length - 1, (int) Math.round(v))); }
@@ -183,12 +228,12 @@ final class PaperPicture {
     // ------------------------------------------------------------------------------------------ cutting
 
     /** Where the rows from a to b are cut into n pieces: in the emptiest places near equal parts. The first is a, the last one b. */
-    private static int[] cuts(Look l, int a, int b, int n) {
-        n = Math.max(1, n); int k = Math.max(1, (int) (l.letter / 3)); int[] out = new int[n + 1]; out[0] = a; out[n] = b;
+    private static int[] cuts(int[] rows, int a, int b, int n, double letter, double wide) {
+        n = Math.max(1, n); int k = Math.max(1, (int) (letter / 3)); int[] out = new int[n + 1]; out[0] = a; out[n] = b;
         for (int i = 1; i < n; i++) {
             double want = out[i - 1] + (b - out[i - 1]) / (double) (n - i + 1), room = 0.24 * (b - a) / n, best = Double.MAX_VALUE; int from = -1, to = -1;
             for (int y = Math.max(out[i - 1] + 1, (int) (want - room)); y <= Math.min(b - 1, (int) (want + room)); y++) {
-                double cost = 0; for (int v = Math.max(0, y - k); v <= Math.min(l.rows.length - 1, y + k); v++) cost += l.rows[v]; cost += 0.02 * (l.right - l.left) * Math.abs(y - want) / room;
+                double cost = 0; for (int v = Math.max(0, y - k); v <= Math.min(rows.length - 1, y + k); v++) cost += rows[v]; cost += 0.02 * wide * Math.abs(y - want) / room;
                 if (cost < best - 0.5) { best = cost; from = to = y; } else if (cost <= best + 0.5 && to == y - 1) to = y;
             }
             out[i] = from < 0 ? (int) want : (from + to) / 2;

@@ -126,6 +126,18 @@ public final class PaperTest {
         byte[] out = new byte[W * H]; double r = Math.toRadians(degrees), c = Math.cos(r), s = Math.sin(r);
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { double u = x - W / 2.0, v = y - H / 2.0; int p = (int) Math.round(c * u + s * v + W / 2.0), q = (int) Math.round(c * v - s * u + H / 2.0); out[y * W + x] = p < 0 || q < 0 || p >= W || q >= H ? (byte) ground : g[q * W + p]; } return out;
     }
+    /** Pages with columns are read column by column; a table stays whole. */
+    private static void columns() {
+        Random r = new Random(7); for (double a : new double[]{0, -1.4, 2.2}) for (int n : new int[]{7, 9}) {
+            Made two = new Made(n, 5000, r); two.lines.clear(); Arrays.fill(two.grey, (byte) 240); int step = 3 * n; for (int y = 120; y < 190; y += step) two.line(130, y, 730, n, r); for (int y = 240; y < 1000; y += step) { two.line(130, y, y % 5 == 0 ? 180 : 330, n, r); if (y < 800) two.line(520, y, y % 7 == 0 ? 200 : 340, n, r); } for (int y = 1050; y < 1200; y += step) two.line(130, y, 730, n, r);
+            List<int[]> parts = PaperPicture.parts(PaperPicture.look(turned(two.grey, a, 240), W, H)); check(parts.size() == 4 && parts.get(1)[3] == parts.get(2)[2] && parts.get(1)[2] == 0 && parts.get(1)[3] > 300 && parts.get(1)[3] < 460 && parts.get(2)[1] < parts.get(1)[1], "a heading, two columns, the rest (tilt " + a + ", n " + n + "): " + told(parts));
+        }
+        Made three = new Made(5, 5000, r); Arrays.fill(three.grey, (byte) 240); for (int y = 140; y < 1200; y += 14) for (int k = 0; k < 3; k++) three.line(100 + 280 * k, y, 236 + r.nextInt(20), 5, r); List<int[]> parts = PaperPicture.parts(PaperPicture.look(three.grey, W, H)); check(parts.size() == 3 && parts.get(0)[3] == parts.get(1)[2] && parts.get(1)[3] == parts.get(2)[2], "three columns of small print: " + told(parts));
+        Made table = new Made(8, 5000, r); Arrays.fill(table.grey, (byte) 240); for (int y = 140; y < 1000; y += 26) { table.line(130, y, 120 + r.nextInt(120), 8, r); table.line(400, y, 80, 8, r); table.line(540, y, 60 + r.nextInt(100), 8, r); table.line(790, y, 80, 8, r); } check(PaperPicture.parts(PaperPicture.look(table.grey, W, H)).size() == 1, "a table is no page with columns");
+        Made list = new Made(8, 5000, r); Arrays.fill(list.grey, (byte) 240); for (int y = 140; y < 1000; y += 26) { list.line(130, y, 60 + r.nextInt(150), 8, r); list.line(500, y, 200 + r.nextInt(150), 8, r); } check(PaperPicture.parts(PaperPicture.look(list.grey, W, H)).size() == 1, "names and what belongs to them stay together");
+        Made plain = new Made(9, 26, r); check(PaperPicture.parts(PaperPicture.look(plain.grey, W, H)).size() == 1, "a letter has one column");
+    }
+    private static String told(List<int[]> parts) { StringBuilder b = new StringBuilder(); for (int[] p : parts) b.append(Arrays.toString(p)); return b.toString(); }
     private static byte[] quarter(byte[] g, int w, int h) { byte[] out = new byte[w * h]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) out[x * h + h - 1 - y] = g[y * w + x]; return out; }
 
     private static void pictures() {
@@ -143,7 +155,7 @@ public final class PaperTest {
         byte[] three = {10, 60, (byte) 200}; PaperPicture.lighter(three, 1); check(three[0] == 10 && three[2] == (byte) 200, "nothing changes"); PaperPicture.lighter(three, 3); check(three[0] == 30 && three[1] == (byte) 180 && three[2] == (byte) 255, "three times lighter");
         byte[] none = new byte[W * H]; Arrays.fill(none, (byte) 235); check(PaperPicture.look(none, W, H).empty() && PaperPicture.pieces(none, W, H, 9, 28, 640, 2600).isEmpty(), "an empty page"); Arrays.fill(none, (byte) 0); check(PaperPicture.look(none, W, H).empty(), "a black page"); check(PaperPicture.look(new byte[1], 1, 1).empty() && PaperPicture.look(new byte[40], 40, 1).empty(), "nearly nothing");
         for (int i = 0; i < 12; i++) { byte[] any = new byte[200 * 150]; r.nextBytes(any); check(PaperPicture.look(any, 200, 150).empty(), "nothing but noise"); for (int k = 0; k < any.length; k++) any[k] = (byte) (any[k] < 0 ? 240 : i * 15); for (PaperPicture.Piece x : PaperPicture.pieces(any, 200, 150, 9, 28, 640, 2600)) check(x.w > 0 && x.h > 0 && x.w * x.h < 4_000_000, "black and white dots break nothing"); }
-        m.line(420, 1330, 60, 9, r); for (int most : new int[]{300, 640}) for (int cell : new int[]{28, 32}) for (double a : new double[]{0, 2.5}) whole(m, a, cell, most);
+        columns(); m.line(420, 1330, 60, 9, r); for (int most : new int[]{300, 640}) for (int cell : new int[]{28, 32}) for (double a : new double[]{0, 2.5}) whole(m, a, cell, most);
     }
     /** Every line stands in exactly one piece, whole and not cut; the pieces fit the steps of the model. */
     private static void whole(Made m, double a, int cell, int most) {

@@ -28,7 +28,7 @@ final class PaperEyes {
     private static final int LETTER = 9, PIECE = 640, PAGE = 2600, WORDS = 1600, SECONDS = 900;
 
     static boolean ready(Context c) { return NativeReader.available() && new ImageModels(StudioService.modelDir(c)).installed(ImageCatalog.reader()); }
-    static String missing() { return Lang.t("To read pages that are only pictures I need my reading glasses. Load them under Settings → Plugins → Reading glasses.", "Um Seiten zu lesen, die nur Bilder sind, brauche ich meine Lesebrille. Lade sie unter Einstellungen → Plugins → Lesebrille."); }
+    static String missing() { return Lang.t("To read pages that are only pictures I need my reading glasses. Load them under Settings → Plugins.", "Um Seiten zu lesen, die nur Bilder sind, brauche ich meine Lesebrille. Lade sie unter Einstellungen → Plugins."); }
 
     /** What the reading model needs in the memory while it works, and what the phone needs besides. */
     private static final long NEED = 2000L * 1024 * 1024, SPARE = 500L * 1024 * 1024;

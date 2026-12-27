@@ -148,8 +148,8 @@ final class ImageCatalog {
             List.of()),
         // Reading paper (Update 78). Sizes and checksums were checked on the downloaded files.
         new Pack("reader", "Reading glasses: GLM-OCR", "reading", 4000, "MIT",
-            "I read letters, bills and scans: pages that are only a picture. In English, German and more languages. A few minutes per page.",
-            "Ich lese Briefe, Rechnungen und Scans: Seiten, die nur ein Bild sind. Auf Deutsch, Englisch und in weiteren Sprachen. Ein paar Minuten pro Seite.",
+            "I read printed paper, in English, German and more languages. A page takes a few minutes.",
+            "Ich lese gedrucktes Papier, auf Deutsch, Englisch und in weiteren Sprachen. Eine Seite dauert ein paar Minuten.",
             List.of(
                 new FileSpec(VISION, "ggml-org/GLM-OCR-GGUF", "65a42de1148dbed2297e922b5dbc7d9b70c36578", "GLM-OCR-Q8_0.gguf",
                     950433408L, "45bc244a6446aff850521dc41f18bc8d7105ad5f0c2c8c28af04e7cc4f4d50b1", "reader-glm-ocr.gguf"),
