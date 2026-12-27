@@ -313,6 +313,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 49. Personal questions ("How are you today?", "What did I tell you yesterday?") never start a web search, and she understands many more ways to ask them, in both languages.
 50. A function in her app that is still empty gets its sound or its confetti by itself, and a sound file that cannot be there gets a ready sound.
 51. She tries her apps out like a person: she taps everything twice, notices a button that does nothing and a value that is never set, repairs it, and tells you honestly what is left.
+52. She notices a chart that stays empty and a "NaN" in her apps, and she repairs small slips by herself: a script that runs too early, a missing name of a button, a constant that changes.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.

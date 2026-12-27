@@ -347,6 +347,7 @@ add.call(w,'click',function(e){
   begins();later(function(){if(n>was)did.set(b,true);else if(!did.has(b))did.set(b,false)},45);
 },true);
 function shown(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0&&w.getComputedStyle(e).visibility!=='hidden'}
+var CALM=/(?:^|[^a-z])(?:pause|stopp?|halt|(?:un)?mute|resume|quiet|silent|sound|ton|stumm|anhalten|pausieren|leise|weiter)(?:[^a-z]|$)|[\u23f8\u23f9\u23ef]|\ud83d[\udd07-\udd0a]/i;      // what these do cannot be seen at once: they are not judged
 var own=null;
 function browser(k){                                                    // does the browser itself know a field of this name?
   if(!own){own=new Set(first);
@@ -360,7 +361,8 @@ w.__genesisLook=function(){
   function quoted(t){return SAY[2].replace('{}',function(){return t})}
   did.forEach(function(ok,b){
     if(ok||still.length>2||!b.isConnected||b.disabled||!shown(b)||!(b.tagName==='BUTTON'||/^(?:button|submit)$/.test(b.type||'')||b.getAttribute('role')==='button'||b.hasAttribute('onclick')))return;
-    var k=String(b.getAttribute('aria-label')||b.innerText||b.value||b.id||b.tagName).trim().replace(/\s+/g,' ').slice(0,30);if(still.indexOf(k)<0)still.push(k)});
+    var k=String(b.getAttribute('aria-label')||b.innerText||b.value||b.id||b.tagName).trim().replace(/\s+/g,' ').slice(0,30);
+    if(!CALM.test(k)&&still.indexOf(k)<0)still.push(k)});
   if(still.length)say(SAY[0].replace('{}',function(){return still.map(quoted).join(', ')}));
   if(!finger)[].slice.call(d.querySelectorAll('canvas'),0,6).forEach(function(c){            // a chart, and nobody has to draw in it with a finger
     if(!shown(c)||c.onpointerdown||c.onmousedown||c.ontouchstart||c.onclick||c.onmousemove||w.getComputedStyle(c).pointerEvents==='none')return;
