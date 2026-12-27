@@ -50,6 +50,7 @@ RESULTS = {                    # (English, German, 1 = something came of it, 0 =
     'unusable': ('cannot be asked as a public search', 'lässt sich nicht als öffentliche Suche stellen', -1),
     'done': ('done', 'fertig', 1),
     'works': ('works, all its tests passed', 'läuft, alle Tests bestanden', 1),
+    'opens': ('opens, but something in it may not work', 'öffnet sich, aber etwas darin geht vielleicht nicht', 1),
     'fails': ('does not work properly yet', 'läuft noch nicht richtig', -1),
     'refused': ('was not usable, dropped', 'war nicht brauchbar, verworfen', -1),
     'agree': ('both give the same results', 'beide liefern dasselbe', 1),

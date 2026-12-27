@@ -347,9 +347,11 @@ final class Workshop {
         private void came(String log) { if (log.isEmpty()) return; TextView t = soft(marked(log)); t.setTextIsSelectable(true); group(Lang.t("What happened", "Was geschah"), tray(t)); }
 
         private void works(JSONObject r) {
-            fresh(); kept.remove(kind); final MediaVault.Item item = made; final JSONObject s = r.optJSONObject("spec"); h.made(true); title(item.title); int n = r.optInt("rounds"); String again = n <= 1 ? "" : Lang.t(" after " + n + " rounds", " nach " + n + " Runden");
+            fresh(); kept.remove(kind); final MediaVault.Item item = made; final JSONObject s = r.optJSONObject("spec"); final JSONArray odd = r.optJSONArray("doubts"); h.made(true); title(item.title); int n = r.optInt("rounds"); String again = n <= 1 ? "" : Lang.t(" after " + n + " rounds", " nach " + n + " Runden");
             says(r.optBoolean("shelf") ? Lang.t("I already knew a program for this. I ran it again, and every test passed.", "Dafür kannte ich schon ein Programm. Ich habe es noch einmal laufen lassen, und jeder Test hat bestanden.")
-                : program ? Lang.t("It works. Every test passed", "Es läuft. Jeder Test hat bestanden") + again + "." : Lang.t("It works", "Sie läuft") + again + Lang.t(". I opened it and pressed its buttons, and no fault appeared.", ". Ich habe sie geöffnet und ihre Knöpfe gedrückt, und es kam kein Fehler."));
+                : program ? Lang.t("It works. Every test passed", "Es läuft. Jeder Test hat bestanden") + again + "." : odd != null && odd.length() > 0 ? Lang.t("It opens", "Sie öffnet sich") + again + Lang.t(" without an error. But I noticed something that I could not put right:", " ohne Fehler. Aber mir ist etwas aufgefallen, das ich nicht beheben konnte:")
+                : Lang.t("It works", "Sie läuft") + again + Lang.t(". I opened it and pressed its buttons, and no fault appeared.", ". Ich habe sie geöffnet und ihre Knöpfe gedrückt, und es kam kein Fehler."));
+            for (int i = 0; odd != null && i < odd.length(); i++) adds("• " + odd.optString(i), 6);
             if (s != null) adds(s.optString("description"), 6); came(r.optString("log"));
             if (program) {
                 if (r.optInt("corrected") > 0) adds(Lang.t("✓* is a test that I corrected after working it out again.", "✓* ist ein Test, den ich nach erneutem Nachrechnen korrigiert habe."), Cards.GAP);

@@ -1,11 +1,12 @@
 """Update 78: ready functions for her apps (native_blocks). What a page calls is put into it, she is told only what a request can use,
 and the page she sees again is the one she wrote. The functions themselves run in a real browser in update78_box_test.py."""
 import hashlib
+import json
 import pathlib
 import sys
 
 R = pathlib.Path(__file__).resolve().parents[1]; sys.dont_write_bytecode = True; sys.path.insert(0, str(R / 'app/src/main/python'))
-import native_blocks as B, native_workshop as W, native_maker as M                  # noqa: E402,E401
+import native_appcheck as A, native_blocks as B, native_workshop as W, native_maker as M                  # noqa: E402,E401
 
 n = 0
 
@@ -40,7 +41,7 @@ ok(len(W.app_parse('```html\n' + page('physics("p")') + '\n```')['html']) < 2000
 
 # a ready function written once more, and functions that hold only a remark
 def fit(js, body=''):
-    was = page(js, body); now, empty = B.fit(was)
+    was = page(js, body); now, empty = A.fit(was)
     assert now.count('\n') == was.count('\n'), 'the lines keep their numbers: ' + js
     return ' '.join(now.split('<script>', 1)[1].rsplit('</script>', 1)[0].split()), empty, B.used(now)
 
@@ -84,11 +85,66 @@ for js, body, code, empty, blocks in (
     got = fit(js, body); ok(got == (code, empty, blocks), (js, got))
 made = W.app_parse('TITLE: T\n```html\n' + page('function save() { /* TODO */ }\nfunction playWin() { /* sound */ }\nsave();playWin()') + '\n```')
 ok(made['empty'] == ['save'] and 'data-block="sound"' in made['html'] and 'empty' not in W.app_parse('```html\n' + page('let x = 1') + '\n```'), 'the page tells what is still empty')
-again = B.fit(W.app_source(made['html'])); ok(again == (W.app_source(made['html']), ['save']), 'a second look changes nothing')
-job = M.begin('app', 'A notebook', [], 'en', seed=1); M.take(job, {'text': 'TITLE: Notes\n```html\n' + page('function save() { /* TODO */ }', '<button onclick="save()">Save</button>') + '\n```'}); step = M.step(job)
-ok(step['op'] == 'open', 'she opens it'); M.take(job, {'errors': []}); step = M.step(job)
-ok(step['op'] == 'ask' and 'The function save() does nothing yet' in step['prompt'], 'a button that does nothing is a fault, also when the page opens'); ok('does nothing yet' in M.report(job), 'and the owner can read it')
-M.take(job, {'text': 'TITLE: Notes\n```html\n' + page('let n = 0;function save() { n++; document.title = n }', '<button onclick="save()">Save</button>') + '\n```'}); M.step(job); M.take(job, {'errors': []}); ok(M.step(job) is None and M.outcome(job)['end'] == 'works', 'then it is finished')
+again = A.fit(W.app_source(made['html'])); ok(again == (W.app_source(made['html']), ['save']), 'a second look changes nothing')
+
+# scripts in the head find nothing of the page yet
+early = '<!DOCTYPE html><html><head><script>\nlet b = document.getElementById("b");\n</script><style>p{}</style></head><body><button id="b">B</button></body></html>'
+now, _e = A.fit(early); ok(now.index('<button') < now.index('<script>') and now.index('</script>') < now.index('</body>') and now.count('<script>') == 1, 'they move behind the body')
+both = early.replace('</body>', '<script>b.click()</script></body>'); ok(A.fit(both)[0] == both, 'but not when a script in the body may need them first')
+ok(A.fit(early.replace('</head><body>', '').replace('</body>', ''))[0].index('<script>') < 60, 'a page without a body stays')
+made = W.app_parse('```html\n' + early + '\n```')['html']; ok(W.app_source(made) == now and A.fit(W.app_source(made))[0] == now, 'and she sees the page as it is now')
+
+# fields that nothing sets
+QUIZ = 'const list = [{q: "Capital of France?", options: ["Paris", "Rome"], right: 0}];\nfunction check(i) {\n  if (i === list[0].%s) show("yes");\n}'
+for js, want in ((QUIZ % 'answer', [['answer', 4]]), (QUIZ % 'right', []), ('let s = {}; s.points = 1; show(s.points)', []), ('let s = {}; s.points++; show(s.points)', []), ('let s = {}; ++s.points; show(s.points)', []), ('let s = {}; show(s?.points)', [['points', 2]]),
+                 ('const left = 3, box = {left, top}; show(box.top)', []), ('class A { count = 0; get size() { return 1 } static of() {} go() { return this.count + this.size + A.of() + this.none } }', [['none', 2]]), ('function A() { this.go = 1 } show(new A().go)', []),
+                 ('const rows = "name,price\\ncoffee,2".split("\\n"); show(rows[0].price)', []), ('const o = JSON.parse(\'{"day": 1}\'); show(o.day)', []), ('show(el.dataset.id); show(el.style.mark)', []), ('// a.none\nconst t = "b.none"; const p = /c.none/', []),
+                 ('const m = /(?<year>\\d+)/.exec("1"); show(m.groups.year, m.index)', []), ('const f = {go() { return 1 }}; f.go()', []), ('const f = (a) => ({a}); show(f(1).a)', [])):
+    got = [x for x in A.fields(page(js)) if x[0] not in ('split', 'exec', 'parse', 'dataset', 'style')]; ok(got == want, (js, got))
+ok(A.fields(page('const w = physics("p"); const b = w.ball(1, 2); show(b.x)')) == [], 'what a ready function gives is known')
+ok(len(A.fields(page(';'.join('a.f%d' % i for i in range(40))))) == 12, 'never too many')
+
+# the page for the test
+made = W.app_parse('TITLE: T\n```html\n' + page(QUIZ % 'answer') + '\n```')['html']; test = A.tried(made, W._GUARD, 'de')
+ok(test.count('\n') == made.count('\n') and test.count('__genesisLook=') == 1 and test.index(W._GUARD) < test.index('__genesisLook=') < test.index('const list'), 'it watches from before her first line, and the lines keep their numbers')
+ok('[["answer", 4]]' in test.replace('], [', '],[') and 'liest das Feld' in test and 'reads the field' not in test and '__SAY__' not in test and '__ASKED__' not in test and '//' not in test[test.index("(function(w,d){ 'use strict'"):test.index('const list')], 'with its question and its words')
+ok(W.app_source(test.replace(test[test.index(W._GUARD) + len(W._GUARD):test.index('<title>')], '')) == W.app_source(made) and A.tried('<p>no guard</p>', W._GUARD) == '<p>no guard</p>', 'nothing else changes')
+ok(A.split(['x is not defined (line 3)', '\u2060Nothing happens', ' ', 'After pressing “Go”: Uncaught Error: physics needs a canvas element or its id (line 12)'], ['save'])
+   == (['x is not defined (line 3)', 'After pressing “Go”: Uncaught Error: physics needs a canvas element or its id'], ['Nothing happens', 'The function save() does nothing yet: it holds only a remark or an output that nobody sees. Write what it has to do.']), 'errors and doubts')
+text = '<canvas id="board"></canvas>\n<script>\nconst w = physics("game");\nlet a = document.getElementById("list").value;\nlet c = document.querySelector("#board");\n</script>'
+ok(A.hints(text, ["Uncaught TypeError: Cannot read properties of null (reading 'value') (line 4)"]) == 'Line 4 is: let a = document.getElementById("list").value;\nNo element of the page has the id "game", "list". The ids in the page are: board.', A.hints(text, ['null (line 4)']))
+ok(A.hints(text, ['Uncaught Error: physics needs a canvas element or its id']).startswith('Line 3 is: const w = physics("game");\nNo element of the page has the id "game"') and A.hints(text, ['x (line 99)', 'nothing']) == '', 'the line that calls it, and nothing when there is nothing')
+
+# her maker: an error is wrong, a doubt is worth two more rounds, and the best page stays
+SAVE = '<button onclick="save()">Save</button>'; DEAD = '\u2060Nothing happens after a press on “Save”, also not the second time.'
+wrote = lambda js, body=SAVE: {'text': 'TITLE: Notes\n```html\n' + page(js, body) + '\n```'}      # noqa: E731
+
+
+def app(*rounds, wish='', base=None):
+    """Plays the rounds: (script, what the box says). Returns the job and the prompts."""
+    job = M.begin('app', 'A notebook', [], 'en', base=base, wish=wish, seed=1); asked = []
+    for js, said in rounds:
+        step = M.step(job); assert step['op'] == 'ask', step; asked.append(step['prompt']); M.take(job, wrote(js))
+        step = M.step(job)
+        if said is not None:
+            assert step['op'] == 'open' and '__genesisLook' in step['html'], step['op']; M.take(job, {'errors': said})
+    return job, asked
+
+
+job, asked = app(('function save() { /* TODO */ }', []))
+step = M.step(job); ok(step['op'] == 'ask' and 'The page opens without an error.' in step['prompt'] and 'The function save() does nothing yet' in step['prompt'] and 'script errors' not in step['prompt'], 'a function that does nothing is a doubt, also when the page opens')
+ok('opened without a fault, but I noticed something\n   ? The function save() does nothing yet' in M.report(job) and 'ohne Fehler geöffnet, aber mir ist etwas aufgefallen' in M.report(job, True), 'and the owner can read it')
+GOOD = 'let n = 0;function save() { n++; document.title = n }'
+job, asked = app(('function save() { /* TODO */ }', []), (GOOD, [])); o = M.outcome(job); ok(M.step(job) is None and o['end'] == 'works' and 'doubts' not in o and 'n++' in o['html'] and '__genesisLook' not in o['html'] and o['rounds'] == 2, 'then it is finished, and the watcher stays out of it')
+job, asked = app(('let a = 1;function save() { a }', [DEAD]), ('let b = 2;function save() { b }', ['b is not defined (line 2)']), ('let c = 3;function save() { c }', [DEAD])); o = M.outcome(job)
+ok(M.step(job) is None and o['end'] == 'works' and 'let a = 1' in o['html'] and o['doubts'] == [DEAD[1:]] and o['rounds'] == 3, ('the first page stays when the others are not better', o['end'], o.get('doubts')))
+ok('Nothing happens after a press on “Save”' in asked[1] and 'let a = 1' in asked[1] and 'let a = 1' not in asked[2] and 'let b = 2' not in asked[2], 'first a repair, then a new try that sees neither of them')
+job, asked = app(('let a = 1;function save() { a }', [DEAD, DEAD + ' x']), ('let b = 2;function save() { b }', [DEAD]), (GOOD, [])); ok(M.outcome(job).get('doubts') is None and 'n++' in M.outcome(job)['html'], 'the best one wins')
+job, asked = app(('let a = 1;function save() { a }', [DEAD, DEAD + ' x']), ('let b = 2;function save() { b }', [DEAD]), ('let c = 3;function save() { c }', ['c (line 1)'])); ok(M.outcome(job)['doubts'] == [DEAD[1:]] and 'let b = 2' in M.outcome(job)['html'], 'or the one with the fewest doubts')
+job, asked = app(('let a = 1;function save() { a }', ['a is wrong (line 1)', DEAD]), (GOOD, [])); ok('script errors appeared:\n- a is wrong (line 1)\nThis was noticed too:\n- Nothing happens' in asked[1] and 'Line 1 is: <!DOCTYPE html>' in asked[1] and M.outcome(job)['end'] == 'works', ('errors come first', asked[1][:500]))
+job, asked = app(('let a = 1;function save() { a }', [DEAD]), ('let a = 1;function save() { a }', None)); step = M.step(job); ok(step['op'] == 'ask' and 'let a = 1' not in step['prompt'], 'the same page again: she starts anew')
+base = W.app_parse(wrote(GOOD)['text']); job, asked = app(('let a = 1;function save() { a }', [DEAD]), ('let b = 1;function save() { b }', [DEAD]), wish='Make it blue', base=base); ok(M.step(job) is None and M.outcome(job)['end'] == 'works', 'a change is repaired once and never written anew')
+again = json.loads(json.dumps(job)); ok(M.outcome(again) == M.outcome(job), 'a job can be stored at any time')
 
 # what a request can use
 for text, want in (('A quiz about planets', ['sound', 'confetti']), ('Ein Quiz über Planeten', ['sound', 'confetti']), ('An app that shows my monthly expenses as a chart', ['chart']), ('Zeig mir meine Ausgaben als Diagramm', ['chart']),

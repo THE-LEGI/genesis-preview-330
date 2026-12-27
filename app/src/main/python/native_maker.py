@@ -6,6 +6,7 @@
   look       for a repair: the same run once more, and every line writes down the value it gave (JavaScript)
   repair     once, with what really came out
   fresh      then a new try that does not see the old one
+  doubt      an app opens without an error, but a button in it does nothing or a field is never set: one repair and one new try, the best page stays
   compare    two programs that both pass are run on more inputs; where they differ, the referee and then the owner decide
   ready      a proven program from her shelf for the same task: it only has to pass the examples once more
 
@@ -16,13 +17,14 @@ A program can be in JavaScript or in a language of native_langs (lang); the step
 import random
 import re
 
-import native_blocks as blocks
+import native_appcheck as appcheck
 import native_langs as langs
 import native_workshop as workshop
 
 # What her own development may change, one thing at a time and only after a test (native_growth).
 RECIPE = {'tries': 3, 'repairs': 1, 'temp': 0.6, 'warm': 0.8, 'think': 0, 'known': True, 'values': True, 'hint': ''}
 APP_RECIPE = {'tries': 2, 'repairs': 2, 'temp': 0.6, 'warm': 0.8, 'think': 0, 'known': False, 'hint': ''}
+MORE = 2                                # rounds for an app that already works but shows something odd
 PROBES = 12
 LOOKS = 2                               # failed inputs whose values she looks at before a repair
 LINES = {'write': ('Writing a program…', 'Schreibe ein Programm…'), 'repair': ('Correcting my program…', 'Verbessere mein Programm…'), 'fresh': ('Writing it again in another way…', 'Schreibe es noch einmal auf andere Art…'),
@@ -75,7 +77,7 @@ def step(v):
         if mode == 'change':
             prompt = workshop.app_change_prompt(v['base']['html'], v['wish'], v['language'])
         elif mode == 'repair':
-            prompt = workshop.app_repair_prompt(v['request'], page, v['fails'], v['problem'], v['language'])
+            prompt = workshop.app_repair_prompt(v['request'], page, v['fails'], v['problem'], v['language'], v.get('doubts') or [])
         else:
             prompt = workshop.app_prompt(v['request'], v['language'])
         return {'op': 'ask', 'prompt': prompt, 'grammar': '', 'tokens': 2048, 'seconds': 1200, 'temperature': temperature, 'think': r['think'], 'seed': v['seed'] * 100 + v['n'] + 1, 'line': line}
@@ -84,7 +86,7 @@ def step(v):
     if s == 'look':
         return workshop.run_step(v['cur'], [f['input'] for f in v['fails'][:LOOKS]], line, True)
     if s == 'open':
-        return {'op': 'open', 'html': v['cur']['html'], 'line': line}
+        return {'op': 'open', 'html': appcheck.tried(v['cur']['html'], workshop._GUARD, v['language']), 'line': line}
     if s == 'compare':
         return workshop.run_step(v['tries'][v['queue'][0]]['spec'], v['probe'], line)
     x = v['queue'][0]; swap = bool(x['swap'])
@@ -101,10 +103,12 @@ def take(v, data):
     elif s == 'look':
         v['seen'] = workshop.seen(v['fails'], data.get('outputs')); v['stage'] = 'write'
     elif s == 'open':
-        errors = ([str(e)[:300] for e in data.get('errors') or [] if str(e).strip()] + blocks.still_empty(v['cur'].get('empty') or [], v['language'] == 'de'))[:8]
-        _note(v, errors=errors)
+        errors, doubts = appcheck.split(data.get('errors'), v['cur'].get('empty') or [], v['language'])
+        _note(v, errors=errors, doubts=doubts); v['fails'] = errors; v['doubts'] = doubts; v['problem'] = ''
         if errors:
-            v['fails'] = errors; v['problem'] = ''; _wrong(v, len(errors))
+            _wrong(v, len(errors))
+        elif doubts:
+            v['tries'].append({'good': True, 'spec': v['cur'], 'try': v['try'], 'n': v['n'], 'corrected': 0, 'doubts': doubts}); _better(v)
         else:
             _right(v)
     elif s == 'compare':
@@ -132,7 +136,7 @@ def _written(v, text):
     try:
         made = workshop.program_parse(text, v['fixed'], before, v.get('lang', 'js')) if v['kind'] == 'program' else workshop.app_parse(text, v['request'])
     except ValueError as e:
-        v['problem'] = str(e)[:300]; v['fails'] = []; _note(v, problem=v['problem']); _wrong(v, 99); return
+        v['problem'] = str(e)[:300]; v['fails'] = []; v['doubts'] = []; _note(v, problem=v['problem']); _wrong(v, 99); return
     if before and v['kind'] == 'program' and made['code'] == before['code'] and made['tests'] == before['tests']:
         v['repairs'] = 99; _note(v, same=True); _wrong(v, len(v['fails'])); return                  # the same answer again: another repair would only bring it a third time
     if before and v['kind'] == 'app' and made['html'] == before['html']:
@@ -155,13 +159,15 @@ def _ran(v, outputs):
     v['fails'] = first['failures']; _note(v, first); _wrong(v, first['total'] - first['passed'], first)
 
 
-def _note(v, judged=None, errors=None, problem='', same=False):
+def _note(v, judged=None, errors=None, problem='', same=False, doubts=None):
     """What happened in this round, for the owner to read."""
     x = {'n': v['n'], 'mode': v['mode'], 'try': v['try']}
     if judged:
         x['rows'] = [[r['input'][:200], r['got'][:200], r['expect'][:200], bool(r['ok']), bool(v['cur']['tests'][i].get('corrected'))] for i, r in enumerate(judged['rows'])]
     if errors is not None:
         x['errors'] = errors
+    if doubts:
+        x['doubts'] = doubts
     if problem:
         x['problem'] = problem
     if same:
@@ -179,10 +185,23 @@ def _right(v, corrected=0):
         _finish(v)
 
 
+def _better(v):
+    """An app that opens is there, but something in it looks dead. First she repairs that, then she writes the app anew once. What is worse than before is dropped."""
+    v['more'] = v.get('more', 0) + 1; best = min((t for t in v['tries'] if t['good']), key=lambda t: len(t.get('doubts') or []))
+    if v['more'] > MORE or v['more'] > 1 and v['base'] is not None:
+        _finish(v)
+    elif v['more'] == 1:
+        v.update(mode='repair', stage='write', cur=best['spec'], fails=[], doubts=best['doubts'], problem='')
+    else:
+        _fresh(v)
+
+
 def _wrong(v, faults, judged=None):
     kept = v['cur'] if v['cur'] and not v['problem'] else None
     owner = all(r['ok'] for r in judged['rows'] if r['fixed']) if judged and v['fixed'] else False
     v['tries'].append({'good': False, 'spec': kept, 'try': v['try'], 'n': v['n'], 'faults': faults, 'owner': owner, 'why': v['problem'] or _why(v)})
+    if v['kind'] == 'app' and any(t['good'] for t in v['tries']):
+        _better(v); return
     if v['mode'] == 'ready':                                 # the proven program is for another task after all; as an example it may still help
         v.update(mode='first', stage='write', cur=None, problem='', fails=[], tries=[])
         return
@@ -208,7 +227,7 @@ def _look(v):
 
 
 def _fresh(v):
-    v['try'] += 1; v['repairs'] = 0; v['cur'] = None; v['problem'] = ''; v['fails'] = []; v['mode'] = 'fresh'; v['stage'] = 'write'
+    v['try'] += 1; v['repairs'] = 0; v['cur'] = None; v['problem'] = ''; v['fails'] = []; v['doubts'] = []; v['mode'] = 'fresh'; v['stage'] = 'write'
     v['known'] = v['known'] if (v['known'] or {}).get('same') else None        # a proven program for exactly this task in another language stays the best guide
 
 
@@ -224,7 +243,7 @@ def _finish(v):
         v['best'] = min(left, key=lambda i: (not v['tries'][i].get('owner'), v['tries'][i].get('faults', 99), i)) if left else None
         v['end'] = 'fails'
     elif len(good) == 1 or v['kind'] == 'app':
-        v['best'] = good[-1]; v['end'] = 'works'; v['alone'] = len(good) == 1
+        v['best'] = min(good, key=lambda i: len(v['tries'][i].get('doubts') or [])); v['end'] = 'works'; v['alone'] = len(good) == 1
     else:
         v['probe'] = probes(v); v['queue'] = good; v['stage'] = 'compare'
 
@@ -320,6 +339,8 @@ def outcome(v):
         out.update({'spec': spec, 'title': spec['name'], **({} if spec.get('lang') else {'html': workshop.program_html(spec)})} if v['kind'] == 'program' else {'html': spec['html'], 'title': spec['title']})
     if v['end'] == 'ask':
         out['question'] = {k: v['pair'][k] for k in ('input', 'out_a', 'out_b')}
+    if t and t['good'] and t.get('doubts'):
+        out['doubts'] = t['doubts'][:3]
     return out
 
 
@@ -335,9 +356,9 @@ def report(v, german=False):
         elif x.get('same'):
             lines.append(head + ': ' + say('the same answer once more, so I write it anew', 'noch einmal dieselbe Antwort, deshalb schreibe ich es neu'))
         elif 'errors' in x:
-            n = len(x['errors'])
-            lines.append(head + again + ': ' + (say('opened, buttons pressed, no fault', 'geöffnet, Knöpfe gedrückt, kein Fehler') if not n else say('1 fault' if n == 1 else '%d faults' % n, '%d Fehler' % n)))
-            lines += ['   ✗ ' + e for e in x['errors']]
+            n = len(x['errors']); odd = x.get('doubts') or []
+            lines.append(head + again + ': ' + (say('1 fault' if n == 1 else '%d faults' % n, '%d Fehler' % n) if n else say('opened without a fault, but I noticed something', 'ohne Fehler geöffnet, aber mir ist etwas aufgefallen') if odd else say('opened, buttons pressed, no fault', 'geöffnet, Knöpfe gedrückt, kein Fehler')))
+            lines += ['   ✗ ' + e for e in x['errors']] + ['   ? ' + e for e in odd]
         else:
             rows = x['rows']; fixed = sum(1 for r in rows if r[4])
             lines.append(head + again + ': ' + say('%d of %d tests passed', '%d von %d Tests bestanden') % (sum(1 for r in rows if r[3]), len(rows)) + (say(' (*%d of my own tests expected the wrong result; I worked it out again)', ' (*%d meiner Tests erwarteten das falsche Ergebnis; ich habe neu nachgerechnet)') % fixed if fixed else ''))

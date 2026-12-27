@@ -15,6 +15,7 @@ writes is data: it is checked here before the box sees it, and nothing it writes
 import re
 
 import native_creations as creations
+import native_appcheck as appcheck
 import native_blocks as blocks
 import native_jscheck as jscheck
 import native_langs as langs
@@ -404,7 +405,7 @@ _STRIP = re.compile(r'<meta\b[^>]*http-equiv[^>]*>|<base\b[^>]*>|<link\b[^>]*>|<
 
 def app_parse(draft, request=''):
     """The checked page {title, html[, empty]} or ValueError with a reason she can act on. The page gets a strict content policy and an error catcher.
-    empty: the names of functions that do nothing (blocks.fit); a page that only opens without an error is not finished yet."""
+    empty: the names of functions that do nothing (native_appcheck.fit); a page that only opens without an error is not finished yet."""
     if not isinstance(draft, str) or not draft.strip():
         raise ValueError('The answer was empty.')
     text = re.sub(r'<think>.*?</think>', '', draft[:creations.MAX_TEXT], flags=re.S)
@@ -425,7 +426,7 @@ def app_parse(draft, request=''):
         page = '<!DOCTYPE html><html><head></head><body>' + page + '</body></html>'
     if not re.search(r'(?i)<head\b[^>]*>', page):
         page = re.sub(r'(?i)(<html\b[^>]*>)', lambda m: m.group(1) + '<head></head>', page, count=1)
-    page, empty = blocks.fit(page); parts = blocks.scripts(page)
+    page, empty = appcheck.fit(page); parts = blocks.scripts(page)
     page = re.sub(r'(?i)(<head\b[^>]*>)', lambda m: m.group(1) + _GUARD + parts, page, count=1)     # no new line: her line numbers stay right
     m = re.search(r'(?im)^\s*TITLE\s*[:：]\s*(.+)$', text.split('```')[0]) or re.search(r'(?is)<title\b[^>]*>(.*?)</title\s*>', page)
     title = creations._s(re.sub(r'<[^>]+>', '', m.group(1)) if m else '', creations._s(request, 'App', 48), 48)
@@ -437,9 +438,13 @@ def app_source(html):
     return blocks.strip(html.replace(_GUARD, '')) if isinstance(html, str) else ''
 
 
-def app_repair_prompt(request, html, errors=(), problem='', language='en'):
-    found = [str(e)[:300] for e in list(errors)[:6] if str(e).strip()]
-    what = ('The page was opened and these script errors appeared:\n' + '\n'.join('- ' + e for e in found)) if found else ('Your answer could not be used: ' + str(problem)[:400])
+def app_repair_prompt(request, html, errors=(), problem='', language='en', doubts=()):
+    """errors: what the page reported. doubts: what was noticed while everything in it was pressed (native_appcheck)."""
+    short = lambda rows, most: [str(e)[:300] for e in list(rows)[:most] if str(e).strip()]      # noqa: E731
+    found, odd = short(errors, 6), short(doubts, 4); lines = lambda rows: '\n'.join('- ' + e for e in rows)      # noqa: E731
+    what = ('The page was opened and these script errors appeared:\n' + lines(found)) if found else 'The page opens without an error. Then every button was pressed.' if odd else ('Your answer could not be used: ' + str(problem)[:400])
+    what += ('\nThis was noticed too:\n' if found else '\nThis was noticed:\n') + lines(odd) if odd else ''
+    near = appcheck.hints(app_source(html), found + odd) if html else ''; what += '\n' + near if near else ''
     page = ('\nYour page so far:\n```html\n' + app_source(html)[:APP_MAX] + '\n```\n') if html else '\n'
     return ('You wrote an app and it was opened. It is not right yet.\n' + what + '\n' + page +
             'Find the cause, fix it, and write the whole corrected page again.' + blocks.advice(errors) + '\n' + _APP_RULES + blocks.sheet(blocks.wanted(request, app_source(html))) + '\nFirst line of your answer: TITLE: a short name in ' + _lang(language)

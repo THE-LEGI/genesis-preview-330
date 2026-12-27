@@ -130,6 +130,8 @@ def _done(s, language):
         out['spec'] = o['spec']
     if 'html' in o:
         out['html'] = o['html']
+    if o.get('doubts'):
+        out['doubts'] = o['doubts']
     return out
 
 
@@ -158,7 +160,9 @@ def kept(core, item='', model='', now=None):
     _shelved(core, v, o, s.get('shelf', 0), now)
     w = work.Work(core, now, model=model); again = False
     w.s['wishes'] = [x for x in w.s['wishes'] if not (x['src'] == 'owner' and x['kind'] == v['kind'] and x['request'] == v['request'] and not v['wish'] and not x.get('title'))]     # what she still wanted to try by herself is done now
-    if not o['shelf']:
+    if o.get('doubts'):                                        # it opens, but nobody can say yet whether it is right: no point for her, none against her
+        diary.add(core, v['kind'], o['title'], 'opens', now=now, rounds=o['rounds'])
+    elif not o['shelf']:
         _counted(w, v['kind'], True, o['title'], s['ms'], s['tokens'], o['rounds'], ('"' + o['title'] + '" works', '„' + o['title'] + '“ läuft'))
         again = _look_again(w, v, o, item)
     w.save()
@@ -355,13 +359,16 @@ def close(w, j):
         w.s['wishes'].remove(x); _shelved(w.core, v, o, d.get('shelf', 0), w.now); _look_again(w, v, o)
         _save(w, v, o); ready = o['title']
         how = w.words('I took a program I already know and ran it again: every test passed.', 'Ich habe ein Programm genommen, das ich schon kenne, und es erneut laufen lassen: Jeder Test hat bestanden.') if o['shelf'] else \
+            w.words('It opens without an error, but I noticed something that I could not put right: ', 'Sie öffnet sich ohne Fehler, aber mir ist etwas aufgefallen, das ich nicht beheben konnte: ') + ' '.join(o['doubts']) if o.get('doubts') else \
             w.words('It opens without an error.', 'Sie öffnet sich ohne Fehler.') if v['kind'] == 'app' else \
             w.words('In every test it gives the same as the old program.', 'In jedem Test liefert es dasselbe wie das alte Programm.') if v.get('moved') else \
             w.words('Your examples and my own tests pass.', 'Deine Beispiele und meine eigenen Tests bestehen.') if v['fixed'] else \
             w.words('My own tests pass. Please try it once with something of yours; only you know whether it is what you meant.', 'Meine eigenen Tests bestehen. Probier es bitte einmal mit etwas von dir; nur du weißt, ob es das ist, was du meintest.')
         note = _instead(v, w.lang == 'de')
         work.tell(w, 'made', w.words('Finished: ', 'Fertig: ') + ready, w.words('You find it under Create, in your creations. ', 'Du findest es unter Erstellen, bei deinen Werken. ') + how + (' ' + note if note else ''), w.words('You asked me for it.', 'Du hast mich darum gebeten.'), key='made:' + x['id'])
-        w.finish(j, *(('',) if o['shelf'] else (v['kind'], True, 'test')), en='I made "' + ready + '". ' + ('It passed every test.' if v['kind'] == 'program' else 'It opens without an error.'), de='Ich habe „' + ready + '“ gemacht. ' + ('Jeder Test hat bestanden.' if v['kind'] == 'program' else 'Es öffnet sich ohne Fehler.'), strong=True, log=v['kind'], result='works')
+        odd = bool(o.get('doubts'))
+        w.finish(j, *(('',) if o['shelf'] or odd else (v['kind'], True, 'test')), en='I made "' + ready + '". ' + ('It passed every test.' if v['kind'] == 'program' else 'It opens without an error, but something in it may not work.' if odd else 'It opens without an error.'),
+                 de='Ich habe „' + ready + '“ gemacht. ' + ('Jeder Test hat bestanden.' if v['kind'] == 'program' else 'Es öffnet sich ohne Fehler, aber etwas darin geht vielleicht nicht.' if odd else 'Es öffnet sich ohne Fehler.'), strong=True, log=v['kind'], result='opens' if odd else 'works')
         return None
     if o['end'] == 'ask':
         _ask_choice(w, x, v, name)

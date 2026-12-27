@@ -1,0 +1,343 @@
+"""GENESIS looks at an app she wrote the way a person tries it out. Offline.
+
+That a page opens without an error does not make it an app. A small model likes to write a ready function once more, badly, or leaves a remark such
+as "play the sound here"; it asks for a field that no question of the quiz has, so no answer can ever be right; it shows a button that nobody
+listens to. None of this brings an error. So her page is read before it opens, and watched while its buttons are pressed:
+
+  fit(page)      a ready function (native_blocks) takes the place of a copy of it, an empty function gets the sound or the confetti its name asks for,
+                 and scripts in the head move to the end of the page, where everything they look for is there. What is still empty is named.
+  tried(html)    the page for the test: it notices which buttons changed nothing at all, and which fields nobody ever sets.
+
+What it finds is a doubt, no proof: a button may only set a colour for later. So a doubt gives her one more round, and the better version stays.
+"""
+import json
+import re
+
+import native_blocks as blocks
+
+SOFT = '\u2060'                                                # in front of a doubt; an error of the page has none
+
+# ---- reading her code ---------------------------------------------------------------------------------------------------
+
+_AHEAD = '(,=:[!&|?{};+-*%<>~^'                                # after one of these a slash begins a pattern
+
+
+def mask(code):
+    """The code with blanks in place of texts, remarks and patterns; everything else keeps its place."""
+    out = list(code); i = 0; n = len(code); last = ''
+
+    def blank(a, b):
+        for k in range(a, min(b, n)):
+            if out[k] != '\n':
+                out[k] = ' '
+    while i < n:
+        c = code[i]; two = code[i:i + 2]
+        if two == '//' or two == '/*':
+            end = code.find('\n' if two == '//' else '*/', i + 2); end = n if end < 0 else end + (0 if two == '//' else 2)
+            blank(i, end); i = end; continue
+        pattern = c == '/' and (not last or last in _AHEAD or re.search(r'(?:^|[^\w$.])(?:return|typeof|case)\s*$', code[max(0, i - 12):i]))
+        if c in '"\'`' or pattern:
+            end = i + 1; group = False
+            while end < n and (code[end] != c or group):
+                if code[end] == '\\':
+                    end += 1
+                elif code[end] == '\n' and c != '`':
+                    break
+                elif pattern and code[end] in '[]':
+                    group = code[end] == '['
+                end += 1
+            blank(i + 1, end); last = c if not pattern else ')'; i = end + 1; continue
+        if not c.isspace():
+            last = c
+        i += 1
+    return ''.join(out)
+
+
+def _close(m, i):
+    """Where the bracket that opens at i ends (behind it), or -1."""
+    deep = 0
+    for k in range(i, len(m)):
+        if m[k] in '([{':
+            deep += 1
+        elif m[k] in ')]}':
+            deep -= 1
+            if not deep:
+                return k + 1
+    return -1
+
+
+def _split(m, code, a, b):
+    """The parts between commas in code[a:b]."""
+    out = []; deep = 0; start = a
+    for k in range(a, b):
+        if m[k] in '([{':
+            deep += 1
+        elif m[k] in ')]}':
+            deep -= 1
+        elif m[k] == ',' and not deep:
+            out.append(code[start:k].strip()); start = k + 1
+    out.append(code[start:b].strip())
+    return [] if out == [''] else out
+
+
+_NAME = r'[A-Za-z_$][\w$]*'
+_DEFS = (re.compile(r'(?<![\w$.])(?:async\s+)?function\s+(%s)\s*(\()' % _NAME), re.compile(r'(?<![\w$.])(?:const|let|var)\s+(%s)\s*=\s*(?:async\s+)?function\b[^(){}]*(\()' % _NAME),
+         re.compile(r'(?<![\w$.])(?:const|let|var)\s+(%s)\s*=\s*(?:async\s*)?(\()(?=[^(){}]*\)\s*=>\s*\{)' % _NAME), re.compile(r'(?<![\w$.])(?:const|let|var)\s+(%s)\s*=\s*(?:async\s+)?((?<=[\s=])%s)\s*=>\s*(?=\{)' % (_NAME, _NAME)),
+         re.compile(r'(?m)^[ \t]*(?:async\s+)?(?!(?:if|for|while|switch|catch|function|return|with)\b)(%s)\s*(\()(?=[^(){}]*\)\s*\{)' % _NAME))
+
+
+def _functions(m, code):
+    """[(name, start, body begins, end, [parameters], method?)] of the named functions in one script."""
+    out = {}
+    for k, form in enumerate(_DEFS):
+        for f in form.finditer(m):
+            if k == 3:
+                names = [f.group(2)]; at = f.end()
+            else:
+                shut = _close(m, f.start(2)); names = _split(m, code, f.start(2) + 1, shut - 1) if shut > 0 else []
+                at = re.compile(r'\s*(?:=>\s*)?').match(m, shut).end() if shut > 0 else -1
+            end = _close(m, at) if 0 <= at < len(m) and m[at] == '{' else -1
+            if end > 0 and at not in out:
+                out[at] = (f.group(1), f.start() if k < 4 else f.start(1), at, end, [re.sub(r'\s*=.*', '', p, flags=re.S) for p in names], k == 4)
+    return [out[k] for k in sorted(out)]
+
+
+_OWN_SOUND = re.compile(r'AudioContext|createOscillator|zzfx')
+_OWN_PICTURE = re.compile(r'createElement|innerHTML|fillRect|fillStyle|\banimate\b|requestAnimationFrame|classList|\bstyle\b')
+_TEXT = re.compile(r'''^(["'`])(?:(?!\1).)*\1$''', re.S)
+
+
+def _fits(name, calls, body, code):
+    """Is the ready function meant where the page calls its own one of the same name? calls: the parts of every call."""
+    if not calls:
+        return False
+    if name in ('sound', 'note'):
+        return all(calls) and any(_TEXT.match(c[0]) for c in calls) and not _OWN_SOUND.search(body)
+    if name == 'confetti':
+        return all(not c or c[0].startswith('{') for c in calls) and not _OWN_PICTURE.search(body)
+    if name == 'chart':
+        return all(len(c) >= 3 and re.match(r'''^["'`](?:bar|line|pie|doughnut|column)''', c[1], re.I) for c in calls)
+    return all(len(c) in (1, 2) for c in calls) and re.search(r'=\s*physics\s*\(', code) is not None
+
+
+_SOUNDS = ('click', 'tick', 'coin', 'jump', 'hit', 'shoot', 'explosion', 'power', 'win', 'lose', 'beep', 'wrong', 'drum', 'pop', 'tap', 'button', 'flip', 'score', 'point', 'collect', 'pickup', 'eat', 'correct', 'success', 'victory', 'levelup',
+           'gameover', 'fail', 'lost', 'error', 'crash', 'boom', 'laser', 'bounce', 'punch', 'powerup', 'alarm', 'ding', 'bell', 'kick')
+
+
+def _words(name):
+    return [w.lower() for w in re.findall(r'[A-Z]?[a-z]+|[A-Z]+(?![a-z])', name)]
+
+
+def _filling(name, params, body):
+    """What an empty function was meant to do, when its name says it: the call of a ready function, or ''."""
+    words = _words(name); plain = [p for p in params if re.fullmatch(_NAME, p)]; first = plain[0] if plain else ''
+    pairs = words + [a + b for a, b in zip(words, words[1:])]; known = next((w for w in _SOUNDS if w in pairs), '')
+    if {'confetti', 'firework', 'fireworks'} & set(words):
+        return '__gen.confetti()'
+    pitch = first if re.search(r'(?i)^(?:f|n|key|pitch|hz)$|freq|note|tone', first) else ''
+    if pitch and ({'play', 'note', 'tone', 'key', 'sound', 'beep'} & set(words)):
+        long = next((p for p in plain[1:] if re.search(r'(?i)dur|len|time|sec|ms\b', p)), '')
+        return '__gen.note(%s)' % (pitch + (', ' + long if long else ''))
+    if {'sound', 'sounds', 'audio', 'beep', 'tone', 'jingle', 'buzz', 'buzzer', 'ding', 'chime', 'alarm', 'sfx', 'music', 'melody'} & set(words) or 'play' in words and (known or re.search(r'(?i)sound|audio|tone\b|klang|\bton\b', body)):
+        return '__gen.sound(%s)' % (json.dumps(known) if known else first or '"click"')
+    return ''
+
+
+_LATER = re.compile(r'(?i)\btodo\b|(?<!nothing )\bto do\b|fixme|placeholder|implement|\byour\b|simulat|\bwould\b|real app|for now|\blater\b|\bstub|dummy|\blogic\b|\bhere\b|platzhalter|\bspäter\b|\bhier\b')
+
+
+_OURS = re.compile(r'__genesisErr=\[\]|__genesisLook=')        # the guard of every page, and the watcher below
+
+
+def _scripts(page):
+    """[(place, code, mask)] of the scripts she wrote."""
+    return [(s.start(1), s.group(1), mask(s.group(1))) for s in re.finditer(r'(?is)<script\b(?![^>]*\bdata-block)[^>]*>(.*?)</script\s*>', page) if not _OURS.search(s.group(1))]
+
+
+def _to_the_end(page):
+    """A script in the head runs before the page is built and finds none of its elements. When all of them stand there, they move behind the body."""
+    find = lambda x: [s for s in re.finditer(r'(?is)<script\b(?![^>]*\bdata-block)[^>]*>(.*?)</script\s*>', x) if not _OURS.search(s.group(1))]      # noqa: E731
+    head = re.search(r'(?is)<head\b[^>]*>(.*?)</head\s*>', page); end = [m.start() for m in re.finditer(r'(?i)</body\s*>', page)]
+    if not head or not end or _OURS.search(page) or end[-1] < head.end():
+        return page
+    early = find(page[:head.end()])
+    if not early or find(page[head.end():]):                   # a script in the body may need what one in the head did before it
+        return page
+    page = page[:end[-1]] + ''.join(s.group(0) + '\n' for s in early) + page[end[-1]:]
+    for s in reversed(early):
+        page = page[:s.start()] + page[s.end():]
+    return page
+
+
+def fit(page):
+    """(page, names): ready functions in the place of copies, empty functions filled where their name says with what, and the names of those that stay empty."""
+    page = _to_the_end(page); seen = _scripts(page)
+    if sum(len(c) for _a, c, _m in seen) > 120000:
+        return page, []
+    marks = [h.group(1)[1:-1] for h in re.finditer(r'''(?is)\son\w+\s*=\s*("[^"]*"|'[^']*')''', page)]
+    every = [(a, c, m, f) for a, c, m in seen for f in _functions(m, c)]; edits = []; empty = []; code = '\n'.join(c for _a, c, _m in seen)
+
+    def calls(name, skip=(), method=False):
+        out = []; form = re.compile((r'(?:(?<![\w$.])|(?<=\.))' if method else r'(?<![\w$.])') + re.escape(name) + r'\s*\(')
+        for a, c, m in seen + [(-1, h, mask(h)) for h in marks]:
+            for f in form.finditer(m):
+                if a >= 0 and (any(s <= a + f.start() < e for s, e in skip) or re.search(r'function\s*$', m[:f.start()])):
+                    continue
+                end = _close(m, f.end() - 1)
+                if end > 0:
+                    out.append(_split(m, c, f.end(), end - 1))
+        return out
+    for name in ('sound', 'note', 'confetti', 'chart', 'physics'):
+        mine = [(a, c, m, f) for a, c, m, f in every if f[0] == name and not f[5]]
+        if len(mine) == 1:
+            a, c, m, f = mine[0]; end = f[3] + (1 if m[f[3]:f[3] + 1] == ';' else 0)
+            if not re.match(r'\s*,', m[f[3]:]) and _fits(name, calls(name, [(a + f[1], a + end)]), c[f[2]:f[3]], code):
+                edits.append((a + f[1], a + end, '\n' * c.count('\n', f[1], end)))
+    for a, c, m, (name, start, at, end, params, method) in every:
+        if any(s <= a + start < e for s, e, _t in edits):
+            continue
+        left = m[at + 1:end - 1]
+        for k in reversed(list(re.finditer(r'(?<![\w$.])console\s*\.\s*\w+\s*\(', left))):
+            shut = _close(left, k.end() - 1); left = left[:k.start()] + (left[shut:] if shut > 0 else '')
+        if re.sub(r'(?<![\w$.])return\b\s*(?:true|false|null|undefined)?\s*|[;\s]', '', left):
+            continue
+        body = c[at:end]; way = _filling(name, params, body)
+        if way:
+            edits.append((a + at, a + end, '{' + way + '\n' * body.count('\n') + '}'))
+        elif name not in empty and not {'log', 'debug', 'trace', 'warn', 'info', 'error', 'noop', 'nothing'} & set(_words(name)) and (_LATER.search(body) or 'console' in m[at:end] or any(re.search(r'(?<![\w$.])' + re.escape(name) + r'\s*\(', h) for h in marks)) and (
+                calls(name, [(a + start, a + end)], method) or re.search(r'[(,=:]\s*' + re.escape(name) + r'\s*[),;}\n]', '\n'.join(x[2] for x in seen))):
+            empty.append(name)
+    for s, e, text in sorted(edits, reverse=True):
+        page = page[:s] + text + page[e:]
+    return page, empty[:4]
+
+
+def still_empty(names, german=False):
+    """One fault for each function that does nothing, for her and for the owner."""
+    return [('Die Funktion %s() tut noch nichts: In ihr steht nur eine Bemerkung oder eine Ausgabe, die niemand sieht. Schreib sie ganz aus.' if german
+             else 'The function %s() does nothing yet: it holds only a remark or an output that nobody sees. Write what it has to do.') % n for n in names]
+
+# ---- fields that nobody sets ----------------------------------------------------------------------------------------------
+
+_READ = re.compile(r'(?<=[\w$\])])\s*\??\.\s*(%s)' % _NAME)
+_GIVEN = 'done groups index indices input next raw reason stack status timeZone locale'.split()      # these stand on results only, so a list of what the browser knows lacks them
+_WRITE = re.compile(r'\s*(?:=(?![=>])|(?:[-+*/%&|^]|\*\*|<<|>>|\?\?|\|\||&&)=|\+\+|--)')
+
+
+def _short_keys(m):
+    """The names in {a, b}: an object that takes them from variables."""
+    out = set()
+    for f in re.finditer(r'(?:[(\[,=:?&|]|=>\s*\(|(?<![\w$])return)\s*(\{)', m):
+        end = _close(m, f.start(1))
+        if end > 0:
+            out.update(p for p in _split(m, m, f.start(1) + 1, end - 1) if re.fullmatch(_NAME, p))
+    return out
+
+
+def fields(page):
+    """[[name, line], …] of fields the page reads though nothing in it sets them. What the browser itself knows is taken out where the page is open."""
+    seen = _scripts(page)
+    if not seen or sum(len(c) for _a, c, _m in seen) > 120000:
+        return []
+    known = set(_GIVEN) | set(re.findall(r'(?i)\b(?:name|id)\s*=\s*["\']?([\w$]+)', page)); reads = {}
+    for b in blocks.used(page):
+        known.update(re.findall(_NAME, blocks.source(b)))
+    for a, c, m in seen:
+        known.update(re.findall(r'(?<![\w$.?])(%s)\s*:' % _NAME, m)); known.update(re.findall(r'(?<=[,;|"\'`])\s*(%s)\s*(?=[,;|"\'`]|\\n)' % _NAME, c)); known.update(_short_keys(m)); known.update(re.findall(r'\(\?<(%s)>' % _NAME, c))
+        known.update(f[0] for f in _functions(m, c)); known.update(re.findall(r'(?m)(?:^|[{;}]|\b(?:static|get|set|async)\b)\s*(%s)\s*(?:=(?!=)|;|\()' % _NAME, m))
+        for f in _READ.finditer(m):
+            before = m[:f.start()]; name = f.group(1)
+            if _WRITE.match(m, f.end()) or re.search(r'(?:\+\+|--)\s*[\w$.\])]*$', before[-60:]):
+                known.add(name)
+            elif not re.search(r'\.\s*(?:dataset|style)\s*$', before[-20:]) and name not in reads:
+                reads[name] = page.count('\n', 0, a + f.start(1)) + 1
+    return [[n, line] for n, line in reads.items() if n not in known][:12]
+
+
+# ---- while the buttons are pressed ------------------------------------------------------------------------------------------
+# QuietBox presses everything twice, because "Back" or "Reset" can do nothing before something else has happened. When it is done it calls __genesisLook.
+
+_LOOK = r"""(function(w,d){
+'use strict';
+var P=EventTarget.prototype,add=P.addEventListener,later=w.setTimeout.bind(w),first=Object.getOwnPropertyNames(w),taps=w.__genesisTaps=[],n=0,from=-1,inside=false,did=new Map(),SAY=__SAY__,ASKED=__ASKED__;
+function hit(){n++}
+function wrap(o,k,f){var old=o&&o[k];if(typeof old==='function')try{o[k]=f(old)}catch(e){}}
+function counts(o,names){names.split(' ').forEach(function(k){wrap(o,k,function(old){return function(){hit();return old.apply(this,arguments)}})})}
+function of(name){return w[name]&&w[name].prototype}
+P.addEventListener=function(t){
+  if(/^(?:click|pointer(?:down|up)|mouse(?:down|up)|touch(?:start|end))$/.test(t)&&this instanceof Element&&this!==d.body&&this!==d.documentElement&&this.tagName!=='CANVAS'&&taps.length<300&&taps.indexOf(this)<0)taps.push(this);
+  return add.apply(this,arguments);
+};
+counts(of('CanvasRenderingContext2D'),'fillRect clearRect strokeRect fill stroke fillText strokeText drawImage putImageData');
+['WebGLRenderingContext','WebGL2RenderingContext'].forEach(function(k){counts(of(k),'clear drawArrays drawElements')});
+['AudioScheduledSourceNode','AudioBufferSourceNode'].forEach(function(k){counts(of(k),'start stop')});counts(of('HTMLMediaElement'),'play pause');counts(of('SpeechSynthesis'),'speak cancel pause resume');
+counts(of('Element'),'animate scrollIntoView scrollTo scrollBy requestFullscreen');counts(of('HTMLAnchorElement'),'click');counts(of('HTMLElement'),'focus');counts(of('Document'),'execCommand exitFullscreen');
+counts(of('Navigator'),'vibrate share');counts(of('Clipboard'),'writeText write');counts(of('Storage'),'setItem removeItem clear');counts(of('History'),'pushState replaceState back');counts(w.URL,'createObjectURL');counts(w,'alert confirm prompt scrollTo scrollBy scroll print');
+['setTimeout','setInterval','requestAnimationFrame','clearTimeout','clearInterval','cancelAnimationFrame'].forEach(function(k){wrap(w,k,function(old){return function(x){if(inside&&x)hit();return old.apply(w,arguments)}})});
+['HTMLInputElement','HTMLTextAreaElement','HTMLSelectElement'].forEach(function(c){['value','checked','selectedIndex'].forEach(function(k){
+  var x=of(c)&&Object.getOwnPropertyDescriptor(of(c),k);if(x&&x.set)Object.defineProperty(of(c),k,{get:x.get,set:function(v){hit();x.set.call(this,v)},configurable:true,enumerable:true})})});
+add.call(w,'focusin',hit,true);add.call(w,'scroll',hit,true);new MutationObserver(hit).observe(d,{childList:true,subtree:true,attributes:true,characterData:true});
+function begins(){inside=true;Promise.resolve().then(function(){inside=false})}
+add.call(w,'pointerdown',function(){from=n;begins()},true);
+add.call(w,'click',function(e){
+  var b=e.target&&e.target.closest?e.target.closest('button,input,select,summary,[role=button],[onclick]')||e.target:null,was=from<0?n:from;from=-1;if(!b)return;
+  begins();later(function(){if(n>was)did.set(b,true);else if(!did.has(b))did.set(b,false)},45);
+},true);
+function shown(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0&&w.getComputedStyle(e).visibility!=='hidden'}
+var own=null;
+function browser(k){                                                    // does the browser itself know a field of this name?
+  if(!own){own=new Set(first);
+    var names=function(v,deep){try{Object.getOwnPropertyNames(v).forEach(function(k){own.add(k);if(deep&&typeof v[k]==='function'&&v[k].prototype)names(v[k].prototype)});if(v.prototype)names(v.prototype)}catch(e){}};
+    first.forEach(function(k){var v;try{v=w[k]}catch(e){return}if(v&&(typeof v==='function'||typeof v==='object'))names(v,k==='Intl')})}
+  return own.has(k)||k in d.documentElement.style;
+}
+w.__genesisLook=function(){
+  var E=w.__genesisErr,still=[];if(!E)return;
+  function say(t){if(E.length<8)E.push('\u2060'+t)}
+  did.forEach(function(ok,b){
+    if(ok||still.length>2||!b.isConnected||b.disabled||!shown(b)||!(b.tagName==='BUTTON'||/^(?:button|submit)$/.test(b.type||'')||b.getAttribute('role')==='button'||b.hasAttribute('onclick')))return;
+    var k=String(b.getAttribute('aria-label')||b.innerText||b.value||b.id||b.tagName).trim().replace(/\s+/g,' ').slice(0,30);if(still.indexOf(k)<0)still.push(k)});
+  if(still.length)say(SAY[0].replace('{}',function(){return still.map(function(k){return SAY[2].replace('{}',function(){return k})}).join(', ')}));
+  ASKED.filter(function(x){return !browser(x[0])}).slice(0,3).forEach(function(x){say(SAY[1].replace('{}',x[1]).replace('{}',function(){return SAY[2].replace('{}',function(){return x[0]})}))});
+};
+})(window,document)"""
+_SAY = {'en': ['Nothing happens after a press on {}, also not the second time.', 'Line {} reads the field {}, but nothing in this page ever sets it, so it is always undefined.', '“{}”'],
+        'de': ['Nach einem Druck auf {} passiert nichts, auch beim zweiten Mal nicht.', 'Zeile {} liest das Feld {}, aber nichts auf dieser Seite setzt es je, also ist es immer undefined.', '„{}“']}
+
+
+def tried(html, guard, language='en'):
+    """The page for the test in the sealed box. guard: the text at the start of every page of hers; the watcher stands behind it, before any script of the page."""
+    say = json.dumps(_SAY['de' if language == 'de' else 'en'], ensure_ascii=False); asked = json.dumps(fields(html))
+    script = '<script>' + re.sub(r'\n\s*', ' ', re.sub(r'(?m)[ \t]+//[^\n]*$', '', _LOOK)).replace('__SAY__', say).replace('__ASKED__', asked).replace('</', '<\\/') + '</script>'
+    return html.replace(guard, guard + script, 1)
+
+
+_IN_BLOCK = re.compile(r'(\b(physics|chart|sound|note|confetti) needs [^()]*) \(line \d+\)')      # the number counts the lines of the ready function, not those of her page
+
+
+def split(said, empty=(), language='en'):
+    """(errors, doubts): what the box told, and what is still empty. An error proves that the page is wrong, a doubt does not."""
+    said = [_IN_BLOCK.sub(r'\1', str(e)[:300]) for e in said or [] if str(e).strip()]
+    return [e for e in said if not e.startswith(SOFT)][:8], ([e[len(SOFT):] for e in said if e.startswith(SOFT)] + still_empty(empty, language == 'de'))[:6]
+
+
+# ---- help for a repair -------------------------------------------------------------------------------------------------------
+
+def hints(page, errors):
+    """Lines for her next round: the line of the page that an error names, and the names of elements that are not there."""
+    rows = page.split('\n'); out = []
+    for e in errors:
+        x = re.search(r'\b(?:line|Zeile) (\d+)\b', str(e)); n = int(x.group(1)) if x else 0; own = re.search(r'\b(physics|chart|sound|note|confetti) needs\b', str(e))
+        if own:
+            n = next((i + 1 for i, r in enumerate(rows) if re.search(r'(?<![\w$.])%s\s*\(' % own.group(1), r)), 0)
+        if 0 < n <= len(rows) and rows[n - 1].strip() and len(out) < 4:
+            t = 'Line %d is: %s' % (n, rows[n - 1].strip()[:160])
+            if t not in out:
+                out.append(t)
+    if any(re.search(r'\bnull\b|canvas element', str(e)) for e in errors):
+        code = '\n'.join(c for _a, c, _m in _scripts(page)); there = set(re.findall(r'(?i)\bid\s*=\s*["\']?([\w-]+)', page)) | set(re.findall(r'\.id\s*=\s*["\'`]([\w-]+)', code))
+        asked = re.findall(r'''(?:getElementById\(\s*|querySelector\(\s*(?=["'`]#)|(?<![\w$.])(?:chart|physics)\(\s*)["'`]#?([\w-]+)["'`]''', code)
+        gone = [k for k in dict.fromkeys(asked) if k not in there][:4]
+        if gone:
+            out.append('No element of the page has the id ' + ', '.join('"%s"' % k for k in gone) + '. ' + ('The ids in the page are: ' + ', '.join(sorted(there)[:14]) + '.' if there else 'The page has no ids.'))
+    return '\n'.join(out)

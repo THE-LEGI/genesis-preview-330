@@ -1140,7 +1140,8 @@ def _script(name, text):
             % (name, json.dumps(text, ensure_ascii=False).replace('<', '\\u003c').replace('\u2028', '\\u2028').replace('\u2029', '\\u2029')))
 
 
-def _block(name):
+def source(name):
+    """The code of one block."""
     if name == 'sound':
         return 'window.__zzfx=' + json.dumps(ZZFX + '\n;window.__sound=function(r){if(zzfxX.state==="suspended")zzfxX.resume();zzfx.apply(null,r)}') + ';\n' + SOUND
     return {'confetti': CONFETTI_MODULE + '\n' + CONFETTI, 'chart': CHART, 'physics': MATTER + '\n' + PHYSICS}[name]
@@ -1153,7 +1154,7 @@ _CALLS = (('sound', 'sound', r'sound\s*\('), ('note', 'sound', r'note\s*\('), ('
 
 
 def used(page):
-    """The blocks this page calls. A function of the same name in the page wins: then nothing is added (see fit)."""
+    """The blocks this page calls. A function of the same name in the page wins: then nothing is added (see native_appcheck.fit)."""
     code = '\n'.join(re.findall(r'(?is)<script\b[^>]*>(.*?)</script\s*>', page)); marks = ' '.join(re.findall(r'(?is)\son\w+\s*=\s*("[^"]*"|\'[^\']*\')', page))
     code = re.sub(r'(?m)(^|[\s;{}])//[^\n]*', r'\1', re.sub(r'(?s)/\*.*?\*/', ' ', code))
     found = [b for b, call in (('sound', r'__gen\.(?:sound|note)\b'), ('confetti', r'__gen\.confetti\b')) if re.search(call, code)] + (['sound'] if re.search(r'(?i)<audio\b', page) else [])
@@ -1164,193 +1165,12 @@ def used(page):
 
 
 def scripts(page):
-    return ''.join(_script(n, _block(n)) for n in used(page))
+    return ''.join(_script(n, source(n)) for n in used(page))
 
 
 def strip(html):
     """The page without the blocks, as she wrote it."""
     return re.sub(r'<script data-block="\w+">.*?</script>', '', html, flags=re.S)
-
-
-# ---- what she wrote in place of a call ---------------------------------------------------------------------------------
-# A small model often writes a ready function once more, badly, or leaves a remark such as "play the sound here". Both open without an error, and
-# the button stays silent. So her page is read before it opens: the ready function takes the place of the copy, an empty function gets its sound or
-# its confetti, and what then is still empty is named as a fault, so that she writes it.
-
-_AHEAD = '(,=:[!&|?{};+-*%<>~^'                                # after one of these a slash begins a pattern
-
-
-def mask(code):
-    """The code with blanks in place of texts, remarks and patterns; everything else keeps its place."""
-    out = list(code); i = 0; n = len(code); last = ''
-
-    def blank(a, b):
-        for k in range(a, min(b, n)):
-            if out[k] != '\n':
-                out[k] = ' '
-    while i < n:
-        c = code[i]; two = code[i:i + 2]
-        if two == '//' or two == '/*':
-            end = code.find('\n' if two == '//' else '*/', i + 2); end = n if end < 0 else end + (0 if two == '//' else 2)
-            blank(i, end); i = end; continue
-        pattern = c == '/' and (not last or last in _AHEAD or re.search(r'(?:^|[^\w$.])(?:return|typeof|case)\s*$', code[max(0, i - 12):i]))
-        if c in '"\'`' or pattern:
-            end = i + 1; group = False
-            while end < n and (code[end] != c or group):
-                if code[end] == '\\':
-                    end += 1
-                elif code[end] == '\n' and c != '`':
-                    break
-                elif pattern and code[end] in '[]':
-                    group = code[end] == '['
-                end += 1
-            blank(i + 1, end); last = c if not pattern else ')'; i = end + 1; continue
-        if not c.isspace():
-            last = c
-        i += 1
-    return ''.join(out)
-
-
-def _close(m, i):
-    """Where the bracket that opens at i ends (behind it), or -1."""
-    deep = 0
-    for k in range(i, len(m)):
-        if m[k] in '([{':
-            deep += 1
-        elif m[k] in ')]}':
-            deep -= 1
-            if not deep:
-                return k + 1
-    return -1
-
-
-def _split(m, code, a, b):
-    """The parts between commas in code[a:b]."""
-    out = []; deep = 0; start = a
-    for k in range(a, b):
-        if m[k] in '([{':
-            deep += 1
-        elif m[k] in ')]}':
-            deep -= 1
-        elif m[k] == ',' and not deep:
-            out.append(code[start:k].strip()); start = k + 1
-    out.append(code[start:b].strip())
-    return [] if out == [''] else out
-
-
-_NAME = r'[A-Za-z_$][\w$]*'
-_DEFS = (re.compile(r'(?<![\w$.])(?:async\s+)?function\s+(%s)\s*(\()' % _NAME), re.compile(r'(?<![\w$.])(?:const|let|var)\s+(%s)\s*=\s*(?:async\s+)?function\b[^(){}]*(\()' % _NAME),
-         re.compile(r'(?<![\w$.])(?:const|let|var)\s+(%s)\s*=\s*(?:async\s*)?(\()(?=[^(){}]*\)\s*=>\s*\{)' % _NAME), re.compile(r'(?<![\w$.])(?:const|let|var)\s+(%s)\s*=\s*(?:async\s+)?((?<=[\s=])%s)\s*=>\s*(?=\{)' % (_NAME, _NAME)),
-         re.compile(r'(?m)^[ \t]*(?:async\s+)?(?!(?:if|for|while|switch|catch|function|return|with)\b)(%s)\s*(\()(?=[^(){}]*\)\s*\{)' % _NAME))
-
-
-def _functions(m, code):
-    """[(name, start, body begins, end, [parameters], method?)] of the named functions in one script."""
-    out = {}
-    for k, form in enumerate(_DEFS):
-        for f in form.finditer(m):
-            if k == 3:
-                names = [f.group(2)]; at = f.end()
-            else:
-                shut = _close(m, f.start(2)); names = _split(m, code, f.start(2) + 1, shut - 1) if shut > 0 else []
-                at = re.compile(r'\s*(?:=>\s*)?').match(m, shut).end() if shut > 0 else -1
-            end = _close(m, at) if 0 <= at < len(m) and m[at] == '{' else -1
-            if end > 0 and at not in out:
-                out[at] = (f.group(1), f.start() if k < 4 else f.start(1), at, end, [re.sub(r'\s*=.*', '', p, flags=re.S) for p in names], k == 4)
-    return [out[k] for k in sorted(out)]
-
-
-_OWN_SOUND = re.compile(r'AudioContext|createOscillator|zzfx')
-_OWN_PICTURE = re.compile(r'createElement|innerHTML|fillRect|fillStyle|\banimate\b|requestAnimationFrame|classList|\bstyle\b')
-_TEXT = re.compile(r'''^(["'`])(?:(?!\1).)*\1$''', re.S)
-
-
-def _fits(name, calls, body, code):
-    """Is the ready function meant where the page calls its own one of the same name? calls: the parts of every call."""
-    if not calls:
-        return False
-    if name in ('sound', 'note'):
-        return all(calls) and any(_TEXT.match(c[0]) for c in calls) and not _OWN_SOUND.search(body)
-    if name == 'confetti':
-        return all(not c or c[0].startswith('{') for c in calls) and not _OWN_PICTURE.search(body)
-    if name == 'chart':
-        return all(len(c) >= 3 and re.match(r'''^["'`](?:bar|line|pie|doughnut|column)''', c[1], re.I) for c in calls)
-    return all(len(c) in (1, 2) for c in calls) and re.search(r'=\s*physics\s*\(', code) is not None
-
-
-_SOUNDS = ('click', 'tick', 'coin', 'jump', 'hit', 'shoot', 'explosion', 'power', 'win', 'lose', 'beep', 'wrong', 'drum', 'pop', 'tap', 'button', 'flip', 'score', 'point', 'collect', 'pickup', 'eat', 'correct', 'success', 'victory', 'levelup',
-           'gameover', 'fail', 'lost', 'error', 'crash', 'boom', 'laser', 'bounce', 'punch', 'powerup', 'alarm', 'ding', 'bell', 'kick')
-
-
-def _words(name):
-    return [w.lower() for w in re.findall(r'[A-Z]?[a-z]+|[A-Z]+(?![a-z])', name)]
-
-
-def _filling(name, params, body):
-    """What an empty function was meant to do, when its name says it: the call of a ready function, or ''."""
-    words = _words(name); plain = [p for p in params if re.fullmatch(_NAME, p)]; first = plain[0] if plain else ''
-    pairs = words + [a + b for a, b in zip(words, words[1:])]; known = next((w for w in _SOUNDS if w in pairs), '')
-    if {'confetti', 'firework', 'fireworks'} & set(words):
-        return '__gen.confetti()'
-    pitch = first if re.search(r'(?i)^(?:f|n|key|pitch|hz)$|freq|note|tone', first) else ''
-    if pitch and ({'play', 'note', 'tone', 'key', 'sound', 'beep'} & set(words)):
-        long = next((p for p in plain[1:] if re.search(r'(?i)dur|len|time|sec|ms\b', p)), '')
-        return '__gen.note(%s)' % (pitch + (', ' + long if long else ''))
-    if {'sound', 'sounds', 'audio', 'beep', 'tone', 'jingle', 'buzz', 'buzzer', 'ding', 'chime', 'alarm', 'sfx', 'music', 'melody'} & set(words) or 'play' in words and (known or re.search(r'(?i)sound|audio|tone\b|klang|\bton\b', body)):
-        return '__gen.sound(%s)' % (json.dumps(known) if known else first or '"click"')
-    return ''
-
-
-_LATER = re.compile(r'(?i)\btodo\b|(?<!nothing )\bto do\b|fixme|placeholder|implement|\byour\b|simulat|\bwould\b|real app|for now|\blater\b|\bstub|dummy|\blogic\b|\bhere\b|platzhalter|\bspäter\b|\bhier\b')
-
-
-def fit(page):
-    """(page, names): ready functions in the place of copies, empty functions filled where their name says with what, and the names of those that stay empty."""
-    blocks = [(s.start(1), s.group(1)) for s in re.finditer(r'(?is)<script\b(?![^>]*\bdata-block)[^>]*>(.*?)</script\s*>', page) if '__genesisErr=[]' not in s.group(1)]
-    if sum(len(c) for _a, c in blocks) > 120000:
-        return page, []
-    seen = [(a, c, mask(c)) for a, c in blocks]; marks = [h.group(1)[1:-1] for h in re.finditer(r'''(?is)\son\w+\s*=\s*("[^"]*"|'[^']*')''', page)]
-    every = [(a, c, m, f) for a, c, m in seen for f in _functions(m, c)]; edits = []; empty = []; code = '\n'.join(c for _a, c, _m in seen)
-
-    def calls(name, skip=(), method=False):
-        out = []; form = re.compile((r'(?:(?<![\w$.])|(?<=\.))' if method else r'(?<![\w$.])') + re.escape(name) + r'\s*\(')
-        for a, c, m in seen + [(-1, h, mask(h)) for h in marks]:
-            for f in form.finditer(m):
-                if a >= 0 and (any(s <= a + f.start() < e for s, e in skip) or re.search(r'function\s*$', m[:f.start()])):
-                    continue
-                end = _close(m, f.end() - 1)
-                if end > 0:
-                    out.append(_split(m, c, f.end(), end - 1))
-        return out
-    for name in ('sound', 'note', 'confetti', 'chart', 'physics'):
-        mine = [(a, c, m, f) for a, c, m, f in every if f[0] == name and not f[5]]
-        if len(mine) == 1:
-            a, c, m, f = mine[0]; end = f[3] + (1 if m[f[3]:f[3] + 1] == ';' else 0)
-            if not re.match(r'\s*,', m[f[3]:]) and _fits(name, calls(name, [(a + f[1], a + end)]), c[f[2]:f[3]], code):
-                edits.append((a + f[1], a + end, '\n' * c.count('\n', f[1], end)))
-    for a, c, m, (name, start, at, end, params, method) in every:
-        if any(s <= a + start < e for s, e, _t in edits):
-            continue
-        left = m[at + 1:end - 1]
-        for k in reversed(list(re.finditer(r'(?<![\w$.])console\s*\.\s*\w+\s*\(', left))):
-            shut = _close(left, k.end() - 1); left = left[:k.start()] + (left[shut:] if shut > 0 else '')
-        if re.sub(r'(?<![\w$.])return\b\s*(?:true|false|null|undefined)?\s*|[;\s]', '', left):
-            continue
-        body = c[at:end]; way = _filling(name, params, body)
-        if way:
-            edits.append((a + at, a + end, '{' + way + '\n' * body.count('\n') + '}'))
-        elif name not in empty and not {'log', 'debug', 'trace', 'warn', 'info', 'error', 'noop', 'nothing'} & set(_words(name)) and (_LATER.search(body) or 'console' in m[at:end] or any(re.search(r'(?<![\w$.])' + re.escape(name) + r'\s*\(', h) for h in marks)) and (
-                calls(name, [(a + start, a + end)], method) or re.search(r'[(,=:]\s*' + re.escape(name) + r'\s*[),;}\n]', '\n'.join(x[2] for x in seen))):
-            empty.append(name)
-    for s, e, text in sorted(edits, reverse=True):
-        page = page[:s] + text + page[e:]
-    return page, empty[:4]
-
-
-def still_empty(names, german=False):
-    """One fault for each function that does nothing, for her and for the owner."""
-    return [('Die Funktion %s() tut noch nichts: In ihr steht nur eine Bemerkung oder eine Ausgabe, die niemand sieht. Schreib sie ganz aus.' if german
-             else 'The function %s() does nothing yet: it holds only a remark or an output that nobody sees. Write what it has to do.') % n for n in names]
 
 
 # ---- what she is told ------------------------------------------------------------------------------------------------

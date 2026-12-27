@@ -22,6 +22,7 @@ import urllib.parse
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 JAVA = (ROOT / 'app/src/main/java/org/genesis/preview/QuietBox.java').read_text(encoding='utf-8')
 sys.path.insert(0, str(ROOT / 'app/src/main/python'))
+import native_appcheck                                                          # noqa: E402
 import native_creations                                                         # noqa: E402
 import native_workshop                                                          # noqa: E402
 
@@ -149,10 +150,35 @@ APPS = {
 CATCH = '<script>window.__genesisErr=[];window.onerror=function(m,s,l){if(window.__genesisErr.length<8)window.__genesisErr.push(String(m));return true};</script>'
 
 
+# The watcher of native_appcheck. Everything in "lively" does something, each in its own way; the others hold a fault that brings no error.
+WATCHED = {
+    'lively': '<canvas id="c" width="40" height="40"></canvas><p id="o">0</p><input id="i" value="a"><div id="l" style="height:40px;overflow:auto"><p style="height:400px">x</p></div>'
+              '<button id="back">Back</button><button id="next">Next</button><button id="draw">Draw</button><button id="tone">Tone</button><button id="noise">Noise</button><button id="late">Late</button><button id="type">Type</button>'
+              '<button id="aim">Aim</button><button id="look">Look</button><button id="roll">Roll</button><button id="down">Down</button><button id="touch">Touch</button><button id="drag">Drag</button><button id="file">File</button>'
+              '<div role="button" id="role">Role</div><div id="tile">Tile</div><p id="quiet">Quiet</p><script>\nconst $=n=>document.getElementById(n),on=(n,f,t)=>$(n).addEventListener(t||"click",f);let page=0,ac=new AudioContext(),log="";'
+              'on("back",()=>{if(page>0){page--;$("o").textContent=page}});on("next",()=>{page++;$("o").textContent=page});on("draw",()=>$("c").getContext("2d").fillRect(1,1,9,9));on("tone",()=>{const s=ac.createOscillator();s.connect(ac.destination);s.start()});'
+              'on("noise",()=>{const s=ac.createBufferSource();s.buffer=ac.createBuffer(1,99,44100);s.connect(ac.destination);s.start()});on("late",()=>setTimeout(()=>{log+="late"},400));on("type",()=>{$("i").value="b"});on("aim",()=>$("i").focus());'
+              'on("look",()=>document.body.classList.toggle("x"));on("roll",()=>{$("l").scrollTop=90});on("down",()=>{$("c").getContext("2d").clearRect(0,0,9,9)},"pointerdown");on("touch",e=>{e.preventDefault();$("o").textContent="t"+e.touches.length},"touchstart");'
+              'on("drag",e=>{e.target.setPointerCapture(e.pointerId);$("o").textContent="d"},"pointerdown");on("file",()=>{log+=URL.createObjectURL(new Blob(["x"],{type:"text/plain"}))});on("role",()=>{$("o").textContent="r"});on("tile",()=>{$("tile").textContent="Tile "});</script>',
+    'dead': '<button onclick="send()">Submit</button><button onclick="document.getElementById(\'o\').textContent=1">Works</button><button onclick="mark(2)">Red</button><p id="o"></p><div id="d">Tile</div><script>\nlet chosen=null,colour=0;function send(){if(!chosen)return;document.getElementById("o").textContent=chosen}'
+            'function mark(n){colour=n}document.getElementById("d").addEventListener("click",()=>{colour=0});</script>',
+    'field': '<button onclick="check(0)">Paris</button><p id="o"></p><script>\nconst list=[{q:"x",right:0}];\nfunction check(i){document.getElementById("o").textContent=i===list[0].answer?"yes":"no"}\n'
+             'const zone=Intl.DateTimeFormat().resolvedOptions().timeZone,parts=new Intl.NumberFormat("de").formatToParts(1)[0].type,m="a1".match(/(?<year>\\d)/).groups.year,v=new Map([[1,2]]).entries().next().value,u=document.body.style.userSelect,h=[1].at(0).toFixed(1).padStart(3);</script>',
+}
+
+
+def watched(name, body):
+    page = native_appcheck.tried('<html><head><meta charset="utf-8">' + CATCH + '</head><body>' + body + '</body></html>', CATCH, 'en')
+    head, tail = page.split('<head>', 1); return driven(name, '').split('<html>', 1)[0] + head + '<head>' + tail.replace('</body>', driver(name) + '</body>')
+
+
+def driver(name):
+    return ('<script>addEventListener("load",function(){var out=[],i=0;(function next(){var r=JSON.parse(' + PRESS + 'i++));out.push([r.k===undefined?null:r.k,r.e.length,r.b]);'
+            'if(r.k!==undefined&&i<60)return Promise.resolve().then(function(){setTimeout(next,70)});var o=document.getElementById("o");new Image().src="http://127.0.0.1:' + PORT + '/press-' + name + '?"+encodeURIComponent(JSON.stringify({s:out,e:r.e,o:o?o.textContent:""}))})()});</script>')
+
+
 def driven(name, body):
-    text = ('<script>addEventListener("load",function(){var out=[],i=0;(function next(){var r=JSON.parse(' + PRESS + 'i++));out.push([r.k===undefined?null:r.k,r.e.length,r.b]);'
-            'if(r.k!==undefined&&i<30)return setTimeout(next,70);var o=document.getElementById("o");new Image().src="http://127.0.0.1:' + PORT + '/press-' + name + '?"+encodeURIComponent(JSON.stringify({s:out,e:r.e,o:o?o.textContent:""}))})()});</script>')
-    return '<!DOCTYPE html>' + GUARD.replace('<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for \'script\'; trusted-types default">', '') + STEADY + '<html><head><meta charset="utf-8">' + CATCH + '</head><body>' + body + text + '</body></html>'
+    return '<!DOCTYPE html>' + GUARD.replace('<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for \'script\'; trusted-types default">', '') + STEADY + '<html><head><meta charset="utf-8">' + CATCH + '</head><body>' + body + driver(name) + '</body></html>'
 
 
 # ---- her games, played for two seconds with the guard as Sandbox.play adds it: start, move, tap, answer, open cards. -------
@@ -205,7 +231,7 @@ pages += [played(kind) for kind in native_creations.GAMES]
 for kind, guard in (('open', ''), ('sealed', GUARD)):
     pages += list(direct(guard, port_of(kind)).values())
     pages.append(page('<body><script>' + REQUESTS.replace('PORT', PORT).replace('WHO', kind) + '</script></body>', guard, rules=kind == 'sealed'))
-pages += [driven(n, body) for n, body in APPS.items()]
+pages += [driven(n, body) for n, body in APPS.items()] + [watched(n, body) for n, body in WATCHED.items()]
 # no sound from a page without a window, and the building blocks of her apps
 for n, guard in (('open', GUARD), ('still', GUARD + STEADY)):
     pages.append(page('<body><script>var c=new OfflineAudioContext(1,4410,44100),o=c.createOscillator(),done=false;o.connect(c.destination);o.onended=function(){done=true};o.start();o.stop(.05);c.startRendering().then(function(b){var m=0;b.getChannelData(0).forEach(function(v){m=Math.max(m,Math.abs(v))});'
@@ -242,7 +268,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     try:
         end = time.time() + 40
         # every page that reports something at its end; the building blocks wait for a ball that falls, so they are the last ones
-        awaited = {'usual-result', 'guarded-result', 'steady-result', 'blocks', 'filled', 'loud-open', 'loud-still'} | {'press-' + n for n in APPS} | {'game-' + n for n in native_creations.GAMES} | {'tried-' + n for n in TRIED}
+        awaited = {'usual-result', 'guarded-result', 'steady-result', 'blocks', 'filled', 'loud-open', 'loud-still'} | {'press-' + n for n in (*APPS, *WATCHED)} | {'game-' + n for n in native_creations.GAMES} | {'tried-' + n for n in TRIED}
         while time.time() < end and not (awaited <= set(hits) and sum(1 for k in packets if k[0] == 'open') >= 25):
             time.sleep(0.2)
         time.sleep(3)                                                           # a leak of the sealed pages would show up as fast as those of the open ones
@@ -272,12 +298,15 @@ check('no request leaves the sealed page: ' + ', '.join(leaks), not leaks)
 check('an ordinary app ran to its end: ' + str(hits.get('usual-result'))[:200], str(hits.get('usual-result')).startswith('7|6|7|8|Uncaught ReferenceError: undefinedThing is not defined 7|CSS1Compat|own|'))
 check('an ordinary app behaves the same with the guard: ' + str(hits.get('guarded-result')), hits.get('guarded-result') == hits.get('usual-result'))
 check('and with the steady beat of a page without a window', hits.get('steady-result') == hits.get('usual-result'))
-said = {n: json.loads(hits.get('press-' + n) or '{}') for n in APPS}
-check('fields get a value, a list another choice, and the button is pressed: ' + str(said['good']), said['good'].get('s') == [['x y', 0, 1], ['Add up', 0, 1], [None, 0, 1]] and said['good']['o'] == '12,y,go')
-check('a fault belongs to the button before it, also a late one; what is off or hidden is left alone: ' + str(said['broken']), [x[:2] for x in said['broken'].get('s', [])] == [['One', 0], ['Two', 0], ['Three', 1], [None, 2]] and 'nothing is not defined' in said['broken']['e'][0] and 'later is not defined' in said['broken']['e'][1])
+said = {n: json.loads(hits.get('press-' + n) or '{}') for n in (*APPS, *WATCHED)}
+check('fields get a value, a list another choice, and the button is pressed, all of it twice: ' + str(said['good']), said['good'].get('s') == [['x y', 0, 1], ['Add up', 0, 1]] * 2 + [[None, 0, 1]] and said['good']['o'] == '12,y,go,x,go')
+check('a fault belongs to the button before it, also a late one; what is off or hidden is left alone: ' + str(said['broken']), [x[:2] for x in said['broken'].get('s', [])] == [['One', 0], ['Two', 0], ['Three', 1], ['One', 2], ['Two', 2], ['Three', 3], [None, 4]] and 'nothing is not defined' in said['broken']['e'][0] and 'later is not defined' in said['broken']['e'][1])
 check('an app that shows nothing any more is noticed: ' + str(said['empty']), said['empty'].get('s') == [['Clear', 0, 1], [None, 0, 0]])
 check('a page without buttons is fine: ' + str(said['nothing']), said['nothing'].get('s') == [[None, 0, 1]])
-check('every button has a name: ' + str(said['names']), [x[0] for x in said['names'].get('s', [])] == ['Start the clock', 'Send', 'done', 'With sugar', 'More', None])
+check('every button has a name: ' + str(said['names']), [x[0] for x in said['names'].get('s', [])] == ['Start the clock'] + ['Send', 'done', 'With sugar', 'More'] * 2 + [None])
+check('whatever a button does is noticed, also what begins with the finger, and a tile without a button is tapped: ' + str(said['lively']), said['lively'].get('e') == [] and [x[0] for x in said['lively']['s']].count('Tile') == 2 and 'Quiet' not in [x[0] for x in said['lively']['s']] and len(said['lively']['s']) == 33)
+check('a button that never does anything is a doubt: ' + str(said['dead']), said['dead'].get('e') == ['\u2060Nothing happens after a press on “Submit”, “Red”, also not the second time.'])
+check('a field that nothing sets is a doubt, what the browser gives is none: ' + str(said['field']), said['field'].get('e') == ['\u2060Line 3 reads the field “answer”, but nothing in this page ever sets it, so it is always undefined.'])
 tried = {n: json.loads(hits.get('tried-' + n) or '{}').get('out') for n in TRIED}
 check('her programs: a crash and a loop without end name their line, and every line tells its value: ' + str(tried), tried == {
     'line': "Error: Cannot read properties of null (reading 'length') (line 3)", 'loop': 'Error: This loop never ends (line 3)', 'load': 'The code did not load: SyntaxError: missing ) after argument list (line 2)',
