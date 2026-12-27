@@ -505,7 +505,37 @@ r, s = go('paper_summary', lambda p, k: NOTES if 'Notizen' not in p else 'Es geh
 ok([p['page'] for p in r['points']] == [0, 1, 2] and all('Käse' not in p['text'] for p in r['points']), 'the long summary: points in the order of the pages, each once, nothing made up: %s' % [p['text'] for p in r['points']])
 ok('error' in go('paper_summary', lambda p, k: 'Der Mond ist aus Käse.')[0], 'when nothing holds, she says that it did not work')
 
+deed = lambda *texts: papers.Paper('v', '', 'page', [], [[{'k': 'h', 't': 'Mietvertrag über Wohnraum', 'd': 1}, {'k': 'p', 't': 'Zwischen Petra Sommerfeld, Eichenweg 3, 24105 Kiel, und Jonas Feldmann, Gartenstraße 27, 23552 Lübeck, wird der folgende Vertrag geschlossen.'}, {'k': 'h', 't': '§ 1 Dauer und Miete', 'd': 2}]
+                                                      + [{'k': 'i', 'm': '%d.' % (k + 1), 't': x, 'd': 0} for k, x in enumerate(texts)]])
+lease = deed('Die Wohnung liegt im Haus Lindenstraße 14. Das Mietverhältnis beginnt am 1. März 2026.', 'Eine Kündigung ist frühestens zum 31. Mai 2027 möglich.', 'Die Kündigungsfrist für den Mieter beträgt drei Monate.', 'Die Miete beträgt 742,00 €, die Heizung 96,00 € im Monat.',
+             'Der Mieter zahlt eine Kaution von 2.226,00 €.', 'Er darf sie in drei gleichen Raten von je 742,00 € zahlen. Die erste Rate ist bis zum 1. April 2027 fällig.', 'Die Vermieterin muss die Kaution getrennt anlegen und sie spätestens sechs Monate nach dem Auszug abrechnen.')
+says = lambda text: ' '.join(s for s, _ in papers._borne_out(lease, text, list(range(len(lease.pieces)))))
+ok(says('Der Mietvertrag zwischen Petra Sommerfeld und Jonas Feldmann beginnt am 1. März 2026.') and not says('Der Mietvertrag zwischen Petra Sommerfeld und Hans Meier beginnt am 1. März 2026.') and not says('Der Mietvertrag zwischen Petra Sommerfeld und Jonas Feldmann beginnt am 1. Mai 2026.'),
+   'who has a contract with whom stands at one place, since when at another one')
+ok(says('Die Kündigung ist bis zum 31. Mai 2027 möglich, und die Frist beträgt drei Monate.') == 'Die Frist beträgt drei Monate.', '"at the earliest" is not "until": the wrong half of a sentence goes, the right one stays')
+ok(says('Die Wohnung liegt in der Lindenstraße 14. Der Mieter zahlt eine Kaution von 2.226,00 €.').count('.') == 3, 'a sentence that ends with a number does not pull the next one with it')
+ok(says('Das ist ein Mietvertrag.') and not says('Das ist ein Kaufvertrag über Wohnraum.'), 'what kind of document it is has to stand in it')
+titled = papers._titled(lease, [('Die Miete beträgt 742,00 €.', [6])])
+ok(titled[0] == ('Das Dokument heißt „Mietvertrag über Wohnraum“.', [0]) and papers._titled(lease, [('Das ist ein Mietvertrag über Wohnraum.', [0])])[0][0].startswith('Das ist'), 'when her model has not said what it is, code does: %s' % titled[0][0])
+bill = papers.Paper('r', '', 'page', [], [[{'k': 'e', 't': 'Labor Dr. Hennings & Partner  Befund 26-10-11873', 'w': 'top', 'q': 9}, {'k': 't', 'r': [['Patient', 'Jonas Feldmann'], ['Einsender', 'Praxis Dr. med. Ilse Brodersen, Kiel']]}, {'k': 'h', 't': 'Laborbefund', 'd': 1}, {'k': 'p', 't': 'Die Nüchternglukose liegt leicht über dem Referenzbereich.'}]])
+ok(papers._sender(bill)[0] == 'Labor Dr. Hennings & Partner' and papers._sender(lease) is None, 'who wrote it: not the doctor who sent the blood, and a contract has two sides')
+notes = papers._points(lease, '- Betrag: 742,00 €\n- Name: Petra Sommerfeld\n- Kündigungsfrist: drei Monate\n- Die Kündigungsfrist ist drei Monate.\n- Die Miete beträgt 742,00 €.', list(range(len(lease.pieces))), 6)
+ok([x['text'] for x in notes] == ['Kündigungsfrist: drei Monate.', 'Die Miete beträgt 742,00 €.'], 'notes nobody understands later are left out, and nothing is said twice: %s' % [x['text'] for x in notes])
+stairs = deed('Die Mietparteien einer Etage reinigen Treppe und Flur im wöchentlichen Wechsel.', 'Bitte überweisen Sie den Betrag auf unser Konto.', 'Kinderwagen dürfen im Erdgeschoss abgestellt werden.')
+for text, right in (('Die Vermieterin reinigt Treppe und Flur im wöchentlichen Wechsel.', False), ('Die Mieter reinigen Treppe und Flur im wöchentlichen Wechsel.', True), ('Der Betrag ist auf Ihr Konto zu überweisen.', False), ('Der Betrag ist auf unser Konto zu überweisen.', True), ('Der Mieter darf Kinderwagen im Erdgeschoss abstellen.', True)):
+    ok(bool(papers._points(stairs, '- ' + text, list(range(len(stairs.pieces))), 3)) == right, 'who does it and whose account it is has to be right: %s' % text)
+
 # ---- what has to be done -------------------------------------------------------------------------------------------------------------------------------
+found = papers.deeds(lease)
+by = {d['i']: d for d in found}
+ok(papers._whose(lease, 8, papers._bare(lease.pieces[8].text)).startswith('Er (der Mieter) darf sie in drei'), '"he" as the first word of a point says who that is: %s' % papers._whose(lease, 8, papers._bare(lease.pieces[8].text))[:40])
+dues = [d for d in found if 'Vermieterin' in d['text']]
+ok(len(dues) == 1 and not papers._same(lease, 'Du musst die Kaution getrennt anlegen und sie spätestens sechs Monate nach dem Auszug abrechnen.', dues[0]) and papers._same(lease, 'Die Vermieterin muss die Kaution spätestens sechs Monate nach dem Auszug abrechnen.', dues[0]), 'what the other side has to do is not told as "you must"')
+letter_ = papers.Paper('l', '', 'page', [], [[{'k': 'p', 't': x} for x in ('Kiel, 5. Januar 2027', 'Bitte überweisen Sie den Betrag von 65,01 € bis zum 22. Januar 2027.', 'Wenn Sie uns eine Einzugsermächtigung erteilt haben, buchen wir ihn am 25. Januar 2027 ab.', 'Gegen diesen Bescheid können Sie innerhalb eines Monats Einspruch einlegen.')]])
+pay, booked, objection = papers.deeds(letter_)
+ok(papers._same(letter_, 'Überweise 65,01 € bis zum 22. Januar 2027.', pay) and papers._same(letter_, 'Du musst 65,01 € bis zum 22. Januar 2027 überweisen.', pay), '"you must" is right where the letter asks for it')
+ok(not papers._same(letter_, 'Du musst eine Einzugsermächtigung erteilen, damit am 25. Januar 2027 abgebucht wird.', booked) and not papers._same(letter_, 'Du musst innerhalb eines Monats Einspruch einlegen.', objection) and papers._same(letter_, 'Du kannst innerhalb eines Monats Einspruch einlegen.', objection), 'what only happens, or is only allowed, is no duty')
+ok([d['kind'] for d in papers.deeds(deed('Der Schlauch darf nicht geknickt werden und muss in einer Höhe von 60 bis 100 Zentimetern enden.', 'Sie können die Garantie innerhalb von acht Wochen verlängern.'))] == ['must', 'can'], '"may not" is nothing that is allowed')
 first = call('paper_todo', id='a', drafts=[])
 facts = {f['kind']: f['value'] for f in first['known']['facts']}
 ok(facts.get('from') == 'Hausverwaltung Nord GmbH' and facts.get('day') == '4. Januar 2027' and facts.get('sum') == '215,40 €' and facts.get('iban') == 'DE89 3704 0044 0532 0130 00' and facts.get('phone') == '0431 555 0147', 'sender, day, sum, account and telephone are found by code: %s' % facts)
@@ -523,11 +553,49 @@ ok(r['done'] and r['rows'] == [] and 'nichts gefunden' in r['text'], 'nothing to
 call('paper_load', id='a', title='Abrechnung', unit='page', names=[], copy=True, first=True, more=False, pages=kept)
 r, s = go('paper_remember', lambda p, k: '- Die Nachzahlung von 215,40 € ist bis zum 29. Januar 2027 zu überweisen.\n- Ihr Kennwort für das Kundenportal lautet Sommer2027.\n- Das Konto ist DE89 3704 0044 0532 0130 00.')
 ok([p['mark'] for p in r['points']] == ['S. 1'] and 'Sommer2027' not in json.dumps(r) and 'DE89' not in json.dumps(r['points'][0]['text']), 'a password and an account number are never offered to be remembered: %s' % r['points'])
+r, s = go('paper_remember', lambda p, k: '- Die Heizung kostet 612,30 €.')
+ok(any('29. Januar 2027' in p['text'] and '215,40' in p['text'] for p in r['points']), 'a deadline is never left out: when her notes do not have it, the words of the letter stand there: %s' % [p['text'] for p in r['points']])
+ok(papers._no_account('Zahlen Sie auf das Konto der Bank, IBAN DE89 3704 0044 0532 0130 00, bis Freitag.') == 'Zahlen Sie auf das Konto der Bank, bis Freitag.' and papers._no_account('Unser Konto (DE89 3704 0044 0532 0130 00) ist neu.') == 'Unser Konto ist neu.' and any('auf unser Konto.' in p['text'] for p in r['points']), 'the memory gets no account number')
 r = call('paper_keep', title='Abrechnung "2026"', rows=[{'mark': 'S. 1', 'text': 'Die Nachzahlung ist bis zum 29. Januar 2027 zu überweisen.'}])
 ok(len(r.get('kept', [])) == 1 and 'Aus dem Dokument „Abrechnung' in json.dumps(call('memory_list') if 'error' not in call('memory_list') else r, ensure_ascii=False) or len(r.get('kept', [])) == 1, 'what the owner picks is kept: %s' % r)
 ok('error' in call('paper_keep', title='x', rows=[{'mark': 'S. 3', 'text': 'Mein Passwort lautet Sommer2027.'}]) and 'error' in call('paper_keep', title='x', rows=[]) and 'error' in call('paper_keep', title='x', rows=[{'text': 'x'}]), 'secrets and empty lists are refused')
 
 ok(all(papers._PRIVATE.search(w) for w in ('passwort', 'password', 'api key', 'api-schlüssel', 'token', 'pin', 'iban', 'krankheit', 'diagnose', 'secret key')) and all(w.split('[')[0] in 'passwort password api token pin iban krankheit diagnose secret key' for w in re.search(r'\(\?:(.+)\)', core.MEMORY_PRIVATE.pattern)[1].split('|')), 'all that the memory refuses is not offered either')
+
+# ---- two documents beside each other ---------------------------------------------------------------------------------------------------------------------
+import native_differ as differ
+page_ = lambda *parts: [{'k': 'h', 't': x[1:], 'd': 1} if isinstance(x, str) and x[0] == '#' else {'k': 'p', 't': x} if isinstance(x, str) else {'k': 't', 'r': x} for x in parts]
+old = [page_('#Mietvertrag', '#§ 1 Miete', 'Die Miete beträgt 742,00 € im Monat. Sie ist am dritten Werktag fällig.', [['Zimmer', 'Fläche'], ['Küche', '9 m²'], ['Bad', '5 m²']]), page_('#§ 2 Tiere', 'Hunde sind verboten.', '#§ 3 Ende', 'Die Frist beträgt drei Monate – ohne Ausnahme.', 'Kiel, 1. März 2026')]
+new = [page_('#Mietvertrag', '#§ 1 Miete', 'Die Miete beträgt 785,00 € im Monat.'), page_('Sie ist am dritten Werktag fällig.', [['Zimmer', 'Fläche'], ['Küche', '9 m²'], ['Bad', '6 m²']], '#§ 2 Garten', 'Der Garten darf genutzt werden.', '#§ 3 Tiere', 'Hunde sind erlaubt.', '#§ 4 Ende', 'Die Frist beträgt drei Monate - ohne Ausnahme.', 'Kiel, 1. März 2026')]
+rows, about = differ.compare(old, new)
+said = differ.shown(rows, lambda n: 'S. %d' % (n + 1), lambda n: 'S. %d' % (n + 1))
+cut = lambda side: [side['text'][a:b] for a, b in side['differs']]
+ok([(r['kind'], r['number']) for r in said] == [('other', True), ('other', True), ('there', False), ('other', False)] and about['counted'] == 2 and about['small'] == 0, 'four differences: the rent, the bath, the new garden, the dogs; another page break, another dash and headings that count on are none: %s' % [(r['kind'], (r.get('here') or r['there'])['text']) for r in said])
+ok(cut(said[0]['here']) == ['742,00'] and cut(said[0]['there']) == ['785,00'] and cut(said[1]['there']) == ['6'] and said[1]['there']['mark'] == 'S. 2' and 'Garten' in said[2]['there']['text'] and cut(said[3]['here']) == ['verboten'], 'the words that differ are named: %s' % said)
+ok(differ.compare(old, old)[0] == [] and differ.compare(old, [page_('Der Wal lebt im Meer.')])[1]['share'] < 0.25, 'the same is the same, and something else is something else')
+ok(differ._bare('Es kostet 1,50 €') != differ._bare('Es kostet 150 €') and differ._bare('5 %') != differ._bare('5 €') and differ._bare('Die E-Mail – sie kam.') == differ._bare('die Email sie kam'), 'signs in a number count, other ones do not')
+for old_, new_, more in ((['Anna Muster', 'Weg 3', '24118 Kiel'], ['Anna Muster Weg 3 24118 Kiel'], 0), (['Anna Muster', 'Weg 3', '24118 Kiel'], ['Anna Muster Weg 5 24118 Kiel'], 1)):
+    ok(len(differ.compare([page_('Guten Tag.', *old_, 'Ende.')], [page_('Guten Tag.', *new_, 'Ende.')])[0]) >= more and bool(differ.compare([page_('Guten Tag.', *old_, 'Ende.')], [page_('Guten Tag.', *new_, 'Ende.')])[0]) == bool(more), 'lines or one paragraph is no difference, another number is one')
+
+
+def beside(pages, ident='a', title='Neu', **more):
+    call('paper_load', id='zwei', title=title, unit='page', names=[], beside=True, first=True, more=False, pages=pages)
+    return call('paper_differ', id=ident, other='zwei', **more)
+
+
+r = beside(kept)
+ok(r['done'] and r['text'] == 'In beiden steht dasselbe.' and r['differs'] == [] and papers._paper.id == 'a' and papers._beside is None, 'the same document twice; the open one stays open and the other one is forgotten: %s' % r['text'])
+other_ = json.loads(json.dumps(kept).replace('215,40', '251,40'))
+r = beside(other_)
+marks = {x['there']['mark'] for x in r['differs']}
+ok(r['found'] and all(x['kind'] == 'other' and x['number'] for x in r['differs']) and r['text'].startswith(('Ein Unterschied, bei einer Zahl', '%d Unterschiede, alle bei Zahlen' % len(r['differs']))) and 'S. 1' in marks and all('x' in x['here'] and 'part' not in x['here'] for x in r['differs']), 'every sum that differs is found, with its page and its place: %s' % r['text'])
+r = beside(other_, seen=True, left=2)
+ok('verlesen' in r['text'] and '2 Seiten sind nur Bilder' in r['text'], 'what was read from a picture, or not at all, is said: %s' % r['text'])
+r = beside([{'n': 0, 'parts': [{'k': 'p', 't': 'Der Wal ist ein Säugetier und lebt im Meer.'}]}])
+ok('fast nichts gemeinsam' in r['text'] and all(x['kind'] == 'other' and x.get('name') for x in r['differs']), 'two different things are not compared word for word: %s' % r['text'])
+ok(call('paper_differ', id='a', other='zwei') == {'gone': True} and call('paper_differ', id='b', other='zwei') == {'gone': True}, 'nothing beside: gone')
+english = [papers._differences(many, k, False) for many, k in ((1, 1), (1, 0), (3, 3), (12, 4), (2, 0))]
+ok(english == ['One difference, in a number, a sum or a day.', 'One difference.', '3 differences, all of them in numbers, sums or days.', '12 differences, 4 of them in numbers, sums or days.', '2 differences.'], 'said in English: %s' % english)
 
 # ---- as a file of its own -----------------------------------------------------------------------------------------------------------------------------------
 t = call('paper_text', id='a')['text']
@@ -583,8 +651,8 @@ call('paper_load', id='a', title='Abrechnung', unit='page', names=[], copy=True,
 call('lock')
 ok(papers._paper is None and papers._file is None and 'error' in call('paper_view', id='a', **{'from': 0, 'to': 1}), 'locked: the document is gone from the memory')
 java = ''.join((ROOT / 'app/src/main/java/org/genesis/preview' / f).read_text(encoding='utf-8') for f in ('PaperFile.java', 'PaperScreen.java', 'Papers.java', 'PaperWeb.java'))
-used = set(re.findall(r'"(paper_[a-z]+)"', java)) | {'paper_' + w for w in re.findall(r'"(ask|summary|todo|remember|keep|words)"', java)}
-ok(set(b._PAPERS) - {'paper_todo'} <= used and used - {'paper_'} <= set(b._PAPERS), 'the page and the core know the same commands: %s' % sorted(set(b._PAPERS) ^ used))
+used = set(re.findall(r'"(paper_[a-z]+)"', java)) | {'paper_' + w for w in re.findall(r'"(ask|summary|todo|remember|keep|words|differ)"', java)}
+ok(set(b._PAPERS) - {'paper_todo', 'paper_differ'} <= used and used - {'paper_'} <= set(b._PAPERS), 'the page and the core know the same commands: %s' % sorted(set(b._PAPERS) ^ used))
 kinds = set(re.findall(r'"([^"]+/[^"]+)"', re.search(r'TYPES = \{(.*?)\};', java, re.S)[1]))
 offered = [l for l in (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8').split('\n') if 'intent.action.VIEW"/><category' in l and 'intent.action.SEND"/>' in l]
 ok(len(offered) == 1 and set(re.findall(r'mimeType="([^"]+)"', offered[0])) == kinds and len(kinds) == 21, 'Android offers Gen for the kinds of files the page can open, and for no others')
