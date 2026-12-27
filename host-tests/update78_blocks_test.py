@@ -96,6 +96,14 @@ for stays in (page('let a = 1', '<p>1</p>'), page('let a = 1').replace('<body>',
     ok(A.fit(stays)[0] == stays, ('it stays', stays[:200]))
 made = W.app_parse('```html\n' + early + '\n```')['html']; ok(W.app_source(made) == now and A.fit(W.app_source(made))[0] == now, 'and she sees the page as it is now')
 
+# a constant that changes
+for js, want in (('const n = 0;\nn++;', 'let n = 0;\nn++;'), ('const list = [1];\nlist = list.concat(2);', 'let list = [1];\nlist = list.concat(2);'), ('for (const i = 0; i < 3; i++) go(i);', 'for (let i = 0; i < 3; i++) go(i);'), ('const {a, b: c} = f();\nc -= 1;', 'let {a, b: c} = f();\nc -= 1;'),
+                 ('const n = 0;\nif (n === 1 || n >= 2 || n == 3) go(n => n);', None), ('const o = {};\no.n = 1; o["n"] = 2; let n = 3; n = 4;', None), ('const list = [];\nlist.push(1); // list = 2\nconst t = "list = 3";', None), ('for (const x of list) go(x);', None), ('const n = 1;\n--n;', 'let n = 1;\n--n;')):
+    ok(A.loosen(js) == (want or js), (js, A.loosen(js)))
+ok('let n = 0;' in A.fit(page('const n = 0;\nconst m = 1;\nn += m;'))[0] and 'const m = 1;' in A.fit(page('const n = 0;\nconst m = 1;\nn += m;'))[0], 'also in a page')
+ok(W.program_parse('NAME: Sum\nABOUT: x\n```js\nfunction run(input) {\n  const s = 0;\n  for (const x of input.split(",")) s += +x;\n  return String(s);\n}\n```\nTESTS:\n1,2 => 3\n4 => 4\n5,5 => 10\nEND')['code'].count('const') == 1, 'and in a program')
+ok(A._odd(page('let x = 1')) == ['NaN', 'undefined', '[object Object]'] and A._odd(page('if (typeof x === "undefined") show("NaN is not a number")', '<p>undefined</p>')) == ['[object Object]'], 'words that only a fault shows')
+
 # an id that her script asks for and no element has
 ASK = 'const x = document.getElementById("%s");\nx.onclick = go;'
 for name, body, want in (('coin', '<button data-sound="coin">Coin</button><button data-sound="win">Win</button>', '<button id="coin" data-sound="coin">'), ('win', '<button>Coin</button><button>Win!</button>', '<button id="win">Win!'),

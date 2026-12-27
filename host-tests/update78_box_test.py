@@ -164,6 +164,9 @@ WATCHED = {
             'function mark(n){colour=n}document.getElementById("d").addEventListener("click",()=>{colour=0});</script>',
     'field': '<button onclick="check(0)">Paris</button><p id="o"></p><script>\nconst list=[{q:"x",right:0}];\nfunction check(i){document.getElementById("o").textContent=i===list[0].answer?"yes":"no"}\n'
              'const zone=Intl.DateTimeFormat().resolvedOptions().timeZone,parts=new Intl.NumberFormat("de").formatToParts(1)[0].type,m="a1".match(/(?<year>\\d)/).groups.year,v=new Map([[1,2]]).entries().next().value,u=document.body.style.userSelect,h=[1].at(0).toFixed(1).padStart(3);</script>',
+    'poor': '<canvas id="week" width="70" height="40"></canvas><canvas id="fine" width="70" height="40"></canvas><p id="o"></p><input id="i"><button onclick="more()">More</button><script>\nlet list=[{day:"Mon",value:3}],sum;function more(){sum+=2;document.getElementById("o").textContent=sum+" glasses, "+list[0].amount;'
+            'const g=document.getElementById("week").getContext("2d");list.forEach((x,i)=>g.fillRect(i*9,40-x,9,x));document.getElementById("fine").getContext("2d").fillRect(1,1,9,9)}</script>',
+    'paint': '<canvas id="sheet" width="70" height="40"></canvas><button onclick="document.title=\'undefined\'">Clear</button><script>\ndocument.getElementById("sheet").addEventListener("pointermove",e=>{});</script>',
 }
 
 
@@ -306,6 +309,9 @@ check('a page without buttons is fine: ' + str(said['nothing']), said['nothing']
 check('every button has a name: ' + str(said['names']), [x[0] for x in said['names'].get('s', [])] == ['Start the clock'] + ['Send', 'done', 'With sugar', 'More'] * 2 + [None])
 check('whatever a button does is noticed, also what begins with the finger, and a tile without a button is tapped: ' + str(said['lively']), said['lively'].get('e') == [] and [x[0] for x in said['lively']['s']].count('Tile') == 2 and 'Quiet' not in [x[0] for x in said['lively']['s']] and len(said['lively']['s']) == 33)
 check('a button that never does anything is a doubt: ' + str(said['dead']), said['dead'].get('e') == ['\u2060Nothing happens after a press on “Submit”, “Red”, also not the second time.'])
+check('a chart that stays empty and a sum with nothing are doubts: ' + str(said['poor']), said['poor'].get('e') == ['\u2060The canvas “week” stays empty: nothing that can be seen is ever drawn in it.', '\u2060The page shows “NaN”. A calculation or a text in it uses something that is not there.',
+                                                                                                                      '\u2060The page shows “undefined”. A calculation or a text in it uses something that is not there.', '\u2060Line 2 reads the field “amount”, but nothing in this page ever sets it, so it is always undefined.'])
+check('an empty sheet to draw on is fine: ' + str(said['paint']), said['paint'].get('e') == [])
 check('a field that nothing sets is a doubt, what the browser gives is none: ' + str(said['field']), said['field'].get('e') == ['\u2060Line 3 reads the field “answer”, but nothing in this page ever sets it, so it is always undefined.'])
 tried = {n: json.loads(hits.get('tried-' + n) or '{}').get('out') for n in TRIED}
 check('her programs: a crash and a loop without end name their line, and every line tells its value: ' + str(tried), tried == {

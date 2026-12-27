@@ -259,6 +259,8 @@ def program_parse(draft, owner_tests=(), previous=None, lang='js'):
     kept = False
     if not code and isinstance(previous, dict) and isinstance(previous.get('code'), str) and re.search(r'(?im)^\s*TESTS?\s*[:：]?\s*$', text):
         code = previous['code']; kept = True
+    if code and lang == 'js' and not kept:
+        code = appcheck.loosen(code)
     if code:
         rest = text.split('```')
         tail = text if kept else rest[-1] if len(rest) >= 3 else ''

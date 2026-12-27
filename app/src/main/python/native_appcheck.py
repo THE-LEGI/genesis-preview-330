@@ -6,7 +6,7 @@ listens to. None of this brings an error. So her page is read before it opens, a
 
   fit(page)      a ready function (native_blocks) takes the place of a copy of it, an empty function gets the sound or the confetti its name asks for,
                  scripts that stand before their elements move behind them, and an element gets the id its script asks for. What is still empty is named.
-  tried(html)    the page for the test: it notices which buttons changed nothing at all, and which fields nobody ever sets.
+  tried(html)    the page for the test: it notices which buttons changed nothing at all, which fields nobody ever sets, a chart that stays empty and a "NaN".
 
 What it finds is a doubt, no proof: a button may only set a colour for later. So a doubt gives her one more round, and the better version stays.
 """
@@ -212,9 +212,27 @@ def _give_ids(page):
     return page
 
 
+_CHANGED = r'(?<![\w$.])%s\s*(?:=(?![=>])|(?:[-+*/%%&|^]|\*\*|<<|>>|\?\?|\|\||&&)=|\+\+|--)|(?:\+\+|--)\s*%s(?![\w$])'
+
+
+def loosen(code, m=None):
+    """A constant that the code changes later stops every program there, so it becomes a variable. Nothing else is different for it."""
+    m = mask(code) if m is None else m; at = []
+    for f in re.finditer(r'(?<![\w$.])const\s+(%s|[\[{][^=;]*[\]}])' % _NAME, m):
+        for name in re.findall(r'(?<![\w$.])%s(?![\w$]|\s*:)' % _NAME, f.group(1)):
+            if any(not f.start() <= x.start() < f.end() + 1 for x in re.finditer(_CHANGED % (re.escape(name), re.escape(name)), m)):
+                at.append(f.start()); break
+    for i in reversed(at):
+        code = code[:i] + 'let' + code[i + 5:]
+    return code
+
+
 def fit(page):
     """(page, names): ready functions in the place of copies, empty functions filled where their name says with what, and the names of those that stay empty."""
-    page = _give_ids(_to_the_end(page)); seen = _scripts(page)
+    page = _give_ids(_to_the_end(page))
+    for a, c, m in reversed(_scripts(page)):
+        page = page[:a] + loosen(c, m) + page[a + len(c):]
+    seen = _scripts(page)
     if sum(len(c) for _a, c, _m in seen) > 120000:
         return page, []
     marks = [h.group(1)[1:-1] for h in re.finditer(r'''(?is)\son\w+\s*=\s*("[^"]*"|'[^']*')''', page)]
@@ -303,13 +321,14 @@ def fields(page):
 
 _LOOK = r"""(function(w,d){
 'use strict';
-var P=EventTarget.prototype,add=P.addEventListener,later=w.setTimeout.bind(w),first=Object.getOwnPropertyNames(w),taps=w.__genesisTaps=[],n=0,from=-1,inside=false,did=new Map(),SAY=__SAY__,ASKED=__ASKED__;
+var P=EventTarget.prototype,add=P.addEventListener,later=w.setTimeout.bind(w),first=Object.getOwnPropertyNames(w),taps=w.__genesisTaps=[],n=0,from=-1,inside=false,finger=false,did=new Map(),SAY=__SAY__,ASKED=__ASKED__,ODD=__ODD__;
 function hit(){n++}
 function wrap(o,k,f){var old=o&&o[k];if(typeof old==='function')try{o[k]=f(old)}catch(e){}}
 function counts(o,names){names.split(' ').forEach(function(k){wrap(o,k,function(old){return function(){hit();return old.apply(this,arguments)}})})}
 function of(name){return w[name]&&w[name].prototype}
 P.addEventListener=function(t){
   if(/^(?:click|pointer(?:down|up)|mouse(?:down|up)|touch(?:start|end))$/.test(t)&&this instanceof Element&&this!==d.body&&this!==d.documentElement&&this.tagName!=='CANVAS'&&taps.length<300&&taps.indexOf(this)<0)taps.push(this);
+  if(/^(?:pointer|mouse|touch|click$)/.test(t)&&(!this||this===w||this===d||this===d.body||this instanceof HTMLCanvasElement))finger=true;
   return add.apply(this,arguments);
 };
 counts(of('CanvasRenderingContext2D'),'fillRect clearRect strokeRect fill stroke fillText strokeText drawImage putImageData');
@@ -338,21 +357,38 @@ function browser(k){                                                    // does 
 w.__genesisLook=function(){
   var E=w.__genesisErr,still=[];if(!E)return;
   function say(t){if(E.length<8)E.push('\u2060'+t)}
+  function quoted(t){return SAY[2].replace('{}',function(){return t})}
   did.forEach(function(ok,b){
     if(ok||still.length>2||!b.isConnected||b.disabled||!shown(b)||!(b.tagName==='BUTTON'||/^(?:button|submit)$/.test(b.type||'')||b.getAttribute('role')==='button'||b.hasAttribute('onclick')))return;
     var k=String(b.getAttribute('aria-label')||b.innerText||b.value||b.id||b.tagName).trim().replace(/\s+/g,' ').slice(0,30);if(still.indexOf(k)<0)still.push(k)});
-  if(still.length)say(SAY[0].replace('{}',function(){return still.map(function(k){return SAY[2].replace('{}',function(){return k})}).join(', ')}));
-  ASKED.filter(function(x){return !browser(x[0])}).slice(0,3).forEach(function(x){say(SAY[1].replace('{}',x[1]).replace('{}',function(){return SAY[2].replace('{}',function(){return x[0]})}))});
+  if(still.length)say(SAY[0].replace('{}',function(){return still.map(quoted).join(', ')}));
+  if(!finger)[].slice.call(d.querySelectorAll('canvas'),0,6).forEach(function(c){            // a chart, and nobody has to draw in it with a finger
+    if(!shown(c)||c.onpointerdown||c.onmousedown||c.ontouchstart||c.onclick||c.onmousemove||w.getComputedStyle(c).pointerEvents==='none')return;
+    var p;try{p=c.getContext('2d').getImageData(0,0,c.width,c.height).data}catch(e){return}
+    for(var i=3;i<p.length;i+=4)if(p[i])return;
+    say(SAY[3].replace('{}',function(){return quoted(c.id||'canvas')}))});
+  var text=(d.body?d.body.innerText:'')+' '+[].map.call(d.querySelectorAll('input,textarea'),function(e){return e.value}).join(' ');
+  ODD.filter(function(x){return new RegExp('(?:^|[^A-Za-z])'+x.replace(/[[\]]/g,'\\$&')+'(?:[^A-Za-z]|$)').test(text)}).forEach(function(x){say(SAY[4].replace('{}',function(){return quoted(x)}))});
+  ASKED.filter(function(x){return !browser(x[0])}).slice(0,3).forEach(function(x){say(SAY[1].replace('{}',x[1]).replace('{}',function(){return quoted(x[0])}))});
 };
 })(window,document)"""
-_SAY = {'en': ['Nothing happens after a press on {}, also not the second time.', 'Line {} reads the field {}, but nothing in this page ever sets it, so it is always undefined.', '“{}”'],
-        'de': ['Nach einem Druck auf {} passiert nichts, auch beim zweiten Mal nicht.', 'Zeile {} liest das Feld {}, aber nichts auf dieser Seite setzt es je, also ist es immer undefined.', '„{}“']}
+_SAY = {'en': ['Nothing happens after a press on {}, also not the second time.', 'Line {} reads the field {}, but nothing in this page ever sets it, so it is always undefined.', '“{}”',
+               'The canvas {} stays empty: nothing that can be seen is ever drawn in it.', 'The page shows {}. A calculation or a text in it uses something that is not there.'],
+        'de': ['Nach einem Druck auf {} passiert nichts, auch beim zweiten Mal nicht.', 'Zeile {} liest das Feld {}, aber nichts auf dieser Seite setzt es je, also ist es immer undefined.', '„{}“',
+               'Die Zeichenfläche {} bleibt leer: Es wird nie etwas Sichtbares hineingezeichnet.', 'Die Seite zeigt {}. Eine Rechnung oder ein Text darin benutzt etwas, das es nicht gibt.']}
+
+
+def _odd(page):
+    """Words that only a fault puts on the page, unless she wrote them there herself."""
+    texts = [x[1] for _a, c, _m in _scripts(page) for x in re.findall(r'(["\'`])((?:(?!\1)[^\n])*)\1', c)]
+    own = re.sub(r'(?is)<(script|style)\b.*?</\1\s*>|<[^>]*>', ' ', page) + ' '.join(t for t in texts if re.search(r'\W', t))      # typeof x === "undefined" is no text for the page
+    return [w for w in ('NaN', 'undefined', '[object Object]') if w not in own]
 
 
 def tried(html, guard, language='en'):
     """The page for the test in the sealed box. guard: the text at the start of every page of hers; the watcher stands behind it, before any script of the page."""
     say = json.dumps(_SAY['de' if language == 'de' else 'en'], ensure_ascii=False); asked = json.dumps(fields(html))
-    script = '<script>' + re.sub(r'\n\s*', ' ', re.sub(r'(?m)[ \t]+//[^\n]*$', '', _LOOK)).replace('__SAY__', say).replace('__ASKED__', asked).replace('</', '<\\/') + '</script>'
+    script = '<script>' + re.sub(r'\n\s*', ' ', re.sub(r'(?m)[ \t]+//[^\n]*$', '', _LOOK)).replace('__SAY__', say).replace('__ASKED__', asked).replace('__ODD__', json.dumps(_odd(html))).replace('</', '<\\/') + '</script>'
     return html.replace(guard, guard + script, 1)
 
 
