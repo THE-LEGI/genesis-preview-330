@@ -204,6 +204,10 @@ def _talk():
     import native_talk
     return native_talk
 
+def _ownapp():
+    import native_ownapp
+    return native_ownapp
+
 def _books():
     import native_books
     return native_books
@@ -225,6 +229,9 @@ def _prompt_hint(query=""):
     # Update 78: a question about herself carries her measured state; the model only words it.
     try:own=_talk().hint(_core,query,_de(query),_model_name()) if research is not None else ''
     except Exception:own=''
+    # Update 79: a request to change her face, look or app carries the true facts: only an update that the owner installs changes them.
+    try:own+=_ownapp().hint(_core.VERSION,query,_de(query))
+    except Exception:pass
     return (evolution.charter_extra(query)+reasoning.prompt_hint(query)+fresh+_wish_hint(query)+own+_clock_hint(query)).strip()
 
 _last_research={}     # evidence of the last chat research, for a cited local summary
@@ -1404,6 +1411,11 @@ def _command(command,payload):
                         try:
                             plain=_talk().checked(_core,q,a,de,name)
                             if plain:a=plain;meta.pop('native_problem',None);result78['answer']=plain;meta['native_label']+=' · her own words from her measured state'
+                        except Exception:pass
+                        try:   # Update 79: no claim that she changed her own face, look or app, and no link that nobody gave her
+                            if 'answer' not in result78:
+                                fixed=_ownapp().checked(_core.VERSION,q,a,de,str(_last_research.get('rows',''))+str(_last_read))
+                                if fixed:a=fixed;result78['answer']=fixed;meta['native_label']+=' · checked against what her app really is'
                         except Exception:pass
                         try:
                             unsure=_talk().doubt(_core,q,run.get('sure'),name,de) if meta.get('native_finish','eos')=='eos' and 'answer' not in result78 else None
