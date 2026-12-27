@@ -583,6 +583,9 @@ def translate_checks():
         def answer(self, step):
             return words(step['prompt'].partition('\n\n')[2], '', 1) if step.get('guest') == HY['id'] else 'Good evening.'
     ph = Writes(core, {'': {}}, guests=[HY], now=int(time.time())); ok(ph.live(12, lambda: ph.messages) and ph.messages[-1]['title'] == 'Deine Übersetzung' and 'EN Ende.' in ph.messages[-1]['text'] + b._native_history(4, True)[-1]['answer'] and len([x for x in ph.steps if x['op'] == 'ask']) == 4, 'left alone she ends it and sends it')
+    r = call('opinion', op='begin', text='Übersetze ins Türkische: Köln liegt am Rhein.', can={**CAN, 'guests': [HY]}); call('opinion', op='later'); ph.trouble = lambda step: 'error'; n_ = len(ph.messages); ph.now = int(time.time()) + 100
+    ok(ph.live(12, lambda: len(ph.messages) > n_) and ph.messages[-1]['title'] == 'Deine Übersetzung' and ph.messages[-1]['text'].startswith('Ich konnte die Übersetzung nicht fertig machen von: ') and ph.messages[-1]['why'] == 'Du hast mich darum gebeten.', 'when it fails again and again the owner hears about it: %s' % ph.messages[-1])
+    ph.trouble = lambda step: ''
     ph.owner = 'Übersetze ins Türkische: Köln liegt am Rhein.'; n_ = len(ph.messages); ok(ph.live(4, lambda: len(ph.messages) > n_) and ph.messages[-1]['text'] == 'EN Köln liegt am Rhein.' and ph.steps[-1]['guest'] == HY['id'], 'the same in the notice')
     ph.owner = 'Übersetze ins Türkische: Köln liegt am Rhein.'; ph.trouble = lambda step: 'memory' if step.get('guest') else ''; n_ = len(ph.messages); ok(ph.live(5, lambda: len(ph.messages) > n_) and ph.messages[-1]['text'] == 'Good evening.', 'no room for it: her own model answers')
 

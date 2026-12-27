@@ -1114,7 +1114,9 @@ def ask_ends(w, j, why):
     if why != 'nothing':
         return False
     if o.get('by') == 'owner':
-        work.tell(w, 'opinion', w.words('Your translation', 'Deine Übersetzung') if o.get('job') == 'translate' else w.words('Second opinion', 'Zweite Meinung'), (w.words('I could not finish the translation of: ', 'Ich konnte die Übersetzung nicht fertig machen von: ') if o.get('job') == 'translate' else w.words('I could not get it for your question: ', 'Ich konnte sie nicht einholen, zu deiner Frage: ')) + work._short(o['q'], 200), w.words('You wanted to know what the others say.', 'Du wolltest wissen, was die anderen sagen.'), key='opinion:%d:%s' % (o['t'], work._hash(o['q'])))
+        title, said, why = (w.words('Your translation', 'Deine Übersetzung'), w.words('I could not finish the translation of: ', 'Ich konnte die Übersetzung nicht fertig machen von: '), w.words('You asked me for it.', 'Du hast mich darum gebeten.')) if o.get('job') == 'translate' else \
+            (w.words('Second opinion', 'Zweite Meinung'), w.words('I could not get it for your question: ', 'Ich konnte sie nicht einholen, zu deiner Frage: '), w.words('You wanted to know what the others say.', 'Du wolltest wissen, was die anderen sagen.'))
+        work.tell(w, 'opinion', title, said + work._short(o['q'], 200), why, key='opinion:%d:%s' % (o['t'], work._hash(o['q'])))
     return True
 
 
