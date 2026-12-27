@@ -112,8 +112,19 @@ body = lambda k: at(70, 810, 'Handbuch AquaLine', 8) + at(480, 810, 'Kapitel %d'
 pages = read(made([body(k) for k in (1, 2, 3, 4)]))
 ok(all([p['w'] for p in pg if p['k'] == 'e'] and any(p['k'] == 'e' and 'Handbuch' in p['t'] for p in pg) and any(p['k'] == 'e' and 'Seite' in p['t'] for p in pg) for pg in pages), 'running heads and page numbers are known as such')
 ok(all([p['t'] for p in pg if p['k'] == 'i'] == ['Tür schließen', 'Programm wählen', 'Start drücken'] for pg in pages), 'a list keeps its points')
+points = ['1. Schalten Sie das Modem aus und warten Sie 30 Sekunden.', '2. Stecken Sie das gelbe Kabel in die Buchse mit dem Namen WAN.', '3. Drücken Sie den Knopf auf der Rückseite. Die Lampe für den Zustand']
+got = [p['t'] for p in read(made([b''.join(at(70, 700 - 19.6 * i, z, 10.5) for i, z in enumerate(points)) + at(84, 700 - 39.2 - 13.4, 'wird nach zwei Minuten grün.', 10.5) + block(70, 600, wrap(LOREM, 85))]))[0] if p['k'] == 'i']
+ok(len(got) == 3 and got[2].endswith('Die Lampe für den Zustand wird nach zwei Minuten grün.'), 'points that stand wider apart than their own lines keep their second line: %s' % got)
+halves = lambda tail, width=450: read(made([block(70, 760, wrap(LOREM * 2, 85)) + block(70, 120, ['Die Vermieterin legt die Kaution getrennt von ihrem Vermögen zu einem üblichen Zinssatz an und', 'zahlt sie am Ende des Mietverhältnisses mit Zinsen zurück. Das gilt auch bei einem neuen'[:width]]), at(70, 760, tail) + block(70, 700, wrap(LOREM * 2, 85))]))
+ok(halves('Vermieter.')[1][0].get('c') == 1, 'a paragraph goes on over the end of the page also with a noun, when its last line is full')
+ok(not halves('Vermieter.', 40)[1][0].get('c') and not halves('3. Schönheitsreparaturen')[1][0].get('c'), 'but not when its last line had room, or when a new number begins')
 ok('Handbuch' not in layout.text(pages[1], False) and 'Handbuch' in layout.text(pages[1]), 'running heads can be left out')
 ok(all(set(p) >= {'k', 'x'} and len(p['x']) == 4 and all(0 <= v <= 1000 for v in p['x']) for pg in pages for p in pg), 'every part knows its place on the page in thousandths')
+
+parts = lambda t: [t[x:y] for x, y in layout.sentences(t)]
+ok(parts('Die Wohnung liegt im Haus Lindenstraße 14. Der Mieter zahlt je Kind ein Taschengeld (max. 35 €). Am 3. Mai kommt Dr. Meier. Er bringt z. B. Obst mit.') ==
+   ['Die Wohnung liegt im Haus Lindenstraße 14.', 'Der Mieter zahlt je Kind ein Taschengeld (max. 35 €).', 'Am 3. Mai kommt Dr. Meier.', 'Er bringt z. B. Obst mit.'], 'sentences end where they end, not at a day, a short word or in brackets')
+ok(parts('siehe Art. 5 Abs. 2 S. 1 DSGVO. Not above 25 °C. Do not freeze. Schäden aller Art. Kunden warten.') == ['siehe Art. 5 Abs. 2 S. 1 DSGVO.', 'Not above 25 °C.', 'Do not freeze.', 'Schäden aller Art.', 'Kunden warten.'], 'the short words of laws, and the same letters as words')
 
 # ---- tables --------------------------------------------------------------------------------------------------------------------------------------
 rows = [['Position', 'Menge', 'Betrag'], ['Arbeitspreis', '2.846 kWh', '894,21 €'], ['Grundpreis', '12 Monate', '154,80 €'], ['Summe', '', '1.049,01 €']]
@@ -128,6 +139,16 @@ ok(found == [rows], 'a table without any line is found too: %s' % found)
 info = [['Versicherungsschein', 'HR 55 1902 773'], ['Ihr Ansprechpartner', 'Marc Olsen'], ['Telefon', '040 555 0188'], ['Datum', '14.12.2026']]
 found = [p['r'] for p in read(made([b''.join(at(376 + 92 * j, 663 - (13.5 * bool(i) + 14.3 * max(0, i - 1)), c, 9) for i, r in enumerate(info) for j, c in enumerate(r)) + block(70, 560, wrap(LOREM, 85))]))[0] if p['k'] == 't']
 ok(found == [info], 'lines that are as far apart as the rows are rows of their own: %s' % found)
+who = [['Patient', 'Jonas Feldmann, geb. 23.08.1988'], ['Einsender', 'Praxis Dr. med. Ilse Brodersen, Kiel'], ['Entnahme', '09.12.2026, 7:50 Uhr, nüchtern'], ['Ausgang', '10.12.2026']]
+found = [p['r'] for p in read(made([b''.join(at(327 + 56 * j, 778 - 12.2 * i, c, 8.5) for i, r in enumerate(who) for j, c in enumerate(r)) + block(70, 640, wrap(LOREM, 85))]))[0] if p['k'] == 't']
+ok(found == [who], 'names with their values are rows, not two columns of text: %s' % found)
+found = [p['r'] for p in read(made([b''.join(at(80 + 90 * j, 778 - 17 * i, c, 11) for j in (0, 1) for i, c in enumerate([r[j] for r in who])) + block(70, 640, wrap(LOREM, 85))]))[0] if p['k'] == 't']
+ok(found == [who], 'also when the file writes first all the names and then all the values: %s' % found)
+high = [0, 20, 40, 72, 92]
+net2 = b'0.5 w ' + b''.join(b'%d %d m %d %d l S ' % (70, top - y, 500, top - y) for y in high) + b''.join(b'%d %d m %d %d l S ' % (x, top, x, top - 92) for x in xs)
+middle = b''.join(at(xs[j] + 4, y, c, 10) for y, r in ((686, ['Kosten', 'Verteilung', 'Anteil']), (666, ['Wasser', 'Personen', '662,00 €']), (648, ['Heizung und', '30 % Fläche', '']), (641, ['', '', '1.086,42 €']), (634, ['Warmwasser', '70 % Verbrauch', '']), (614, ['Summe', '', '1.748,42 €'])) for j, c in enumerate(r) if c)
+found = [p['r'] for p in read(made([net2 + middle + block(70, 560, wrap(LOREM, 85))]))[0] if p['k'] == 't']
+ok(found == [[['Kosten', 'Verteilung', 'Anteil'], ['Wasser', 'Personen', '662,00 €'], ['Heizung und Warmwasser', '30 % Fläche 70 % Verbrauch', '1.086,42 €'], ['Summe', '', '1.748,42 €']]], 'a number in the middle beside a text of two lines belongs to its row: %s' % found)
 ok(layout.table_text(rows).split('\n')[2] == '| Arbeitspreis | 2.846 kWh | 894,21 € |', 'a table as text')
 long = [['Name', ['Name'], 'Wert'], ['Ein sehr langer Satz, der über zwei Spalten geht und der trotzdem nur ein einziges Mal gesagt wird.', ['Ein sehr langer Satz, der über zwei Spalten geht und der trotzdem nur ein einziges Mal gesagt wird.'], '1'], ['a', 'b', '2']]
 ok(layout.table_text(long).count('sehr langer') == 1 and layout.table_text(long).startswith('| Name | Name |'), 'a long text over several columns is said once, a short name of a column for each')

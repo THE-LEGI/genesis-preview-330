@@ -394,6 +394,8 @@ def _prose(segs):
 
 def _alone(chain, segs):
     """Is it a column of text, or the first column of a table? In a table the file writes the other cells of a row before it goes on to the next line."""
+    if _named(chain, segs):
+        return False
     on = sum(1 for a, b in zip(chain, chain[1:]) if 0 < b.n - a.last <= 2)
     if on >= 0.5 * (len(chain) - 1):
         return True
@@ -403,6 +405,18 @@ def _alone(chain, segs):
     for s in chain:
         beside += any(id(t) not in ids and abs(t.y - s.y) < 0.4 * s.size and (0 < t.n - s.last <= 2 or 0 < s.n - t.last <= 2) and (t.x0 >= x1 - 1 or t.x1 <= x0 + 1) for t in segs)
     return beside < 0.4 * len(chain)
+
+
+def _named(chain, segs):
+    """Does a short name stand left of nearly every line ("Patient   Jonas Feldmann, geb. 23.08.1988")? Numbers of lines are no names."""
+    ids, x0, wide = {id(s) for s in chain}, min(s.x0 for s in chain), max(s.x1 for s in chain) - min(s.x0 for s in chain)
+    names = []
+    for s in chain:
+        t = max((t for t in segs if id(t) not in ids and t.x1 < x0 and abs(t.y - s.y) < 0.2 * s.size), key=lambda t: t.x1, default=None)
+        if t is not None and x0 - t.x1 < 25 * s.size:
+            names.append(t)
+    names = [t for t in names if len(t.text) <= 28 and len(t.text.split()) <= 3 and any(c.isalpha() for c in t.text)]
+    return len(names) >= 0.8 * len(chain) and max(t.x1 for t in names) - min(t.x0 for t in names) < 0.8 * wide and max(t.x0 for t in names) - min(t.x0 for t in names) < 1.5 * names[0].size
 
 
 def chains(segs):
@@ -424,8 +438,7 @@ def chains(segs):
         below[i] = found
         for j in found:
             above.setdefault(j, []).append(i)
-    nxt, spacing = {}, {}
-    out, start = [], []
+    nxt, back, spacing, out = {}, {}, {}, []
     for i, s in enumerate(segs):
         if len(below[i]) != 1:
             continue
@@ -438,6 +451,9 @@ def chains(segs):
         if min(s.size, t.size) < 0.87 * size:
             continue
         had = spacing.get(i)
+        if had is not None and d <= had * 0.75 and d < 1.6 * size and i in back and had > 1.6 * size:
+            del nxt[back.pop(i)]        # a point of a list that is wider spaced than its own lines: this line belongs to the next one
+            had = None
         if had is not None and not (d < had * 1.22 and d > had * 0.75) or had is None and d > 1.95 * size:
             continue
         if had is None and len(below[j]) == 1 and d > 1.2 * (t.y - segs[below[j][0]].y) > 0.96 * t.size and segs[below[j][0]].size > 0.87 * t.size:
@@ -445,7 +461,7 @@ def chains(segs):
         over = _over(s, t)
         if not (abs(s.x0 - t.x0) < 3.2 * size or abs(s.x1 - t.x1) < 1.2 * size or abs(s.x0 + s.x1 - t.x0 - t.x1) < 2 * size) or over < 0.35 * min(s.x1 - s.x0, t.x1 - t.x0):
             continue
-        nxt[i] = j
+        nxt[i], back[j] = j, i
         spacing[j] = min(d, had) if had is not None else d
     has = set(nxt.values())
     for i, s in enumerate(segs):
@@ -939,6 +955,8 @@ class Table:
         if step > 2.2 * self.size or self.lined(k):
             return -3.0
         filled = [i for i in range(self.nc) if now[i]]
+        if self.net and step < 0.95 * self.size and not any(old[i] for i in filled):
+            return 3.0                  # nearer than two lines can stand: beside a text of two lines the numbers stand in the middle
         score = 0.8 + (1.2 if self.band[k] <= 3 else 0.5 if self.band[k] <= 5 else 0) if self.net else 0.0
         votes = []
         for i in filled:
@@ -979,6 +997,8 @@ class Table:
             score -= 1.5
         if (len(filled) >= 3 or len(filled) == 2 and min(votes or [0]) == -1) and now[0] and all(bool(a) == bool(b) for a, b in zip(now, old)):
             score -= 1.6            # every column begins anew
+        elif self.even and not self.net and len(filled) == 2:
+            score -= 1.0            # "Patient | Jonas Feldmann", "Einsender | Praxis …": no line has an empty cell and all have the same distance
         if len(filled) == 1 and filled[0] > 0:
             score += 0.6
         return score
@@ -989,6 +1009,7 @@ class Table:
         steps = sorted(a[0].y - b[0].y for a, b in zip(self.rows, self.rows[1:]))
         self.wide = bool(steps) and steps[0] > 1.5 * self.size
         # how many lines stand between the same two drawn lines
+        self.even = len(steps) >= 2 and steps[-1] < 1.06 * steps[0] and all(all(c) for c in self.cells)
         self.band, first = [1] * len(self.rows), 0
         for k in range(1, len(self.rows) + 1):
             if k == len(self.rows) or self.lined(k):
@@ -1030,6 +1051,17 @@ def _rowwise(rows):
     return sum(1 for a, b in pairs if 0 < order[id(b)] - order[id(a)] <= reach) / len(pairs)
 
 
+def _pairs(rows):
+    """Names with their values in every line: a table, also when the file writes first all the names and then all the values."""
+    if len(rows) < 3 or any(len(r) != 2 or len(r[0].text) > 28 or len(r[0].text.split()) > 3 or not r[0].text[:1].isalpha() for r in rows):
+        return False
+    size, names, values = rows[0][0].size, [r[0].text for r in rows], [r[1].text for r in rows]
+    if any(max(r[k].x0 for r in rows) - min(r[k].x0 for r in rows) > 1.5 * size for k in (0, 1)) or sum(1 for n in names if any(c.isdigit() for c in n)) > 0.1 * len(names):
+        return False                # an address beside another one
+    return (sum(1 for n in names if n[-1:] == ':') >= 0.5 * len(names) or sum(1 for v in values if any(c.isdigit() for c in v)) >= 0.33 * len(values)
+            or sum(len(v) for v in values) >= 1.5 * sum(len(n) for n in names))
+
+
 def _good(rows, edges, level):
     """Is it a table, or only text that happens to stand side by side?"""
     many = [r for r in rows if len(r) >= 2]
@@ -1046,7 +1078,7 @@ def _good(rows, edges, level):
     words = sum(len(s.text.split()) for s in segs) / len(segs)
     inner = [s for r in many for s in r[1:]]
     numbers = sum(1 for s in inner if _NUMBER.match(s.text) or _EMPTY.match(s.text)) / len(inner)
-    way = _rowwise(rows)
+    way = 1.0 if _pairs(rows) else _rowwise(rows)
     top, low = rows[0][0].y + 1.8 * size, rows[-1][0].y - 1.5 * size
     x0, x1 = min(s.x0 for s in segs), max(s.x1 for s in segs)
     lines = sum(1 for y, a, b in level if low < y < top and min(b, x1) - max(a, x0) > 0.7 * (x1 - x0))
@@ -1601,6 +1633,8 @@ def _edge_score(group, dist, line, body, way, usual=1.0):
         score -= 2
     if len(group) > 3:
         score -= 0.5 * (len(group) - 3)
+    if way > 0 and len(group) >= 3 and not _SIGN.search(text) and all(_aligned(a, b) for a, b in zip(group, group[1:])):
+        score -= 2.5                # names with their values: a small table, not a running head
     if len(text) > 160:
         score -= 1 if len(text) < 300 else 2.5
     if way < 0 and re.match(r'[\d*†‡¹²³⁴-⁹]{1,3}\)?\s?[A-ZÄÖÜa-zäöü„"“]', text) and len(words) >= 6 and not _PAGE.match(segs[-1].text):
@@ -1675,8 +1709,12 @@ def parts(page):
             out.append({'k': 'e', 't': '\n'.join('  '.join(s.text for s in r) for r in group), 'w': where, 'q': round(q, 1), 's': round(b.size, 1), 'b': int(all(s.bold for s in b.segs)), 'x': box})
         else:
             beside = [c.x0 - b.size for c in blocks if c is not b and c.x0 >= b.x1 - 1 and min(b.top, c.top) > max(b.low, c.low)]
-            for p in _split(b, min([edge] + beside)):
-                p['x'] = _place(p.pop('segs'), page)
+            room = min([edge] + beside)
+            for p in _split(b, room):
+                segs = p.pop('segs')
+                p['x'] = _place(segs, page)
+                if p['k'] in 'pi' and (p['n'] >= 2 or len(p['t']) > 45) and not _SAID.search(p['t']) and room - segs[-1].x1 < 9 * b.size:
+                    p['o'] = max(0, round((room - segs[-1].x1) / b.size, 1))       # how much room its last line leaves: it may go on elsewhere
                 out.append(p)
     return _run_on(out)
 
@@ -1797,14 +1835,27 @@ def _ends(up, down, right):
     return up.x1 + _word(down) + 0.45 * up.size < right and not _CUT.search(up.text)
 
 
+_SAID = re.compile(r'[.!?:;"“”»)]$')
+
+
+def _open(up, down):
+    """Does this paragraph go on in the next column or on the next page, also with a noun? Its sentence is not at its end and the next word had no room in its last line."""
+    return ('o' in up and up['o'] < 0.3 + 0.5 * len(down['t'].split(' ', 1)[0]) and abs(up['s'] - down.get('s', 0)) < 0.06 * up['s'] and up['b'] == down['b']
+            and not down['t'].isupper() and down['t'][-1:] != ':' and not _NUMBERED.match(down['t']))
+
+
 def _run_on(out):
     """A sentence that goes on in the next column is one paragraph; the depth of points in a list."""
     done = []
     for p in out:
         last = done[-1] if done else None
-        if last and p['k'] == 'p' and last['k'] in 'pi' and p['t'][:1].islower() and last['t'][-1:] not in '.!?:;"“”»)' and abs(p['s'] - last['s']) < 0.12 * p['s'] and p['b'] == last['b'] and last['n'] >= 2 and p['n'] >= 2:
+        if last and p['k'] == 'p' and last['k'] in 'pi' and (p['t'][:1].islower() and not _SAID.search(last['t']) and abs(p['s'] - last['s']) < 0.12 * p['s'] and p['b'] == last['b'] and last['n'] >= 2 and p['n'] >= 2
+                                                             or p['n'] >= 2 and p['x'][0] > last['x'][2] - 5 and p['x'][1] < last['x'][3] and _open(last, p)):
             last['t'] = join(last['t'], p['t'])
             last['n'] += p['n']
+            last.pop('o', None)
+            if 'o' in p:
+                last['o'] = p['o']
             continue
         done.append(p)
     marks = [p for p in done if p['k'] == 'i']
@@ -1850,15 +1901,16 @@ def settle(pages):
             elif p['k'] in 'pli':
                 k = p.get('s', 0), p.get('b', 0)
                 sizes[k] = sizes.get(k, 0) + len(p['t'])
-    many = len(pages)
+    many, up = len(pages), None
     for page in pages:
-        for p in page:
+        for i, p in enumerate(page):
             if p['k'] == 'e' and p['w'] != 'side':
                 twins = len(seen[_shape(p['t']), p['w']])
                 q = p['q'] + (3 if twins >= 3 or twins == 2 and many <= 12 else 0)
-                if q < 1.5:
+                if q < 1.5 or q < 4 and i == 0 and p['w'] == 'top' and up and '\n' not in p['t'] and _SAID.search(p['t']) and (_open(up, p) or 'o' in up and p['t'][:1].islower()):      # the last line of the paragraph on the page before
                     p['k'], p['n'] = 'p', p['t'].count('\n') + 1
                     p['t'] = p['t'].replace('\n', ' ')
+        up = next((p for p in reversed(page) if p['k'] != 'e'), None)
     if not sizes:
         return pages
     total = {}
@@ -1891,7 +1943,7 @@ def settle(pages):
     for a, b in zip(pages, pages[1:]):
         up, down = next((p for p in reversed(a) if p['k'] != 'e'), None), next((p for p in b if p['k'] != 'e'), None)
         if up and down and (up['k'] == down['k'] == 't' and 'x' in up and 'x' in down and len(up['r'][0]) == len(down['r'][0]) and abs(up['x'][0] - down['x'][0]) + abs(up['x'][2] - down['x'][2]) < 120
-                            or up['k'] in 'pi' and down['k'] == 'p' and up['t'][-1:] not in '.!?:;"“”»)' and (down['t'][:1].islower() or up['t'][-1:] in '-\u00ad,')):
+                            or up['k'] in 'pi' and down['k'] == 'p' and not _SAID.search(up['t']) and (down['t'][:1].islower() or up['t'][-1:] in '-\u00ad,' or _open(up, down))):
             down['c'] = 1           # goes on from the page before
     return pages
 
@@ -1944,6 +1996,42 @@ def _heading(p, page, i, body, heavy):
 
 
 # ---- as text ------------------------------------------------------------------------------------------------------------------
+_END = re.compile(r'[.!?;]+["”“»)\]]*(?=\s)|\n+')
+_SHORT = frozenset('''dr prof hr fr st nr str ca bzw usw etc tel mr mrs ms no vs max min mind inkl incl exkl excl zzgl abzgl evtl ggf ggfs vgl gem lt std mio mrd tsd geb verh fa inh pl kto ff sog bspw einschl ausschl jährl monatl mtl wöchentl tägl gesetzl approx dept jr sr
+ inc ltd co corp ave blvd insb allg ehem jew lfd wg betr bez bzgl stk stck ref attn ext apt vorm nachm mo di mi do sa jan feb mär mrz apr jun jul aug sep sept okt nov dez oct dec'''.split())
+_BEFORE_NUMBER = frozenset('art abs abb kap bd fig sec vol pp s p no nr ziff tab anl pos'.split())
+_OPENS = frozenset('''Der Die Das Den Dem Des Ein Eine Einen Einem Einer Er Sie Es Wir Ihr Ihre Ihren Ihrem Ich Du Man Wenn Falls Bei Beim Für Im In Am An Auf Aus Mit Nach Vor Von Zu Zum Zur Ab Bis Seit Dies Diese Dieser Dieses Diesen Hier Dort Dann Danach Damit Dafür Dabei Dazu
+ Auch Nur Nicht Kein Keine Bitte Sollte Sollten Sobald Während Wer Was Wie Wo Wann Welche Alle Alles Jeder Jede Jedes Beide Unser Unsere Als Da Durch Gegen Ohne Um Unter Über Weitere Weil Außerdem Zusätzlich Insgesamt
+ The A This That These Those It He She We You They I If When For On At By With From To As After Before Please Your Our All Any Each There Here What Who How Where Which While Once Until Unless Both Some Other Also'''.split())
+
+
+def sentences(text):
+    """[(start, end)] of the sentences. "Am 3. Mai", "Dr. Meier" and "(max. 35 €)" stay in one piece; "im Haus Lindenstraße 14. Der Mieter" are two."""
+    out, start = [], 0
+    for m in _END.finditer(text):
+        after = re.match(r'\s+[„“"»(]?([^\W\d_]+|\d)?', text[m.end():]) if text[m.start()] != '\n' else None
+        if after and after[1]:
+            word = after[1]
+            if word[0].islower() and m[0][0] != ';':
+                continue
+            if m[0][0] == '.' and word not in _OPENS:
+                said = re.search(r'([^\W_]+)$', text[start:m.start()])
+                short = said[1].casefold() if said else ''
+                if short in _SHORT or len(short) == 1 and not re.search(r'[°\d]\s?\w$', text[start:m.start()]) or re.fullmatch(r'\d{1,2}', short) or short in _BEFORE_NUMBER and word[0].isdigit():
+                    continue
+            if m[0][0] == '.' and not re.search(r'[^\W\d_]{2,}', text[start:m.start()]):      # "1. Der Mieter": the number of a point
+                continue
+        if text[m.start()] != '\n' and text.count('(', start, m.end()) > text.count(')', start, m.end()) and 0 <= text.find(')', m.end()) - m.end() < 120:
+            continue
+        end = m.end() if text[m.start()] != '\n' else m.start()
+        if text[start:end].strip():
+            out.append((start, end))
+        start = m.end()
+    if text[start:].strip():
+        out.append((start, len(text)))
+    return [(a + len(text[a:e]) - len(text[a:e].lstrip()), e) for a, e in out]
+
+
 def table_text(table):
     """A table as rows of "| a | b |". A cell that is a list repeats its neighbour: names of columns and short words are said again, long texts are not."""
     out = []
