@@ -17,6 +17,8 @@ The licence texts are in assets/licences/modules.txt.
 import json
 import re
 
+import native_phone as phone
+
 MATTER = r'''/*!
  * matter-js 0.20.0 by @liabru
  * http://brm.io/matter-js/
@@ -1134,7 +1136,10 @@ w.physics=(w.__gen=w.__gen||{}).physics=function(c,more){
     wall:function(x,y,wide,high,color,o){return add(M.Bodies.rectangle(number(x,20),number(y,20),Math.max(1,number(wide,80)),Math.max(1,number(high,12)),how(o,true)),color||'#64748b',name(o),{w:number(wide,80),h:number(high,12),fixed:true})},
     hit:function(f){hits.push(f);return world},tick:function(f){ticks.push(f);return world},tap:function(f){taps.push(f);return world},paint:function(f){paints.push(f);return world},
     drag:function(v){world.pulls=v!==false;return world},gravity:function(x,y){if(y===undefined){y=x;x=0}E.gravity.x=number(x,0);E.gravity.y=number(y,1);return world},
-    stop:function(){on=false;return world},start:function(){on=true;return world},clear:function(){things.slice().forEach(function(t){t.remove()});return world}};
+    stop:function(){on=false;return world},start:function(f){on=true;return f?world.tick(f):world},clear:function(){things.slice().forEach(function(t){t.remove()});return world},remove:function(t){if(t&&t.remove)t.remove();return world}};
+  [['tick','loop update animate run step frame onTick'],['hit','collide collision onHit onCollision'],['tap','click touch onTap onClick'],['paint','draw render onPaint onDraw'],['ball','circle addBall addCircle'],['box','rect rectangle addBox addRect'],['wall','platform ground addWall'],['clear','reset removeAll'],['stop','pause'],['start','resume play']]
+    .forEach(function(a){a[1].split(' ').forEach(function(k){world[k]=function(f){if(typeof f!=='function'&&/^(?:tick|hit|tap|paint)$/.test(a[0]))return world;return world[a[0]].apply(world,arguments)}})});
+  ['objects','bodies','items','balls','boxes','shapes','elements'].forEach(function(k){Object.defineProperty(world,k,{get:function(){return things.slice()}})});
   sides();requestAnimationFrame(frame);return world;
 };
 })(window);
@@ -1172,12 +1177,12 @@ def used(page):
 
 
 def scripts(page):
-    return ''.join(_script(n, source(n)) for n in used(page))
+    return phone.parts(page, _script) + ''.join(_script(n, source(n)) for n in used(page))
 
 
 def strip(html):
     """The page without the blocks, as she wrote it."""
-    return re.sub(r'<script data-block="\w+">.*?</script>', '', html, flags=re.S)
+    return phone.strip(re.sub(r'<script data-block="\w+">.*?</script>', '', html, flags=re.S))
 
 
 # ---- what she is told ------------------------------------------------------------------------------------------------

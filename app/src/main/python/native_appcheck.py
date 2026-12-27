@@ -14,6 +14,7 @@ import json
 import re
 
 import native_blocks as blocks
+import native_phone as phone
 
 SOFT = '\u2060'                                                # in front of a doubt; an error of the page has none
 
@@ -229,7 +230,7 @@ def loosen(code, m=None):
 
 def fit(page):
     """(page, names): ready functions in the place of copies, empty functions filled where their name says with what, and the names of those that stay empty."""
-    page = _give_ids(_to_the_end(page))
+    page = _give_ids(_to_the_end(phone.points(page)))
     for a, c, m in reversed(_scripts(page)):
         page = page[:a] + loosen(c, m) + page[a + len(c):]
     seen = _scripts(page)
@@ -307,8 +308,11 @@ def fields(page):
     for a, c, m in seen:
         known.update(re.findall(r'(?<![\w$.?])(%s)\s*:' % _NAME, m)); known.update(re.findall(r'(?<=[,;|"\'`])\s*(%s)\s*(?=[,;|"\'`]|\\n)' % _NAME, c)); known.update(_short_keys(m)); known.update(re.findall(r'\(\?<(%s)>' % _NAME, c))
         known.update(f[0] for f in _functions(m, c)); known.update(re.findall(r'(?m)(?:^|[{;}]|\b(?:static|get|set|async)\b)\s*(%s)\s*(?:=(?!=)|;|\()' % _NAME, m))
+        filled = set(re.findall(r'([\w$]+)\s*\[[^\[\]]*\]\s*(?:=(?![=>])|\+\+|--|(?:[-+*/]|\|\||\?\?)=)', m))      # held[e.code] = true: such an object can have any field
         for f in _READ.finditer(m):
-            before = m[max(0, f.start() - 60):f.start()]; name = f.group(1)
+            before = m[max(0, f.start() - 60):f.start()]; name = f.group(1); whose = re.search(r'([\w$]+)\s*\??$', before)
+            if whose and whose.group(1) in filled:
+                continue
             if _WRITE.match(m, f.end()) or re.search(r'(?:\+\+|--)\s*[\w$.\])]*$', before):
                 known.add(name)
             elif not re.search(r'\.\s*(?:dataset|style)\s*$', before[-20:]) and name not in reads:
@@ -321,17 +325,21 @@ def fields(page):
 
 _LOOK = r"""(function(w,d){
 'use strict';
-var P=EventTarget.prototype,add=P.addEventListener,later=w.setTimeout.bind(w),first=Object.getOwnPropertyNames(w),taps=w.__genesisTaps=[],n=0,from=-1,inside=false,finger=false,did=new Map(),SAY=__SAY__,ASKED=__ASKED__,ODD=__ODD__;
+var P=EventTarget.prototype,add=P.addEventListener,later=w.setTimeout.bind(w),first=Object.getOwnPropertyNames(w),taps=w.__genesisTaps=[],n=0,from=-1,inside=false,finger=false,did=new Map(),made=[],placed=new WeakSet(),seen=false,SAY=__SAY__,ASKED=__ASKED__,ODD=__ODD__,ACTS=__ACTS__;
 function hit(){n++}
+function holds(x,t){return new RegExp('(?:^|[^A-Za-z])'+x.replace(/[[\]]/g,'\\$&')+'(?:[^A-Za-z]|$)').test(t)}
 function wrap(o,k,f){var old=o&&o[k];if(typeof old==='function')try{o[k]=f(old)}catch(e){}}
 function counts(o,names){names.split(' ').forEach(function(k){wrap(o,k,function(old){return function(){hit();return old.apply(this,arguments)}})})}
 function of(name){return w[name]&&w[name].prototype}
-P.addEventListener=function(t){
-  if(/^(?:click|pointer(?:down|up)|mouse(?:down|up)|touch(?:start|end))$/.test(t)&&this instanceof Element&&this!==d.body&&this!==d.documentElement&&this.tagName!=='CANVAS'&&taps.length<300&&taps.indexOf(this)<0)taps.push(this);
-  if(/^(?:pointer|mouse|touch|click$)/.test(t)&&(!this||this===w||this===d||this===d.body||this instanceof HTMLCanvasElement))finger=true;
-  return add.apply(this,arguments);
-};
+function heard(e,t){                                                    // somebody waits for a finger on this element
+  if(/^(?:click|pointer(?:down|up)|mouse(?:down|up)|touch(?:start|end))$/.test(t)&&e instanceof Element&&e!==d.body&&e!==d.documentElement&&e.tagName!=='CANVAS'&&!e.hasAttribute('data-keys')&&taps.length<300&&taps.indexOf(e)<0)taps.push(e);
+  if(/^(?:pointer|mouse|touch|click$)/.test(t)&&(!e||e===w||e===d||e===d.body||e instanceof HTMLCanvasElement))finger=true;
+}
+P.addEventListener=function(t){heard(this,t);return add.apply(this,arguments)};
+[w,of('Document'),of('HTMLElement')].forEach(function(o){['click','pointerdown','pointerup','mousedown','mouseup','touchstart','touchend'].forEach(function(t){      // tile.onclick = …
+  var x=o&&Object.getOwnPropertyDescriptor(o,'on'+t);if(x&&x.set&&x.configurable)Object.defineProperty(o,'on'+t,{get:x.get,set:function(f){if(typeof f==='function')heard(this||w,t);return x.set.call(this||w,f)},configurable:true,enumerable:true})})});
 counts(of('CanvasRenderingContext2D'),'fillRect clearRect strokeRect fill stroke fillText strokeText drawImage putImageData');
+var drawn=[];['fillText','strokeText'].forEach(function(k){wrap(of('CanvasRenderingContext2D'),k,function(old){return function(t){ODD.forEach(function(x){if(drawn.indexOf(x)<0&&holds(x,String(t)))drawn.push(x)});return old.apply(this,arguments)}})});
 ['WebGLRenderingContext','WebGL2RenderingContext'].forEach(function(k){counts(of(k),'clear drawArrays drawElements')});
 ['AudioScheduledSourceNode','AudioBufferSourceNode'].forEach(function(k){counts(of(k),'start stop')});counts(of('HTMLMediaElement'),'play pause');counts(of('SpeechSynthesis'),'speak cancel pause resume');
 counts(of('Element'),'animate scrollIntoView scrollTo scrollBy requestFullscreen');counts(of('HTMLAnchorElement'),'click');counts(of('HTMLElement'),'focus');counts(of('Document'),'execCommand exitFullscreen');
@@ -339,14 +347,20 @@ counts(of('Navigator'),'vibrate share');counts(of('Clipboard'),'writeText write'
 ['setTimeout','setInterval','requestAnimationFrame','clearTimeout','clearInterval','cancelAnimationFrame'].forEach(function(k){wrap(w,k,function(old){return function(x){if(inside&&x)hit();return old.apply(w,arguments)}})});
 ['HTMLInputElement','HTMLTextAreaElement','HTMLSelectElement'].forEach(function(c){['value','checked','selectedIndex'].forEach(function(k){
   var x=of(c)&&Object.getOwnPropertyDescriptor(of(c),k);if(x&&x.set)Object.defineProperty(of(c),k,{get:x.get,set:function(v){hit();x.set.call(this,v)},configurable:true,enumerable:true})})});
-add.call(w,'focusin',hit,true);add.call(w,'scroll',hit,true);new MutationObserver(hit).observe(d,{childList:true,subtree:true,attributes:true,characterData:true});
+add.call(w,'focusin',hit,true);add.call(w,'scroll',hit,true);
+wrap(of('Document'),'createElement',function(old){return function(){var e=old.apply(this,arguments);if(made.length<400)made.push(e);return e}});
+var watch=new w.MutationObserver(function(l){hit();l.forEach(function(m){[].forEach.call(m.addedNodes,function(x){if(x.nodeType===1)made.forEach(function(e){if(!placed.has(e)&&(e===x||x.contains(e)))placed.add(e)})})})});
+watch.observe(d,{childList:true,subtree:true,attributes:true,characterData:true});
+__EYES__
+function first_look(){if(seen||!d.body)return;seen=true;try{eyes()}catch(e){}}
+add.call(w,'load',function(){later(first_look,500)});
 function begins(){inside=true;Promise.resolve().then(function(){inside=false})}
-add.call(w,'pointerdown',function(){from=n;begins()},true);
+add.call(w,'pointerdown',function(){first_look();from=n;begins()},true);
 add.call(w,'click',function(e){
-  var b=e.target&&e.target.closest?e.target.closest('button,input,select,summary,[role=button],[onclick]')||e.target:null,was=from<0?n:from;from=-1;if(!b)return;
+  var b=e.target&&e.target.closest?e.target.closest('button,input,select,summary,[role=button],[onclick]')||e.target:null,was=from<0?n:from;from=-1;if(!b||b.closest&&b.closest('[data-keys]'))return;
   begins();later(function(){if(n>was)did.set(b,true);else if(!did.has(b))did.set(b,false)},45);
 },true);
-function shown(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0&&w.getComputedStyle(e).visibility!=='hidden'}
+function shown(e){var r=rect(e);return r.width>0&&r.height>0&&w.getComputedStyle(e).visibility!=='hidden'}
 var CALM=/(?:^|[^a-z])(?:pause|stopp?|halt|(?:un)?mute|resume|quiet|silent|sound|ton|stumm|anhalten|pausieren|leise|weiter)(?:[^a-z]|$)|[\u23f8\u23f9\u23ef]|\ud83d[\udd07-\udd0a]/i;      // what these do cannot be seen at once: they are not judged
 var own=null;
 function browser(k){                                                    // does the browser itself know a field of this name?
@@ -359,10 +373,19 @@ w.__genesisLook=function(){
   var E=w.__genesisErr,still=[];if(!E)return;
   function say(t){if(E.length<8)E.push('\u2060'+t)}
   function quoted(t){return SAY[2].replace('{}',function(){return t})}
+  function named(l){var o=[];l.forEach(function(e){var k=label(e);if(k&&o.length<4&&o.indexOf(k)<0)o.push(k)});return o.map(quoted).join(', ')}
+  first_look();try{eyes()}catch(e){}
+  for(var i=0,part='';i<=rules.length;i++){if(part&&(i===rules.length||(part+rules[i]).length>280)){say('__TOLD__'+part);part=''}part+=rules[i]||''}
   did.forEach(function(ok,b){
     if(ok||still.length>2||!b.isConnected||b.disabled||!shown(b)||!(b.tagName==='BUTTON'||/^(?:button|submit)$/.test(b.type||'')||b.getAttribute('role')==='button'||b.hasAttribute('onclick')))return;
     var k=String(b.getAttribute('aria-label')||b.innerText||b.value||b.id||b.tagName).trim().replace(/\s+/g,' ').slice(0,30);
     if(!CALM.test(k)&&still.indexOf(k)<0)still.push(k)});
+  var gone=lost(),free_hands=!pressable().length;
+  if(gone.length>1||gone.length&&free_hands)say(SAY[7].replace('{}',function(){return named(gone)}));
+  else if(ACTS&&free_hands&&!finger&&!all(function(e){return e.tagName==='CANVAS'}).length)say(SAY[8]);
+  var dim=hard().map(function(b){return b[0]}),off=beside();
+  if(dim.length)say(SAY[5].replace('{}',function(){return named(dim)}));
+  if(off.length)say(SAY[6].replace('{}',function(){return named(off)}).replace('{}',d.documentElement.clientWidth));
   if(still.length)say(SAY[0].replace('{}',function(){return still.map(quoted).join(', ')}));
   if(!finger)[].slice.call(d.querySelectorAll('canvas'),0,6).forEach(function(c){            // a chart, and nobody has to draw in it with a finger
     if(!shown(c)||c.onpointerdown||c.onmousedown||c.ontouchstart||c.onclick||c.onmousemove||w.getComputedStyle(c).pointerEvents==='none')return;
@@ -370,14 +393,16 @@ w.__genesisLook=function(){
     for(var i=3;i<p.length;i+=4)if(p[i])return;
     say(SAY[3].replace('{}',function(){return quoted(c.id||'canvas')}))});
   var text=(d.body?d.body.innerText:'')+' '+[].map.call(d.querySelectorAll('input,textarea'),function(e){return e.value}).join(' ');
-  ODD.filter(function(x){return new RegExp('(?:^|[^A-Za-z])'+x.replace(/[[\]]/g,'\\$&')+'(?:[^A-Za-z]|$)').test(text)}).forEach(function(x){say(SAY[4].replace('{}',function(){return quoted(x)}))});
+  ODD.filter(function(x){return drawn.indexOf(x)>=0||holds(x,text)}).forEach(function(x){say(SAY[4].replace('{}',function(){return quoted(x)}))});
   ASKED.filter(function(x){return !browser(x[0])}).slice(0,3).forEach(function(x){say(SAY[1].replace('{}',x[1]).replace('{}',function(){return quoted(x[0])}))});
 };
 })(window,document)"""
 _SAY = {'en': ['Nothing happens after a press on {}, also not the second time.', 'Line {} reads the field {}, but nothing in this page ever sets it, so it is always undefined.', '“{}”',
-               'The canvas {} stays empty: nothing that can be seen is ever drawn in it.', 'The page shows {}. A calculation or a text in it uses something that is not there.'],
+               'The canvas {} stays empty: nothing that can be seen is ever drawn in it.', 'The page shows {}. A calculation or a text in it uses something that is not there.',
+               '{} can hardly be read: the colour is almost the same as the colour behind it.', 'A part of the page is beside the screen: {}. A phone is only {} points wide.', 'The page makes things to press, but it never puts them into the page: {}.', 'Nothing on the page can be pressed or typed in.'],
         'de': ['Nach einem Druck auf {} passiert nichts, auch beim zweiten Mal nicht.', 'Zeile {} liest das Feld {}, aber nichts auf dieser Seite setzt es je, also ist es immer undefined.', '„{}“',
-               'Die Zeichenfläche {} bleibt leer: Es wird nie etwas Sichtbares hineingezeichnet.', 'Die Seite zeigt {}. Eine Rechnung oder ein Text darin benutzt etwas, das es nicht gibt.']}
+               'Die Zeichenfläche {} bleibt leer: Es wird nie etwas Sichtbares hineingezeichnet.', 'Die Seite zeigt {}. Eine Rechnung oder ein Text darin benutzt etwas, das es nicht gibt.',
+               'Kaum zu lesen: {}. Die Farbe ist fast dieselbe wie dahinter.', 'Ein Teil der Seite liegt neben dem Bildschirm: {}. Ein Handy ist nur {} Punkte breit.', 'Die Seite macht etwas zum Antippen, setzt es aber nie in die Seite ein: {}.', 'Auf der Seite kann man nichts antippen und nichts eingeben.']}
 
 
 def _odd(page):
@@ -387,10 +412,10 @@ def _odd(page):
     return [w for w in ('NaN', 'undefined', '[object Object]') if w not in own]
 
 
-def tried(html, guard, language='en'):
+def tried(html, guard, language='en', request=''):
     """The page for the test in the sealed box. guard: the text at the start of every page of hers; the watcher stands behind it, before any script of the page."""
     say = json.dumps(_SAY['de' if language == 'de' else 'en'], ensure_ascii=False); asked = json.dumps(fields(html))
-    script = '<script>' + re.sub(r'\n\s*', ' ', re.sub(r'(?m)[ \t]+//[^\n]*$', '', _LOOK)).replace('__SAY__', say).replace('__ASKED__', asked).replace('__ODD__', json.dumps(_odd(html))).replace('</', '<\\/') + '</script>'
+    script = '<script>' + re.sub(r'\n\s*', ' ', re.sub(r'(?m)[ \t]+//[^\n]*$', '', _LOOK.replace('__EYES__', phone.EYES))).replace('__TOLD__', phone.TOLD).replace('__ACTS__', json.dumps(phone.acts(request))).replace('__SAY__', say).replace('__ASKED__', asked).replace('__ODD__', json.dumps(_odd(html))).replace('</', '<\\/') + '</script>'
     return html.replace(guard, guard + script, 1)
 
 
@@ -399,7 +424,7 @@ _IN_BLOCK = re.compile(r'(\b(physics|chart|Chart|sound|note|confetti) needs [^()
 
 def split(said, empty=(), language='en'):
     """(errors, doubts): what the box told, and what is still empty. An error proves that the page is wrong, a doubt does not."""
-    said = [_IN_BLOCK.sub(r'\1', str(e)[:300]) for e in said or [] if str(e).strip()]
+    said = [_IN_BLOCK.sub(r'\1', str(e)[:300]) for e in said or [] if str(e).strip() and not str(e).startswith(SOFT + phone.TOLD)]
     return [e for e in said if not e.startswith(SOFT)][:8], ([e[len(SOFT):] for e in said if e.startswith(SOFT)] + still_empty(empty, language == 'de'))[:6]
 
 
@@ -425,4 +450,6 @@ def hints(page, errors):
     bare = [k for e in errors for k in re.findall(r'[“„]([^“”„]+)[”“] (?:stays empty|bleibt leer)', str(e))]
     if bare and re.search(r'(?i)chart|graph|diagram', page):
         out.append('chart("%s", "bar", ["Mon", "Tue"], [3, 5]) draws a whole chart in it: first the names, then the numbers. Call it when the page opens and after every change.' % bare[0])
+    if any(re.search(r'never puts them into the page|nie in die Seite ein', str(e)) for e in errors):
+        out.append('After document.createElement(...) every element needs a place, for example: document.body.append(element);')
     return '\n'.join(out)

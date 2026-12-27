@@ -19,6 +19,7 @@ import re
 
 import native_appcheck as appcheck
 import native_langs as langs
+import native_phone as phone
 import native_workshop as workshop
 
 # What her own development may change, one thing at a time and only after a test (native_growth).
@@ -86,7 +87,7 @@ def step(v):
     if s == 'look':
         return workshop.run_step(v['cur'], [f['input'] for f in v['fails'][:LOOKS]], line, True)
     if s == 'open':
-        return {'op': 'open', 'html': appcheck.tried(v['cur']['html'], workshop._GUARD, v['language']), 'line': line}
+        return {'op': 'open', 'html': appcheck.tried(v['cur']['html'], workshop._GUARD, v['language'], v['wish'] or v['request']), 'line': line}
     if s == 'compare':
         return workshop.run_step(v['tries'][v['queue'][0]]['spec'], v['probe'], line)
     x = v['queue'][0]; swap = bool(x['swap'])
@@ -103,8 +104,9 @@ def take(v, data):
     elif s == 'look':
         v['seen'] = workshop.seen(v['fails'], data.get('outputs')); v['stage'] = 'write'
     elif s == 'open':
-        errors, doubts = appcheck.split(data.get('errors'), v['cur'].get('empty') or [], v['language'])
-        _note(v, errors=errors, doubts=doubts); v['fails'] = errors; v['doubts'] = doubts; v['problem'] = ''
+        errors, doubts = appcheck.split(data.get('errors'), v['cur'].get('empty') or [], v['language']); rules = phone.told(data.get('errors'), appcheck.SOFT)
+        v['cur']['html'] = phone.mend(v['cur']['html'], rules)          # the page was already tried out with these rules
+        _note(v, errors=errors, doubts=doubts, mended=len(rules)); v['fails'] = errors; v['doubts'] = doubts; v['problem'] = ''
         if errors:
             _wrong(v, len(errors))
         elif doubts:
@@ -139,7 +141,7 @@ def _written(v, text):
         v['problem'] = str(e)[:300]; v['fails'] = []; v['doubts'] = []; _note(v, problem=v['problem']); _wrong(v, 99); return
     if before and v['kind'] == 'program' and made['code'] == before['code'] and made['tests'] == before['tests']:
         v['repairs'] = 99; _note(v, same=True); _wrong(v, len(v['fails'])); return                  # the same answer again: another repair would only bring it a third time
-    if before and v['kind'] == 'app' and made['html'] == before['html']:
+    if before and v['kind'] == 'app' and workshop.app_source(made['html']) == workshop.app_source(before['html']):
         v['repairs'] = 99; _note(v, same=True); _wrong(v, len(v['fails'])); return
     v['cur'] = made; v['problem'] = ''; v['stage'] = 'run' if v['kind'] == 'program' else 'open'
 
@@ -159,7 +161,7 @@ def _ran(v, outputs):
     v['fails'] = first['failures']; _note(v, first); _wrong(v, first['total'] - first['passed'], first)
 
 
-def _note(v, judged=None, errors=None, problem='', same=False, doubts=None):
+def _note(v, judged=None, errors=None, problem='', same=False, doubts=None, mended=0):
     """What happened in this round, for the owner to read."""
     x = {'n': v['n'], 'mode': v['mode'], 'try': v['try']}
     if judged:
@@ -168,6 +170,8 @@ def _note(v, judged=None, errors=None, problem='', same=False, doubts=None):
         x['errors'] = errors
     if doubts:
         x['doubts'] = doubts
+    if mended:
+        x['mended'] = mended
     if problem:
         x['problem'] = problem
     if same:
@@ -358,7 +362,7 @@ def report(v, german=False):
         elif 'errors' in x:
             n = len(x['errors']); odd = x.get('doubts') or []
             lines.append(head + again + ': ' + (say('1 fault' if n == 1 else '%d faults' % n, '%d Fehler' % n) if n else say('opened without a fault, but I noticed something', 'ohne Fehler geöffnet, aber mir ist etwas aufgefallen') if odd else say('opened, buttons pressed, no fault', 'geöffnet, Knöpfe gedrückt, kein Fehler')))
-            lines += ['   ✗ ' + e for e in x['errors']] + ['   ? ' + e for e in odd]
+            lines += ['   ✗ ' + e for e in x['errors']] + ['   ? ' + e for e in odd] + ([say('   + I put colours or widths right that did not fit a phone.', '   + Farben oder Breiten, die nicht zu einem Handy passten, habe ich angepasst.')] if x.get('mended') else [])
         else:
             rows = x['rows']; fixed = sum(1 for r in rows if r[4])
             lines.append(head + again + ': ' + say('%d of %d tests passed', '%d von %d Tests bestanden') % (sum(1 for r in rows if r[3]), len(rows)) + (say(' (*%d of my own tests expected the wrong result; I worked it out again)', ' (*%d meiner Tests erwarteten das falsche Ergebnis; ich habe neu nachgerechnet)') % fixed if fixed else ''))

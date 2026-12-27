@@ -35,7 +35,7 @@ for js, body, want in (
 for js in ('sound("coin");confetti()', 'let x = 1;'):
     text = page(js); made = W.app_parse('TITLE: Try\n```html\n' + text + '\n```')
     ok(W.app_source(made['html']) == text and made['title'] == 'Try', 'she sees her own page again: ' + js)
-    ok(made['html'].count('\n') == text.count('\n') and made['html'].count('data-block=') == len(B.used(text)), 'the lines keep their numbers')
+    ok(made['html'].count('\n') == text.count('\n') and made['html'].count('<script data-block=') == len(B.used(text)), 'the lines keep their numbers')
     again = W.app_parse('```html\n' + W.app_source(made['html']) + '\n```'); ok(again['html'] == made['html'], 'a page that is written again gets the blocks once')
 ok(len(W.app_parse('```html\n' + page('physics("p")') + '\n```')['html']) < 200000 and 'len(data.get(\'html\'))<=200000' in (R / 'app/src/main/python/native_bridge.py').read_text(encoding='utf-8'), 'the biggest block fits through the bridge')
 

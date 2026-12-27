@@ -24,6 +24,7 @@ JAVA = (ROOT / 'app/src/main/java/org/genesis/preview/QuietBox.java').read_text(
 sys.path.insert(0, str(ROOT / 'app/src/main/python'))
 import native_appcheck                                                          # noqa: E402
 import native_creations                                                         # noqa: E402
+import native_phone                                                             # noqa: E402
 import native_workshop                                                          # noqa: E402
 
 RULES = '<meta http-equiv="Content-Security-Policy" content="' + native_creations._CSP + '">'
@@ -173,17 +174,68 @@ WATCHED = {
 
 
 def watched(name, body):
-    page = native_appcheck.tried('<html><head><meta charset="utf-8">' + CATCH + '</head><body>' + body + '</body></html>', CATCH, 'en')
+    page = native_appcheck.tried('<html><head><meta charset="utf-8">' + CATCH + '</head><body style="background:#fff">' + body + '</body></html>', CATCH, 'en')
     head, tail = page.split('<head>', 1); return driven(name, '').split('<html>', 1)[0] + head + '<head>' + tail.replace('</body>', driver(name) + '</body>')
 
 
-def driver(name):
+def driver(name, tell='o?o.textContent:""'):
     return ('<script>addEventListener("load",function(){var out=[],i=0;(function next(){var r=JSON.parse(' + PRESS + 'i++));out.push([r.k===undefined?null:r.k,r.e.length,r.b]);'
-            'if(r.k!==undefined&&i<60)return Promise.resolve().then(function(){setTimeout(next,70)});var o=document.getElementById("o");new Image().src="http://127.0.0.1:' + PORT + '/press-' + name + '?"+encodeURIComponent(JSON.stringify({s:out,e:r.e,o:o?o.textContent:""}))})()});</script>')
+            'if(r.k!==undefined&&i<60)return Promise.resolve().then(function(){setTimeout(next,70)});var o=document.getElementById("o");new Image().src="http://127.0.0.1:' + PORT + '/press-' + name + '?"+encodeURIComponent(JSON.stringify({s:out,e:r.e,o:' + tell + '}))})()});</script>')
 
 
 def driven(name, body):
     return '<!DOCTYPE html>' + GUARD.replace('<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for \'script\'; trusted-types default">', '') + STEADY + '<html><head><meta charset="utf-8">' + CATCH + '</head><body>' + body + driver(name) + '</body></html>'
+
+
+# Pages as a small model writes them, for a wide screen with a keyboard, on a screen of 384 x 700 points (native_phone): style, body, script, what was asked for,
+# and what is told at the end.
+SIDES = '[].every.call(document.querySelectorAll("%s"),function(b){var r=Element.prototype.getBoundingClientRect.call(b);return r.left>=-1&&r.right<=385})'
+MANY = 'for(let i=0;i<14;i++){const b=document.createElement("button");b.textContent="Button "+i;b.onclick=()=>{b.textContent+="!"};document.getElementById("l").append(b)}'
+PHONE = {
+    'dim': ('body{background:#1a1a1a}.card{background:#333}button{background:#222;color:#000}#go{background:#ffeb3b}input{background:#111}', '<h1>Title</h1><div class="card">In a card <b>bold</b></div><button>One</button><button>Two</button><button id="go">Go</button><input id="i" value="abc"><p id="o"></p>',
+            'document.querySelectorAll("button").forEach(b=>b.onclick=()=>{document.getElementById("o").textContent+=b.textContent});', 'colours', '[].map.call(document.querySelectorAll("h1,.card,b,button,input"),function(e){return getComputedStyle(e).color.replace(/[^0-9,]/g,"")}).join(" ")'),
+    'row': ('body{background:#111;color:#fff;display:flex;justify-content:center;align-items:center;height:100vh;margin:0}button{padding:20px;font-size:24px}', ''.join('<button>%s</button>' % x for x in ('Coin', 'Jump', 'Laser', 'Explosion', 'Win', 'Lose')) + '<p id="o"></p>',
+            'document.querySelectorAll("button").forEach(b=>b.onclick=()=>{document.getElementById("o").textContent+=b.textContent[0]});', 'sounds', SIDES % 'button'),
+    'cells': ('body{background:#111;color:#fff}.board{display:grid;grid-template-columns:repeat(8,60px)}.cell{height:60px;border:1px solid #555}', '<div class="board" id="b"></div>',
+              'for(let i=0;i<16;i++){const c=document.createElement("div");c.className="cell";c.textContent=i;c.onclick=()=>{c.textContent+="x"};document.getElementById("b").append(c)}', 'a board', SIDES % '.cell'),
+    'tall': ('body{background:#111;color:#fff;margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center}button{display:block;height:60px;margin:10px;flex:none}', '<h1>Top line</h1><div id="l"></div>', MANY, 'buttons', 'document.querySelector("h1").getBoundingClientRect().top+scrollY>=0'),
+    'under': ('body{background:#111;color:#fff;overflow:hidden}button{display:block;height:60px;margin:10px}', '<div id="l"></div>', MANY, 'buttons', '[getComputedStyle(document.documentElement).overflowY,document.documentElement.scrollHeight>innerHeight]'),
+    'lost': ('body{background:#111;color:#fff}', '<p id="q">Capital of France?</p>', 'const list=["Paris","Rome"].map(x=>{const b=document.createElement("button");b.textContent=x;b.onclick=()=>{document.getElementById("q").textContent=x};return b});', 'a quiz', '0'),
+    'bare': ('body{background:#111;color:#fff}', '<p>Capital of France?</p>', 'let points=0;', 'a quiz', '0'),
+    'page': ('body{background:#111;color:#fff}', '<p id="o">Tap anywhere</p>', 'let n=0;document.onclick=()=>{document.getElementById("o").textContent=++n};', 'a game', '0'),
+    'clock': ('body{background:#111;color:#fff}', '<p id="t">12:00</p>', 'let hours=12;', 'show the time', '0'),
+    'keys': ('body{background:#111;color:#fff}', '<canvas id="c" width="300" height="200"></canvas><p id="o"></p>', 'const g=document.getElementById("c").getContext("2d");g.fillStyle="#f00";g.fillRect(1,1,20,20);let down="";\n'
+             'document.addEventListener("keydown",e=>{if(e.key==="ArrowLeft"||e.keyCode===39||e.code==="Space")down+=e.key+e.code+e.keyCode+e.which+";"});document.addEventListener("keyup",e=>{down+="-"});document.addEventListener("click",()=>{down+="CLICK"});', 'a game', '[down,innerHeight<700,document.querySelectorAll("[data-keys] [role=button]").length]'),
+    'finger': ('body{background:#222;color:#eee;margin:0}', '<canvas id="c" width="768" height="600"></canvas>', 'const c=document.getElementById("c"),g=c.getContext("2d"),at=[];g.fillStyle="#fc0";g.fillRect(600,300,60,60);const put=(x,y)=>at.push(Math.round(x)+","+Math.round(y));\n'
+               'c.addEventListener("click",e=>{const r=c.getBoundingClientRect();put(e.clientX-r.left,e.clientY-r.top);put(e.offsetX,e.offsetY);put(e.pageX-c.offsetLeft,e.pageY-c.offsetTop)});c.addEventListener("touchstart",e=>{const r=c.getBoundingClientRect();put(e.touches[0].clientX-r.left,e.touches[0].clientY-r.top)});\n'
+               'addEventListener("load",()=>{c.dispatchEvent(new MouseEvent("click",{clientX:320,clientY:160,bubbles:true}));c.dispatchEvent(new TouchEvent("touchstart",{touches:[new Touch({identifier:1,target:c,clientX:320,clientY:160})]}))});', 'a game', 'at.join(" ")'),
+    'hides': ('body{background:#111;color:#fff}.card{display:inline-block;width:70px;height:70px;background:#336;color:#336}.card.open{background:#eee;color:#111}.strip{display:flex;overflow-x:auto}.strip button{flex:none;width:150px}.menu{position:fixed;left:-250px;width:240px}',
+              '<div class="menu"><button onclick="more()">Entry</button></div><div class="strip"><button onclick="more()">1a</button><button onclick="more()">2a</button><button onclick="more()">3a</button><button onclick="more()">4a</button></div><p id="o">0</p>',
+              'let n=0;function more(){document.getElementById("o").textContent=++n}["A","B"].forEach(x=>{const b=document.createElement("div");b.className="card";b.textContent=x;b.addEventListener("click",()=>b.classList.toggle("open"));document.body.append(b)})', 'a memory game', '0'),
+    'light': ('body{background:#fff;font-family:serif}.btn{background:#1976d2;color:#fff;border:0;padding:12px}', '<h1>Notes</h1><button class="btn">Add</button><ul id="l"></ul>', 'let n=0;document.querySelector(".btn").onclick=()=>{const l=document.createElement("li");l.textContent="Note "+(++n);document.getElementById("l").append(l)}', 'notes',
+              '[getComputedStyle(document.body).fontFamily,getComputedStyle(document.querySelector(".btn")).padding,getComputedStyle(document.body).backgroundColor]'),
+    'sky': ('body{margin:0}#hud{position:absolute;top:10px;left:10px;font-size:24px}', '<canvas id="c" width="384" height="600"></canvas><div id="hud">Points: 0</div>', 'const g=document.getElementById("c").getContext("2d");g.fillStyle="#87ceeb";g.fillRect(0,0,384,600);const best={};g.fillText("Best: "+best.points,50,90);let n=0;document.getElementById("c").onclick=()=>{hud.textContent="Points: "+(++n)}', 'a game',
+            '[getComputedStyle(hud).color,getComputedStyle(document.documentElement).backgroundColor]'),
+    'world': ('body{background:#111;color:#fff}', '<canvas id="p" width="100%" height="100%"></canvas><button id="b">Drop</button>', 'const world=physics("p");let ticks=0,hits=0;world.gravity=1;const floor=world.platform(180,500,360,20);const ball=world.circle(60,40,12,"#f80");world.rect(200,40,30,30,"#08f");world.onHit(()=>{hits++});\n'
+              'world.loop(()=>{ticks++;for(const o of world.objects)if(o.y>9000)world.remove(o)});world.draw(g=>{g.fillText("x",9,9)});document.getElementById("b").onclick=()=>world.circle(90,40,10,"red");', 'falling balls', '[document.getElementById("p").width,world.objects.length>=3,world.balls.length>=3,ticks>0]'),
+}
+
+
+# the style rules that the watcher finds by itself, and that the finished page keeps
+RULED = {'dim': 'body{color:#fff}button{color:#fff}#go{color:#111}', 'row': 'body{flex-wrap:wrap}', 'cells': 'div.board{grid-template-columns:repeat(8,minmax(0,1fr))}', 'tall': 'body{height:auto;min-height:100vh}',
+         'under': 'html,body{overflow:auto;height:auto;min-height:100%;touch-action:manipulation}', 'sky': 'html{background:#111}body{color:#fff}#hud{color:#111}'}
+
+
+PHONE.update({n + '-kept': PHONE[n] for n in RULED})
+
+
+def phoned(name, css, body, js, request, tell):
+    text = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>T</title><style>' + css + '</style></head><body>' + body + '<script>\n' + js + '\n</script></body></html>'
+    made = native_workshop.app_parse('```html\n' + text + '\n```')['html']
+    if name.endswith('-kept'):
+        made = native_phone.mend(made, native_phone.told([native_appcheck.SOFT + native_phone.TOLD + RULED[name[:-5]]], native_appcheck.SOFT))
+    test = native_appcheck.tried(made, native_workshop._GUARD, 'en', request)
+    return plain(test).replace(RULES, '').replace('<!DOCTYPE html>', '<!DOCTYPE html>' + GUARD + STEADY, 1).replace('</body>', driver(name, tell) + '</body>')
 
 
 # ---- her games, played for two seconds with the guard as Sandbox.play adds it: start, move, tap, answer, open cards. -------
@@ -265,6 +317,8 @@ for n, (code, values) in TRIED.items():
     pages.append(native_workshop.run_step({'code': code}, ['ab'], '', values)['html'].replace(RULES, '').replace('<!DOCTYPE html>', '<!DOCTYPE html>' + GUARD).replace('</body>',
                  '<script>new Image().src="http://127.0.0.1:' + PORT + '/tried-' + n + '?"+encodeURIComponent(window.__genesisRun("ab"))</script></body>'))
 frames = ''.join('<iframe src="data:text/html;charset=utf-8;base64,' + base64.b64encode(p.encode('utf-8')).decode() + '"></iframe>' for p in pages)
+# all of them at one place, because the browser lets pages rest that lie outside of its window
+frames += ''.join('<iframe style="position:fixed;left:0;top:0;border:0;width:384px;height:700px" src="data:text/html;charset=utf-8;base64,' + base64.b64encode(phoned(n, *p).encode('utf-8')).decode() + '"></iframe>' for n, p in PHONE.items())
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     start = pathlib.Path(tmp, 'all.html'); start.write_text('<!doctype html><body>' + frames, encoding='utf-8')
@@ -273,7 +327,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     try:
         end = time.time() + 40
         # every page that reports something at its end; the building blocks wait for a ball that falls, so they are the last ones
-        awaited = {'usual-result', 'guarded-result', 'steady-result', 'blocks', 'filled', 'loud-open', 'loud-still'} | {'press-' + n for n in (*APPS, *WATCHED)} | {'game-' + n for n in native_creations.GAMES} | {'tried-' + n for n in TRIED}
+        awaited = {'usual-result', 'guarded-result', 'steady-result', 'blocks', 'filled', 'loud-open', 'loud-still'} | {'press-' + n for n in (*APPS, *WATCHED, *PHONE)} | {'game-' + n for n in native_creations.GAMES} | {'tried-' + n for n in TRIED}
         while time.time() < end and not (awaited <= set(hits) and sum(1 for k in packets if k[0] == 'open') >= 25):
             time.sleep(0.2)
         time.sleep(3)                                                           # a leak of the sealed pages would show up as fast as those of the open ones
@@ -303,7 +357,7 @@ check('no request leaves the sealed page: ' + ', '.join(leaks), not leaks)
 check('an ordinary app ran to its end: ' + str(hits.get('usual-result'))[:200], str(hits.get('usual-result')).startswith('7|6|7|8|Uncaught ReferenceError: undefinedThing is not defined 7|CSS1Compat|own|'))
 check('an ordinary app behaves the same with the guard: ' + str(hits.get('guarded-result')), hits.get('guarded-result') == hits.get('usual-result'))
 check('and with the steady beat of a page without a window', hits.get('steady-result') == hits.get('usual-result'))
-said = {n: json.loads(hits.get('press-' + n) or '{}') for n in (*APPS, *WATCHED)}
+said = {n: json.loads(hits.get('press-' + n) or '{}') for n in (*APPS, *WATCHED, *PHONE)}
 check('fields get a value, a list another choice, and the button is pressed, all of it twice: ' + str(said['good']), said['good'].get('s') == [['x y', 0, 1], ['Add up', 0, 1]] * 2 + [[None, 0, 1]] and said['good']['o'] == '12,y,go,x,go')
 check('a fault belongs to the button before it, also a late one; what is off or hidden is left alone: ' + str(said['broken']), [x[:2] for x in said['broken'].get('s', [])] == [['One', 0], ['Two', 0], ['Three', 1], ['One', 2], ['Two', 2], ['Three', 3], [None, 4]] and 'nothing is not defined' in said['broken']['e'][0] and 'later is not defined' in said['broken']['e'][1])
 check('an app that shows nothing any more is noticed: ' + str(said['empty']), said['empty'].get('s') == [['Clear', 0, 1], [None, 0, 0]])
@@ -316,6 +370,20 @@ check('a chart that stays empty and a sum with nothing are doubts: ' + str(said[
 check('a button that only stops the game does something, one beside it does not: ' + str(said['game']), said['game'].get('e') == ['\u2060Nothing happens after a press on “Help”, also not the second time.'])
 check('an empty sheet to draw on is fine: ' + str(said['paint']), said['paint'].get('e') == [])
 check('a field that nothing sets is a doubt, what the browser gives is none: ' + str(said['field']), said['field'].get('e') == ['\u2060Line 3 reads the field “answer”, but nothing in this page ever sets it, so it is always undefined.'])
+# pages for a wide screen, on a phone
+told = {n: (said[n].get('e'), said[n].get('o')) for n in PHONE}; tried_out = native_appcheck.SOFT + native_phone.TOLD; WHITE = '255,255,255'
+for n, end in (('dim', ' '.join([WHITE] * 5 + ['17,17,17', WHITE])), ('row', True), ('cells', True), ('tall', True), ('under', ['auto', True])):
+    check('what cannot be read or lies beside the screen is put right: %s %s' % (n, told[n]), told[n] == ([tried_out + RULED[n]], end))
+    check('and the finished page stays so, without a word of the watcher: %s %s' % (n, told[n + '-kept']), told[n + '-kept'] == ([], end))
+check('tiles and buttons under the edge are pressed: ' + str([len(said[n].get('s', [])) for n in ('cells', 'under', 'under-kept')]), [len(said[n].get('s', [])) for n in ('cells', 'under', 'under-kept')] == [33, 29, 29] and all(x[1] == 0 for x in said['cells']['s'][:-1]))
+check('answers that are made and never shown are a doubt: ' + str(told['lost']), told['lost'][0] == ['\u2060The page makes things to press, but it never puts them into the page: “Paris”, “Rome”.'])
+check('a quiz without anything to press is one too, a clock is none, and the whole page can be the button: ' + str([told[n] for n in ('bare', 'clock', 'page')]), told['bare'][0] == ['\u2060Nothing on the page can be pressed or typed in.'] and told['clock'][0] == [] == told['page'][0])
+check('a game that only knows keys gets buttons, and it hears each of them like a key: ' + str(told['keys']), told['keys'][0] == [] and told['keys'][1] == ['ArrowLeftArrowLeft3737;-ArrowRightArrowRight3939;- Space3232;-' * 2, True, 3] and [x[0] for x in said['keys']['s']] == ['Left', 'Right', 'Action'] * 2 + [None])
+check('a finger hits the right point of a canvas that is shown smaller: ' + str(told['finger']), told['finger'] == ([], '640,320 640,320 640,320 640,320'))
+check('hidden cards, a strip that moves and a menu beside the edge stay as they are: ' + str(told['hides']), told['hides'][0] == [])
+check('a page that is right stays as it is: ' + str(told['light']), told['light'] == ([], ['serif', '12px', 'rgb(255, 255, 255)']))
+check('words over a picture are read against its colour, and what is drawn is read too: ' + str(told['sky']), told['sky'][0][0] == tried_out + RULED['sky'] and 'The page shows “undefined”' in told['sky'][0][1] and told['sky'][1] == ['rgb(17, 17, 17)', 'rgb(17, 17, 17)'] and told['sky-kept'][0][0] == told['sky'][0][1])
+check('the falling things also know the usual other names: ' + str(told['world']), told['world'] == ([], [360, True, True, True]))
 tried = {n: json.loads(hits.get('tried-' + n) or '{}').get('out') for n in TRIED}
 check('her programs: a crash and a loop without end name their line, and every line tells its value: ' + str(tried), tried == {
     'line': "Error: Cannot read properties of null (reading 'length') (line 3)", 'loop': 'Error: This loop never ends (line 3)', 'load': 'The code did not load: SyntaxError: missing ) after argument list (line 2)',
