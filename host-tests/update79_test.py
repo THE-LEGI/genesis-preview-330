@@ -38,7 +38,6 @@ ok('private void flipNow() { if (face.state() != THINKING || !alive()) return;' 
 ok('static void turn(MotionMath.Spring[] v, float s, float[] p, int from, int to, float ox, float oy)' in face and 'Machine.turn(v, s, leaves, 0, Machine.LEAVES, o[0], o[1]);' in face and 'Machine.turn(v, s, arch, 0, 6, 0f, 0f);' in face and 'Machine.turn(v, s, m, 0, 8, 0f, 0f);' in face, 'eyes, lashes, brows and mouth turn together like a real head')
 ok('GAZE_X].at * 0.' not in face and 'GAZE_Y].at * 0.' not in face, 'nothing slides flat across her face any more')
 ok('o[n] = bx + px * wd / 2f * i;' in face and 'o[n + 8] = bx - px * wd / 2f * i;' in face, 'the left lashes are the mirror of the right ones, never twisted')
-ok('o[n] = bx + px * wd / 2f * i;' in face and 'o[n + 8] = bx - px * wd / 2f * i;' in face, 'the left lashes are the mirror of the right ones, never twisted')
 ok('static void light(float[] o, float[] out)' in face and 'out[6] = 1f - MotionMath.part(o[53], 0.12f, 0.45f);' in face and 'Machine.turn(v, s, light, 0, 4, o[0], o[1]);' in face, 'light points in her eyes: one light for both eyes, they fade while the eye closes and turn with her head')
 ok('v.wanted = v.shown = sign(state);' in face, 'still pictures show the sign too')
 ok(face.count('c.drawPath(path, lash)') == 1 and face.count('c.drawPath(path, brow)') == 1, 'lashes and brows are drawn once per eye')
