@@ -33,7 +33,7 @@ final class LiveScreen {
         {R.drawable.ic_calendar_blank, "When is the next public holiday?", "Wann ist der nächste Feiertag?"},
         {R.drawable.ic_trophy, "When does Bayern play next?", "Wann spielt der 1. FC Köln?"},
         {R.drawable.ic_newspaper, "What are the headlines today?", "Was sind heute die Schlagzeilen?"},
-        {R.drawable.ic_leaf, "How much sugar is in Nutella?", "Wie viel Zucker hat Nutella?"},
+        {R.drawable.ic_leaf, "What is in the food with the bar code 3017620422003?", "Was steckt im Lebensmittel mit dem Strichcode 3017620422003?"},
         {R.drawable.ic_waveform, "Was there an earthquake today?", "Gab es heute ein Erdbeben?"}};
 
     /** May she ask the services? The owner's switch; web access must be on as well. */

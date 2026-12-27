@@ -8,8 +8,8 @@ LENGTH_MAX = 6_000_000             # so many characters of a page are read; the 
 TABLE_ROWS = 60                    # so many rows of an ordinary table are kept
 _TOKEN = re.compile(r'<(/?)([a-zA-Z][\w:-]{0,30})([^<>"\']*(?:(?:"[^"]{0,60000}"|\'[^\']{0,60000}\')[^<>"\']*)*)>|([^<]+)|<[!?][^<>]*>|<', re.S)
 _ATTR = re.compile(r'''(?:^|\s)(class|id|style|role|alttext|alt|align|hidden)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?(?=\s|/|$)''')
-# Parts that belong to the web site and not to what it tells.
-_AWAY = re.compile(r'(?i)(?:^|\s)(?:navbox|navframe|navbar|nav|navigation|navigation-not-searchable|vertical-navbox|sidebar|sidebar-\S+|toc|toctitle|mw-editsection\S*|editsection|reference|references|reflist|mw-references\S*|mw-ref|refbegin|noprint|metadata|ambox|tmbox|ombox|hatnote|dablink|'
+# Parts that belong to the web site and not to what it tells; on the pages of repair guides also what readers wrote below a step.
+_AWAY = re.compile(r'(?i)(?:^|\s)(?:comments-container|step-comments|comments|js-comments|js-comment-container|js-page-comments|comment-info|author-container|item-list-tools-empty|actionbar-portal|navbox|navframe|navbar|nav|navigation|navigation-not-searchable|vertical-navbox|sidebar|sidebar-\S+|toc|toctitle|mw-editsection\S*|editsection|reference|references|reflist|mw-references\S*|mw-ref|refbegin|noprint|metadata|ambox|tmbox|ombox|hatnote|dablink|'
                    r'sistersitebox|side-box|portal\S*|catlinks|printfooter|zim-footer|mw-empty-elt|authority-control|gallery|thumb|thumbinner|thumbcaption|IPA|IPA-label|rt-commentedText|ext-phonos|haudio|audiolink|unicode audiolink|noexcerpt|geo-nondefault|geo-multi-punct|'
                    r'mw-jump-link|mw-indicators|normdaten|vorlage_normdaten|editoronly|locmap|legend|error|breadcrumb\S*|_attribution|_attribution-link|_attribution-p|share-\S+|mw-kartographer\S*|infobox-image|infobox-caption|infobox-below|infobox-navbar|penicon|sortkey|smwttcontent)(?=\s|$)')
 _AWAY_ID = re.compile(r'(?i)^(?:toc|catlinks|normdaten|navframe\S*|siteSub|jump-to-nav|coordinates|vorlage_(?:begriffskl|normdaten|navigationsleiste|exzellent|lesenswert|commonscat|hinweis)\S*)$')
@@ -28,7 +28,11 @@ _HEAD = re.compile(r'^h([1-6])$')
 CHAPTERS_AWAY = frozenset('references|external links|further reading|see also|notes|notes and references|footnotes|bibliography|sources|citations|works cited|gallery|einzelnachweise|weblinks|literatur|siehe auch|anmerkungen|fußnoten|quellen|belege|anmerkungen und einzelnachweise|'
                           'einzelnachweise und anmerkungen|quellen und einzelnachweise|galerie|bilder|filmografie (auswahl)|other websites|related pages|referenzen|references and notes|explanatory notes|general references|quellen:|referenzen und weiterführende informationen:|'
                           'übersetzungen|translations'.split('|'))
-_EMPTY = re.compile(r'\(\s*(?:[;,:/|–-]\s*)*\)|\[\s*(?:[;,:/|–-]\s*)*\]')
+# A heading inside the facts box that says nothing about the line below it.
+_PLAIN_GROUP = re.compile(r'(?i)(?:kurz|basis|grund|eck|stamm)?daten$|allgemeines?$|details?$|eigenschaften$|übersicht$|steckbrief$|profil$|general|overview$|properties$|information(?:en)?$|(?:basic |quick )?facts$')
+# "Welt > Europa > Deutschland > Köln": where the thing lies.
+_WAY = re.compile(r'(?:[^<>]{2,60} > ){2,12}[^<>]{2,80}$')
+_EMPTY = re.compile(r'(?<!\w)\(\s*(?:[;,:/|–-]\s*)*\)|\(\s*(?:[;,:/|–-]\s*)+\)|(?<!\w)\[\s*(?:[;,:/|–-]\s*)*\]')            # what is left of "(/kœln/)"; the brackets of "open()" stay
 _NONE = dict.fromkeys(map(ord, '\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff'))        # signs that nobody sees
 _UP = {'1': '¹', '2': '²', '3': '³', '-1': '⁻¹', '−1': '⁻¹', '-2': '⁻²', '−2': '⁻²', '-3': '⁻³', '−3': '⁻³'}
 
@@ -85,8 +89,12 @@ class Page:
 def read(source, title='', dictionary=False):
     """The page as a list of blocks. In a dictionary the lists of translations stay: there they are what people look for."""
     text = source[:LENGTH_MAX]
-    for start, end in (('<!--htdig_noindex-->', '<!--/htdig_noindex-->'), ('<!--', '-->'), ('<script', '</script>'), ('<style', '</style>'), ('<head', '</head>')):
+    for start, end in (('<!--htdig_noindex-->', '<!--/htdig_noindex-->'), ('<!--', '-->'), ('<script', '</script>'), ('<style', '</style>')):
         text = drop(text, start, end)
+    top = re.search(r'<head[\s>]', text)                                    # not <header>, which every page of a real Wikipedia book has
+    end = text.find('</head>', top.end()) if top else -1
+    if end >= 0:
+        text = text[:top.start()] + text[end + 7:]
     out, buf, tables, kind = [], [], [], 'p'
     skip, depth, level, away, pre = '', 0, 0, 0, 0
     head, nest, loose = [], 0, False              # nest: lists inside lists; loose: a table that only arranges a list of translations
@@ -258,6 +266,10 @@ def read(source, title='', dictionary=False):
                 if close:
                     kind = 'p' if not nest else kind
     flush()
+    while out and out[0][0] == 'p' and re.match(r'<\s?\S[^<>]{0,80}$|(?:[^|.!?]{2,40} \| ){3,}', out[0][1]):
+        out.pop(0)                               # "< Kochbuch", "Cookbook | Recipes | Ingredients | …": the ways to other pages
+    if out and out[0][0] == 'p' and _WAY.match(out[0][1]):
+        out[0] = ('f', 'Lage' if out[0][1].startswith('Welt > ') else 'Location', re.sub(r'^(?:Welt|World) > ', '', out[0][1]))
     return Page(title or (head[0] if head else ''), _tidy(out))
 
 
@@ -297,7 +309,7 @@ def _render(table, out):
             told, dot = True, name[:1] in '•-–'
             name = name.lstrip('•-– ')
             if group and (dot or re.match(r'^[^\W\d_]+(?: \(.*\))?$', group)):
-                name = group + ', ' + name
+                name = name if _PLAIN_GROUP.match(group) else group + ', ' + name
             if len(name) <= 90:
                 out.append(('f', name, value[:400]))
         return

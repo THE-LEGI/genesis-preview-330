@@ -100,6 +100,12 @@ def wanted(text, now, german, place=None):
     return None
 
 
+def _no_place(name, german):
+    if name.isdigit():
+        return _de(german)('I find no place for the postal code %s. The place search knows only some of them. Please tell me the name of the place.', 'Zur Postleitzahl %s finde ich keinen Ort. Die Ortssuche kennt nur einige davon. Nenne mir bitte den Namen des Ortes.') % name
+    return _de(german)('I do not find the place “%s”.', 'Den Ort „%s“ finde ich nicht.') % name
+
+
 def _weather(job, got, now, german, place):
     T = _de(german)
     if job['aspect'] == 'far':
@@ -109,12 +115,12 @@ def _weather(job, got, now, german, place):
         return {'answer': T('For which place? Ask for example “Weather in Cologne”. Or tell me yours once: “My place is Cologne.” Then I remember it.', 'Für welchen Ort? Frag zum Beispiel: „Wetter in Köln“. Oder nenne mir deinen einmal: „Mein Ort ist Köln.“ Dann merke ich ihn mir.')}
     if spot is None:
         if 'place' not in got:
-            return {'requests': [facts.ask('place', weather.place_url(job['place'], german), 86400)]}
+            return {'requests': [facts.ask('place', weather.place_url(job['place'], german, place), 86400)]}
         if not isinstance(got['place'], dict):
             return None
-        spot = weather.place_of(got['place'])
+        spot = weather.place_of(got['place'], weather.lands(job['place'], german, place))
         if spot is None:
-            return {'answer': T('I do not find the place “%s”.', 'Den Ort „%s“ finde ich nicht.') % job['place'], 'search': True, 'from': 'Open-Meteo'}
+            return {'answer': _no_place(job['place'], german), 'search': True, 'from': 'Open-Meteo'}
     air = job['aspect'] in ('air', 'pollen')
     if ('air' if air else 'weather') not in got:
         days = [dt.date.fromisoformat(d) for d in job['days']]
@@ -142,10 +148,10 @@ def _go_on(core, job, got, now, german):
     kind, problem = job.get('kind'), ''
     if kind == 'place':
         if 'place' not in got:
-            return {'requests': [facts.ask('place', weather.place_url(job['name'], german), 86400)], 'job': job}
-        spot = weather.place_of(got['place']) if isinstance(got['place'], dict) else None
+            return {'requests': [facts.ask('place', weather.place_url(job['name'], german, place), 86400)], 'job': job}
+        spot = weather.place_of(got['place'], weather.lands(job['name'], german, place)) if isinstance(got['place'], dict) else None
         if spot is None:
-            return {'answer': T('I do not find the place “%s”. Is it spelled right?', 'Den Ort „%s“ finde ich nicht. Ist er richtig geschrieben?') % job['name'] if got['place'] is not None else T('The place search does not answer right now. Please try again later.', 'Die Ortssuche antwortet gerade nicht. Bitte versuch es später noch einmal.'), 'origin': 'GENESIS live data · Open-Meteo'}
+            return {'answer': _no_place(job['name'], german) + ('' if job['name'].isdigit() else T(' Is it spelled right?', ' Ist er richtig geschrieben?')) if got['place'] is not None else T('The place search does not answer right now. Please try again later.', 'Die Ortssuche antwortet gerade nicht. Bitte versuch es später noch einmal.'), 'origin': 'GENESIS live data · Open-Meteo'}
         _keep(core, spot)
         full = spot['name'] + ' (' + ', '.join(x for x in (spot['region'], spot['country']) if x) + ')'
         return {'answer': T('Got it: your place is %s. I use it for weather and holidays. “Forget my place” deletes it.', 'Gemerkt: Dein Ort ist %s. Ich nehme ihn für Wetter und Feiertage. „Vergiss meinen Ort“ löscht ihn.') % full, 'origin': 'GENESIS live data · Open-Meteo'}
@@ -160,7 +166,8 @@ def _go_on(core, job, got, now, german):
     if step and 'requests' in step:
         return {'requests': step['requests'], 'job': job}
     if step is None:                                             # said plainly; an invented number never takes the place of a missing one
-        return {'answer': T('%s does not answer right now, so I have no exact numbers.', '%s antwortet gerade nicht, deshalb habe ich keine genauen Zahlen.') % _SERVICE[kind], 'origin': 'GENESIS live data · ' + _SERVICE[kind] + ' · no answer', 'search': True, 'failed': True, **({'problem': problem} if problem else {})}
+        named = kind == 'food' and not job.get('code')
+        return {'answer': facts.Food.closed(german) if named else T('%s does not answer right now, so I have no exact numbers.', '%s antwortet gerade nicht, deshalb habe ich keine genauen Zahlen.') % _SERVICE[kind], 'origin': 'GENESIS live data · ' + _SERVICE[kind] + ' · no answer', 'search': True, 'failed': True, **({'problem': problem} if problem else {})}
     text = step['answer'] + (' ' + step['note'] if step.get('note') else '')
     sources = step.get('sources') or ([step['source']] if step.get('source') else [])
     at = step.get('at')

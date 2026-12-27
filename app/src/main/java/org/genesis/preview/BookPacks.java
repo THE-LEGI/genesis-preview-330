@@ -61,7 +61,7 @@ final class BookPacks {
         wiki("wikibooks-de", "de", "wikibooks", "Textbooks", "Lehrbücher", "Wikibooks: free textbooks and recipes.", "Wikibooks: freie Lehrbücher und Rezepte.", "wikibooks_de_all"),
         wiki("wikipedia-en", "en", "wikipedia", "Wikipedia", "Wikipedia", "Every English article, without pictures. The largest of all books.", "Alle englischen Artikel, ohne Bilder. Das größte aller Bücher.", "wikipedia_en_all"),
         new Pack("wikipedia-en-short", "en", "wikipedia", "Wikipedia, short", "Wikipedia, kurz", "Only the introduction and the facts of each article.", "Nur Einleitung und Fakten jedes Artikels.", SHORT, "wikipedia_en_all"),
-        wiki("wikipedia-simple", "en", "wikipedia", "Simple Wikipedia", "Einfache Wikipedia", "Short articles in easy English. A small book to begin with.", "Kurze Artikel in einfachem Englisch. Ein kleines Buch für den Anfang.", "wikipedia_en_simple_all|wikipedia_simple_all"),
+        wiki("wikipedia-simple", "en", "wikipedia", "Simple Wikipedia", "Einfache Wikipedia", "Short articles in easy English. A small book to begin with.", "Kurze Artikel in einfachem Englisch. Ein kleines Buch für den Anfang.", "wikipedia_en-simple_all|wikipedia_en_simple_all|wikipedia_simple_all"),
         wiki("wiktionary-en", "en", "wiktionary", "Dictionary", "Wörterbuch", "Wiktionary: words of nearly every language, explained in English.", "Wiktionary: Wörter fast aller Sprachen, auf Englisch erklärt.", "wiktionary_en_all"),
         wiki("medicine-en", "en", "wikipedia", "Medicine", "Medizin", "Every article of Wikipedia about illnesses, medicines and the body.", "Alle Artikel der Wikipedia über Krankheiten, Medikamente und den Körper.", "wikipedia_en_medicine|mdwiki_en_all"),
         wiki("wikivoyage-en", "en", "wikivoyage", "Travel guide", "Reiseführer", "Wikivoyage: countries, towns, sights, how to get there.", "Wikivoyage: Länder, Orte, Sehenswertes, Anreise.", "wikivoyage_en_all"),
@@ -91,11 +91,14 @@ final class BookPacks {
         String file() { return url.substring(url.lastIndexOf('/') + 1); }
         String month() { return BookPacks.month(file()); }
     }
-    /** The address that lists every book of one kind in one language. */
-    static String catalog(String category, String language) { return LIBRARY + "catalog/v2/entries?category=" + category + "&lang=" + ("de".equals(language) ? "deu" : "eng") + "&count=-1"; }
-    private static final Pattern FILE = Pattern.compile("https?://download\\.kiwix\\.org/(zim/[A-Za-z0-9_-]+/[A-Za-z0-9._~+-]+\\.zim)(?:\\.meta4)?"), LINK = Pattern.compile("<link\\b[^<>]{0,2000}>"), ATTRIBUTE = Pattern.compile("([a-z]+)\\s*=\\s*\"([^\"]*)\"");
+    /** The address that lists every book of one kind in one language. The manuals stand in no category there, they are found by their name. */
+    static String catalog(String category, String language) { return LIBRARY + "catalog/v2/entries?" + ("devdocs".equals(category) ? "q" : "category") + "=" + category + "&lang=" + ("de".equals(language) ? "deu" : "eng") + "&count=-1"; }
+    private static final Pattern FILE = Pattern.compile("https?://(?:[a-z0-9-]{1,40}\\.){0,2}download\\.kiwix\\.org/(zim/[A-Za-z0-9_-]+/[A-Za-z0-9._~+-]+\\.zim)(?:\\.meta4)?"), LINK = Pattern.compile("<link\\b[^<>]{0,2000}>"), ATTRIBUTE = Pattern.compile("([a-z]+)\\s*=\\s*\"([^\"]*)\"");
 
-    /** The books of a catalogue page. It is text from the internet: only entries with a file on download.kiwix.org and a sensible size count. */
+    /**
+     * The books of a catalogue page. It is text from the internet: only entries with a file on download.kiwix.org and a sensible size count.
+     * Since autumn 2026 the catalogue names a part of that address (lb.download.kiwix.org). The app always asks the official one, which passes it on.
+     */
     static List<Entry> parse(String feed) {
         List<Entry> out = new ArrayList<>(); int at = 0;
         while (out.size() < 5000) {

@@ -52,6 +52,12 @@ public final class BookPacksTest {
         check(BookPacks.part(wiki, "wikipedia_de_all_nopic_2026-01.zim") == 0 && BookPacks.part(wiki, "wikipedia_de_all_maxi_2026-01.zim") == 0 && BookPacks.part(wiki, "wikipedia_de_all_mini_2026-01.zim") < 0 && BookPacks.part(wiki, "wikipedia_de_medicine_nopic_2026-01.zim") < 0, "the short form is another book");
         check(BookPacks.parse("<entry><entry></entry>").isEmpty() && BookPacks.parse("").isEmpty() && BookPacks.parse("<entry>" + "<link ".repeat(5000)).isEmpty(), "broken text gives nothing");
         check(BookPacks.catalog("wikipedia", "de").equals("https://library.kiwix.org/catalog/v2/entries?category=wikipedia&lang=deu&count=-1"), "the address of the catalogue");
+        check(BookPacks.catalog("devdocs", "en").equals("https://library.kiwix.org/catalog/v2/entries?q=devdocs&lang=eng&count=-1"), "the manuals have no category in the real catalogue");
+        // The real library names a part of the official address since autumn 2026; the app asks the official one, and nobody else.
+        List<BookPacks.Entry> now = BookPacks.parse(entry("wikipedia_en-simple_all", "nopic", "https://lb.download.kiwix.org/zim/wikipedia/wikipedia_en-simple_all_nopic_2026-09.zim", 1_094_000_000L) + entry("a", "", "https://lb.download.kiwix.org.evil.example/zim/other/a_2026-09.zim", 5_000_000L)
+            + entry("b", "", "https://evildownload.kiwix.org/zim/other/b_2026-09.zim", 5_000_000L) + entry("c", "", "https://a.b.c.download.kiwix.org/zim/other/c_2026-09.zim", 5_000_000L));
+        check(now.size() == 1 && now.get(0).url.equals(ZIM + "wikipedia/wikipedia_en-simple_all_nopic_2026-09.zim"), "a part of the official address counts, look-alikes do not: " + now.size());
+        check(BookPacks.newest(BookPacks.find("wikipedia-simple"), now).get(0) == now.get(0) && BookPacks.part(BookPacks.find("wikipedia-simple"), "wikipedia_en-simple_all_nopic_2026-09.zim") == 0 && BookPacks.part(BookPacks.find("wikipedia-simple"), "wikipedia_en_simple_all_nopic_2026-01.zim") == 0, "the new name of the simple Wikipedia, and the old one");
         for (BookPacks.Pack p : BookPacks.ALL) check(!p.title().isEmpty() && p.more().length() < 190 && p.names.length > 0 && BookPacks.ALL.stream().filter(x -> x.id.equals(p.id)).count() == 1, p.id);
         check(BookPacks.size(812_400_000L).equals("812 MB") && BookPacks.size(23_440_000_000L).matches("23[.,]4 GB") && BookPacks.month("wikipedia_de_all_nopic_2026-01.zim").equals("2026-01"), "sizes and months");
     }

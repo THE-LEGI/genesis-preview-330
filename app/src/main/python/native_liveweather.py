@@ -75,7 +75,7 @@ def place_in(rest):
                 run = []
         runs = [_run(r) for r in runs]
         best = max((r for r in runs if r), key=len, default=[])
-    name = ' '.join(best).replace(' ,', ',')
+    name = re.sub(r'^(?:(?:D|A|CH)-?)?\d{4,5} (?=[^\W\d_]{2})', '', ' '.join(best).replace(' ,', ','))          # "50667 Köln": the name says it, the service knows only few codes
     return '' if not name or len(name) > 60 or _OWN.match(name) or not re.search(r'[^\W\d_]{2}|^\d{4,5}$', name) else name
 
 
@@ -113,6 +113,8 @@ def wanted(text, now, german):
         return None
     if re.search(r"(?i)(?<!\w)(?:geregnet|geschneit|gewittert|did it (?:rain|snow)|has it (?:rained|snowed|been raining))(?!\w)", text) and (not when.days or when.days[0] <= now.date()):
         when.days, aspect = when.days or [now.date() - dt.timedelta(days=1), now.date()], 'general'                          # what has fallen, not a forecast
+    if when.week and len(when.days) < 3 and re.search(r'(?i)(?<!\w)(?:diese[rn]?|this)\s+(?:woche|week)', text):          # on a Sunday "this week" would be one day
+        when.days = [now.date() + dt.timedelta(days=i) for i in range(7)]
     if when.days and (when.days[0] < now.date() - dt.timedelta(days=2) or when.days[0] > now.date() + dt.timedelta(days=15)):
         return {'aspect': 'far', 'days': [str(d) for d in when.days[:1]], 'part': None, 'hour': None, 'week': False, 'place': place}
     return {'aspect': aspect, 'days': [str(d) for d in when.days], 'part': when.part, 'hour': when.hour, 'week': when.week, 'place': place}
@@ -120,8 +122,17 @@ def wanted(text, now, german):
 
 # ---- the addresses ---------------------------------------------------------------------------------------------------
 
-def place_url(name, german):
-    return GEO + '?' + urllib.parse.urlencode({'name': name[:60], 'count': 5, 'language': 'de' if german else 'en', 'format': 'json'})
+def lands(name, german, home=None):
+    """The countries in which a postal code is looked for; empty for a name. 50667 is Cologne, and the only place the service knows for it is a village in Iowa."""
+    if not re.fullmatch(r'\d{4,5}', name):
+        return ()
+    near, code = ('DE',) if len(name) == 5 else ('AT', 'CH'), (home or {}).get('code') or ''
+    return (code,) if code in near or code and code not in ('DE', 'AT', 'CH') else near if german or code else ()
+
+
+def place_url(name, german, home=None):
+    only = lands(name, german, home)
+    return GEO + '?' + urllib.parse.urlencode({'name': name[:60], 'count': 10 if len(only) > 1 else 5, 'language': 'de' if german else 'en', 'format': 'json', **({'countryCode': only[0]} if len(only) == 1 else {})})
 
 
 def forecast_url(place, days, today):
@@ -140,10 +151,10 @@ def air_url(place):
                                                'current': 'european_aqi,pm10,pm2_5,nitrogen_dioxide,ozone', 'hourly': 'european_aqi,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen'}, safe=',')
 
 
-def place_of(data):
-    """The place out of an answer of the place search: name, region, country and position; None when there is none."""
-    for r in time.rows(data, 'results')[:5]:
-        if not isinstance(r, dict):
+def place_of(data, only=()):
+    """The place out of an answer of the place search: name, region, country and position; None when there is none. `only`: the countries that count (a postal code)."""
+    for r in time.rows(data, 'results')[:10]:
+        if not isinstance(r, dict) or only and time.text(r.get('country_code'), 2).upper() not in only:
             continue
         lat, lon, name = _n(r.get('latitude', 0), -90, 90), _n(r.get('longitude', 0), -180, 180), time.text(r.get('name'))              # the service leaves out a zero
         if lat is None or lon is None:

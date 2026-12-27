@@ -23,8 +23,9 @@ LIGHT = frozenset('''der die das den dem des ein eine einen einem einer eines un
  the a an and or but as at be been being by can could did do does done for from had has have he her his how i if in into is it its let me may might much many more of off on one ones or our out over please she should so some such than that their them then there these they this those to too
  up us was we were what when where which while who whom whose why will with would you your about above after again all also any are because before between both during each few further just most no nor not now only other own same under until very
  tell say give show explain describe name list define called mean means meaning happen happens happened work works working get gets got make makes made know known find located difference differences compare compared versus vs example examples fact facts information info overview thing things kind kinds type types
- z b u a usw etc'''.split())
-WORD = re.compile(r"[^\W_]+(?:['’.&/+-][^\W_]+)*[+#]{0,3}")
+ z b u a usw etc komme brauche braucht brauchen benötige benötigt darf dürfen need needs
+ich du dich dir wir uns ihn ihm ihnen jemand mache machst bin bist seid gehe sollen müssen willst wollen mag lasse lassen bekomme bekommen kriege nehme gebe shall must lets making goes going want wants him properly really exactly roughly'''.split())
+WORD = re.compile(r"[^\W_]+(?:(?:['’.&/+-]|_+)[^\W_]+)*[+#]{0,3}")
 
 # What is asked about a thing, and how the answer looks on a page: words of the question / words of the page.
 ASKS = [(set(a.split()), set(b.split())) for a, b in (
@@ -76,7 +77,7 @@ ASKS = [(set(a.split()), set(b.split())) for a, b in (
     ('besteht bestandteile zusammensetzung inhaltsstoffe consist consists composition ingredients contain contains', 'besteht zusammensetzung bestandteile enthält zutaten composition consists composed contains ingredients'),
     ('warum wieso weshalb grund gründe ursache ursachen why cause causes caused reason reasons', 'weil grund ursache ursachen durch dadurch deshalb because due cause causes caused reason result'),
     ('symptom symptome anzeichen symptoms symptom signs', 'symptome symptom anzeichen beschwerden symptoms signs'),
-    ('hilft behandlung behandelt therapie heilen treatment treat treated cure therapy', 'behandlung therapie behandelt medikamente treatment treated therapy management medication'),
+    ('hilft behandlung behandelt therapie heilen treatment treat treated cure therapy', 'behandlung therapie behandelt medikamente hilfe treatment treated therapy management medication'),
     ('grenzen grenzt angrenzend angrenzen nachbarländer nachbarland nachbarstaaten borders border bordering neighbours neighbors neighbouring neighboring', 'grenzt grenzen angrenzend nachbarstaaten nachbarländer anrainerstaaten borders bordered bordering neighbors neighbours'),
     ('fließt mündet mündung flow flows mouth', 'mündung mündet fließt mouth flows'),
     ('entspringt quelle ursprung source origin origins herkunft', 'quelle quellhöhe entspringt ursprung herkunft source origin originated'),
@@ -89,13 +90,21 @@ ASKS = [(set(a.split()), set(b.split())) for a, b in (
     ('mitglieder mitglied members member', 'mitglieder mitgliedstaaten members member'),
     ('frisst fressen ernährung nahrung eat eats diet food', 'nahrung ernährung frisst fressen ernähren diet eat feeds feed food prey'),
     ('erste erster erstes ersten first', 'erster erste ersten first inaugural amtsinhaber holder'),
-    ('sehenswürdigkeiten sehenswürdigkeit attractions sights', 'sehenswürdigkeiten bauwerke sights attractions landmarks see'),
+    ('sehenswürdigkeiten sehenswürdigkeit attractions sights ansehen anschauen angucken besichtigen unternehmen', 'sehenswürdigkeiten bauwerke aktivitäten sights attractions landmarks see'),
+    ('anreise anreisen hinkommen erreiche erreichen', 'anreise bahn flugzeug auto bus schiff arrival'),
+    ('nahverkehr öpnv verkehrsmittel transport', 'mobilität nahverkehr straßenbahn bahn metro bus transport'),
+    ('übernachten übernachte übernachtet schlafen übernachtung übernachtungsmöglichkeiten unterkunft unterkünfte hotel hotels hostel hostels accommodation', 'unterkunft unterkünfte hotel hotels hostel jugendherberge camping sleep accommodation'),
+    ('visum visa einreise einreisen visafrei', 'einreise einreisebestimmungen visum visumfrei visa entry passport'),
+    ('sicherheit gefährlich sicher safe safety dangerous kriminalität', 'sicherheit kriminalität gefahr vorsicht sicher safe safety crime'),
+    ('reisezeit klima climate season', 'klima reisezeit regenzeit trockenzeit climate season'),
 )]
 SUPER = 11                         # so many of these rows, from the first one on, are about the greatest of its kind
 _TOP = re.compile(r"(?i)^(?:\w{3,}ste[nrsm]?|\w{3,}est|erste[nrsm]?|zweite[nrsm]?|dritte[nrsm]?|first|second|third|last|only|most|einzige[nrsm]?|letzte[nrsm]?|meiste[nrsm]?)$")
 _NOT_TOP = frozenset('interest forest harvest latest latest west southwest northwest budapest bucharest liste kiste küste wüste poste christen kosten osten westen posten kasten kisten listen fasten tasten test guest request quest gestern schwester fenster meister minister muster polyester september register semester'.split())
 # "In which state …", "how many bones …": the next word says what kind of answer is wanted, not what the question is about.
 _KIND = re.compile(r"(?i)\b(?:welche[nrsm]?|which|what|how many|wie ?viele?|was für (?:eine?[nrsm]?|)|(?:first|second|third|last|only|erste[nrsm]?|zweite[nrsm]?|dritte[nrsm]?|letzte[nrsm]?|einzige[nrsm]?)(?= (?:mann|frau|mensch|person|man|woman|human|people)\b)) +(?:(?:verschiedenen?|different|other|anderen?|sorts? of|kinds? of|types? of) +)?([^\W\d_]+)")
+_WAY_THERE = re.compile(r"(?i)^\W*(?:wie (?:komm(?:e|t|en)|gelang(?:e|t|en)|reis(?:e|t|en)) (?:ich|man|wir) (?:am (?:besten|schnellsten) |von \w+ )?(?:nach|zum|zur|in|ins|auf)|how (?:do|can) (?:i|we|you|one) get (?:from \w+ )?to)\b")
+_HOW = re.compile(r"(?i)^\W*how (?:(?:do|can|should|could|would|does|did) (?:i|we|you|one|somebody|someone)|to) (?:(?:quickly|properly|easily|best) )?([a-z]+)\b(?= \w)")
 _NUMBERS = frozenset('zwei drei vier fünf funf sechs sieben acht neun zehn elf zwölf zwolf dreizehn vierzehn fünfzehn sechzehn zwanzig dreißig hundert tausend two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen twenty thirty hundred thousand'.split())
 _PEOPLE = frozenset('person man woman human people men women mensch mann frau menschen männer frauen'.split())
 _GLOBE = frozenset('welt erde world earth global globe'.split())
@@ -169,14 +178,20 @@ def _keys(text, german):
 class Question:
     """What a question is about: its words, the runs of words that may be a title, and what is asked about the thing."""
 
-    def __init__(self, text, language=''):
+    def __init__(self, text, language='', aside=()):
+        """aside: words that every page of the book is about, like "Python" in the manual of Python; they do not say which page is meant."""
         self.text = core_of(text)
         self.german = evidence.is_german(self.text) or language == 'de' and not re.search(r'(?i)\b(?:the|what|who|how|which|when|where|is|of)\b', self.text)
         found = [(m[0], m.start(), m.end()) for m in WORD.finditer(self.text)]
         self.words = [w for w, _, _ in found]
-        light = [w.lower() in LIGHT for w in self.words]
+        loud = re.search(r'[a-zäöü]{2}', self.text)                   # "EXPLAIN" and "WHO" are names, "explain" and "who" are not
+        light = [w.lower() in LIGHT and not (loud and len(w) > 2 and w.isupper()) for w in self.words]
+        if self.german and len(self.words) > 2 and self.words[1].lower() in ('ich', 'man', 'wir', 'es', 'er', 'sie', 'du'):
+            light[0] = True                      # "Darf man …", "Brauche ich …": the first word is a verb
         low = [w.lower() for w in self.words]
         said = set(low) - ({'die'} if self.german else set())     # the German article is no English death
+        if _WAY_THERE.search(self.text):
+            said.add('anreise')
         self.asks = [i for i, (q, _) in enumerate(ASKS) if q & said]
         # In German a name or a thing has a capital letter: "gebaut" is no title then.
         capitals = self.german and any(w[:1].isupper() for w in self.words[1:])
@@ -184,10 +199,13 @@ class Question:
         asked = {w for i in self.asks for w in ASKS[i][0]}
         self.about = [w for w, l in zip(self.words, light) if not l and len(w) > 1]
         self.subject = [w for w in self.about if w.lower() not in asked and not (capitals and w[:1].islower() and not w[:1].isdigit())] or [w for w in self.about if w.lower() not in asked] or self.about
+        self.subject = [w for w in self.subject if w.lower() not in aside] or self.subject
         # "The longest river in the world", "der Erde": every page says it in its own way.
         if any(i < SUPER for i in self.asks) and (less := [w for w in self.subject if w.lower() not in ('welt', 'erde', 'world', 'earth')]):
             self.subject = less
         self.kinds = {m[1].lower() for m in _KIND.finditer(self.text)}
+        if m := _HOW.match(self.text):           # "How do I undo the last commit?": the page may call it reset
+            self.kinds.add(m[1].lower())
         if not any(w.lower() not in self.kinds for w in self.subject):
             self.kinds = set()                   # "Which planet is the largest?": there is nothing else
         subject = {w.lower() for w in self.subject}
@@ -250,6 +268,12 @@ class Found:
         self.source, self.title, self.parts, self.many, self.tells = '', '', [], False, False
 
 
+_DIET = re.compile(r'(?i)\b(?:vegan\w*|vegetari\w*|gluten\w*|low[ -]\w+|sugar[ -]free|zuckerfrei\w*|diabet\w*|diet|diät\w*|dairy[ -]free|laktosefrei\w*|eggless|keto)\b')
+# In a book of many books the name of the book stands in front of the name of the page.
+SHELF = re.compile(r'(?:Kochbuch/ ?|Cookbook:|(?:Kochbuch|Cookbook): ?)(?=\S)')
+_LISTING = re.compile(r'(?:Kategorie|Category|Wikibooks|Hilfe|Help|Benutzer|User|Vorlage|Template|Kochbuch): ?\S|(?:Kochbuch/ ?|Cookbook:)(?:Table of Contents|Recipes|Rezepte)\b')
+
+
 class Search:
     """Looks for the pages of one book that fit a question."""
 
@@ -281,7 +305,13 @@ class Search:
             return None
         hit = self.found.get(entry.number)
         if hit is None:
-            hit = self.found[entry.number] = Found(entry)
+            hit = Found(entry)
+            if self.one.kind == 'wikibooks':     # "Kochbuch/ Eierpfannkuchen", "Cookbook:Pancake": the page is called like its last part
+                if _LISTING.match(entry.title):
+                    return None
+                if part := SHELF.match(entry.title):
+                    hit.names.add(entry.title[part.end():])
+            self.found[entry.number] = hit
         if name:
             hit.names.add(name.replace('_', ' '))
         hit.exact, hit.rank = max(hit.exact, exact), max(hit.rank, rank)
@@ -380,9 +410,13 @@ class Search:
                 inside *= 0.9
             covers = sum(self.need.get(k, 0) for k in set(keys))
             fit = (inside / all_of) ** 2 * (0.25 + 0.75 * covers / total)
+            if self.one.kind == 'wikibooks' and ' ' not in core and any(len(w) > 4 and core.lower().endswith(w) for w in (s.lower() for s in self.q.subject)):
+                fit = max(fit, 0.5)              # "Eierpfannkuchen" are Pfannkuchen
             if note:
                 more = {k for k in _keys(note, self.german)}
                 fit *= 1.02 if more & have else 0.8
+            if self.one.kind == 'wikibooks' and (m := _DIET.search(name)) and m[0].lower() not in self.q.text.lower():
+                fit *= 0.3                       # nobody asked for the vegan one
             best = max(best, fit * 0.7 if listed else fit)
         hit.fit = best
         return best
@@ -462,6 +496,10 @@ class Part:
         return _sentence(self.text) if self.kind in 'ltf' else self.text
 
 
+# The box of a German page about an illness holds nothing but its numbers in the lists of the health service.
+_CODES = re.compile(r'(?:Klassifikation nach ICD|ICD-1\d online|[A-Z]\d\d(?:\.[\d-]+)?[*+!]?: |[A-Z0-9]{2}\d[A-Z0-9](?:\.[\dA-Z]+)?: )')
+
+
 class Reader:
     """Judges the pages of one book for one question."""
 
@@ -531,7 +569,10 @@ class Reader:
             also = have | s.asking if have & s.asked else have      # "founded": the page may say "founding year"
             points += 0.8 * sum(s.weight(k) for k in s.extra if k in also) / sum(s.weight(k) for k in s.extra)
         head = set(_keys(chapter, s.german)) if chapter else set()
-        points += 0.7 * bool(head & (set(s.need) - about)) + 0.5 * bool(head & s.asked) + 0.7 * bool(self.when and _PAST.search(chapter))
+        points += 0.7 * bool(head & (set(s.need) - about)) + 0.5 * bool(head & s.asked)
+        if len(told := head & (set(s.need) - about)) > 1:          # "Reading and Writing Files": the chapter is called like the question
+            points += 1.2 * (sum(s.need[k] for k in told) / self.total) ** 2
+        points += 0.7 * bool(self.when and _PAST.search(chapter))
         asked = len((set(_keys(text.split(':')[0], s.german)) if kind == 'f' else have) & s.asked)
         points += (2.2 if kind == 'f' else 1.0) * bool(asked) + 0.15 * min(3, asked)
         if self.when:
@@ -548,7 +589,7 @@ class Reader:
 
     def _facts(self, hit, size):
         """The facts box as one part: what fits the question, then the first lines."""
-        facts = [p for p in hit.parts if p.kind == 'f' and p.text != hit.title]
+        facts = [p for p in hit.parts if p.kind == 'f' and p.text != hit.title and (not _CODES.match(p.text) or re.search(r'(?i)\bicd|klassifikation|classification', self.q.text))]
         fits = sorted((p for p in facts if p.points >= hit.best - 1.2 and p.points > 1.4), key=lambda p: -p.points)[:6]
         chosen, long = [], len(hit.title) + 2
         for p in fits + [p for p in facts[:14] if p not in fits]:
@@ -588,7 +629,7 @@ class Reader:
 
     def choose(self, hits, room, most=4):
         """The parts of the best pages that go into the prompt, best page first: [(page, [(points, text, heading, chapter)])]."""
-        size, top, all_of = min(PART, max(500, room // 3)), hits[0], []
+        size, top, all_of, short = min(PART, max(500, room // 3)), hits[0], [], []
         sure = top.fit >= 0.85 and top.tells
         for n, hit in enumerate(hits[:6]):
             used, own = set(), []
@@ -603,9 +644,17 @@ class Reader:
                     if own[-1] and len(own[-1][1]) < 80 and len(own) > 1 and own[-2]:         # too short to stand alone: it joins the part before
                         part, own[-1:] = own[-1], []
                         own[-1] = (max(own[-1][0], part[0]), own[-1][1] + ' ' + part[1]) + own[-1][2:]
+            if hit is top and len(own) > 1 and own[1] and own[0] and own[0][2] == 'facts' and len(own[0][1]) < 80 and set(_keys(own[0][1], self.s.german)) & self.s.asked:
+                fact = own.pop(0)                # "Weight: 2.2–14 kg" is short and all that was asked: it goes in front of the next part
+                own[0] = (max(own[0][0], fact[0]), fact[1] + ' ' + own[0][1]) + own[0][2:]
             for part in own:
-                if part and len(part[1]) >= 80 and not (sure and hit is not top and part[0] < top.best + 0.3):
-                    all_of.append((part[0] + 0.6 * hit.fit - 0.05 * n, n, hit, part))
+                if part and not (sure and hit is not top and part[0] < top.best + 0.3):
+                    if len(part[1]) >= 80:
+                        all_of.append((part[0] + 0.6 * hit.fit - 0.05 * n, n, hit, part))
+                    elif hit is top and len(part[1]) >= 12:
+                        short.append((part[0] + 0.6 * hit.fit, n, hit, part))
+        if not any(x[2] is top for x in all_of):
+            all_of += short                      # a page of one short sentence says it too
         all_of.sort(key=lambda x: (-x[0], x[1]))
         best, long, taken = all_of[0][0] if all_of else 0, 0, []
         mine = next((x for x in all_of if x[2] is top), None)            # the best page always speaks first
@@ -632,7 +681,7 @@ def known(one, question):
         for part in zimfind.words(word):
             if index.often(index.form(part)[0]):
                 continue
-            better = titles.near(part) if titles and len(part) > 4 and part.isalpha() else ''
+            better = titles.near(part) if titles and len(part) > (5 if one.kind == 'devdocs' else 4) and part.isalpha() else ''
             if not better:
                 return None
             text = re.sub(r'(?<!\w)' + re.escape(word) + r'(?!\w)', better[:1].upper() + better[1:] if word[:1].isupper() else better, text)

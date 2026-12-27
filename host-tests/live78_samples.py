@@ -27,6 +27,10 @@ PLACES = {
     'libreville': {'id': 2399697, 'name': 'Libreville', 'longitude': 9.45356, 'feature_code': 'PPLC', 'country_code': 'GA', 'timezone': 'Africa/Libreville', 'country': 'Gabun', 'admin1': 'Estuaire'},     # a zero is left out by the service
     'italien': {'id': 3175395, 'name': 'Italien', 'latitude': 42.83333, 'longitude': 12.83333, 'feature_code': 'PCLI', 'country_code': 'IT', 'timezone': 'Europe/Rome', 'country': 'Italien'},
 }
+POSTAL = {'80331': [{'id': 2867714, 'name': 'München', 'latitude': 48.13743, 'longitude': 11.57549, 'feature_code': 'PPLA', 'country_code': 'DE', 'timezone': 'Europe/Berlin', 'country': 'Deutschland', 'admin1': 'Bayern'}],
+          '50669': [{'id': 4876523, 'name': 'Raymond', 'latitude': 42.46804, 'longitude': -92.22157, 'feature_code': 'PPL', 'country_code': 'US', 'timezone': 'America/Chicago', 'country': 'Vereinigte Staaten', 'admin1': 'Iowa'}],
+          '8001': [{'id': 1, 'name': 'Bandar Lampung', 'latitude': -5.42, 'longitude': 105.25, 'feature_code': 'PPLA', 'country_code': 'ID', 'timezone': 'Asia/Jakarta', 'country': 'Indonesien'},
+                   {'id': 2657896, 'name': 'Zürich', 'latitude': 47.36667, 'longitude': 8.55, 'feature_code': 'PPLA', 'country_code': 'CH', 'timezone': 'Europe/Zurich', 'country': 'Schweiz', 'admin1': 'Zürich'}]}
 ALSO = {'cologne': 'köln', 'munich': 'münchen', '50667': 'köln', 'bad homburg': 'bad homburg vor der höhe', 'frankfurt': 'frankfurt am main', 'nyc': 'new york'}
 
 # A day of the made-up weather: low, high, code, hours with rain (from, to), mm an hour, chance of rain in these hours.
@@ -59,8 +63,11 @@ class Net:
 
     # ---- Open-Meteo
     def place(self, path, q):
-        assert path == '/v1/search' and set(q) == {'name', 'count', 'language', 'format'} and q['language'] in ('de', 'en') and q['format'] == 'json' and 1 <= int(q['count']) <= 100, q
+        assert path == '/v1/search' and set(q) - {'countryCode'} == {'name', 'count', 'language', 'format'} and q.get('countryCode', 'DE').isupper() and q['language'] in ('de', 'en') and q['format'] == 'json' and 1 <= int(q['count']) <= 100, q
         name = q['name'].lower()
+        if name in POSTAL:                       # as the real service does it: the first line for a postal code may lie on another continent
+            rows = [r for r in POSTAL[name] if r['country_code'] == q.get('countryCode', r['country_code'])]
+            return {'results': rows, 'generationtime_ms': 0.61} if rows else {'generationtime_ms': 0.35}
         row = PLACES.get(ALSO.get(name, name))
         return {'results': [row], 'generationtime_ms': 0.61} if row else {'generationtime_ms': 0.35}
 
@@ -223,7 +230,9 @@ class Net:
             '<item><title>%s</title><link>%s</link><description>%s</description><pubDate>%s</pubDate><content:encoded><![CDATA[<p>%s</p>]]></content:encoded><guid isPermaLink="false">%s</guid></item>' % (cdata(t.replace('"', '&quot;') if de else t), u, cdata(s), stamp(day(m), '+0200') if de else stamp(day(m) - dt.timedelta(hours=2), 'GMT'), s, u) for t, s, u, m in rows) + '</channel></rss>'
 
     # ---- Open Food Facts
-    FOOD = [{'code': '3017620422003', 'product_name': 'Nutella', 'product_name_de': 'Nutella', 'brands': 'Nutella,Ferrero', 'quantity': '400 g', 'nutriscore_grade': 'e', 'nova_group': 4, 'ingredients_analysis_tags': ['en:palm-oil', 'en:non-vegan', 'en:vegetarian-status-unknown'], 'ingredients_text': 'Sucre, huile de palme, _noisettes_ 13%', 'ingredients_text_de': 'Zucker, Palmöl, _Haselnüsse_ (13 %), _Magermilchpulver_, Kakao',
+    FOOD = [{'code': '5449000131805', 'product_name': 'Fritz-Cola Zero Sugar', 'brands': 'Fritz-Cola', 'quantity': '330 ml', 'nutriments': {'energy-kcal_100g': 0.2, 'sugars_100g': 0}},
+            {'code': '4260107220015', 'product_name': 'Fritz-Cola', 'brands': 'Fritz-Cola', 'quantity': '330 ml', 'nutriments': {'energy-kcal_100g': 42, 'sugars_100g': 9.9}},
+            {'code': '3017620422003', 'product_name': 'Nutella', 'product_name_de': 'Nutella', 'brands': 'Nutella,Ferrero', 'quantity': '400 g', 'nutriscore_grade': 'e', 'nova_group': 4, 'ingredients_analysis_tags': ['en:palm-oil', 'en:non-vegan', 'en:vegetarian-status-unknown'], 'ingredients_text': 'Sucre, huile de palme, _noisettes_ 13%', 'ingredients_text_de': 'Zucker, Palmöl, _Haselnüsse_ (13 %), _Magermilchpulver_, Kakao',
              'nutriments': {'energy-kcal_100g': 539, 'energy_100g': 2255, 'fat_100g': 30.9, 'saturated-fat_100g': 10.6, 'carbohydrates_100g': 57.5, 'sugars_100g': 56.3, 'proteins_100g': 6.3, 'salt_100g': 0.107, 'nova-group': 4}},
             {'code': '4000417025005', 'product_name': 'Vollmilch Schokolade', 'product_name_de': 'Vollmilch-Schokolade', 'brands': 'Muster', 'nutriments': {'energy-kcal_100g': 545, 'fat_100g': 31, 'sugars_100g': 55, 'proteins_100g': 6.8, 'carbohydrates_100g': 57, 'salt_100g': 0.3}},
             {'code': '4100130000005', 'product_name': 'Skyr Natur', 'brands': 'Milchwerk', 'nutriments': {'energy-kcal_100g': 62, 'fat_100g': 0.2, 'sugars_100g': 4, 'proteins_100g': 11, 'carbohydrates_100g': 4, 'salt_100g': '0.11'}}, {'code': '4100130000012', 'product_name': '', 'brands': 'Milchwerk', 'nutriments': {}},

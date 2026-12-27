@@ -702,7 +702,11 @@ FOOD = 'https://world.openfoodfacts.org/'
 _FIELDS = 'code,product_name,product_name_de,product_name_en,brands,quantity,nutriments,nutriscore_grade,nova_group,ingredients_text,ingredients_text_de,ingredients_text_en,ingredients_analysis_tags'
 _FACTS = (('energy-kcal_100g', 'kcal', r'kalorien|kcal|energie|brennwert|calories|calorie|energy', 'Energie', 'energy', 'kcal'), ('sugars_100g', 'sugar', r'zucker\w*|sugar', 'Zucker', 'sugar', 'g'), ('fat_100g', 'fat', r'fett\w*|fat', 'Fett', 'fat', 'g'), ('saturated-fat_100g', 'saturated', r'gesättigte\w*|saturated', 'davon gesättigt', 'of which saturated', 'g'),
           ('carbohydrates_100g', 'carbs', r'kohlenhydrate?n?|carbs|carbohydrates?', 'Kohlenhydrate', 'carbohydrates', 'g'), ('proteins_100g', 'protein', r'eiweiß\w*|proteine?|protein', 'Eiweiß', 'protein', 'g'), ('fiber_100g', 'fiber', r'ballaststoffe?|fib(?:er|re)', 'Ballaststoffe', 'fibre', 'g'), ('salt_100g', 'salt', r'salz\w*|salt', 'Salz', 'salt', 'g'))
-_MORE = r'nährwerte?|nährwertangaben|nutrition(?: facts)?|nutri-?score|zutaten|inhaltsstoffe|ingredients|allergene?|allergens?|was ist (?:alles )?(?:in|im) (?=.{2,40} drin)|vegan|barcode|strichcode|ean'
+_MORE = r'nährwerte?|nährwertangaben|nutrition(?: facts)?|nutri-?score|zutaten|inhaltsstoffe|ingredients|allergene?|allergens?|was ist (?:alles )?(?:in|im) (?=.{2,40} drin)|vegan|barcode|strich-?code|ean'
+
+
+# Kinds of a product that somebody names when they mean them.
+_OTHER = re.compile(r'\b(?:zero|light|lite|diet|max|decaf|(?:sugar|zucker|sucres?|caffeine|koffein|alcohol|alkohol|alcool|fat|fett) ?(?:free|frei|arm)|(?:no|without|low|less|reduced|ohne|weniger|sans|sin|senza|zero) (?:added )?(?:sugar|zucker|sucres?|azucar|zuccheri|fat|fett|koffein|caffeine)|alkoholfrei\w*|koffeinfrei\w*|zuckerfrei\w*|entkoffeiniert\w*|fettarm\w*|zuckerreduziert\w*)\b')
 
 
 def _barcode(number):
@@ -713,12 +717,13 @@ def _barcode(number):
 class Food:
     @staticmethod
     def wanted(text, now, german):
+        text = re.sub(r'(?i)\b(bar|strich)[ -]code', r'\1code', text)          # the word "code" alone means a program
         if _CODE.search(text) or len(text) > 160 or re.search(r"(?i)(?<!\w)(?:rezept\w*|recipe|cook|kochen|backen|bake|verbrenn\w*|verbrauch\w*|burn|brauche ich|am tag|täglich|per day|daily|should i|sollte ich|soll ich|blutzucker|blood sugar|was (?:ist|sind) (?:zucker|kalorien|fett|eiweiß|salz)|what (?:is|are) (?:sugar|calories|fat|protein|salt)|in meinem körper|abnehmen|lose weight|diät|diet)(?!\w)", text):
             return None
         number = re.search(r'(?<!\d)(\d{8}|\d{12,14})(?!\d)', text)
         asks = [key for _, key, words, _, _, _ in _FACTS if re.search(r'(?i)(?<!\w)(?:' + words + r')(?!\w)', text)]
         more = re.search(r'(?i)(?<!\w)(?:' + _MORE + r')', text)
-        named = re.search(r'(?i)strichcode|barcode|(?<!\w)(?:ean|gtin)(?!\w)|produktnummer', text)
+        named = re.search(r'(?i)strich-?code|barcode|(?<!\w)(?:ean|gtin)(?!\w)|produktnummer', text)
         if number and (named or _barcode(number[1]) and (asks or more or re.fullmatch(r'\W*\d+\W*', text) or re.search(r"(?i)produkt|product|code|nummer|number|was (?:ist|steckt) (?:in|im)|what(?:'s| is) in", text))):
             return {'code': number[1], 'name': '', 'asks': asks}
         if not asks and not more:
@@ -738,6 +743,12 @@ class Food:
         return {'code': '', 'name': name, 'asks': asks, 'inside': bool(re.search(r'(?i)zutaten|inhaltsstoffe|ingredients|(?<!\w)drin(?!\w)|vegan|allergen', text)), 'vegan': bool(re.search(r'(?i)vegan', text))}
 
     @staticmethod
+    def closed(german):
+        """Since 2026 the service often shows its search by name only to people who are signed in there. That is its right: nothing is tried around it, the number of a product stays open to everybody."""
+        return ('Open Food Facts beantwortet die Suche nach einem Namen gerade nicht. Oft geht sie dort nur mit einem Konto. Nenne mir die Nummer unter dem Strichcode der Packung, dann lese ich das Produkt dort nach.' if german
+                else 'Open Food Facts does not answer a search by name right now. It often keeps that search for people with an account. Give me the number under the barcode of the package, then I read the product there.')
+
+    @staticmethod
     def step(job, got, now, german):
         T, N = (lambda en, de: de if german else en), (lambda v: time.number(v, german, 0 if v >= 20 or float(v).is_integer() else 1))
         if 'food' not in got:
@@ -752,11 +763,12 @@ class Food:
             title = _title(p, german)
             values = p.get('nutriments') if isinstance(p.get('nutriments'), dict) else {}
             facts = {key: v for field, key, *_ in _FACTS if (v := _num(values.get(field), 0, 950 if key == 'kcal' else 100)) is not None}
-            have = set(_plain(title + ' ' + time.text(p.get('brands'), 200)).split())
-            part = sum(any(w == h or len(w) > 3 and (h.startswith(w) or w.startswith(h) and len(h) > 3) for h in have) for w in want) / max(1, len(want))
-            if not title or not job['code'] and part < 1:
+            own, brands = set(_plain(title).split()), set(_plain(time.text(p.get('brands'), 200)).split())
+            hits = lambda have: sum(any(w == h or len(w) > 3 and (h.startswith(w) or w.startswith(h) and len(h) > 3) for h in have) for w in want)
+            if not title or not job['code'] and hits(own | brands) < len(want):
                 continue
-            score = (len(facts) >= 5) * 2 + (not job['asks'] or all(k in facts for k in job['asks'])) * 2 - 0.1 * i - 0.25 * max(0, len(_plain(_title(p, german)).split()) - len(want))
+            other = _OTHER.search(_plain(title + ' ' + time.text(p.get('product_name'), 200))) and not _OTHER.search(_plain(job['name']))          # "Coca-Cola" is not Coke Zero
+            score = (len(facts) >= 5) * 2 + (not job['asks'] or all(k in facts for k in job['asks'])) * 2 - 0.1 * i - 0.25 * max(0, len(_plain(title).split()) - len(want)) - bool(want and not hits(own)) * 1.5 - bool(other) * 3
             if best is None or score > best[0]:
                 best = score, p, title, facts
         if best is None:

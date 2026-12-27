@@ -290,6 +290,64 @@ def questions():
     books._close()
 
 
+def shelf():
+    return {one.name: one for one in books.shelf(None)}
+
+
+def kinds():
+    section('Every other kind of book, made like the real files of October 2026')
+    folder = FOLDER / 'more'
+    folder.mkdir(exist_ok=True)
+    with zipfile.ZipFile(ROOT / 'host-tests/books78_more.zip') as z:
+        z.extractall(folder)
+    books._close()
+    books._state['folder'] = str(folder)
+    look = lambda q: books.look_up(None, q)
+    names = lambda q: [r['title'].split(' (')[0] for r in look(q)['rows']]
+    text = lambda q: ' '.join(r['text'] for r in look(q)['rows'])
+    simple = shelf()['wikipedia_en-simple_all_nopic']
+    ok(simple.wiki == 'simple' and simple.simple and simple.family() == 'Simple English Wikipedia', 'the new name of the simple Wikipedia: ' + repr(simple.wiki))
+    ok(look('What do foxes hunt?')['rows'][0]['url'] == 'https://simple.wikipedia.org/wiki/Fox' and 'mice' in text('What do foxes hunt?'), 'a page with a <header> has a text, and one short sentence is enough')
+    ok('2.2–14 kg' in text('How much does a fox weigh?'), 'and one short fact')
+    page = booktext.read('<html><head><title>x</title><style>.a{}</style></head><body><header class="h"><h1>Dom</h1></header><p>Welt &gt; Europa &gt; Köln</p><p>Der Dom hat zwei Türme.</p></body></html>', 'Dom')
+    ok('zwei Türme' in booktext.plain(page) and ('f', 'Lage', 'Europa > Köln') in [tuple(b) for b in page.blocks], 'the way to a place becomes a fact: %s' % page.blocks)
+    ok('zwei' in booktext.plain(booktext.read('<header>a</header><p>zwei</p>', 'x')) and 'zwei' in booktext.plain(booktext.read('<head><p>zwei</p>', 'x')), 'a head that never ends does not swallow the page')
+    neat = lambda s: booktext.plain(booktext.read('<p>%s</p>' % s, 'x')).partition('\n')[2]
+    ok(neat('Use open() and list[] here.') == 'Use open() and list[] here.' and neat('Köln (; ) liegt am Rhein ().') == 'Köln liegt am Rhein.', 'the brackets of a function stay, empty ones go: %r %r' % (neat('Use open() and list[] here.'), neat('Köln (; ) liegt am Rhein ().')))
+    box = lambda head: [b[1] for b in booktext.read('<table class="infobox"><tbody><tr><th colspan="2">Köln</th></tr><tr><th colspan="2">%s</th></tr><tr><th>Fläche</th><td>405 km²</td></tr></tbody></table>' % head, 'x').blocks if b[0] == 'f' and b[1]]
+    ok(box('Basisdaten') == ['Fläche'] and box('Wasser') == ['Wasser, Fläche'], 'a heading that says nothing stays away from the names of facts: %s %s' % (box('Basisdaten'), box('Wasser')))
+    # manuals
+    ok(names('What does array_map do?')[0] == 'array_map' and names('What is asyncio.gather?')[0].startswith('Coroutines and tasks – asyncio.gather'), 'a name out of a program finds its manual without the name of the language')
+    ok(zimfind.words('array_map') == ['array_map'] and zimfind.words('os.path') == ['os', 'path'], 'the index keeps array_map as one word')
+    ok('with open(' in text('How do I read a file in Python?'), 'the name of the language does not count as a word of the question')
+    ok(all(not look(q)['rows'] for q in ('What does array_mup do?', 'How do I read a file?', 'What is example.com?', 'What is a python snake?', 'How long is a python?', 'Who invented Python?', 'How many people live on Java?', 'How do I bake bread in Peru?')), 'a manual stays closed for anything else')
+    # travel
+    ok(names('Wie komme ich nach Hallstatt?')[0].endswith('– Anreise') and 'Schiff' in text('Wie komme ich nach Hallstatt?'), 'the way to a place: %s' % names('Wie komme ich nach Hallstatt?'))
+    ok('Kölner Dom ist die bekannteste' in text('Was kann man in Köln ansehen?') and 'Hotels in Köln' in text('Wo kann ich in Köln übernachten?') and names('Tipps für einen Urlaub in Hallstatt'), 'sights, a bed, tips')
+    # repairs
+    rows = look('Wie wechsle ich den Akku beim Testfon 12?')['rows']
+    ok([r['title'].split(' (')[0] for r in rows] == ['Testfon 12 Akku tauschen – Einleitung', 'Testfon 12 Akku tauschen – Schritte'], 'the guide for this phone, not for its small brother: %s' % [r['title'] for r in rows])
+    ok(re.findall(r'^Schritt (\d):', rows[1]['text'], re.M) == ['1', '2', '3', '4'] and '(bzw. bis sie handwarm ist)' in rows[1]['text'] and 'Do you sell' not in rows[1]['text'] and 'gerissen' not in rows[1]['text'], 'every step in its order, without the talk of readers: ' + rows[1]['text'])
+    ok(look('Wie wechsle ich den Akku beim Testfon 14?')['rows'] == [] and all('12' not in r['title'] for r in look('Wie wechsle ich den Akku beim Testfon 11?')['rows']), 'a guide for another model is no answer')
+    one = shelf()['ifixit_de_all']
+    hit = find.pages(one, find.Question('Testfon 12 Akku tauschen'))[1][0]
+    short, less = (books._steps(one, hit, room)[-1]['text'] for room in (680, 540))
+    ok(short.endswith('Danach kommt noch ein Schritt. Er steht in der Anleitung.') and re.search(r'Danach kommen noch \d Schritte\.', less) and len(short) < 680, 'little room: she says how many steps are missing: %s\n%s' % (short, less))
+    # recipes
+    for q in ('Rezept für Pfannkuchen', 'Wie mache ich Pfannkuchen?', 'Wie macht man Pfannkuchen?'):
+        r = look(q)['rows']
+        ok(len(r) == 1 and r[0]['title'].startswith('Eierpfannkuchen – Rezept') and r[0]['text'].index('6 Eier') < r[0]['text'].index('ruhen lassen') < r[0]['text'].index('ausbacken') and '< Kochbuch' not in r[0]['text'], 'a whole recipe: %s → %s' % (q, r))
+    ok(names('Rezept für Berliner Pfannkuchen')[0].startswith('Berliner Pfannkuchen'), 'and the one that was asked for')
+    # medicine, and what a book about something else only mentions
+    ok('zehn Minuten mit handwarmem Wasser' in text('Was hilft bei einer Verbrennung?') and 'T30' not in text('Was hilft bei einer Verbrennung?'), 'first aid without the numbers of the health service')
+    ok(all(not look(q)['rows'] for q in ('Wann fiel die Berliner Mauer?', 'Wann wurde Einstein geboren?', 'Brauche ich ein Visum für Peru?', 'Wer schrieb Faust?', 'Wie heißt die Hauptstadt von Australien?')), 'a page that only mentions it is no answer')
+    q = find.Question('Wie mache ich Pfannkuchen?')
+    ok(q.subject == ['Pfannkuchen'] and q.about == ['Pfannkuchen'], '"ich" and "mache" are no words to look for: %s' % q.about)
+    ok(find.Question('Was kann man in Köln ansehen?').german and find.Question('Darf man in Peru filmen?').subject == ['Peru', 'filmen'], 'a German question, and its first word is a verb: %s' % find.Question('Darf man in Peru filmen?').subject)
+    ok('EXPLAIN' in find.Question('What does EXPLAIN do in SQLite?').subject and 'explain' not in [w.lower() for w in find.Question('Can you explain gravity?').subject], 'a word in capitals is a name')
+    books._close()
+
+
 def reading():
     section('The reading window: a list, a search, a page')
     folder = FOLDER / 'one'
@@ -484,7 +542,7 @@ def app():
 
 
 if __name__ == '__main__':
-    parts = (reader, broken, index, text, wanted, questions, words, reading, chat, work, app)
+    parts = (reader, broken, index, text, wanted, questions, kinds, words, reading, chat, work, app)
     chosen = sys.argv[1:]
     for part in parts:
         if not chosen or part.__name__ in chosen:

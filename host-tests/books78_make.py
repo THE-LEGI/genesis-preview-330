@@ -1,4 +1,4 @@
-"""Makes books78.zip: two small books in the ZIM format, written by the official library (libzim), for update78_books_test.py.
+"""Makes books78.zip and books78_more.zip: small books in the ZIM format, written by the official library (libzim), for update78_books_test.py.
 The texts are our own; the pages look like the pages Kiwix makes from Wikipedia (facts box, hidden parts, references, navigation).
 Run by hand, where the package libzim is installed: python3.11 host-tests/books78_make.py"""
 import html, pathlib, tempfile, zipfile
@@ -145,6 +145,75 @@ def make(path, pages, turns, language, code, packing):
             c.add_redirection(name, name.replace('_', ' '), to, {Hint.FRONT_ARTICLE: True})
 
 
+# ---- the other kinds of books, with everything that only the real files showed: <header> on every page, names with "_", steps with the talk of readers
+
+def real(title, body, box=''):
+    """A page like the real ones of October 2026."""
+    return ('<!DOCTYPE html><html class="client-nojs"><head><meta charset="utf-8"><title>%s</title><link rel="stylesheet" href="./x.css"></head><body class="mw-body mediawiki"><header class="mw-body-header vector-page-titlebar"><h1 id="firstHeading">'
+            '<span class="mw-page-title-main">%s</span></h1></header><div id="mw-content-text"><div class="mw-parser-output">%s%s</div></div></body></html>') % (E(title), E(title), box, body)
+
+
+def manual(title, body):
+    return '<!DOCTYPE html><html><head><title>%s</title></head><body><main class="_page _sphinx"><h1>%s</h1>%s</main></body></html>' % (E(title), E(title), body)
+
+
+def step(n, lines, talk=()):
+    return ('<li class="step step-wrapper js-step"><div class="actionbar-portal">Bearbeiten</div><h2 class="step-title"><a href="#s%d"><strong class="stepValue">Schritt %d</strong></a></h2><ul class="step-lines">%s</ul>'
+            '<div class="row comments-container hide-comments"><div class="column column-card step-comments"><div class="js-comments">%s</div></div></div></li>') % (n, n, ''.join('<li class="level-0"><p>%s</p></li>' % l for l in lines), ''.join('<p>%s</p>' % t for t in talk))
+
+
+def guide(title, lead, steps):
+    return '<!DOCTYPE html><html><head><title>%s</title></head><body><h1>%s</h1><div class="author-container"><p>Geschrieben von: Jemand</p></div><h2>Einleitung</h2><p>%s</p><h3>Werkzeuge</h3><ul><li>Spudger</li><li>Pinzette</li></ul><ol>%s</ol><h3>9 Kommentare</h3></body></html>' % (
+        E(title), E(title), lead, ''.join(steps))
+
+
+OPEN = '<p><code>open(file, mode)</code> opens a file and returns a file object. The mode "r" opens it for reading, "w" for writing a text file.</p>'
+MORE = {
+    'devdocs_en_python_2026-10.zim': ('eng', 'Python', {
+        'library/functions': ('Built-in Functions', manual('Built-in Functions', '<p>The Python interpreter has some functions that are always there.</p><h2>open()</h2>' + OPEN + '<h2>len()</h2><p>len() returns the number of items of a Python list.</p>')),
+        'tutorial/inputoutput': ('7. Input and output', manual('7. Input and output', '<p>There are some ways to show what a Python program found out.</p><h2>7.2. Reading and writing files</h2><p>open() returns a file object. It is most often used with two arguments: open(filename, mode). Use the word with when you work with a file: with open(\'workfile\') as f: read_data = f.read()</p>')),
+        'library/marshal': ('marshal', manual('marshal', '<p>This Python module can read and write values in a binary form. The form of the file is made for Python alone.</p>')),
+        'library/asyncio-task': ('Coroutines and tasks', manual('Coroutines and tasks', '<p>Coroutines are the way to write asyncio programs.</p><h2>asyncio.gather</h2><p>asyncio.gather runs several awaitable objects at the same time and returns the list of their results.</p>'))}),
+    'devdocs_en_php_2026-11.zim': ('eng', 'PHP', {
+        'function.array-map': ('array_map', manual('array_map', '<p>array_map — Applies the callback to the elements of the given arrays</p><p>array_map() returns an array with the results of calling the callback for each value.</p>')),
+        'function.array-filter': ('array_filter', manual('array_filter', '<p>array_filter — Filters the elements of an array with a callback</p>')),
+        'function.map': ('Ds\\Map', manual('Ds\\Map', '<p>A map is a collection of key and value pairs. An array can hold a map too.</p>'))}),
+    'wikivoyage_de_all_nopic_2026-10.zim': ('deu', 'Wikivoyage', {
+        'Köln': ('Köln', real('Köln', '<p>Welt &gt; Europa &gt; Deutschland &gt; Nordrhein-Westfalen &gt; Köln</p><p><b>Köln</b> ist eine Millionenstadt am Rhein.</p><h2>Anreise</h2><p>Der Hauptbahnhof liegt direkt neben dem Dom. Vom Flughafen Köln/Bonn fährt die S-Bahn in 15 Minuten dorthin.</p><h2>Sehenswürdigkeiten</h2>'
+                                     '<p>Der Kölner Dom ist die bekannteste Sehenswürdigkeit. Auch die zwölf romanischen Kirchen und die Altstadt sind einen Besuch wert.</p><h2>Unterkunft</h2><p>Zu Messezeiten sind die Hotels in Köln teuer und früh belegt.</p>')),
+        'Hallstatt': ('Hallstatt', real('Hallstatt', '<p>Welt &gt; Europa &gt; Österreich &gt; Hallstatt</p><p><b>Hallstatt</b> ist ein Ort im Salzkammergut.</p><h2>Anreise</h2><p>Der Bahnhof liegt auf der anderen Seite des Sees. Ein Schiff bringt die Reisenden nach Hallstatt hinüber.</p><h2>Sehenswürdigkeiten</h2><p>Bekannt sind das Salzbergwerk und das Beinhaus mit bemalten Schädeln.</p>')),
+        'Ulm': ('Ulm', real('Ulm', '<p>Welt &gt; Europa &gt; Deutschland &gt; Baden-Württemberg &gt; Ulm</p><p><b>Ulm</b> liegt an der Donau. In der Bahnhofstraße wurde Albert Einstein geboren.</p><h2>Sehenswürdigkeiten</h2><p>Das Ulmer Münster hat den höchsten Kirchturm der Welt.</p>'))}),
+    'ifixit_de_all_2026-03.zim': ('deu', 'iFixit in German', {
+        'Anleitung/Testfon+12+Akku+tauschen/1': ('Testfon 12 Akku tauschen', guide('Testfon 12 Akku tauschen', 'Mit dieser Anleitung tauschst du den Akku des Testfon 12. Ist der Akku aufgebläht, dann sei besonders vorsichtig.', [
+            step(1, ['Schalte dein Testfon aus, bevor du anfängst.', 'Entlade den Akku auf unter 25 %.'], ['Do you sell the seals?', 'Max Muster -']), step(2, ['Entferne die beiden Schrauben an der Unterkante.']),
+            step(3, ['Erwärme die Unterkante 90 Sekunden lang (bzw. bis sie handwarm ist).', 'Hebe das Display mit einem Saugheber an.']), step(4, ['Ziehe die Klebestreifen des Akkus langsam heraus und nimm den Akku ab.'], ['Mir ist der Streifen gerissen.'])])),
+        'Anleitung/Testfon+12+mini+Akku+tauschen/2': ('Testfon 12 mini Akku tauschen', guide('Testfon 12 mini Akku tauschen', 'Mit dieser Anleitung tauschst du den Akku des Testfon 12 mini, des kleinen Bruders.', [step(1, ['Schalte dein Testfon 12 mini aus.']), step(2, ['Öffne das Gehäuse des Testfon 12 mini.'])])),
+        'Gerät/Testfon_11': ('Testfon 11', guide('Testfon 11', 'Das Testfon 11 ist ein Telefon mit fest eingebautem Akku.', []))}),
+    'wikibooks_de_all_nopic_2026-10.zim': ('deu', 'Wikibooks', {
+        'Kochbuch/_Eierpfannkuchen': ('Kochbuch/ Eierpfannkuchen', real('Kochbuch/ Eierpfannkuchen', '<p>&lt; Kochbuch</p><p>Eierpfannkuchen heißen oft nur Pfannkuchen. Es ist ein einfaches Rezept.</p><h2>Zutaten</h2><ul><li>6 Eier</li><li>500 g Mehl</li><li>500 ml Milch</li><li>1 Prise Salz</li></ul><h2>Zubereitung</h2>'
+                                                               '<ol><li>Alle Zutaten verrühren.</li><li>Den Teig 20 Minuten ruhen lassen.</li><li>Dünn in einer heißen Pfanne ausbacken.</li></ol>')),
+        'Kochbuch/_Berliner_Pfannkuchen': ('Kochbuch/ Berliner Pfannkuchen', real('Kochbuch/ Berliner Pfannkuchen', '<p>&lt; Kochbuch</p><p>Berliner Pfannkuchen sind ein Gebäck zu Silvester.</p><h2>Zutaten</h2><ul><li>500 g Mehl</li><li>30 g Hefe</li><li>Marmelade</li></ul><h2>Zubereitung</h2><p>Den Teig gehen lassen und in Fett ausbacken.</p>')),
+        'Kategorie:Kochbuch/_Alle_Rezepte': ('Kategorie:Kochbuch/ Alle Rezepte', real('Kategorie:Kochbuch/ Alle Rezepte', '<h2>P</h2><ul><li>Kochbuch/ Eierpfannkuchen</li><li>Kochbuch/ Berliner Pfannkuchen</li><li>Rezept für Pfannkuchen</li></ul>'))}),
+    'wikipedia_en-simple_all_nopic_2026-09.zim': ('eng', 'Wikipedia', {
+        'Fox': ('Fox', real('Fox', '<p>A <b>fox</b> is a small wild animal of the dog family. Foxes hunt mice at night.</p>', '<table class="infobox"><tbody><tr><th class="infobox-label">Weight</th><td class="infobox-data">2.2–14 kg</td></tr></tbody></table>')),
+        'Owl': ('Owl', real('Owl', '<p>An <b>owl</b> is a bird that hunts at night. It can turn its head very far.</p>'))}),
+    'wikipedia_de_medicine_nopic_2026-10.zim': ('deu', 'Wikipedia', {
+        'Verbrennung': ('Verbrennung', real('Verbrennung', '<p>Eine <b>Verbrennung</b> ist eine Schädigung der Haut durch Hitze.</p><h2>Erste Hilfe</h2><p>Kleine Verbrennungen kühlt man sofort etwa zehn Minuten mit handwarmem Wasser. Große Verbrennungen kühlt man nicht, weil der Körper sonst auskühlt.</p><h2>Einteilung</h2><p>Man unterscheidet vier Grade.</p>',
+                                            '<table class="infobox"><tbody><tr><th colspan="2">Klassifikation nach ICD-10</th></tr><tr><th>T30.0</th><td>Verbrennung, Körperregion nicht näher bezeichnet</td></tr></tbody></table>')),
+        'Objektsexualität': ('Objektsexualität', real('Objektsexualität', '<p>Als <b>Objektsexualität</b> wird die Zuneigung von Menschen zu Dingen bezeichnet. Eine Schwedin liebte die Berliner Mauer.</p>')),
+        'Fieber': ('Fieber', real('Fieber', '<p><b>Fieber</b> ist eine erhöhte Körpertemperatur. Die normale Körpertemperatur liegt bei etwa 37 °C.</p>'))})}
+
+
+def make_more(path, language, title, pages):
+    with Creator(path).config_indexing(True, language).config_compression(Compression.none) as c:
+        c.set_mainpath('index')
+        for name, value in {'Title': title, 'Language': language, 'Date': '2026-10-15', 'Name': path.name.rsplit('_', 1)[0], 'Creator': 'Test', 'Publisher': 'Test', 'Description': 'Test'}.items():
+            c.add_metadata(name, value)
+        c.add_item(Page('index', 'Start', '<html><body><h1>Start</h1><p>Test.</p></body></html>'))
+        for name, (shown, content) in pages.items():
+            c.add_item(Page(name, shown, content))
+
+
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as folder:
         folder = pathlib.Path(folder)
@@ -155,4 +224,10 @@ if __name__ == '__main__':
             for f in sorted(folder.glob('*.zim')):
                 z.write(f, f.name)
                 print(f.name, f.stat().st_size)
+        print(target.name, target.stat().st_size)
+        target = pathlib.Path(__file__).with_name('books78_more.zip')
+        with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for name, (language, title, pages) in MORE.items():
+                make_more(folder / name, language, title, pages)
+                z.write(folder / name, name)
         print(target.name, target.stat().st_size)

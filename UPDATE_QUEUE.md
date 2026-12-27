@@ -320,6 +320,8 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 56. Cards or answers that she makes and forgets to put into the page go into their place by themselves, sounds work also when her own names hide them, and the numbers above the bars of a chart are complete.
 57. A field or a button that the script of her app needs and that the page never got is added by her code, in front of the button that needs it. She adds nothing when a part that is there could be meant.
 58. A new test opens memories that Gen77 really wrote, and the backups that Gen77 made of them: every row must still be there. It guards the owner's data in every later update.
+59. The offline books were tried with the real files: every page is read now, a programming manual opens for its language, a travel guide names the way and the sights, a repair guide gives every step in its order, a cook book gives the whole recipe, and a book about something else stays silent.
+60. Live data was tried with the real services: a product is found by the number under its bar code, a closed search by name is said honestly together with the way that is open, postal codes no longer lead to another country, and "this week" on a Sunday shows the next seven days.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.

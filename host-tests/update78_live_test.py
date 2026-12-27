@@ -562,6 +562,18 @@ def weather_part():
     section('Weather')
     net = samples.Net(NOW)
     out = says('Wetter in Berlin', 'Gerade sind es 11 °C in Berlin, gefühlt 8 °C, bedeckt.', 'Regenrisiko 75 %, etwa 2,8 mm, vor allem 14–18 Uhr', 'Quellen:\n[1] Open-Meteo, Berlin (Deutschland), Stand 14. Oktober 2026, 10:30 Uhr\nhttps://open-meteo.com/', net=net)
+    net = samples.Net(NOW)
+    ok('München' in ask('Wetter in 80331', net=net)['answer'] and 'countryCode=DE' in net.asked[0], 'a German postal code: ' + net.asked[0])
+    out = ask('Wetter in 50669')
+    ok(out['answer'].startswith('Zur Postleitzahl 50669 finde ich keinen Ort.') and 'Raymond' not in str(out), 'the village in Iowa is not meant: %s' % out)
+    ok('Tell me' in ask('Weather in 50669', False, core=at_home())['answer'] or 'tell me' in ask('Weather in 50669', False, core=at_home())['answer'], 'the same in English')
+    ok('Zürich' in ask('Wetter in 8001')['answer'], 'four digits: Austria or Switzerland, not the first line of the service')
+    ok([live.wanted(q, NOW, True)['place'] for q in ('Wetter in 10115 Berlin', 'Wetter in D-50667 Köln morgen', 'Wetter in 8001 Zürich')] == ['Berlin', 'Köln', 'Zürich'], 'a postal code beside a name: the name counts')
+    sunday = dt.datetime(2026, 10, 18, 9, 0)
+    out = ask('Wetter diese Woche in Berlin', net=samples.Net(sunday))
+    ok(len(out['card']['days']) >= 6, 'on a Sunday "this week" looks further than one day: %s' % out['card'].get('days'))
+    net = samples.Net(NOW)
+    out = ask('Wetter in Berlin', net=net)
     ok(out['origin'] == 'GENESIS live data · Open-Meteo, Berlin (Deutschland)' and len(net.asked) == 2 and 'latitude=52.52&longitude=13.41' in net.asked[1], 'the place, then its weather')
     card = out['card']
     ok(card['kind'] == 'weather' and card['place'] == 'Berlin' and card['temp'] == 11 and card['sign'] == 'cloud' and card['night'] is False and card['up'] == '07:41' and len(card['hours']) == 12 and card['hours'][0]['at'] == '11' and len(card['days']) == 7 and card['days'][0]['name'] == 'Heute' and card['days'][2]['sign'] == 'snow' and json.dumps(card), 'the values of the card: %s' % card)
@@ -725,6 +737,15 @@ def food():
     out = says('Wie viele Kalorien hat eine Dattel?', 'Open Food Facts kennt kein Produkt zu „Dattel“.')
     ok(out['search'], 'then the web search is offered')
     says('Barcode 1234567890123', 'kennt kein Produkt zu „1234567890123“')
+    ok('42 kcal' in ask('Wie viele Kalorien hat Fritz-Cola?')['answer'] and '0,2 kcal' in ask('Wie viele Kalorien hat Fritz-Cola Zero?')['answer'], 'the kind without sugar only when it was asked for: ' + ask('Wie viele Kalorien hat Fritz-Cola?')['answer'])
+    for q, german, part in (('Wie viel Zucker hat Nutella?', True, 'Open Food Facts beantwortet die Suche nach einem Namen gerade nicht. Oft geht sie dort nur mit einem Konto. Nenne mir die Nummer unter dem Strichcode'),
+                            ('How much sugar is in Nutella?', False, 'Give me the number under the barcode of the package')):
+        out = ask(q, german, net=samples.Net(NOW, down=['world.openfoodfacts.org']))
+        ok(part in out['answer'] and out['failed'] and out['origin'].endswith('· no answer'), 'the search by name is closed: she names the way that is open: %s' % out)
+    ok('Strichcode' not in ask('Barcode 3017620422003', net=samples.Net(NOW, down=['world.openfoodfacts.org']))['answer'], 'and a number that finds no service gets no such advice')
+    for q in ('What is in the food with the bar code 3017620422003?', 'Bar-code 3017620422003', 'EAN 3017620422003', 'Strich-Code 3017620422003'):
+        ok((live.wanted(q, NOW, False) or {}).get('code') == '3017620422003', 'a number in any words: ' + q)
+    ok(live.wanted('How do bar codes work?', NOW, False) is None and live.wanted('Fix the code 3017620422003', NOW, False) is None, 'but no question about bar codes, and no program')
     ok('999' not in ask('Wie viel Zucker hat Skyr Erdbeere?')['answer'], 'an impossible number is not said')
 
 

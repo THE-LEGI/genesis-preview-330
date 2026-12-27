@@ -41,10 +41,9 @@ class Shelved:
         self.day = m[0] if (m := re.search(r'\d{4}-\d\d(-\d\d)?', note('Date') or os.path.basename(path))) else ''
         said = (note('Language') or '').lower()
         self.kind = re.split(r'[._]', self.name)[0]
-        code = re.search(r'_([a-z]{2,3})(?:_|$)', self.name)
-        self.wiki = ('simple' if '_simple' in self.name else code[1]) if code else ''
+        code, self.simple = re.search(r'_([a-z]{2,3})(?:-[a-z]+)?(?:_|$)', self.name), bool(re.search(r'[_-]simple(?:_|$)', self.name))      # wikipedia_en-simple_all, before 2026 wikipedia_en_simple_all
+        self.wiki = 'simple' if self.simple else code[1] if code else ''
         self.languages = {{'deu': 'de', 'ger': 'de', 'eng': 'en'}.get(x, x[:2]) for x in re.split(r'[,;\s]+', said) if x} or ({code[1]} if code else {'en'})
-        self.simple = '_simple' in self.name
         self._found = {}
 
     def language(self):
@@ -161,7 +160,7 @@ def instead(core, text):
 _OWN = re.compile(r"(?i:\b(?:mein\w{0,2}|mir|mich|uns|unse?re?[nmrs]?|my|mine|myself|our|ours)\b)|\b(?:Ich|ich|wir|Wir|I|I'm|we|We|me|us)\b")
 _HERS = re.compile(r'(?i)\b(?:du|dich|dir|dein\w{0,2}|deiner|euch|euer|eure\w?|you|your|yours|yourself|genesis|gen)\b')
 # "How do I …", "what can I do about …": the person means everybody.
-_HOW_TO = re.compile(r"(?i)^\W*(?:wie (?:kann|könnte|soll|sollte|muss|mache?|repariere?|tausche?|wechsle|wechsele|reinige|öffne|koche|backe|bekomme|kriege|baue|berechne|messe|erkenne|lerne|pflanze|pflege|entferne) ich|was (?:kann|soll|muss|sollte) ich (?:tun|machen|bei|gegen)|was hilft|woran erkenne ich|how (?:do|can|should|could|would) (?:i|we)|what (?:can|should|do) (?:i|we) do|how to)\b")
+_HOW_TO = re.compile(r"(?i)^\W*(?:(?:brauche|benötige|darf|muss|kann) ich|(?:do i need|can i|may i|must i)\b|wie komme ich|wie (?:kann|könnte|soll|sollte|muss|mache?|repariere?|tausche?|wechsle|wechsele|reinige|öffne|koche|backe|bekomme|kriege|baue|berechne|messe|erkenne|lerne|pflanze|pflege|entferne) ich|was (?:kann|soll|muss|sollte) ich (?:tun|machen|bei|gegen)|was hilft|woran erkenne ich|how (?:do|can|should|could|would) (?:i|we)|what (?:can|should|do) (?:i|we) do|how to)\b")
 _NOW = re.compile(r"(?i)\b(?:heute|gestern|vorgestern|morgen|übermorgen|jetzt|gerade|aktuell\w*|derzeit\w*|momentan\w*|zurzeit|neueste\w*|neuste\w*|neuigkeiten|letzte (?:woche|nacht)|diese[nr]? (?:woche|monat|jahr)|today|tonight|yesterday|tomorrow|now|currently|current|latest|newest|recent\w*|this (?:week|month|year)|at the moment|right now|live(?: |-)?(?:score|ticker|stream)\w*|wetter|weather|nachrichten|news|neues|schlagzeilen|(?:aktien|börsen|wechsel|dollar|euro|bitcoin|gold)[- ]?(?:kurs|preis)\w*|exchange rate|(?:stock|share|bitcoin|gold) price|spielstand)\b")
 _ORDER = re.compile(r"(?i)^\W*(?:schreib\w*|verfass\w*|dichte|mach|mache|erstell\w*|übersetz\w*|rechne|berechne|check|prüf\w*|schau\w*|guck\w*|look|zeichne|male?|spiel\w?|öffne|starte|stell\w?|erinner\w*|such\w*|google|lade|schick\w*|sende|ruf|programmier\w*|bau|baue|entwirf|plane|korrigier\w*|verbesser\w*|lies|merk\w?|lösch\w*|hör|stopp|fass\w*|formulier\w*|"
                     r"write|compose|make|create|translate|calculate|draw|paint|play|open|start|set|remind|search|look up|download|send|call|code|program|build|design|plan|correct|improve|fix|read|remember|delete|stop|summari[sz]e|generate|rewrite|imagine|pretend|let'?s|lass uns|stell dir)\b")
@@ -172,10 +171,10 @@ _ASKING = re.compile(r"(?i)\?|^\W*(?:wer|was|wann|wo|woher|wohin|woraus|wodurch|
 # Which special book knows about it.
 _SPECIAL = (
     ('wiktionary', re.compile(r'(?i)\b(?:was (?:bedeutet|heißt)|bedeutung (?:von|des wort)|was ist (?:der plural|die mehrzahl)|plural von|mehrzahl von|synonym\w*|gegenteil von|antonym\w*|herkunft des wort|etymologie|wie (?:schreibt|buchstabiert) man|rechtschreibung|konjugation|steigerung von|was meint man mit|what does .{1,40} mean|meaning of|definition of|opposite of|plural of|past tense of|etymology|how (?:do you|to) spell|auf (?:englisch|deutsch|französisch|spanisch|italienisch)|in (?:english|german|french|spanish|italian))\b')),
-    ('wikivoyage', re.compile(r'(?i)\b(?:sehenswürdigkeit\w*|urlaub\w*|reise\w*|reiseziel\w*|besichtig\w*|ausflug\w*|touris\w*|anreise|öffentlichen? verkehr\w*|übernacht\w*|hotels?|restaurants?|visum|things to (?:do|see)|what to (?:do|see)|sights|attractions|travel\w*|trip|holiday|vacation|visit\w*|visa|hostels?|tourist\w*|get around|getting around)\b')),
+    ('wikivoyage', re.compile(r'(?i)\b(?:was (?:kann|sollte|muss|könnte) (?:man|ich) (?:in|auf|an|am|im|bei) .{2,40}(?:ansehen|anschauen|angucken|sehen|unternehmen|erleben|besichtigen|besuchen|machen)|wie komm(?:e|t|en) (?:ich|man|wir) (?:nach|zum|zur|vom|von|in|ins|auf)|reisezeit|nahverkehr|einreise\w*|strände?|flughafen|übernachten|unterkunft|jugendherberge\w*|how (?:do|can) (?:i|we|you) get to|sehenswürdigkeit\w*|urlaub\w*|reise\w*|reiseziel\w*|besichtig\w*|ausflug\w*|touris\w*|anreise|öffentlichen? verkehr\w*|übernacht\w*|hotels?|restaurants?|visum|things to (?:do|see)|what to (?:do|see)|sights|attractions|travel\w*|trip|holiday|vacation|visit\w*|visa|hostels?|tourist\w*|get around|getting around)\b')),
     ('ifixit', re.compile(r"(?i)\b(?:reparier\w*|reparatur\w*|austausch\w*|tausch\w*|ersetz\w*|ausbau\w*|wechs\w*|zerleg\w*|kaputt\w*|defekt\w*|akku|display|bildschirm|repair\w*|replac\w*|disassembl\w*|teardown|battery|screen|broken|fix|won'?t (?:turn|charge)|doesn'?t (?:turn|charge)|troubleshoot\w*)\b")),
-    ('devdocs', re.compile(r'(?i)\b(?:python|javascript|typescript|java|c\+\+|c#|rust|golang|go (?:lang|slice|map|routine|channel|struct)\w*|php|lua|sql|sqlite|postgres\w*|mysql|html|css|bash|git|react|node(?:\.?js)?|django|flask|numpy|pandas|kotlin|swift|ruby|docker|regex|dom|stdlib|c (?:function|programming|standard)|in c)\b')),
-    ('medicine', re.compile(r'(?i)\b(?:symptom\w*|krankheit\w*|krank|schmerz\w*|\w+schmerzen|therapie\w*|behandlung\w*|medikament\w*|nebenwirkung\w*|arznei\w*|entzündung\w*|infektion\w*|impf\w*|diagnos\w*|fieber|allergi\w*|disease\w*|illness\w*|pain|ache|\w+ache|treatment\w*|medication\w*|drug\w*|side effects?|infection\w*|vaccin\w*|syndrome|dose|dosage|dosierung)\b')),
+    ('devdocs', re.compile(r'(?i)\b(?:python|javascript|typescript|java|c\+\+|c#|rust|golang|goroutines?|(?:in|with|using|mit) go(?! (?:to|on|out|into|up|down))|go (?:lang|slice|map|routine|channel|struct)\w*|php|lua|sql|sqlite|postgres\w*|mysql|html|css|bash|git|react|node(?:\.?js)?|django|flask|numpy|pandas|kotlin|swift|ruby|docker|regex|dom|stdlib|c (?:function|programming|standard)|in c)\b')),
+    ('medicine', re.compile(r'(?i)\b(?:körper\w*|zahn|zähne|knochen|blut\w*|herz\w*|leber|niere\w*|lunge\w*|gehirn|magen|darm|muskel\w*|organe?|vir(?:us|en|uses)|bakteri\w*|vitamin\w*|hormon\w*|antibioti\w*|penicillin|puls|schwanger\w*|gesund\w*|body temperature|human body|tooth|teeth|bones?|blood\w*|heart|liver|kidneys?|lungs?|brain|stomach|muscles?|organs?|bacteria\w*|bacterium|pulse|pregnan\w*|health\w*|symptom\w*|krankheit\w*|krank|schmerz\w*|\w+schmerzen|therapie\w*|behandlung\w*|medikament\w*|nebenwirkung\w*|arznei\w*|entzündung\w*|infektion\w*|impf\w*|diagnos\w*|fieber|allergi\w*|disease\w*|illness\w*|pain|ache|\w+ache|treatment\w*|medication\w*|drug\w*|side effects?|infection\w*|vaccin\w*|syndrome|dose|dosage|dosierung)\b')),
     ('wikibooks', re.compile(r'(?i)\b(?:rezept\w*|koche\w*|backen|zubereit\w*|recipe\w*|cook\w*|bake|baking)\b')),
 )
 
@@ -208,23 +207,47 @@ def wanted(text):
 
 ENOUGH = 3.3                       # so many points a page needs before she trusts that it is about the question
 SURE = 4.6                         # and with so many she looks no further
+STRANGE = 5.5                      # so many when no title fits and the book is about something else
 CLEAR = 4.2                        # below this a question for a name is worth a look at what the model proposes
 
 
+# How people call the language of a manual.
+_TONGUES = {'cpp': r'c\+\+|cpp', 'csharp': 'c#', 'openjdk': 'java', 'javascript': 'javascript|js|ecmascript', 'typescript': 'typescript', 'node': r'node(?:\.?js)?', 'react': r'react(?:\.?js)?', 'go': 'golang|go', 'postgresql': r'postgres(?:ql)?(?: sql)?', 'sqlite': r'(?:sql in )?sqlite|sql',
+            'bash': 'bash(?: script)?|shell script', 'html': 'html5?', 'css': 'css3?', 'dom': 'dom|web api', 'c': r'c(?![+#\w])'}
+# "asyncio.gather", "array_map", "push_back()": a name out of a program, whatever the language is.
+_IDENTIFIER = re.compile(r'(?<![\w./@-])(?!(?:[\w-]+\.)+(?:com|de|org|net|io|eu|at|ch|info|app|dev|uk|fr)\b)(?:[A-Za-z_]\w+(?:(?:\.|::|->)[A-Za-z_]\w+)+|[A-Za-z]\w*_\w+|[A-Za-z_]\w{2,}(?=\(\)))')
+
+
+# The snake, the island, the coffee and the rust on a bicycle, not the languages of these names.
+_NO_PROGRAM = re.compile(r'(?i)\b(?:snakes?|schlangen?|animals?|tiere?|zoo|eats?|fress\w*|frisst|bei(?:ß|ss)\w*|bites?|giftig\w*|poisonous|venomous|lives?|lebt|leben|island|insel|people|einwohner|inhabitants|coffee|kaffee|stains?|bikes?|fahrrad|rost|weather|wetter|songs?|sing\w*|weigh\w*|wiegt)\b')
+
+
+def _tongue(one):
+    """The rule that finds the language of a manual in a question."""
+    slug = re.split(r'[~_\d.-]', re.sub(r'^devdocs(?:\.io)?_[a-z]+_', '', one.name))[0]
+    return re.compile(r'(?i)(?<![\w+#.])(?:' + _TONGUES.get(slug, re.escape(slug)) + r')(?![\w+#])')
+
+
 def _order(books, question):
-    """Which books to ask and in which order: the language of the question first; a special book when the question is of its kind."""
+    return [one for _, one in _places(books, question)]
+
+
+def _places(books, question):
+    """Which books to ask and in which order: the language of the question first; a special book when the question is of its kind. (place, book): from 3 on the book is about something else than the question."""
     text, want = question.text, 'de' if question.german else 'en'
     special = [kind for kind, rule in _SPECIAL if rule.search(text)]
-    out = []
+    out, name = [], _IDENTIFIER.search(text)
+    name = [w for w in zimfind.words(name[0])] if name and not any(_tongue(one).search(text) for one in books if one.kind == 'devdocs') else []
     for one in books:
         medical = 'medic' in one.name or 'medizin' in one.name or one.kind == 'mdwiki'
         kind = 'medicine' if medical else one.kind
         if kind == 'devdocs':
-            slug = re.sub(r'^devdocs(?:\.io)?_[a-z]+_', '', one.name)
-            tongue = re.split(r'[~_\d.-]', slug)[0]
-            if 'devdocs' not in special or not re.search(r'(?<!\w)' + re.escape({'cpp': 'c++', 'csharp': 'c#'}.get(tongue, tongue)) + r'(?!\w)', text.lower().replace('golang', 'go').replace('node.js', 'node')):
+            if 'devdocs' in special and _tongue(one).search(text):
+                place = 0
+            elif name and all(index.often(index.form(w)[0]) for w in name if (index := one.index('fulltext') or one.index('title'))) and one.index('title'):
+                place = 0.5
+            else:
                 continue
-            place = 0
         elif kind in special:
             place = 0
         elif kind == 'wikipedia':
@@ -236,7 +259,7 @@ def _order(books, question):
         else:
             place = 4
         out.append(((want not in one.languages) * 10 + place, -one.book.size, len(out), one))
-    return [o for _, _, _, o in sorted(out)]
+    return [(place % 10, one) for place, _, _, one in sorted(out)]
 
 
 def _rows(one, question, chosen):
@@ -252,6 +275,86 @@ def _rows(one, question, chosen):
     return out
 
 
+_STEP = re.compile(r'(?:Schritt|Step) (\d{1,3})$')
+
+
+def _this_device(text, hit):
+    """A repair guide counts only for the device that was asked for: "A54", "12", "S21" must stand in its title, and it must name no other model."""
+    asked, title = re.findall(r'(?<!\w)(?=\w*\d)[\w+]{1,8}(?!\w)', text), ' '.join(hit.names | {hit.title})
+    small = {w.lower() for w in find.WORD.findall(title)}
+    return all(w.lower() in small for w in asked) and not (asked and {'mini', 'plus', 'pro', 'max', 'ultra', 'air', 'lite', 'fe'} & small - {w.lower() for w in find.WORD.findall(text)})
+
+
+def _steps(one, hit, room):
+    """A repair guide for the prompt: what to know before, then every step in its order, each as long as the room allows. A step is never left out without a word."""
+    before, steps, now = [], [], None
+    for p in hit.parts:
+        m = _STEP.match(p.chapter.split(' – ')[-1]) if p.chapter else None
+        if m:
+            if not steps or steps[-1][0] != m[1]:
+                steps.append((m[1], []))
+            steps[-1][1].append(p.text)
+        elif not steps and p.kind == 'p' and len(p.text) > 60:
+            before.append(p.text)
+    if len(steps) < 2:
+        return []
+    german = one.language() == 'de'              # the few words around the steps speak like the guide itself
+    word = 'Schritt' if german else 'Step'
+    for most in (700, 420, 300, 220, 170, 130, 100, 80):
+        lines = [word + ' ' + n + ': ' + _short(' '.join(texts), most) for n, texts in steps]
+        if sum(map(len, lines)) + len(lines) <= room - 500:
+            break
+    out, long = [], 0
+    for line in lines:
+        if long + len(line) > room - 400:
+            left = len(lines) - len(out)
+            out.append(('Danach kommen noch %d Schritte. Sie stehen in der Anleitung.' if german else '%d more steps follow. They stand in the guide.') % left if left > 1 else 'Danach kommt noch ein Schritt. Er steht in der Anleitung.' if german else 'One more step follows. It stands in the guide.')
+            break
+        out.append(line)
+        long += len(line) + 1
+    state = one.state(german)
+    note = ' (%s offline%s)' % (one.family(), ', ' + state if state else '')
+    row = lambda head, text: {'title': (hit.title + ' – ' + head)[:110] + note, 'url': hit.source, 'text': text, 'kind': 'Offline page', 'family': one.family(), 'state': state}
+    return ([row('Einleitung' if german else 'Introduction', _short(' '.join(before), 450))] if before else []) + [row('Schritte' if german else 'Steps', '\n'.join(out))]
+
+
+def _short(text, most):
+    """The beginning of a text, cut behind a sentence when one ends in time, else behind a word."""
+    if len(text) <= most:
+        return text
+    out = ''
+    for sentence in evidence.sentences(text[:most + 200]):
+        if len(out) + len(sentence) >= most:
+            break
+        out = (out + ' ' + sentence).strip()
+    return out if len(out) > most * 0.4 else text[:most].rsplit(' ', 1)[0].rstrip(',;:(') + ' …'
+
+
+def _recipe(one, hits, room):
+    """A page of a cook book for the prompt: what to take and what to do, from the top and in its order. Half a recipe is of no use, and a list of recipes is none."""
+    hit = next((h for h in hits if h.points >= max(ENOUGH, hits[0].points - 3) and find.SHELF.match(h.title) and any(re.search(r'(?i)\b(?:zutaten|ingredients)\b', p.chapter or '') for p in h.parts)), None)
+    if hit is None:
+        return []
+    part = find.SHELF.match(hit.title)
+    german, out, chapter, long = one.language() == 'de', [], None, 0
+    for p in hit.parts:
+        head = p.chapter if p.chapter != chapter else ''
+        chapter = p.chapter
+        line = (head + ': ' if head else '') + p.said()
+        if long + len(line) > room - 300:
+            out.append('Die Seite geht noch weiter.' if german else 'The page goes on.')
+            break
+        out.append(line)
+        long += len(line) + 1
+    state = one.state(german)
+    return [{'title': (hit.title[part.end():] + ' – ' + ('Rezept' if german else 'recipe'))[:110] + ' (%s offline%s)' % (one.family(), ', ' + state if state else ''), 'url': hit.source, 'text': '\n'.join(out), 'kind': 'Offline page', 'family': one.family(), 'state': state}]
+
+
+# Every page of a cook book is a recipe, every page of a travel guide is about travelling.
+_COOKING = frozenset('rezept rezepte grundrezept kochen koche kocht gekocht backen backe backt gebacken zubereiten zubereite zubereitet zubereitung mache machen macht recipe recipes cook cooking cooked bake baking baked make prepare'.split())
+_TRAVEL = frozenset('urlaub reise reisen urlaubsreise tipp tipps ferien trip travel travelling holiday holidays vacation tips visit visiting'.split())
+
+
 def look_up(core, text, language='', room=ROOM, names=()):
     """{'rows': parts of pages for the prompt, 'points': how sure she is, 'books': is there any book}. No rows: no page fits."""
     asked, row = _word(core, text)
@@ -259,26 +362,39 @@ def look_up(core, text, language='', room=ROOM, names=()):
         return {'rows': [row], 'points': 9.0, 'books': True, 'book': row['book'], 'answer': row.pop('answer')}
     if asked and asked.sure:
         return {'rows': [], 'points': 0.0, 'books': has_books(core), 'known': False}          # an encyclopedia does not say how a word is called elsewhere
-    question = find.Question(text, language)
-    books, best, known = _order(shelf(core), question), None, False
-    for one in books[:6]:
+    whole = find.Question(text, language)
+    books, best, known = _places(shelf(core), whole), None, False
+    for place, one in books[:6]:
+        # In the manual of Python every page is about Python: the word does not say which one is meant.
+        aside = {w.lower() for m in _tongue(one).finditer(whole.text) for w in find.WORD.findall(m[0])} if one.kind == 'devdocs' else _TRAVEL if one.kind == 'wikivoyage' else _COOKING if one.kind == 'wikibooks' else ()
+        question = find.Question(text, language, aside) if aside else whole
+        if one.kind == 'devdocs' and place == 0 and (_NO_PROGRAM.search(whole.text) or whole.subject and all(w.lower() in aside for w in whole.subject)):
+            continue                             # "Who invented Python?": a manual tells how to use the language, not about it
         try:
             if question.compare and not names:
                 rows = _compared(one, question, room)
                 if rows:
                     return {'rows': rows, 'points': 9.0, 'books': True, 'book': one.name}
-            reader, hits = find.pages(one, question, names)
+            reader, hits = find.pages(one, question, names, 14 if one.kind == 'devdocs' else 8)        # in a manual the same words stand on many pages
         except zim.Broken:
             continue
         known = known or reader is not None
+        if place >= 3 and hits and hits[0].fit < 0.4 and hits[0].points < STRANGE:
+            continue                             # a book about medicine that only mentions the Berlin Wall somewhere
         if hits and (best is None or hits[0].points > best[1][0].points + 0.8):
-            best = reader, hits, one
+            best, question_of = (reader, hits, one), question
         if best and best[1][0].points >= SURE:
             break                                # no other book is needed
-    if best is None or best[1][0].points < ENOUGH:
+    if best is None or best[1][0].points < (2.9 if best[2].kind == 'devdocs' else ENOUGH):          # in a manual a word like "printf" stands on many pages and says little
         return {'rows': [], 'points': round(best[1][0].points, 2) if best else 0.0, 'books': bool(books), 'known': known}
     reader, hits, one = best
-    return {'rows': _rows(one, question, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name}
+    if one.kind == 'ifixit' and not (hits := [h for h in hits if _this_device(whole.text, h)]):
+        return {'rows': [], 'points': 0.0, 'books': True, 'known': True}
+    if one.kind == 'ifixit' and (steps := _steps(one, hits[0], room)):
+        return {'rows': steps, 'points': round(hits[0].points, 2), 'books': True, 'book': one.name}
+    if one.kind == 'wikibooks' and (whole_page := _recipe(one, hits, room)):
+        return {'rows': whole_page, 'points': round(hits[0].points, 2), 'books': True, 'book': one.name}
+    return {'rows': _rows(one, question_of, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name}
 
 
 def _word(core, text):

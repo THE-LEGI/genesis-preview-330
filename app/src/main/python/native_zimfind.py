@@ -15,7 +15,7 @@ TABLES = 6
 READS = 12000                    # so many blocks are read for one search at most (100 MB)
 KEPT = 400                       # and so many stay in memory (3 MB)
 TAG_MAX = 1024 * 1024
-_WORD = re.compile(r"[^\W_]+(?:['&’][^\W_]+|(?<=\d)[.,]\d+)*[+#]{0,3}")
+_WORD = re.compile(r"[^\W_]+(?:['&’][^\W_]+|_+[^\W_]+|(?<=\d)[.,]\d+)*[+#]{0,3}")          # array_map is one word
 
 
 def fold(text):
