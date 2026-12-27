@@ -38,10 +38,10 @@ ok('private void flipNow() { if (face.state() != THINKING || !alive()) return;' 
 ok('static void turn(MotionMath.Spring[] v, float s, float[] p, int from, int to, float ox, float oy)' in face and 'Machine.turn(v, s, leaves, 0, Machine.LEAVES, o[0], o[1]);' in face and 'Machine.turn(v, s, arch, 0, 6, 0f, 0f);' in face and 'Machine.turn(v, s, m, 0, 8, 0f, 0f);' in face, 'eyes, lashes, brows and mouth turn together like a real head')
 ok(not any(x in face for x in ('GAZE_X].at * 0.085f', 'GAZE_X].at * 0.055f', 'GAZE_Y].at * 0.075f', 'GAZE_Y].at * 0.045f')), 'nothing slides flat across her face any more; only the pupils move inside the eyes')
 ok('o[n] = bx + px * wd / 2f * i;' in face and 'o[n + 8] = bx - px * wd / 2f * i;' in face, 'the left lashes are the mirror of the right ones, never twisted')
-ok('static void light(float[] o, float[] out)' in face and 'out[6] = 1f - MotionMath.part(o[53], 0.12f, 0.45f);' in face and 'Machine.turn(v, s, light, 0, 4, o[0], o[1]);' in face, 'light points in her eyes: one light for both eyes, they fade while the eye closes and turn with her head')
-ok('PUPIL = 20, COUNT = 21;' in face and 'static void pupil(MotionMath.Spring[] v, float[] o, float[] out)' in face and 'c.clipPath(path);' in face, 'pupils inside the eyes, covered by the lids')
-pupils = {m.group(2): float(m.group(1).rstrip('f')) for m in re.finditer(r', ([.0-9]+f?)\}, // ([A-Z]+)', face)}
-ok(pupils['CURIOUS'] > pupils['READY'] > pupils['SURPRISED'] and pupils['LISTENING'] > pupils['READY'] > pupils['WARNING'], 'pupils grow with interest and shrink with shock or worry')
+ok('SHAPE = 20, COUNT = 21;' in face and 'pupil' not in face and 'shine' not in face, 'her eyes are plain shapes: no dots and no light points in them')
+shapes = {m.group(2): float(m.group(1).rstrip('f')) for m in re.finditer(r', ([.0-9]+f?)\}, // ([A-Z]+)', face)}
+ok(shapes['CURIOUS'] == shapes['SURPRISED'] == 1 and shapes['FOCUSED'] == 0 and shapes['WARNING'] < .2 < shapes['READY'] < shapes['LISTENING'], 'eye shape per mood: oval when curious or surprised, square when focused or warned')
+ok('corner(o[42], o[43], x, tr, x, tr + vt * vr, o, 14);' in face and 'cy = top + ry;' in face, 'oval corners reach further up and down, and the lashes sit on the real corner')
 rows = {m.group(2): [x.strip() for x in m.group(1).split(',')] for m in re.finditer(r'\{([^{}]*)\}, // ([A-Z]+)', face)}
 eyes = {k: tuple(r[6:14] + r[20:21]) for k, r in rows.items() if len(r) == 21}
 ok(len(set(eyes.values())) >= 15, 'almost every mood has its own eyes: %d different' % len(set(eyes.values())))

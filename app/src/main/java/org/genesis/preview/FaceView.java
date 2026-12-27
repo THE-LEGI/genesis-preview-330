@@ -37,12 +37,11 @@ final class FaceView extends View {
     /** Update 79: lashes, brows and the red mouth line, dark and light theme. Warnings and errors still tint everything. */
     static int lashColour(Motion.Look look) { return look.light ? 0xFF5B3AA6 : 0xFFB9A6FC; }
     static int browColour(Motion.Look look) { return look.light ? 0xFF6B4BBE : 0xFFA893F5; }
-    static int pupilColour(Motion.Look look) { return look.light ? 0xFF2C1A63 : 0xFF5A3EC8; }
     static int mouthColour(Motion.Look look) { return look.light ? 0xFFD7263D : 0xFFFF4D63; }
     private final Motion.Look look; private final Machine face = new Machine(); private final Motion.Loop loop = new Motion.Loop(this, this::advance);
-    private final Paint head = Motion.paint(), rim = Motion.stroke(1f), eye = Motion.paint(), plain = Motion.paint(), line = Motion.stroke(1f), lash = Motion.paint(), brow = Motion.stroke(1f), shine = Motion.paint(), dark = Motion.paint();
+    private final Paint head = Motion.paint(), rim = Motion.stroke(1f), eye = Motion.paint(), plain = Motion.paint(), line = Motion.stroke(1f), lash = Motion.paint(), brow = Motion.stroke(1f);
     private final MotionMath.Spring tint = new MotionMath.Spring(0f, 9f, 1f, 0.004f), ring = new MotionMath.Spring(0f, 9f, 1f, 0.002f);
-    private final Path path = new Path(); private final RectF box = new RectF(); private final float[] o = new float[Machine.EYE], leaves = new float[Machine.LEAVES], arch = new float[6], mid = new float[8], light = new float[7], iris = new float[5]; private final Random random = new Random();
+    private final Path path = new Path(); private final RectF box = new RectF(); private final float[] o = new float[Machine.EYE], leaves = new float[Machine.LEAVES], arch = new float[6], mid = new float[8]; private final Random random = new Random();
     private final Runnable blink = this::blinkNow, glance = this::glanceNow, back = this::backNow, talk = this::talkNow;
     private int signal, base = READY; private boolean counting, visible, away; private long news, heard; private float size;
     /** Update 79: the sign on the badge, its size (it pops in and out) and the turn of the hourglass. */
@@ -166,7 +165,7 @@ final class FaceView extends View {
         plain.setColor(signal); plain.setAlpha(Math.round(255f * t));
         lash.setColor(MotionMath.mixColor(lashColour(look), signal, t)); brow.setColor(MotionMath.mixColor(browColour(look), signal, t)); brow.setStrokeWidth(Machine.BROW * s);
         for (int i = -1; i <= 1; i += 2) {
-            Machine.eye(v, i, s, o); Machine.lashes(v, i, s, o, leaves); Machine.brow(v, i, s, o, arch); Machine.light(o, light); Machine.pupil(v, o, iris);
+            Machine.eye(v, i, s, o); Machine.lashes(v, i, s, o, leaves); Machine.brow(v, i, s, o, arch);
             Machine.turn(v, s, o, 2, 38, o[0], o[1]); Machine.turn(v, s, leaves, 0, Machine.LEAVES, o[0], o[1]); Machine.turn(v, s, arch, 0, 6, 0f, 0f);
             for (int n = 0; n < Machine.LEAVES; n += 10) { path.rewind(); path.moveTo(leaves[n], leaves[n + 1]); path.quadTo(leaves[n + 2], leaves[n + 3], leaves[n + 4], leaves[n + 5]); path.quadTo(leaves[n + 6], leaves[n + 7], leaves[n + 8], leaves[n + 9]); path.close(); c.drawPath(path, lash); }
             path.rewind(); path.moveTo(arch[0], arch[1]); path.quadTo(arch[2], arch[3], arch[4], arch[5]); c.drawPath(path, brow);
@@ -174,16 +173,6 @@ final class FaceView extends View {
             path.cubicTo(o[4], o[5], o[6], o[7], o[8], o[9]); path.quadTo(o[10], o[11], o[12], o[13]); path.cubicTo(o[14], o[15], o[16], o[17], o[18], o[19]); path.lineTo(o[20], o[21]);
             path.cubicTo(o[22], o[23], o[24], o[25], o[26], o[27]); path.quadTo(o[28], o[29], o[30], o[31]); path.cubicTo(o[32], o[33], o[34], o[35], o[36], o[37]); path.close();
             if (t < 1f) c.drawPath(path, eye); if (t > 0f) c.drawPath(path, plain);
-            if (iris[4] > 0.01f) {   // the pupil, inside the eye only
-                float rx = iris[2], ry = iris[3]; Machine.turn(v, s, iris, 0, 2, o[0], o[1]);
-                dark.setColor(MotionMath.mixColor(pupilColour(look), MotionMath.mixColor(signal, 0xFF000000, 0.45f), t)); dark.setAlpha(Math.round(255f * iris[4]));
-                c.save(); c.clipPath(path); box.set(iris[0] - rx, iris[1] - ry, iris[0] + rx, iris[1] + ry); c.drawOval(box, dark); c.restore();
-            }
-            if (light[6] > 0.01f) {   // Update 79: two light points, from the same light at the top left in both eyes, like in a real eye
-                Machine.turn(v, s, light, 0, 4, o[0], o[1]); shine.setColor(0xFFFFFFFF);
-                shine.setAlpha(Math.round(235f * light[6])); c.drawCircle(light[0], light[1], light[4], shine);
-                shine.setAlpha(Math.round(175f * light[6])); c.drawCircle(light[2], light[3], light[5], shine);
-            }
         }
         mouth(c, s, v, MotionMath.mixColor(mouthColour(look), signal, t)); c.restore();
         badge(c, s, edge, colour); c.restore();
@@ -293,26 +282,26 @@ final class FaceView extends View {
      */
     static final class Machine {
         /** The numbers of a pose. UP and LOW: part of the eye covered by the upper and the lower lid; ANGLE: + = inner end lower. */
-        static final int SIZE = 0, OPEN = 1, GAZE_X = 2, GAZE_Y = 3, TILT = 4, RISE = 5, UP_L = 6, UP_R = 7, ANGLE_L = 8, ANGLE_R = 9, LOW_L = 10, LOW_R = 11, ARCH = 12, SHUT = 13, CURL = 14, MOUTH = 15, SMILE = 16, SPEAK = 17, SHIFT = 18, SKEW = 19, PUPIL = 20, COUNT = 21;
+        static final int SIZE = 0, OPEN = 1, GAZE_X = 2, GAZE_Y = 3, TILT = 4, RISE = 5, UP_L = 6, UP_R = 7, ANGLE_L = 8, ANGLE_R = 9, LOW_L = 10, LOW_R = 11, ARCH = 12, SHUT = 13, CURL = 14, MOUTH = 15, SMILE = 16, SPEAK = 17, SHIFT = 18, SKEW = 19, SHAPE = 20, COUNT = 21;
 
         private static final float[][] POSE = {
-            {1, 1, 0, 0, 0, 0, .05f, .05f, 0, 0, .06f, .06f, .4f, 0, -.6f, .23f, .35f, 0, 0, 0, .56f}, // READY: ready
-            {1, 1, 0, .55f, 0, 0, 0, 0, -3, -3, .08f, .08f, .5f, 0, -.6f, .15f, .25f, 0, 0, 0, .64f}, // LISTENING: listening
-            {1, 1, -.6f, -.75f, 0, 0, .12f, .12f, -5, -5, .12f, .12f, .3f, 0, -.6f, .12f, 0, 0, -.015f, 0, .48f}, // THINKING: thinking
-            {1, 1, -.65f, .45f, 0, 0, .3f, .3f, 2, 2, .05f, .05f, .2f, 0, -.6f, .13f, 0, 0, 0, 0, .5f}, // READING: reading
-            {1, 1, 0, .2f, 0, 0, .24f, .24f, 8, 8, .18f, .18f, .2f, 0, -.6f, .14f, 0, 0, 0, 0, .42f}, // FOCUSED: focused
-            {1, 1.03f, .22f, -.1f, 6, 0, 0, 0, -6, -6, 0, 0, 0, 0, -.6f, .16f, .45f, 0, 0, 0, .68f}, // CURIOUS: curious
-            {1, 1, 0, 0, 0, -.02f, .1f, .1f, 3, 3, .2f, .2f, .7f, 0, -.6f, .25f, .55f, 0, 0, 0, .55f}, // SURE: sure
-            {1, 1, 0, 0, 0, -.015f, 0, 0, 0, 0, 0, 0, 0, 1, .95f, .28f, .95f, 0, 0, 0, .55f}, // DONE: happy, done: two soft arches (Update 79)
-            {1, 1, 0, 0, 0, -.055f, .36f, .36f, 0, 0, .2f, .2f, 1, 0, -.6f, .25f, .75f, 0, 0, 0, .5f}, // PROUD: proud
-            {1, 1, -.4f, .3f, -6, 0, .14f, .14f, -7, -7, .06f, .06f, 0, 0, -.6f, .16f, 0, 0, 0, .75f, .42f}, // UNSURE: both eyes alike (Update 79): unsure
-            {1, 1, 0, .3f, 0, .03f, .44f, .44f, -8, -8, .06f, .06f, 0, 0, -.6f, .15f, -.15f, 0, 0, 0, .5f}, // TIRED: tired
+            {1, 1, 0, 0, 0, 0, .05f, .05f, 0, 0, .06f, .06f, .4f, 0, -.6f, .23f, .35f, 0, 0, 0, .5f}, // READY: ready
+            {1, 1, 0, .55f, 0, 0, 0, 0, -3, -3, .08f, .08f, .5f, 0, -.6f, .15f, .25f, 0, 0, 0, .8f}, // LISTENING: listening
+            {1, 1, -.6f, -.75f, 0, 0, .12f, .12f, -5, -5, .12f, .12f, .3f, 0, -.6f, .12f, 0, 0, -.015f, 0, .35f}, // THINKING: thinking
+            {1, 1, -.65f, .45f, 0, 0, .3f, .3f, 2, 2, .05f, .05f, .2f, 0, -.6f, .13f, 0, 0, 0, 0, .2f}, // READING: reading
+            {1, 1, 0, .2f, 0, 0, .24f, .24f, 8, 8, .18f, .18f, .2f, 0, -.6f, .14f, 0, 0, 0, 0, 0}, // FOCUSED: focused
+            {1, 1.03f, .22f, -.1f, 6, 0, 0, 0, -6, -6, 0, 0, 0, 0, -.6f, .16f, .45f, 0, 0, 0, 1}, // CURIOUS: curious
+            {1, 1, 0, 0, 0, -.02f, .1f, .1f, 3, 3, .2f, .2f, .7f, 0, -.6f, .25f, .55f, 0, 0, 0, .25f}, // SURE: sure
+            {1, 1, 0, 0, 0, -.015f, 0, 0, 0, 0, 0, 0, 0, 1, .95f, .28f, .95f, 0, 0, 0, .5f}, // DONE: happy, done: two soft arches (Update 79)
+            {1, 1, 0, 0, 0, -.055f, .36f, .36f, 0, 0, .2f, .2f, 1, 0, -.6f, .25f, .75f, 0, 0, 0, .3f}, // PROUD: proud
+            {1, 1, -.4f, .3f, -6, 0, .14f, .14f, -7, -7, .06f, .06f, 0, 0, -.6f, .16f, 0, 0, 0, .75f, .7f}, // UNSURE: both eyes alike (Update 79): unsure
+            {1, 1, 0, .3f, 0, .03f, .44f, .44f, -8, -8, .06f, .06f, 0, 0, -.6f, .15f, -.15f, 0, 0, 0, .4f}, // TIRED: tired
             {1, 1, 0, 0, 0, .035f, 0, 0, 0, 0, 0, 0, 0, 1, -.7f, .11f, 0, 0, 0, 0, .5f}, // RESTING: resting
-            {1.1f, 1.08f, 0, 0, 0, -.02f, 0, 0, -4, -4, 0, 0, 0, 0, -.6f, .1f, .35f, .72f, 0, 0, .32f}, // SURPRISED: surprised
-            {1, 1, .35f, -.6f, 0, 0, .08f, .08f, 0, 0, .06f, .06f, .3f, 0, -.6f, .14f, .3f, 0, 0, 0, .5f}, // UPDATING: updating 64 %
-            {1, 1, 0, .05f, 0, 0, .04f, .04f, 0, 0, .12f, .12f, .5f, 0, -.6f, .19f, .35f, .62f, 0, 0, .58f}, // SPEAKING: speaking
-            {1, 1, 0, .1f, 0, 0, .2f, .2f, -15, -15, .04f, .04f, 0, 0, -.6f, .17f, -.45f, 0, 0, 0, .4f}, // WARNING: warning
-            {1, 1, 0, .6f, -5, 0, .28f, .28f, -20, -20, .12f, .12f, 0, 0, -.6f, .17f, -.6f, 0, 0, 0, .5f}, // ERROR: error, sorry
+            {1.1f, 1.08f, 0, 0, 0, -.02f, 0, 0, -4, -4, 0, 0, 0, 0, -.6f, .1f, .35f, .72f, 0, 0, 1}, // SURPRISED: surprised
+            {1, 1, .35f, -.6f, 0, 0, .08f, .08f, 0, 0, .06f, .06f, .3f, 0, -.6f, .14f, .3f, 0, 0, 0, .3f}, // UPDATING: updating 64 %
+            {1, 1, 0, .05f, 0, 0, .04f, .04f, 0, 0, .12f, .12f, .5f, 0, -.6f, .19f, .35f, .62f, 0, 0, .6f}, // SPEAKING: speaking
+            {1, 1, 0, .1f, 0, 0, .2f, .2f, -15, -15, .04f, .04f, 0, 0, -.6f, .17f, -.45f, 0, 0, 0, .1f}, // WARNING: warning
+            {1, 1, 0, .6f, -5, 0, .28f, .28f, -20, -20, .12f, .12f, 0, 0, -.6f, .17f, -.6f, 0, 0, 0, .85f}, // ERROR: error, sorry
         };
         /** For every number: pace in rad/s, damping, delay in seconds when the change is seen. Eyes first, then head, then mouth. */
         private static final float[][] FEEL = {
@@ -343,19 +332,23 @@ final class FaceView extends View {
             float a = (float) Math.tan(Math.toRadians(v[ANGLE_L + r].at)) * -i * w / 2f * (1f - shut);
             float tl = Math.min(yt - a, yb - line * 0.8f), tr = Math.min(yt + a, yb - line * 0.8f);
             float curl = closed * v[CURL].at * 0.075f * s, arch = v[ARCH].at * low * h * 0.30f * (1f - closed) + curl;
-            float rt = MotionMath.mix(w * 0.47f, w * 0.24f, MotionMath.part(up, 0f, 0.22f)), rb = MotionMath.mix(w * 0.47f, w * 0.24f, MotionMath.part(low, 0f, 0.22f));
+            // Update 79: the shape of the eye follows the mood. SHAPE 0 = a square with soft corners, 0.5 = the rounded eye of Gen78, 1 = an oval
+            float round = MotionMath.clamp(v[SHAPE].at, 0f, 1f), base = MotionMath.mix(0.16f, 0.47f, MotionMath.part(round, 0f, 0.5f)) * w, oval = MotionMath.part(round, 0.5f, 1f);
+            float rt = base * MotionMath.mix(1f, 0.51f, MotionMath.part(up, 0f, 0.22f)), rb = base * MotionMath.mix(1f, 0.51f, MotionMath.part(low, 0f, 0.22f));
+            float vt = rt + (Math.max(rt, h / 2f) - rt) * oval, vb = rb + (Math.max(rb, h / 2f) - rb) * oval;   // an oval has corners that reach further up and down
             float ql = Math.min(1f, (yb - tl) / (rt + rb)), qr = Math.min(1f, (yb - tr) / (rt + rb)), x = w / 2f;
+            float vl = Math.min(1f, (yb - tl) / (vt + vb)), vr = Math.min(1f, (yb - tr) / (vt + vb));
             edge(-x, tl, x, tr, curl, rt * ql, rt * qr, o, 38);
             edge(x, yb, -x, yb, arch, rb * qr, rb * ql, o, 44);
-            o[2] = -x; o[3] = tl + rt * ql;
+            o[2] = -x; o[3] = tl + vt * vl;
             corner(o[2], o[3], -x, tl, o[38], o[39], o, 4);
             o[10] = o[40]; o[11] = o[41]; o[12] = o[42]; o[13] = o[43];
-            corner(o[42], o[43], x, tr, x, tr + rt * qr, o, 14);
-            o[20] = x; o[21] = yb - rb * qr;
+            corner(o[42], o[43], x, tr, x, tr + vt * vr, o, 14);
+            o[20] = x; o[21] = yb - vb * vr;
             corner(o[20], o[21], x, yb, o[44], o[45], o, 22);
             o[28] = o[46]; o[29] = o[47]; o[30] = o[48]; o[31] = o[49];
-            corner(o[48], o[49], -x, yb, -x, yb - rb * ql, o, 32);
-            o[50] = x; o[51] = i < 0 ? tl : tr; o[52] = rt * (i < 0 ? ql : qr); o[53] = closed; o[54] = yb; o[55] = i < 0 ? tr : tl; o[56] = h / 2f;
+            corner(o[48], o[49], -x, yb, -x, yb - vb * vl, o, 32);
+            o[50] = x; o[51] = i < 0 ? tl : tr; o[52] = rt * (i < 0 ? ql : qr); o[53] = closed; o[54] = yb; o[55] = i < 0 ? tr : tl; o[56] = vt * (i < 0 ? vl : vr);
         }
         /**
          * Update 79: the two lashes of one eye, relative to its centre, after {@link #eye} filled o. Each lash is a thin leaf: start, bend, tip, bend, end.
@@ -363,12 +356,12 @@ final class FaceView extends View {
          * The three positions are mixed by how closed the eye is and by the bend of the line, so a blink never makes them jump.
          */
         static void lashes(MotionMath.Spring[] v, int i, float s, float[] o, float[] out) {
-            float x = o[50], top = o[51], r = o[52], z = o[53], bend = v[CURL].at, cx = i * (x - r), cy = top + r;
+            float x = o[50], top = o[51], r = o[52], ry = o[56], z = o[53], bend = v[CURL].at, cx = i * (x - r), cy = top + ry;
             float shut = MotionMath.part(z, 0.35f, 0.85f), happy = MotionMath.part(bend, 0f, 0.5f), rise = z * bend * 0.075f * s, hang = (top + o[54]) / 2f + rise * 0.5f;
             float[][] open = {{98, .095f}, {68, .08f}}, down = {{1f, .068f}, {.68f, .056f}}, up = {{.98f, .07f, 25}, {.72f, .056f, 55}};
             for (int n = 0; n < 2; n++) {
                 double a = Math.toRadians(open[n][0]); float onx = (float) (i * Math.sin(a)), ony = (float) -Math.cos(a);
-                float[] p = {cx + r * onx * 0.92f, cy + r * ony * 0.92f, onx, ony, open[n][1] * s, 0.03f * s};
+                float[] p = {cx + r * onx * 0.92f, cy + ry * ony * 0.92f, onx, ony, open[n][1] * s, 0.03f * s};
                 float[] d = {i * x * down[n][0], hang + 0.01f * s, i * 0.42f, 0.91f, down[n][1] * s, 0.026f * s};
                 double b = Math.toRadians(up[n][2]); float u = up[n][0];
                 float[] h = {i * x * u, top - rise * (1f - u * u) + 0.004f * s, (float) (i * Math.cos(b)), (float) -Math.sin(b), up[n][1] * s, 0.026f * s};
@@ -393,20 +386,6 @@ final class FaceView extends View {
                 float x = ox + p[k], y = oy + p[k + 1], z = (float) Math.sqrt(Math.max(0f, r * r - x * x - y * y)), x1 = x * ca + z * sa, z1 = z * ca - x * sa;
                 p[k] = x1; p[k + 1] = y * cb + z1 * sb;
             }
-        }
-        /** Update 79: the pupil of one eye after {@link #eye}: centre (0, 1) relative to the eye centre, radii (2, 3), how much it shows (4).
-         * It moves inside the eye where she looks, it is large when she is curious or listens and small when she is surprised or worried; lids cover it. */
-        static void pupil(MotionMath.Spring[] v, float[] o, float[] out) {
-            float x = o[50], h = o[56], r = MotionMath.clamp(v[PUPIL].at, 0.2f, 0.8f) * x;
-            out[0] = v[GAZE_X].at * 0.34f * x; out[1] = 0.08f * h + v[GAZE_Y].at * 0.26f * h; out[2] = r; out[3] = r * 1.15f;
-            out[4] = 1f - MotionMath.part(o[53], 0.2f, 0.5f);
-        }
-        /** Update 79: the two light points of one eye after {@link #eye}: big centre (0, 1) and small centre (2, 3) relative to the eye centre, their radii (4, 5),
-         * and how much they show (6): they fade while the eye closes, so a blink or a happy arch has none. Same place in both eyes: one light, at the top left. */
-        static void light(float[] o, float[] out) {
-            float x = o[50], top = Math.min(o[51], o[55]), h = o[54] - top, m = Math.min(x, h / 2f);
-            out[0] = -0.34f * x; out[1] = top + 0.27f * h; out[2] = 0.30f * x; out[3] = top + 0.62f * h; out[4] = 0.30f * m * 2f * 0.5f; out[5] = 0.12f * m;
-            out[6] = 1f - MotionMath.part(o[53], 0.12f, 0.45f);
         }
         /** Update 79: one thin arched brow in face coordinates (start, bend, end), after {@link #eye} filled o. Sad lids lift its inner end; over a closed eye it moves down, over a happy arch up. */
         static void brow(MotionMath.Spring[] v, int i, float s, float[] o, float[] out) {
@@ -477,7 +456,7 @@ final class FaceView extends View {
             float droop = Math.max(0f, 0.5f - energy) * 2f, lift = Math.max(0f, energy - 0.5f) * 2f, ask = Math.max(0f, curiosity - 0.5f) * 2f, doubt = Math.max(0f, 0.5f - confidence) * 2f, sure = Math.max(0f, confidence - 0.5f) * 2f;
             goal[UP_L] += 0.36f * droop; goal[UP_L] += 0.10f * doubt; goal[UP_R] += 0.36f * droop + 0.10f * doubt; goal[ANGLE_L] -= 6f * droop + 4f * doubt; goal[ANGLE_R] -= 6f * droop + 4f * doubt;
             goal[RISE] += 0.025f * droop - 0.015f * sure; goal[TILT] += 6f * ask; goal[GAZE_X] = MotionMath.clamp(goal[GAZE_X] + 0.22f * ask, -1f, 1f);
-            goal[PUPIL] += 0.10f * ask - 0.08f * doubt; goal[LOW_L] += 0.11f * sure; goal[LOW_R] += 0.11f * sure; goal[ARCH] += 0.4f * sure; goal[SKEW] += 0.55f * doubt; goal[SMILE] += 0.22f * sure - 0.30f * doubt - 0.25f * droop;
+            goal[SHAPE] += 0.2f * ask - 0.15f * sure; goal[LOW_L] += 0.11f * sure; goal[LOW_R] += 0.11f * sure; goal[ARCH] += 0.4f * sure; goal[SKEW] += 0.55f * doubt; goal[SMILE] += 0.22f * sure - 0.30f * doubt - 0.25f * droop;
         }
         /** Moves on by s seconds; true while something still moves. */
         boolean step(float s) {
