@@ -1692,7 +1692,7 @@ def _command(command,payload):
                     _auth();return json.dumps(_live().run(_core,command,data,native_english.language()=='de'))
                 if command=='book_answer':
                     # Update 78: the parts of a book for a question of the chat, in the same form as web_answer. research_synthesis checks her answer in the same way.
-                    _auth();plan=_books().chat_plan(_core,data,native_english.language())
+                    _auth();plan=_books().chat_plan(_core,data,native_english.language(),_native_history(1))
                     if 'rows' not in plan:return json.dumps(plan)
                     _last_research.clear();_last_read.clear()
                     _last_research.update(topic=plan['topic'],question=data['text'],numbers=plan['numbers'],sources=plan['sources'],report='',problem=None,page=None,web=plan['excerpts'],task=None,rows=plan['rows'],asked=data['text'],book=True)

@@ -458,6 +458,12 @@ def chat():
     ok(out['answer'].count('https://') == 1, 'one page of the book is named once: ' + out['answer'])
     kept = call('record_chat', text='Wie hoch ist der Eiffelturm?', answer=out['answer'], kind='tool', tool_origin=r['origin'], stopped=False, model='', runtime=None, problem='')
     ok('GENESIS offline knowledge · ' in kept['history'][-1]['origin'], 'the main window sees that the answer came from a book: ' + kept['history'][-1]['origin'])
+    ok(call('book_answer', text='Wie schwer ist er?') == {'wanted': False} and call('book_answer', text='Welche Höhe hat dieser Turm?') == {'wanted': False}, 'a follow-up belongs to the talk')
+    ok(any('330 Meter hoch' in json.dumps(m, ensure_ascii=False) for m in call('native_context', text='Wie schwer ist er?')['messages']), 'and her model sees what the book said before')
+    call('record_chat', text='Hilf mir beim Lernen', answer='Gern. Welches Bauwerk nehmen wir?', kind='model', tool_origin='', stopped=False, model='test', runtime=None, problem='')
+    ok(call('book_answer', text='Eiffelturm') == {'wanted': False}, 'the answer to her question is no order to look it up')
+    call('new_chat', confirmed=True)
+    ok('330 m' in call('book_answer', text='Eiffelturm')['synthesis_prompt'] and call('book_answer', text='Welche Höhe hat dieser Turm?') != {'wanted': False}, 'in a new chat there is no talk before it')
     r = call('book_answer', text='Wie hoch ist der Eiffelturm?')
     out = call('research_synthesis', text='Wie hoch ist der Eiffelturm?', topic=r['topic'], answer='Der Eiffelturm ist 512 Meter hoch [1].')
     ok('512' not in out.get('answer', '') and (out.get('again') or out.get('nothing')), 'a figure that stands nowhere never reaches the owner: ' + str(out)[:200])
@@ -541,6 +547,28 @@ HOUSE = '''<html><head><title>house</title></head><body><h1>house</h1><section><
 <section><h2>Danish</h2><section><h3>Noun</h3><p><b>house</b> c</p><ol><li>house music</li></ol></section></section></body></html>'''
 
 
+def talk():
+    section('A message that goes on with the talk stays with her model: a book knows nothing about the talk')
+    import native_bookturn as turn
+    for text in ('How much does it cost?', 'Is there a game about it?', 'How do I fix this?', 'What does that mean?', 'Is that a real number?', 'Why is that?', 'Any other recommendations?', 'What other alternatives are there?', 'How can I be more specific?',
+                 'Give me a shortened version', 'Will this work on Windows?', 'How often do they occur?', 'What about gold?', 'And in Germany?', 'ok but in summer?', 'Which one is better?', 'What is its capital?', "What's the capital?", 'Can it be used to cook?',
+                 'Is it bigger than Earth?', 'When did he die?', 'Who was his wife?', 'What happens when it freezes?', 'When did Einstein publish it?', 'Are you sure?', 'What more riches are there?', 'Do the same thing in red', 'What port does this run on?',
+                 'Und im Winter?', 'Was kostet das?', 'Wie funktioniert das genau?', 'Was ist mit Kindern?', 'Wie sieht es mit Hunden aus?', 'Und wie alt wurde er?', 'Was kann man damit machen?', 'Welche Nachteile gibt es?', 'Welche Symptome gibt es?',
+                 'Wie lange hält so etwas?', 'Ist es gefährlich?', 'Wer hat das erfunden?', 'Warum ist das so?', 'Was davon ist nicht vegan?', 'Wo findet man sie?', 'Gibt es noch andere Möglichkeiten?', 'Wie heißt seine Frau?', 'Wie ist die Hauptstadt?', 'Wirklich?'):
+        ok(turn.goes_on(text), 'needs what was said before: ' + text)
+    for text in ('How long does it take to learn German?', 'Is it true that cats have nine lives?', 'Is it safe to eat raw eggs?', 'What does it mean when a cat purrs?', 'Why do cats purr when they sleep?', 'What is Bitcoin and how do I buy it?',
+                 'Does Facebook spy on its users?', 'How do humans get the energy out of the food they eat?', 'What was there before the Big Bang?', 'Who was Napoleon and when did he die?', 'Does it snow in Egypt?', 'And what is the capital of France?',
+                 'How many planets are there?', 'Which other planets have rings?', 'What happened in 1989?', 'How many days is it until Christmas?', 'What language is this? "Bonne journée à vous"', 'What is the smallest galaxy in this universe?',
+                 'Wie lange dauert es ein Ei zu kochen?', 'Ist es gefährlich, Pilze zu sammeln?', 'Wie viele Planeten gibt es?', 'Was ist das größte Land der Welt?', 'Warum ist der Himmel blau?', 'Und wie hoch ist der Eiffelturm?',
+                 'Warum schnurren Katzen, wenn sie schlafen?', 'Wer war Napoleon und wann starb er?', 'Wann wurde das Rad erfunden?', 'Wo liegt das Tote Meer?', 'Stimmt es, dass Katzen immer auf den Füßen landen?', 'Was passierte 1989?'):
+        ok(not turn.goes_on(text), 'names its own thing: ' + text)
+    ok(turn.answers('Python', 'Sure. Which language would you like to use?') and not turn.answers('Python', 'Here is the list.') and not turn.answers('What is Python?', 'Which language?'), 'the answer to a question of hers')
+    ok(turn.called('Black holes', {'Black hole'}) and turn.called('Battle of Hastings', {'Battle of Hastings'}) and turn.called('Der Eiffelturm', {'Eiffelturm'}) and turn.called('Hauptstadt von Australien', {'Australien'})
+       and turn.called('Köln Sehenswürdigkeiten', {'Cologne', 'Köln'}) and turn.called('Population of Iceland', {'Iceland'}) and turn.called('Paris', {'Paris (Texas)'}), 'a page that is called like the message')
+    ok(not any(turn.called(a, {n}) for a, n in (('Save it', 'Save It'), ('Louder', 'Louder Than Live'), ('Interesting', 'Interest'), ('Weiter', 'Weiten'), ('Lustig', 'Robert Lustig'), ('Option B', 'Option (finance)'), ('Cancel that', 'Cancelling out'),
+       ('Timer 5 Minuten', 'Timer'), ('Second one', 'Second'), ('Ein Bild von einem Hund', 'Hund'), ('Testing', 'Test'), ('Ok thanks', 'OK'))), 'and pages that only sound like it')
+
+
 def words():
     section('Questions about a word: the dictionary says it itself')
     import native_bookwords as bookwords
@@ -613,7 +641,7 @@ def app():
 
 
 if __name__ == '__main__':
-    parts = (reader, broken, index, text, wanted, questions, kinds, words, reading, chat, work, app)
+    parts = (reader, broken, index, text, wanted, questions, kinds, talk, words, reading, chat, work, app)
     chosen = sys.argv[1:]
     for part in parts:
         if not chosen or part.__name__ in chosen:

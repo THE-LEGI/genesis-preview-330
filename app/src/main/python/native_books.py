@@ -9,6 +9,7 @@ import os, re, threading, urllib.parse
 
 import native_bookfind as find
 import native_booktext as booktext
+import native_bookturn as turn
 import native_bookwords as bookwords
 import native_english
 import native_evidence as evidence
@@ -206,8 +207,8 @@ def wanted(text):
     if _ORDER.match(said) and not re.match(r'(?i)^\W*(?:list|name)\b', said):
         return False
     words = [w for w in find.WORD.findall(said) if w.lower() not in find.LIGHT and len(w) > 1]
-    if not words:
-        return False
+    if not any(turn.names_a_thing(w) or w.isdigit() and len(w) > 2 for w in words):
+        return False                           # "Wirklich?", "Any other solutions?": no thing is named
     if evidence.is_german(said) and text[:1].isupper() and not re.search(r'[\s„“"(-][A-ZÄÖÜ\d]', text) and not _SPECIAL[0][1].search(text):
         return False                           # a German sentence that names no thing at all: "Kannst du das wiederholen?"
     if not _ASKING.search(said) and (_TALK.match(said) or all(_TALK_ALONE.match(w) for w in words) and not _SPECIAL[3][1].search(said)):
@@ -506,13 +507,14 @@ def look_up(core, text, language='', room=ROOM, names=()):
     if one.kind == 'ifixit' and not (hits := [h for h in hits if _this_device(whole.text, h)]):
         return {'rows': [], 'points': 0.0, 'books': True, 'known': True}
     said = find.core_of(whole.text)
+    called = turn.called(said, [n for h in hits[:3] for n in h.names]) or one.kind == 'devdocs' and any(turn.names_a_thing(w) for w in find.WORD.findall(_tongue(one).sub(' ', said))) and bool(_tongue(one).search(said))          # "Go slices"
     if _WHOLE.search(said) or not _ASKING.search(said):                          # "How do I …", "Recipe for …": the whole guide, not only the parts that fit best
         own = (one.language() == 'de') == whole.german                           # in another language the model has to translate it
         if one.kind == 'ifixit' and (steps := _steps(one, hits[0], room)):
-            return {'rows': steps, 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, **({'answer': _guide_text(one, hits[0]) + _more(hits, hits[0], whole.german, True)} if own else {})}
+            return {'rows': steps, 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, 'called': called, **({'answer': _guide_text(one, hits[0]) + _more(hits, hits[0], whole.german, True)} if own else {})}
         if one.kind == 'wikibooks' and (found := _recipe(one, hits, room)):
-            return {'rows': found[0], 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, **({'answer': _recipe_text(one, found[1]) + _more(hits, found[1], whole.german)} if own else {})}
-    return {'rows': _rows(one, question_of, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, 'fit': round(hits[0].fit, 2)}
+            return {'rows': found[0], 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, 'called': called, **({'answer': _recipe_text(one, found[1]) + _more(hits, found[1], whole.german)} if own else {})}
+    return {'rows': _rows(one, question_of, reader.choose(hits, room)), 'points': round(hits[0].points, 2), 'books': True, 'book': one.name, 'called': called}
 
 
 def _word(core, text):
@@ -596,22 +598,24 @@ def says_nothing(summary):
 _NAME_ASKED = re.compile(r"(?i)\b(?:wer|who|whose|welche\w?|which|was ist (?:der|die|das)|what is the|what's the|wie heißt|what was the)\b.*(?:\w{3,}(?:ste[nrs]?|est)\b|\berste\w*\b|\bfirst\b|\blast\b|\bletzte\w*\b|\bmost\b|\bmeisten\b)|\b(?:wer|who|welche\w?|which)\b")
 
 
-def chat_plan(core, data, language):
+def chat_plan(core, data, language, turns=()):
     """What the app needs to answer a question of the chat from a book. {'wanted': False}: no question for a book. {'titles_prompt': …}: the
-    model may name articles first. {}: no page fits. Otherwise the prompt, the parts and where they stand."""
+    model may name articles first. {}: no page fits. Otherwise the prompt, the parts and where they stand. turns: the talk before this message."""
     text = data.get('text')
     if not isinstance(text, str) or not text.strip() or len(text) > 2000:
         raise ValueError('Enter 1–2000 characters.')
     text = re.sub(r'(?i)^\s*(?:local only|nur lokal)\s*:\s*', '', text)
     if not has_books(core) or not wanted(text) and not bookwords.asked(text):
         return {'wanted': False}
+    question = len(find.core_of(text)) < len(' '.join(text.split())) - 3 or bool(_ASKING.search(text) or _GUIDE.match(find.core_of(text)))
+    if turns and not bookwords.asked(text) and (turn.goes_on(text) or not question and turn.answers(text, turns[-1].get('answer'))):
+        return {'wanted': False}                         # "How much does it cost?" belongs to the talk, and only the model knows the talk
     asked = data.get('titles')
     names = titles_parse(asked) if isinstance(asked, str) else ()
     found = look_up(core, text, language, names=names)
-    question = len(find.core_of(text)) < len(' '.join(text.split())) - 3 or _ASKING.search(text)          # a name alone is no question to think about: a page fits, or she answers as before
     if asked is None and 'answer' not in found and question and (found.get('known', True) if not found['rows'] else found['points'] < CLEAR and _NAME_ASKED.search(text)):
         return {'wanted': True, 'titles_prompt': titles_prompt(text, 'de' if any(b.language() == 'de' for b in shelf(core)) else 'en')}
-    if not found['rows'] or not question and found.get('fit', 1) < 0.4:          # only a name, and no page is called like it
+    if not found['rows'] or not question and not found.get('called', True):          # only a name, and no page is called like it: she answers as before
         return {'wanted': True}
     import native_research as research
     rows, german = found['rows'], language == 'de'
