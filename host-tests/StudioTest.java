@@ -19,10 +19,13 @@ public final class StudioTest {
 
     static void catalog() {
         ImageCatalog.validate();
-        ok(ImageCatalog.PACKS.size() == 8 && ImageCatalog.eyes().size() == 2, "five picture packs, two vision packs and one hearing pack");
+        ok(ImageCatalog.PACKS.size() == 9 && ImageCatalog.eyes().size() == 2, "five picture packs, two vision packs, one hearing pack and one reading pack");
         ImageCatalog.Pack ears = ImageCatalog.ears(); long bytes = 0; for (ImageCatalog.FileSpec f : ears.files) bytes += f.size;
         ok(ears.hearing() && !ears.vision() && !ImageCatalog.generators().contains(ears) && !ImageCatalog.eyes().contains(ears), "the ears are neither eyes nor a picture model");
         ok(ears.files.size() == 3 && bytes == 474263488L && ears.sizeText().equals("474 MB") && ears.minRamMb == 4000, "two halves of the hearing model and the finder of pauses");
+        ImageCatalog.Pack reader = ImageCatalog.reader();
+        ok(reader.reading() && !reader.vision() && !reader.hearing() && !ears.reading() && !ImageCatalog.generators().contains(reader) && !ImageCatalog.eyes().contains(reader), "the reading glasses read paper, they are neither eyes nor a picture model");
+        ok(reader.files.size() == 2 && reader.file(ImageCatalog.VISION).size + reader.file(ImageCatalog.PROJECTOR).size == 1434837056L && reader.license.equals("MIT") && reader.minRamMb == 4000, "the reading model and the half that looks at the page");
         ok(ImageCatalog.recommended(8L * 1024 - 400, true).id.equals("anime-sdxl"), "8 GB phone can use the anime pack");
         ok(ImageCatalog.recommended(6L * 1024, true) == null, "anime pack needs 8 GB");
         ok(ImageCatalog.find("anime-sdxl").anime() && !ImageCatalog.find("realistic-sdxl").anime(), "anime flag");

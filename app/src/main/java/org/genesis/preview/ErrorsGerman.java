@@ -646,6 +646,34 @@ final class ErrorsGerman {
         m.put("There is nothing to change.", "Es gibt nichts zu ändern.");
         m.put("I found no code block. The code must stand between ``` and ```.", "Ich habe keinen Code gefunden. Der Code muss zwischen ``` und ``` stehen.");
         m.put("The answer repeats the example instead of solving the task.", "Die Antwort wiederholt das Beispiel, statt die Aufgabe zu lösen.");
+        // Update 78: documents she reads
+        m.put("This file takes too long to open.", "Es dauert zu lange, diese Datei zu öffnen.");
+        m.put("This PDF is broken and cannot be opened.", "Diese PDF ist kaputt und lässt sich nicht öffnen.");
+        m.put("This file is broken and cannot be opened.", "Diese Datei ist kaputt und lässt sich nicht öffnen.");
+        m.put("This file is too large to read.", "Diese Datei ist zu groß zum Lesen.");
+        m.put("This file is empty.", "Diese Datei ist leer.");
+        m.put("This is not a PDF file.", "Das ist keine PDF-Datei.");
+        m.put("This PDF has no pages.", "Diese PDF hat keine Seiten.");
+        m.put("I do not know this kind of protection, so I cannot open the file.", "Diese Art von Schutz kenne ich nicht, deshalb kann ich die Datei nicht öffnen.");
+        m.put("The password is not right.", "Das Passwort stimmt nicht.");
+        m.put("This file is locked with a password.", "Diese Datei ist mit einem Passwort gesperrt.");
+        m.put("I cannot read this kind of file.", "Diese Art von Datei kann ich nicht lesen.");
+        m.put("There is no text in this file.", "In dieser Datei steht kein Text.");
+        m.put("This is a file of an old Office program. Save it as a new file (.docx, .xlsx, .pptx) or as PDF, then I can read it.", "Das ist eine Datei aus einem alten Office-Programm. Speichere sie als neue Datei (.docx, .xlsx, .pptx) oder als PDF, dann kann ich sie lesen.");
+        m.put("I found nothing in this document that is worth remembering.", "Ich habe in diesem Dokument nichts gefunden, das man sich merken sollte.");
+        m.put("The maker of this file does not allow copying it.", "Wer diese Datei gemacht hat, erlaubt das Kopieren nicht.");
+        m.put("There is no table in this document.", "In diesem Dokument ist keine Tabelle.");
+        m.put("The reading model could not be loaded. Download it again or free some memory.", "Meine Lesebrille lässt sich nicht laden. Lade sie noch einmal oder mach etwas Speicher frei.");
+        m.put("The reading model is not loaded.", "Meine Lesebrille ist nicht geladen.");
+        m.put("Not enough memory to read this page.", "Für diese Seite ist zu wenig Speicher frei.");
+        m.put("Time limit reached while reading the page.", "Diese Seite hat zu lange gedauert.");
+        m.put("The model could not process the picture.", "Mit diesem Bild kam ich nicht zurecht.");
+        m.put("The picture could not be prepared for the model.", "Mit diesem Bild kam ich nicht zurecht.");
+        m.put("The picture is too large for this model.", "Dieses Bild ist zu groß für mich.");
+        m.put("The picture has an unusable size.", "Dieses Bild ist zu klein oder zu groß.");
+        m.put("The picture data does not match its size.", "Dieses Bild ist beschädigt.");
+        m.put("The question about the picture is empty or too long.", "Die Frage zu dem Bild ist leer oder zu lang.");
+        m.put("Cancelled.", "Abgebrochen.");
         // Update 78: books on the memory card
         m.put("This page is not in the book.", "Diese Seite steht nicht in dem Buch.");
         m.put("Invalid folder.", "Dieser Ordner ist ungültig.");

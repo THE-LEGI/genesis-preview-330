@@ -240,6 +240,7 @@ _LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_
 _BOOKS=('books_folder','books_list','books_close','book_rows','book_search','book_page','book_link')   # native_books
 _LIVE=('live_ask','live_next','live_place')   # native_live
 _EARS=('ears_summary','ears_ask','ears_remember','ears_keep')   # native_ears
+_PAPERS=('paper_open','paper_page','paper_scan','paper_close','paper_load','paper_view','paper_text','paper_save','paper_ask','paper_summary','paper_todo','paper_remember','paper_keep','paper_words','paper_web','paper_differ')   # native_papers
 _TOOL_KEYS=('"prompt": ','"synthesis_prompt": ')   # how a prompt for the model looks in an answer of this bridge
 _CHAT_COMMANDS=('ask','voice_ask','local_only_ask','free_auto_chat','workspace_chat','workspace_auto_chat')   # a message of the owner begins
 _FRESH_COMMANDS=('record_chat','new_chat','conversation_open','create','restore','unlock','resume','lock','suspend','pre_update_restore')   # nothing is waiting any more
@@ -391,7 +392,8 @@ def _self_report(kind,c,de):
             '- Kleine Programme und Apps schreiben, testen und selbst reparieren.\n'
             '- Von mir aus lernen: eigene Suchen, Projekte und Ideen'+('' if _core.setting('self_study','0')=='1' else ' (gerade ausgeschaltet)')+'. Frag mich „Was hast du heute gelernt?“.\n'
             '- Apps öffnen und Dinge am Handy erledigen, zum Beispiel einen Timer stellen.\n'
-            '- Dokumente und Bilder ansehen und auswerten.\n'
+            '- PDFs, Briefe, Verträge und andere Dokumente lesen, mit meiner Lesebrille auch Scans und Fotos: Fragen dazu beantworten und die Seite nennen, auf der es steht, kurz zusammenfassen, sagen, was du bis wann tun musst, und zwei Fassungen vergleichen.\n'
+            '- Bilder ansehen und auswerten.\n'
             '- Mich selbst prüfen (Selbsttest) und ein Fehlerprotokoll führen.\n'
             '- Für Fortgeschrittene: Entwicklungsaufträge an einen eingerichteten Worker geben und die Ergebnisse prüfen.\n\n'
             'Frag mich „Was kannst du noch nicht?“, dann nenne ich dir ehrlich meine Lücken.')
@@ -407,7 +409,8 @@ def _self_report(kind,c,de):
             '- Write small programs and apps, test them and repair them myself.\n'
             '- Learn on my own: searches, projects and ideas'+('' if _core.setting('self_study','0')=='1' else ' (switched off at the moment)')+'. Ask me "What did you learn today?".\n'
             '- Open apps and do things on the phone, for example set a timer.\n'
-            '- Look at documents and pictures and work with them.\n'
+            '- Read PDFs, letters, contracts and other documents, with my reading glasses also scans and photos: answer questions about them and name the page that says it, sum them up, say what you have to do and until when, and compare two versions.\n'
+            '- Look at pictures and work with them.\n'
             '- Check myself (self-test) and keep an error log.\n'
             '- Advanced: send software development jobs to a configured worker and review the results.\n\n'
             'Ask me "What can you not do yet?" and I will tell you my gaps honestly.')
@@ -772,6 +775,10 @@ def _wanted():
     """True when somebody waits while this thread does something that can wait."""
     return any(ident!=threading.get_ident() for ident in list(_callers))
 
+def _paper_away():
+    """Behind the lock nothing of a document stays in memory. The app hands it back when it is needed again."""
+    if 'native_papers' in sys.modules:sys.modules['native_papers'].close()
+
 def dispatch(command,payload='{}'):
     """Runs one command of the app and returns its answer as JSON."""
     _callers.add(threading.get_ident())
@@ -800,10 +807,10 @@ def _command(command,payload):
             if command in _CHAT_COMMANDS or command in _FRESH_COMMANDS:_chat_request(command,data.get('text'))
             if command=='status':return json.dumps(_status())
             if command=='resume':return json.dumps(_resume_app())
-            if command=='suspend':_unlocked=_session_action=False;_recall_authorized=False;lab.clear();cloud_revoke();return json.dumps(_status())
+            if command=='suspend':_unlocked=_session_action=False;_recall_authorized=False;lab.clear();_paper_away();cloud_revoke();return json.dumps(_status())
             if command=='lock':
                 # Explicit Lock always reinstates passphrase protection, even after restart.
-                _set_app_password_required(True);_unlocked=_session_action=False;_recall_authorized=False;lab.clear();cloud_revoke();return json.dumps(_status())
+                _set_app_password_required(True);_unlocked=_session_action=False;_recall_authorized=False;lab.clear();_paper_away();cloud_revoke();return json.dumps(_status())
             if command=='verify_owner':
                 _action_owner_auth(data);return json.dumps({'verified':True})
             if command=='authorize_local_action':
@@ -1676,6 +1683,9 @@ def _command(command,payload):
                 if command in _EARS:
                     # Update 78: the words of a recording. She sums them up, answers questions about them and finds what is worth remembering; what she wrote is checked.
                     _auth();import native_ears;return json.dumps(native_ears.run(_core,command,data))
+                if command in _PAPERS:
+                    # Update 78: a PDF, a letter, a contract. She reads its pages, answers questions with the page that says it, sums it up and says what has to be done.
+                    _auth();import native_papers;return json.dumps(native_papers.run(_core,command,data))
                 if command=='self_page':
                     _auth();out=selfpage.page(_core);out['due']=selfpage.due(_core,research.study_state(_core)['log']);return json.dumps(out)
                 if command=='self_page_set':
