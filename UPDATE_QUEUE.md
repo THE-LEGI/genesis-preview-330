@@ -262,7 +262,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 - Growth log: one page with what she improved each day.
 - She never changes her own safety rules; installing an update always needs the owner's tap.
 
-## Update 79 — built, not released (Gen79)
+## Update 79 — released (Gen79)
 1. Her face is more feminine (the owner's design 12): two lashes at the outer corner of each eye, thin arched brows and a small red mouth.
 2. Her eyes are soft shapes with lids, a light shade and two white light points, and every mood has its own: from a wide oval (curious, surprised) to a soft square (focused); happy eyes close into two soft arches.
 3. Every mood has its own mouth: a line, a smile, a laugh with a tongue, a round o (surprised), a wave (unsure), one corner up (sure).
