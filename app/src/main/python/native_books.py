@@ -587,11 +587,38 @@ _NOTHING = re.compile(r"(?i)\b(?:(?:web)?seiten?|websites?|quellen?|texte?n?|aus
 _UNSAID = re.compile(r"(?i)\b(?:frage|question)\b[^.!?\n]{0,120}\b(?:nicht|not|n't)\b[^.!?\n]{0,20}\b(?:beantwort\w*|answer\w*)|\b(?:nicht bekannt|unbekannt|not known|unknown),? (?:da|weil|because|as|since)\b[^.!?\n]{0,60}\b(?:seiten?|webseiten?|quellen?|texte?n?|pages?|sources?|texts?)\b|\b(?:keine|no) (?:genauen? |direkten? |exact |direct )?(?:informationen|angaben?|information|details) (?:über|zu|zur|zum|about|on|for)\b[^.!?\n]{0,90}\b(?:seiten?|webseiten?|quellen?|texte?n?|pages?|sources?|texts?)\b")
 
 
+# "… is not directly addressed in the provided pages", "Die Seiten enthalten keine Angaben zu …": said in one of her first two sentences, it counts for a long answer too.
+_PAGES_EN = r"(?:provided |given |above |available |listed )*(?:web ?)?(?:pages?|sources?|texts?|excerpts?|articles?|passages?|information|context)"
+_PAGES_DE = r"(?:(?:angegeben|bereitgestellt|vorliegend|gegeben|genannt|vorhanden|zur Verfügung stehend)en? )*(?:web)?(?:seiten?|quellen?|texte?n?|auszüge?n?|artikeln?|informationen)"
+_TOLD_EN = r"(?:address|answer|mention|defin|describ|discuss|contain|explain|state|cover|specif|refer|relat|provid|list|give|includ|tell|say|name|found|present|deal)\w*"
+_TOLD_DE = r"(?:beantworte|behandel|erwähn|enthalt|enthält|nenn|genannt|beschr[ie]|erklär|definier|angegeben|erläuter|aufgeführt|zu finden|eingegangen|besproch|thematisier)\w*"
+_HOW = r"(?:(?:directly|explicitly|specifically|clearly|actually|really|even|fully) )*"
+_UNTOLD = re.compile("(?i)" + "|".join((
+    r"\b(?:not|n't|never) " + _HOW + _TOLD_EN + r"\b[^.!?\n]{0,90}\b(?:in|on|by|from|with(?:in)?|to|of) (?:any of |all )?(?:the |these |those )?" + _PAGES_EN + r"\b",
+    r"\b" + _PAGES_EN + r"\b(?: (?:do|does|did)(?: not|n't)| never) " + _HOW + r"(?:address|answer|mention|defin|describ|discuss|contain|explain|cover|specif|refer|relat|provid|include|deal|tell)\w*",
+    r"\b(?:no|neither|none) (?:of (?:the |these )?)?" + _PAGES_EN + r" " + _HOW + r"(?:address|answer|mention|defin|describ|discuss|contain|explain|cover|refer|provid|tell|give)\w*",
+    r"\bthere (?:is|are) no\b[^.!?\n]{0,110}\b(?:in|on|from|within) (?:any of |all )?(?:the |these |those )?" + _PAGES_EN + r"\b",
+    r"\b" + _PAGES_EN + r"\b,? there (?:is|are) no (?:direct |specific |explicit |clear |exact )*(?:mention|reference|information|answer|definition|details?|statement)\b",
+    # The question alone says too little: it needs the talk, and only the model knows the talk.
+    r"\bquestion\b[^.!?\n]{0,60}\b(?:is (?:unclear|not clear|ambiguous|incomplete)|(?:does not|doesn't) specify)\b",
+    r"\bfrage\b[^.!?\n]{0,60}\b(?:ist (?:unklar|nicht (?:klar|eindeutig)|unvollständig|mehrdeutig))\b",
+    r"\b(?:cannot|can't|can not|could not|couldn't) be (?:directly |fully |clearly )?(?:answered|determined|found|derived)\b[^.!?\n]{0,60}\b" + _PAGES_EN + r"\b",
+    r"\b(?:nicht|nichts|keine\w?|kein)\b[^.!?\n]{0,90}\b(?:in|auf|aus|anhand|mit|von) (?:den |der |diesen |keiner der )?" + _PAGES_DE + r"\b[^.!?\n]{0,40}\b" + _TOLD_DE,
+    r"\b(?:in|auf|aus|anhand|mit|von) (?:den |der |diesen )?" + _PAGES_DE + r"\b[^.!?\n]{0,90}\b(?:nicht|nichts|keine\w?|kein)\b[^.!?\n]{0,60}\b" + _TOLD_DE,
+    r"\b(?:die|diese) " + _PAGES_DE + r" (?:beantworten|behandeln|erwähnen|enthalten|nennen|beschreiben|erklären|definieren|geben|sagen)\b[^.!?\n]{0,60}\b(?:nicht|nichts|keine\w?|kein)\b",
+    r"\bkeine (?:der|dieser|von den) " + _PAGES_DE + r" (?:beantwortet|behandelt|erwähnt|enthält|nennt|beschreibt|erklärt|definiert|gibt)\b",
+    r"\bes gibt\b[^.!?\n]{0,60}\bkeine\w?\b[^.!?\n]{0,90}\b(?:in|auf|aus) (?:den |diesen )?" + _PAGES_DE + r"\b")))
+_QUOTED = re.compile(r"„[^“”\n]{1,200}[“”]|“[^”\n]{1,200}”|\"[^\"\n]{1,200}\"|«[^»\n]{1,200}»|`[^`\n]{1,200}`|\*{1,2}[^*\n]{1,120}\*{1,2}")
+
+
 def says_nothing(summary):
-    """Her answer only says that the pages do not answer the question."""
+    """Her answer only says that the pages do not answer the question. Then the app answers without the book."""
     text = ' '.join(re.sub(r'\[[\d,;\s–-]+\]', '', str(summary or '')).split())
-    first = re.split(r'(?<=[.!?])\s', text, maxsplit=1)[0]
-    return not text or bool(_UNSAID.search(first)) or bool(_NOTHING.search(first)) and len(text) < 420
+    if not text:
+        return True
+    text = _QUOTED.sub('this', text)                      # 'The question "Where is it?" is not …': the question mark in the quotation ends no sentence
+    said = re.split(r'(?<=[.!?:])\s', text)
+    return bool(_UNSAID.search(said[0])) or bool(_NOTHING.search(said[0])) and len(text) < 420 or any(_UNTOLD.search(x[:700]) for x in said[:2])
 
 
 # "Who was the first …", "the smallest country": the answer is a name that the question does not hold. She may propose it, the book proves it.

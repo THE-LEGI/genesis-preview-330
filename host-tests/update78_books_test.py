@@ -469,6 +469,22 @@ def chat():
     ok('512' not in out.get('answer', '') and (out.get('again') or out.get('nothing')), 'a figure that stands nowhere never reaches the owner: ' + str(out)[:200])
     r = call('book_answer', text='Wie hoch ist der Eiffelturm?')
     ok(call('research_synthesis', text='Wie hoch ist der Eiffelturm?', topic=r['topic'], answer='Die Seiten beantworten die Frage nicht.') == {'nothing': True}, 'when the book does not say it, the app goes on without the book')
+    # What the real language model wrote when a page did not fit: long answers that only say so. They must not stand in the chat.
+    more = ' The pages discuss other things in detail, for example how a word is used and where it comes from.' * 6
+    r = call('book_answer', text='Wie hoch ist der Eiffelturm?')
+    ok(call('research_synthesis', text='Wie hoch ist der Eiffelturm?', topic=r['topic'], answer='The question "How high is it?" is not directly addressed in the provided pages.' + more) == {'nothing': True}, 'a long answer that only says that the pages do not tell it is no answer')
+    for said in ('The question "Where should the lubrication be placed?" is not directly addressed in the provided pages.', 'There is no direct mention of "Transactional interpretations" in the provided pages.',
+                 'The question asks how to rotate using a transformation matrix, but the provided pages do not address this topic.', "The question asks how strong Turkey's military is. The provided pages do not directly answer this question.",
+                 'The `backward()` function is not explicitly mentioned in the provided pages. The closest related concept is the `elapsed()` method.', 'There are no items listed in the provided pages that are duplicates.',
+                 'The question asks what is "stable" in the context of "stable diffusion." However, based on the provided pages, there is no direct reference to "stable diffusion".', 'The question "Motion Matching" does not directly relate to any of the provided pages.',
+                 'The question asks "Who is the one on IMDb?" but does not specify which person or context is being referred to.', 'Die Frage „Wie viele Äpfel hattest eingeplant?“ kann nicht aus den angegebenen Webseiten beantwortet werden.',
+                 'Die Frage nach der Bevölkerungszahl von Island wird in den angegebenen Webseiten nicht direkt beantwortet.', 'Die angegebenen Seiten enthalten keine Informationen über den Preis.', 'Keine der Seiten nennt das Gewicht.'):
+        ok(books.says_nothing(said + more), 'she only says that the pages do not tell it: ' + said[:80])
+    for said in ("The moon's distance from Earth is approximately 384,399 km [1]. This is also referred to as the semi-major axis of its orbit.", 'The question asks how big gorillas can get. According to the provided information, males weigh up to 195 kg [1].',
+                 'LLM [1] refers to a type of artificial intelligence that can understand and generate human language.', 'The direct answer is: The opera *Carmen* was composed by Georges Bizet [1].', 'The Garalley dam is 61 metres high [5]. It does not produce power in winter [5].',
+                 'No, whales are not fish [1]. They are mammals and breathe air [1].', 'There is no cure for the common cold [2]. Rest and drinks help [2].', 'Der Eiffelturm ist ein 330 Meter hoher Eisenfachwerkturm in Paris [1].', 'Nein, Pilze sind keine Pflanzen [1]. Sie bilden ein eigenes Reich [1].',
+                 'Es gibt keinen Beweis für Leben auf dem Mars [1]. Die Suche läuft seit 1976 [1].', 'Page [2] states that the bridge is not open to cars. It is 436 metres long [2].', 'Die Quelle der Donau liegt im Schwarzwald [1]. Sie mündet nicht in die Nordsee [1].'):
+        ok(not books.says_nothing(said + more), 'she tells what the pages say: ' + said[:80])
     ok(call('book_answer', text='Wer erfand den Zwirbelmotor?') == {'wanted': True}, 'an unknown thing: no page, and she is not asked for titles')
     r = call('book_answer', text='Welches Tier hat schwarze Streifen und gehört zu den Pferden?')
     if 'titles_prompt' in r:

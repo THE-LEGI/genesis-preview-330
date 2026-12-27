@@ -325,6 +325,7 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 61. A repair guide and a recipe out of a book are shown complete, with every step in its order and without a model in between, other recipes and guides that fit are named below, and the dictionary knows the forms of verbs, syllables and abbreviations.
 62. Short talk such as "Weiter", "Go on" or "Answer in English" never opens a book, a name alone needs a page that is called exactly like it, and names such as "Cold War" count whole.
 63. A follow-up question such as "How much does it cost?" or "Und im Winter?" stays in the talk with her model, which sees the book answer before it; only a question that names its own thing goes to a book (tried with real messages of other people).
+64. If a page of a book does not fit, she answers by herself. She no longer writes "The provided pages do not address this".
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.
