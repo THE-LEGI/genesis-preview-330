@@ -17,7 +17,9 @@ import android.view.View;
 import java.util.Random;
 
 /**
- * Update 78: her living face, all in this one class: 17 states, her inner state, every movement, both themes. It needs only {@link Motion} and {@link MotionMath}.
+ * Update 78: her living face, all in this one class: 17 states, her inner state, every movement, both themes.
+ * Update 79: a feminine look (design 12 of the owner): two lashes at the outer corner of each eye, thin arched brows, a smaller red mouth line,
+ * and happy eyes that close into two soft arches. Lashes and brows are numbers of the same pose, so they move with every state and never jump. It needs only {@link Motion} and {@link MotionMath}.
  * At most one living face on a screen, all others are still pictures from {@link #still}.
  * No frame is drawn while nothing moves: blinks and glances are single timers, and a minute after the last event she keeps still.
  */
@@ -29,10 +31,14 @@ final class FaceView extends View {
     static int of(int mood) { return mood < 0 || mood >= OLD.length ? READY : OLD[mood]; }
 
     private static final long CALM = 60_000;
+    /** Update 79: lashes, brows and the red mouth line, dark and light theme. Warnings and errors still tint everything. */
+    static int lashColour(Motion.Look look) { return look.light ? 0xFF5B3AA6 : 0xFFB9A6FC; }
+    static int browColour(Motion.Look look) { return look.light ? 0xFF6B4BBE : 0xFFA893F5; }
+    static int mouthColour(Motion.Look look) { return look.light ? 0xFFD7263D : 0xFFFF4D63; }
     private final Motion.Look look; private final Machine face = new Machine(); private final Motion.Loop loop = new Motion.Loop(this, this::advance);
-    private final Paint head = Motion.paint(), rim = Motion.stroke(1f), eye = Motion.paint(), plain = Motion.paint(), line = Motion.stroke(1f);
+    private final Paint head = Motion.paint(), rim = Motion.stroke(1f), eye = Motion.paint(), plain = Motion.paint(), line = Motion.stroke(1f), lash = Motion.paint(), brow = Motion.stroke(1f);
     private final MotionMath.Spring tint = new MotionMath.Spring(0f, 9f, 1f, 0.004f), ring = new MotionMath.Spring(0f, 9f, 1f, 0.002f);
-    private final Path path = new Path(); private final RectF box = new RectF(); private final float[] o = new float[Machine.EYE]; private final Random random = new Random();
+    private final Path path = new Path(); private final RectF box = new RectF(); private final float[] o = new float[Machine.EYE], leaves = new float[Machine.LEAVES], arch = new float[6]; private final Random random = new Random();
     private final Runnable blink = this::blinkNow, glance = this::glanceNow, back = this::backNow, talk = this::talkNow;
     private int signal, base = READY; private boolean counting, visible, away; private long news, heard; private float size;
 
@@ -122,16 +128,22 @@ final class FaceView extends View {
         if (counting) { line.setColor(colour); line.setStrokeWidth(0.052f * s); float a = 0.474f * s; box.set(-a, -a, a, a); c.drawArc(box, -90f, 360f * MotionMath.clamp(ring.at, 0f, 1f), false, line); }
         c.rotate(v[Machine.TILT].at);
         plain.setColor(signal); plain.setAlpha(Math.round(255f * t));
+        lash.setColor(MotionMath.mixColor(lashColour(look), signal, t)); brow.setColor(MotionMath.mixColor(browColour(look), signal, t)); brow.setStrokeWidth(Machine.BROW * s);
         for (int i = -1; i <= 1; i += 2) {
-            Machine.eye(v, i, s, o); path.rewind(); path.moveTo(o[2], o[3]);
+            Machine.eye(v, i, s, o); Machine.lashes(v, i, s, o, leaves);
+            c.save(); c.translate(o[0], o[1]);
+            for (int n = 0; n < Machine.LEAVES; n += 10) { path.rewind(); path.moveTo(leaves[n], leaves[n + 1]); path.quadTo(leaves[n + 2], leaves[n + 3], leaves[n + 4], leaves[n + 5]); path.quadTo(leaves[n + 6], leaves[n + 7], leaves[n + 8], leaves[n + 9]); path.close(); c.drawPath(path, lash); }
+            c.restore();
+            Machine.brow(v, i, s, o, arch); path.rewind(); path.moveTo(arch[0], arch[1]); path.quadTo(arch[2], arch[3], arch[4], arch[5]); c.drawPath(path, brow);
+            path.rewind(); path.moveTo(o[2], o[3]);
             path.cubicTo(o[4], o[5], o[6], o[7], o[8], o[9]); path.quadTo(o[10], o[11], o[12], o[13]); path.cubicTo(o[14], o[15], o[16], o[17], o[18], o[19]); path.lineTo(o[20], o[21]);
             path.cubicTo(o[22], o[23], o[24], o[25], o[26], o[27]); path.quadTo(o[28], o[29], o[30], o[31]); path.cubicTo(o[32], o[33], o[34], o[35], o[36], o[37]); path.close();
             c.save(); c.translate(o[0], o[1]); if (t < 1f) c.drawPath(path, eye); if (t > 0f) c.drawPath(path, plain); c.restore();
         }
-        mouth(c, s, v, colour); c.restore();
+        mouth(c, s, v, MotionMath.mixColor(mouthColour(look), signal, t)); c.restore();
     }
     private void mouth(Canvas c, float s, MotionMath.Spring[] v, int colour) {
-        float w = v[Machine.MOUTH].at * s, thick = Machine.LINE * s, open = v[Machine.SPEAK].at, h = (w - thick) / 2f;
+        float w = v[Machine.MOUTH].at * s * Machine.SMALL, thick = Machine.LINE * s * Machine.THIN, open = v[Machine.SPEAK].at, h = (w - thick) / 2f;
         float x = (v[Machine.SHIFT].at + v[Machine.GAZE_X].at * 0.055f) * s, y = (Machine.MOUTH_Y + v[Machine.RISE].at * 0.8f + v[Machine.GAZE_Y].at * 0.045f) * s;
         if (open > 0.15f) {
             float high = MotionMath.mix(thick, 0.17f * s, MotionMath.part(open, 0.15f, 1f)), r = Math.min(w, high) / 2f;
@@ -189,7 +201,7 @@ final class FaceView extends View {
             {1, .92f, 0, .2f, 0, 0, .16f, .16f, 4, 4, .12f, .12f, 0, 0, -.6f, .14f, 0, 0, 0, 0}, // FOCUSED: focused
             {1.12f, 1, .55f, -.15f, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .16f, .45f, 0, 0, 0}, // CURIOUS: curious
             {1.02f, 1, 0, 0, 0, -.02f, 0, 0, 0, 0, .13f, .13f, .5f, 0, -.6f, .25f, .55f, 0, 0, 0}, // SURE: sure
-            {1, 1, 0, 0, 0, -.015f, 0, 0, 0, 0, .36f, .36f, 1, 0, -.6f, .28f, .95f, 0, 0, 0}, // DONE: happy, done
+            {1, 1, 0, 0, 0, -.015f, 0, 0, 0, 0, 0, 0, 0, 1, .95f, .28f, .95f, 0, 0, 0}, // DONE: happy, done: two soft arches (Update 79)
             {1, 1, 0, 0, 0, -.055f, 0, 0, 0, 0, 0, 0, 0, 1, .85f, .25f, .75f, 0, 0, 0}, // PROUD: proud
             {1, 1, -.4f, .3f, -6, 0, .04f, .32f, -6, 7, 0, 0, 0, 0, -.6f, .16f, 0, 0, 0, .75f}, // UNSURE: unsure
             {1, 1, 0, .3f, 0, .03f, .44f, .44f, -8, -8, 0, 0, 0, 0, -.6f, .15f, -.15f, 0, 0, 0}, // TIRED: tired
@@ -206,8 +218,11 @@ final class FaceView extends View {
         };
 
         static final float EYE_W = 0.172f, EYE_H = 0.262f, EYE_X = 0.182f, EYE_Y = -0.05f, MOUTH_Y = 0.222f, LINE = 0.054f;
-        /** Length of the number list that {@link #eye} fills. */
-        static final int EYE = 50;
+        /** Length of the number list that {@link #eye} fills; 50..55 are for lashes and brows: half width, top at the outer end, outer corner radius, how closed, bottom, top at the inner end. */
+        static final int EYE = 56;
+        /** Update 79: the mouth line is a little smaller and thinner; BROW is the thickness of a brow. LEAVES: two lashes per eye, ten numbers each. */
+        static final float SMALL = 0.8f, THIN = 0.85f, BROW = 0.03f;
+        static final int LEAVES = 20;
         private static final float ROUND = 0.5523f;
 
         /**
@@ -238,6 +253,43 @@ final class FaceView extends View {
             corner(o[20], o[21], x, yb, o[44], o[45], o, 22);
             o[28] = o[46]; o[29] = o[47]; o[30] = o[48]; o[31] = o[49];
             corner(o[48], o[49], -x, yb, -x, yb - rb * ql, o, 32);
+            o[50] = x; o[51] = i < 0 ? tl : tr; o[52] = rt * (i < 0 ? ql : qr); o[53] = closed; o[54] = yb; o[55] = i < 0 ? tr : tl;
+        }
+        /**
+         * Update 79: the two lashes of one eye, relative to its centre, after {@link #eye} filled o. Each lash is a thin leaf: start, bend, tip, bend, end.
+         * Open eye: they sweep out and up from the upper outer corner. Closed: they hang from the outer end of the line, or point up from a happy arch.
+         * The three positions are mixed by how closed the eye is and by the bend of the line, so a blink never makes them jump.
+         */
+        static void lashes(MotionMath.Spring[] v, int i, float s, float[] o, float[] out) {
+            float x = o[50], top = o[51], r = o[52], z = o[53], bend = v[CURL].at, cx = i * (x - r), cy = top + r;
+            float shut = MotionMath.part(z, 0.35f, 0.85f), happy = MotionMath.part(bend, 0f, 0.5f), rise = z * bend * 0.075f * s, hang = (top + o[54]) / 2f + rise * 0.5f;
+            float[][] open = {{98, .095f}, {68, .08f}}, down = {{1f, .068f}, {.68f, .056f}}, up = {{.98f, .07f, 25}, {.72f, .056f, 55}};
+            for (int n = 0; n < 2; n++) {
+                double a = Math.toRadians(open[n][0]); float onx = (float) (i * Math.sin(a)), ony = (float) -Math.cos(a);
+                float[] p = {cx + r * onx * 0.92f, cy + r * ony * 0.92f, onx, ony, open[n][1] * s, 0.03f * s};
+                float[] d = {i * x * down[n][0], hang + 0.01f * s, i * 0.42f, 0.91f, down[n][1] * s, 0.026f * s};
+                double b = Math.toRadians(up[n][2]); float u = up[n][0];
+                float[] h = {i * x * u, top - rise * (1f - u * u) + 0.004f * s, (float) (i * Math.cos(b)), (float) -Math.sin(b), up[n][1] * s, 0.026f * s};
+                for (int k = 0; k < 6; k++) p[k] = MotionMath.mix(p[k], MotionMath.mix(d[k], h[k], happy), shut);
+                leaf(p[0], p[1], p[2], p[3], p[4], p[5], i, out, n * 10);
+            }
+        }
+        private static void leaf(float bx, float by, float nx, float ny, float l, float wd, int i, float[] o, int n) {
+            float px = -ny, py = nx;
+            o[n] = bx + px * wd / 2f; o[n + 1] = by + py * wd / 2f;
+            o[n + 2] = bx + nx * l * 0.55f + px * wd * 0.9f * i; o[n + 3] = by + ny * l * 0.55f + py * wd * 0.9f * i - 0.10f * l;
+            o[n + 4] = bx + nx * l; o[n + 5] = by + ny * l - 0.25f * l;
+            o[n + 6] = bx + nx * l * 0.45f - px * wd * 0.3f * i; o[n + 7] = by + ny * l * 0.45f - py * wd * 0.3f * i - 0.02f * l;
+            o[n + 8] = bx - px * wd / 2f; o[n + 9] = by - py * wd / 2f;
+        }
+        /** Update 79: one thin arched brow in face coordinates (start, bend, end), after {@link #eye} filled o. Sad lids lift its inner end; over a closed eye it moves down, over a happy arch up. */
+        static void brow(MotionMath.Spring[] v, int i, float s, float[] o, float[] out) {
+            int r = i > 0 ? 1 : 0; float x = o[50], z = o[53], bend = v[CURL].at, top = Math.min(o[51], o[55]) + o[1] - 0.075f * s;
+            float lift = (float) Math.tan(Math.toRadians(v[ANGLE_L + r].at)) * 0.06f * s;
+            float d = MotionMath.mix(0f, MotionMath.mix(0.03f * s, -(z * bend * 0.075f * s + 0.012f * s), MotionMath.part(bend, 0f, 0.5f)), MotionMath.part(z, 0.35f, 0.85f));
+            out[0] = o[0] - i * x * 0.75f; out[1] = top + 0.012f * s + lift + d;
+            out[2] = o[0] + i * x * 0.35f; out[3] = top - 0.035f * s + d;
+            out[4] = o[0] + i * x * 1.15f; out[5] = top + 0.03f * s + d;
         }
         /** A bent edge between two corners, cut where the round corners begin: start, control point, end. */
         private static void edge(float x0, float y0, float x2, float y2, float rise, float ra, float rb, float[] o, int n) {
