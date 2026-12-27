@@ -5,6 +5,7 @@ eight languages against German and English): chrF 56.2 against 51.0 of Qwen3 4B 
 In the form the engine of the app makes of the task it is about as good: 55.6 against 49.9 in the first 96 of them.
 Short sentences (fewer than 60 letters, most of them from Tatoeba) between German, English, French, Spanish and Italian are the exception: 25 better, 25 worse of 79.
 There her own model does it at once and nothing has to be loaded. In the other languages the translator is ahead with short sentences, too: 45 better, 19 worse of 84 below 40 letters.
+A small model of her own (Qwen3 1.7B) is behind it even with the short ones in the big languages: 33 better, 13 worse of 69.
 When the owner has loaded it, she gives it every "translate …" and "übersetze …"; without it, or when it cannot answer, her own model does it as before.
 It is a helper, not a judge: it takes no exam, never gives a second opinion and can never lead.
 
