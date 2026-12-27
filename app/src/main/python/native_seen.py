@@ -39,7 +39,9 @@ def _tex(t):
     t = re.sub(r'\s?_\s?\{([^{}]{1,12})\}', lambda m: ''.join(_LOW.get(c, c) for c in m[1].replace(' ', '')), t)
     t = re.sub(r'\\([A-Za-z]+|[,;:! ])', lambda m: _SIGNS.get(m[1], m[0]), t)
     t = re.sub(r'(?<=[₀₁₂₃₄₅₆₇₈₉]) (?=[A-Z][a-z]?(?:[^A-Za-z]|$))', '', t)      # "H ₂ O"
-    return re.sub(r' {2,}', ' ', re.sub(r'\\([%&#_${}])', r'\1', t))
+    t = re.sub(r' {2,}', ' ', re.sub(r'\\([%&#_${}])', r'\1', t))
+    t = re.sub(r'(?<=\d) ?° ?(?=[CF]\b)', ' °', t)                          # "25 ° C ."
+    return re.sub(r'(?<=[\w°%)]) (?=[.,;:!?](?:\s|$))', '', t)
 
 
 class _Rows(html.parser.HTMLParser):
