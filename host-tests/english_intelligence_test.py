@@ -38,10 +38,13 @@ with tempfile.TemporaryDirectory() as d:
  check(call('ask',text='Learn dossier: photosynthesis').get('research_action')=='dossier_learn','learning still requires preview and owner approval')
  check('error' in call('chat_research',text='Learn dossier: photosynthesis',topic='photosynthesis',mode='dossier_learn'),'no unconfirmed memory write')
 java=(root/'app/src/main/java/org/genesis/preview/MainActivity.java').read_text()
-panel=java.split('private void voiceMenu(){',1)[1].split('private void toggleSimpleVoice()',1)[0]
+setup=(root/'app/src/main/java/org/genesis/preview/SetupWindows.java').read_text();voice=(root/'app/src/main/java/org/genesis/preview/VoiceController.java').read_text()
+panel=setup.split('    void voice() {',1)[1].split('    private int tongue()',1)[0]
 # Update 30: speech is bilingual (German first, English second); the English-only routing checks are obsolete.
-check(all(x in panel for x in ('Choose voice','Test voice','Voice settings','Speech language')),'top-level voice controls with language choice')
-check('voice-auto-english' in java and 'VoicePolicy.canAutoRead(' in java,'persistent opt-in gates automatic speech')
-check('Speech finished.' in java and 'Accept voice' in java and 'referenceAuthorized()' in java,'audition before owner acceptance source wiring')
+# Update 78: one window of plain rows: reading aloud, her voice, how she speaks and listens, and the language.
+check(all(x in panel for x in ('"Read answers aloud"','"My voice"','"How I speak"','"Language I speak and hear"','"How I listen"')),'top-level voice controls with language choice')
+check('private void voiceMenu(){if(unlocked&&!closed&&hostReady)setup.voice();}' in java and 'case SettingsPage.VOICE:voiceMenu();return;' in java,'the voice window opens from the page Settings')
+check('ALOUD = "voice-auto-english"' in setup and 'if (!on) h.go(Do.HUSH); put(ALOUD, on);' in setup and 'getBoolean("voice-auto-english",false)' in java and 'VoicePolicy.canAutoRead(' in java,'persistent opt-in gates automatic speech, off at first')
+check('FINISHED="Speech finished."' in voice and 'VoiceController.FINISHED' in java and '"Keep this voice?"' in java and 'referenceAuthorized()' in java,'audition before owner acceptance source wiring')
 check('candidateForVersion(this,installedVersion())' in java and 'pendingSourceBuild()' in java,'pending build and stale candidate checks')
 print(f'{n} English voice/intelligence source and host checks passed')

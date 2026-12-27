@@ -600,10 +600,11 @@ final class Viewer {
             try {
                 c.setInstanceFollowRedirects(false); c.setConnectTimeout(9000); c.setReadTimeout(12000); c.setRequestMethod("GET");
                 if (agent != null && !agent.isEmpty()) c.setRequestProperty("User-Agent", agent);
-                c.setRequestProperty("Accept", "text/html,application/xhtml+xml;q=0.9,text/plain;q=0.8"); c.setRequestProperty("Accept-Language", java.util.Locale.getDefault().toLanguageTag() + ",en;q=0.8");
+                c.setRequestProperty("Accept", "text/html,application/xhtml+xml;q=0.9,text/plain;q=0.8,application/pdf;q=0.7"); c.setRequestProperty("Accept-Language", java.util.Locale.getDefault().toLanguageTag() + ",en;q=0.8");
                 try { String cookies = CookieManager.getInstance().getCookie(url); if (cookies != null) c.setRequestProperty("Cookie", cookies); } catch (RuntimeException ignored) {}
                 int code = c.getResponseCode();
                 if (code >= 300 && code < 400) { String to = c.getHeaderField("Location"); if (to == null) return null; url = new java.net.URL(new java.net.URL(url), to).toString(); continue; }
+                if (code == 200 && PaperFile.sent(c.getContentType(), url)) return PaperWeb.page(url, c.getContentType(), c.getInputStream(), c.getContentLengthLong());      // Update 78: a PDF is read like a page
                 if (code != 200 || !LightRead.readable(c.getContentType())) return null;
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(65536); byte[] buf = new byte[16384];
                 try (java.io.InputStream in = c.getInputStream()) { int n; while (out.size() < LightRead.MAX_HTML && (n = in.read(buf)) > 0) out.write(buf, 0, Math.min(n, LightRead.MAX_HTML - out.size())); }
@@ -1419,9 +1420,10 @@ final class Viewer {
         return Lang.t("The connection was lost.", "Die Verbindung ist abgerissen.");
     }
     /** Shows a file that was just saved: inside Gen, or for a document in the app the phone has for it. */
-    private static void openSaved(Activity a, Host h, Uri uri, String mime, String name) {
+    static void openSaved(Activity a, Host h, Uri uri, String mime, String name) {
         if (mime.startsWith("video/") || mime.startsWith("audio/")) { play(a, h, uri, mime, name, null); return; }
         if (mime.startsWith("image/")) { savedPicture(a, h, uri, name); return; }
+        if (PaperFile.readable(mime, name)) { PaperScreen.open(a, uri, name); return; }      // Update 78: Gen reads documents herself
         try { a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)); }
         catch (RuntimeException e) { say(a, Lang.t("No app on this phone can open this file. It lies in the Download folder.", "Keine App auf diesem Handy kann diese Datei öffnen. Sie liegt im Ordner Download.")); }
     }

@@ -303,13 +303,13 @@ final class StoreWindows extends Windows {
 
     // ---- the memory card ----
 
-    /** Her folders with their names for the owner. The first four move with the switch, books always lie on the card when there is one. */
-    private static final String[] PLACES = {"picture-models", "genesis-media", "languages", "books", StorageHome.COPIES, "genesis-preview/native-model", "genesis-preview/data"};
-    private static final int[] SIGNS = {R.drawable.ic_puzzle_piece, R.drawable.ic_magic_wand, R.drawable.ic_brackets_curly, R.drawable.ic_books, R.drawable.ic_archive, R.drawable.ic_cpu, R.drawable.ic_brain};
+    /** Her folders with their names for the owner. The first ones move with the switch, books always lie on the card when there is one. */
+    private static final String[] PLACES = {"picture-models", "genesis-media", "languages", "guests", "books", StorageHome.COPIES, "genesis-preview/native-model", "genesis-preview/data"};
+    private static final int[] SIGNS = {R.drawable.ic_puzzle_piece, R.drawable.ic_magic_wand, R.drawable.ic_brackets_curly, R.drawable.ic_users_three, R.drawable.ic_books, R.drawable.ic_archive, R.drawable.ic_cpu, R.drawable.ic_brain};
     private static String place(int i) {
         switch (i) {
             case 0: return Lang.t("Models for pictures, eyes and ears", "Modelle für Bilder, Augen und Ohren"); case 1: return Lang.t("What I made", "Was ich erstellt habe"); case 2: return Lang.t("Programming languages", "Programmiersprachen");
-            case 3: return Lang.t("Books", "Bücher"); case 4: return Lang.t("Copies of my memory", "Kopien meines Gedächtnisses"); case 5: return Lang.t("Language models", "Sprachmodelle"); default: return Lang.t("My memory", "Mein Gedächtnis");
+            case 3: return Lang.t("The other models of my team", "Die anderen Modelle in meinem Team"); case 4: return Lang.t("Books", "Bücher"); case 5: return Lang.t("Copies of my memory", "Kopien meines Gedächtnisses"); case 6: return Lang.t("Language models", "Sprachmodelle"); default: return Lang.t("My memory", "Mein Gedächtnis");
         }
     }
     private JSONObject places() {

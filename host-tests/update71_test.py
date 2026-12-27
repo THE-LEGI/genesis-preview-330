@@ -33,7 +33,7 @@ ok('row.setOnClickListener(v -> {' in VIEW and 'else watch(a, h, u, kind, shown,
 ok('static String largest(String url, String agent, String page) {' in VIEW and 'if (size > 0 && size >= own) { best = guess; break; }' in VIEW,'a larger version is used only when the website really has it and it is not smaller')
 ok('String at = largest(fileUrl, agent, page); int hops = 0;' in VIEW and 'final String big = largest(url, agent, null);' in VIEW,'the largest version is shown and saved')
 ok('static java.util.List<String> bigger(String url) {' in VR,'the guesses are plain rules that are tested')
-ok('fresh=button("✒️",v->newChat());fresh.setContentDescription("New chat");' in MAIN and '✎' not in MAIN,'the new-chat key carries the pen of the chess name key')
+ok('fresh=button("✒️",v->newChat());fresh.setContentDescription(Lang.t("New chat","Neuer Chat"));' in MAIN and '✎' not in MAIN,'the new-chat key carries the pen of the chess name key')
 ok('if (code == 402) problem' in VIEW and 'else if (code == 401 || code == 403) problem' in VIEW,'payment and sign-in walls stay respected')
 JS=read('app','src','main','assets','viewer_files.js')
 ok('function DLICON(names){' in JS and "else if(ICON||a.hasAttribute('download')||" in JS,'a download icon counts like the word download')

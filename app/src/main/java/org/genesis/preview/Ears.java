@@ -56,7 +56,7 @@ final class Ears {
                 GenSide.stop();      // what the owner wants goes before her own work beside the window
                 // The chat model stays loaded after an answer. It makes room only when there is not enough for both; it loads again with the next message.
                 // release() waits for a running answer, so her own work has to end first.
-                if (free(c) < NEED + SPARE) { GenSide.stopAndWait(20_000); NativeChat.release(); }
+                if (free(c) < NEED + SPARE) { PaperEyes.aside(); PaperEyes.back(); GenSide.stopAndWait(20_000); NativeChat.release(); }
                 if (free(c) < NEED) throw new IOException(Lang.t("There is not enough free memory right now. Close other apps and try again.", "Gerade ist zu wenig Speicher frei. Schließe andere Apps und versuch es noch einmal."));
                 try { NativeEars.load(text, path(m, ImageCatalog.LISTENER), ImageEngine.threads()); } catch (IllegalStateException e) { throw new IOException(ErrorsGerman.of(e.getMessage())); }
                 loaded = text;
@@ -76,13 +76,14 @@ final class Ears {
      * Worker thread, before the chat model is loaded; it waits until the piece was heard that she is at, some seconds at most. Every aside() needs one back().
      */
     static void aside() {
+        PaperEyes.aside();
         synchronized (MODEL) { guests++; MAIN.removeCallbacks(LATER); }
         for (long end = SystemClock.elapsedRealtime() + 30_000; users > 0 && SystemClock.elapsedRealtime() < end; ) SystemClock.sleep(50);
         free();
     }
-    static void back() { synchronized (MODEL) { guests = Math.max(0, guests - 1); } }
+    static void back() { PaperEyes.back(); synchronized (MODEL) { guests = Math.max(0, guests - 1); } }
     /** The phone runs out of memory: a model that only waits for the next words goes now. Main thread. */
-    static void rest() { MAIN.removeCallbacks(LATER); LATER.run(); }
+    static void rest() { PaperEyes.rest(); MAIN.removeCallbacks(LATER); LATER.run(); }
     private static void free() { synchronized (MODEL) { if (users > 0 || loaded.isEmpty()) return; loaded = ""; NativeEars.release(); } }
     private static long free(Context c) { ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo(); ((ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(m); return m.availMem; }
 

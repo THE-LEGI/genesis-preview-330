@@ -88,11 +88,28 @@ Q = 'Which of these telescopes is the highest: Alalhaven, Toroholm or Zelalbrook
 out = seen(PEAKS, Q, 'Alalhaven: 4,097 metres [3]\nToroholm: 4634 metres [1]\nZelalbrook: 4,150 metres [2]\nAnswer: Zelalbrook')
 ok(out['text'] == 'The answer is Toroholm: 4634 metres [1].\n\nFor comparison:\n- Zelalbrook: 4,150 metres [2]\n- Alalhaven: 4,097 metres [3]', 'her figures are right, her comparison was not: code decides')
 out = seen(PEAKS, Q, '**Alalhaven**: 4,634 metres [1]\n- Toroholm: 4634 metres [1]\nZelalbrook: unknown\nAnswer: Alalhaven')
-ok('only one of them: Toroholm: 4634 metres [1]' in out['text'] and 'Alalhaven, Zelalbrook' in out['text'], 'a figure of another thing does not take part')
-out = seen(PEAKS, Q, 'Alalhaven: 4,097 metres [3]\nToroholm: 4634 metres [1]\nZelalbrook: unknown\nAnswer: Toroholm')
+ok(out['text'].startswith('The answer is Toroholm: 4634 metres [1].') and 'Alalhaven: 4,097 metres [3]' in out['text'] and 'Zelalbrook: 4,150 metres [2]' in out['text'], 'a figure of another thing does not take part, and what she did not see is looked up by code')
+MIRROR = 'Which of these telescopes has the largest mirror: Alalhaven, Toroholm or Zelalbrook?'
+out = seen(PEAKS, MIRROR, 'Alalhaven: 661 centimetres [1]\nToroholm: 661 centimetres [1]\nZelalbrook: unknown\nAnswer: Alalhaven')
+ok('only one of them: Toroholm: 661 centimetres [1]' in out['text'] and 'Alalhaven, Zelalbrook' in out['text'], 'when the words do not say what is measured, nothing is looked up')
+out = seen(PEAKS[:1] + P(('Zelalbrook telescope', 'The Zelalbrook telescope stands on a hill.')) + PEAKS[2:], Q, 'Alalhaven: 4,097 metres [3]\nToroholm: 4634 metres [1]\nZelalbrook: unknown\nAnswer: Toroholm')
 ok(out['text'].startswith('The pages give no fitting figure for Zelalbrook. Of the others, this one comes first: Toroholm'), 'something missing is said')
-ok(seen(PEAKS, Q, 'Alalhaven: unknown\nToroholm: unknown\nZelalbrook: unknown\nAnswer: unknown')['text'] == 'The pages give no figures that decide this question.', 'nothing found is said')
+UNKNOWN = 'Alalhaven: unknown\nToroholm: unknown\nZelalbrook: unknown\nAnswer: unknown'
+ok(seen(PEAKS[1:], MIRROR, UNKNOWN)['text'] == 'The pages give no figures that decide this question.' and seen(PEAKS, Q, UNKNOWN)['text'].startswith('The answer is Toroholm: 4634 metres [1].'), 'nothing found is said, and what is there is found by code')
 ok(seen(PEAKS, Q, 'Toroholm is the highest with 4634 metres [1].')['text'].startswith('Toroholm is the highest'), 'an answer in whole sentences goes the usual way')
+# a length is no height, although both are metres and both belong to the bridge
+SIDE = {('The bridge is 976 metres long.', '976'): 'length', ('Its towers stand 75 metres above the water.', '75'): 'height', ('It is 976 m (3,202 ft) long and 45 m high.', '976'): 'length', ('It is 976 m (3,202 ft) long and 45 m high.', '45'): 'height', ('Die Brücke hat eine Länge von 976 Metern.', '976'): 'length', ('Die Brücke ist 45 Meter hoch.', '45'): 'height',
+        ('Total length 976 m Height 101 m Width 30 m', '976'): 'length', ('Total length 976 m Height 101 m Width 30 m', '101'): 'height', ('Der See ist bis zu 312 Meter tief.', '312'): 'depth', ('It is 30 km away from Berlin.', '30'): 'distance', ('It is over 900 metres long', '900'): 'length', ('The bridge spans 976 metres.', '976'): '', ('It has 976 cables and is long.', '976'): '', ('It weighs 976 kg.', '976'): ''}
+for (text, figure), side in SIDE.items():
+    ok(ev.measures(text, figure, rs.figures) == ({side} if side else set()), 'what a figure measures: ' + text)
+SPAN = P(('Alba bridge', 'The Alba bridge is 858 metres long. Its towers stand 38 metres above the water.'), ('Corvo bridge', 'The Corvo bridge is 952 metres long. Its towers stand 101 metres above the water.'), ('Danor bridge', 'The Danor bridge is 976 metres long. Its towers stand 75 metres above the water.'))
+out = seen(SPAN, 'Which of these bridges is the highest: Alba, Corvo or Danor?', 'Alba: 858 metres [1]\nCorvo: 952 metres [2]\nDanor: 976 metres [3]\nAnswer: Danor')
+ok(out['text'] == 'The answer is Corvo: 101 metres [2].\n\nFor comparison:\n- Danor: 75 metres [3]\n- Alba: 38 metres [1]', 'she took the lengths, the pages give the heights')
+ok(seen(SPAN, 'Which of these bridges is the longest: Alba, Corvo or Danor?', 'Alba: 858 metres [1]\nCorvo: 952 metres [2]\nDanor: 976 metres [3]\nAnswer: Danor')['text'].startswith('The answer is Danor: 976 metres [3].'), 'and the lengths when they are asked')
+ok('no fitting figure for Danor' in seen(SPAN[:2] + P(('Danor bridge', 'The Danor bridge is 976 metres long.')), 'Which of these bridges is the highest: Alba, Corvo or Danor?', 'Alba: 38 metres [1]\nCorvo: 101 metres [2]\nDanor: 976 metres [3]\nAnswer: Danor')['text'], 'a length does not stand in for a height that no page gives')
+for a, good in (('The Corvo bridge is 952 metres high [2].', False), ('952 metres [2]', False), ('It is 952 metres [2].', False), ('Its towers are 101 metres high [2].', True), ('101 metres [2]', True), ('The Corvo bridge spans 952 metres [2]. Its towers are 101 metres high [2].', True)):
+    ok(bool(seen(SPAN, 'How high is the Corvo bridge?', a)['again']) != good, 'how high: ' + a)
+ok(seen(SPAN, 'How long is the Corvo bridge?', '952 metres [2]')['again'] == '' and seen(SPAN, 'How long is the Corvo bridge?', '101 metres [2]')['again'] != '', 'how long')
 AGES = P(('Old bridges', 'The Rialto Bridge was finished in 1591. The Charles Bridge was finished in 1402. The Tower Bridge opened in 1894.'),)
 ok(seen(AGES, 'Which is older: the Rialto Bridge or the Charles Bridge?', 'Rialto Bridge: 1591 [1]\nCharles Bridge: 1402 [1]\nAnswer: Rialto Bridge')['text'].startswith('The answer is Charles Bridge: 1402'), 'older is the smaller year')
 ok(seen(AGES, 'Which is newer: the Rialto Bridge or the Tower Bridge?', 'Rialto Bridge: 1591 [1]\nTower Bridge: 1894 [1]')['text'].startswith('The answer is Tower Bridge: 1894'), 'newer is the larger year')

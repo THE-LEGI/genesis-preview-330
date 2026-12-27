@@ -14,14 +14,14 @@ import java.util.function.Supplier;
 final class Loads {
     private Loads() {}
     /** What a load is good for. That decides how it is called. */
-    enum Kind { BRAIN, MEANING, EYES, EARS, SHARPENER, PAINTER }
+    enum Kind { BRAIN, MEANING, EYES, GLASSES, EARS, SHARPENER, PAINTER }
 
     /** Where the chat model and the memory model live: always on the phone itself, because every question needs them at once. */
     static File dir(Context c) { return new File(new File(c.getFilesDir(), "genesis-preview"), "native-model"); }
 
     static Kind kind(String id) {
         ModelCatalog.Entry e = ModelCatalog.find(ModelCatalog.ENTRIES, id); if (e != null) return ModelStore.EMBED.equals(e.slot) ? Kind.MEANING : Kind.BRAIN;
-        ImageCatalog.Pack p = ImageCatalog.find(id); return p == null ? Kind.PAINTER : p.vision() ? Kind.EYES : p.hearing() ? Kind.EARS : p.modes.isEmpty() ? Kind.SHARPENER : Kind.PAINTER;
+        ImageCatalog.Pack p = ImageCatalog.find(id); return p == null ? Kind.PAINTER : p.vision() ? Kind.EYES : p.reading() ? Kind.GLASSES : p.hearing() ? Kind.EARS : p.modes.isEmpty() ? Kind.SHARPENER : Kind.PAINTER;
     }
     /** The model or pack this job loads; "" for a creation. */
     static String id(StudioJobs.Job j) { String id = j.payload instanceof StudioService.DownloadTask ? ((StudioService.DownloadTask) j.payload).packId : ""; return id == null ? "" : id; }
@@ -50,7 +50,7 @@ final class Loads {
     static void stop(String id) { StudioJobs.Job j = now(id); if (j != null) StudioService.cancel(j.id); }
 
     /** The name of a model without the word for what it does. */
-    static String name(ModelCatalog.Entry e, ImageCatalog.Pack p) { return e != null ? e.label.replaceFirst(" · (?:Q\\d\\w*)$", "") : p.label.replaceFirst("^(?:Eyes|Ears): ", ""); }
+    static String name(ModelCatalog.Entry e, ImageCatalog.Pack p) { return e != null ? e.label.replaceFirst(" · (?:Q\\d\\w*)$", "") : p.label.replaceFirst("^(?:Eyes|Ears|Reading glasses): ", ""); }
     /** True while a picture that waits or is being painted needs this model. */
     static boolean painting(String id) {
         for (StudioJobs.Job j : StudioService.JOBS.snapshot()) if (!j.finished() && j.payload instanceof StudioService.PictureTask && id.equals(((StudioService.PictureTask) j.payload).packId)) return true;
@@ -65,6 +65,7 @@ final class Loads {
             case BRAIN: return Lang.t("Language model", "Sprachmodell");
             case MEANING: return Lang.t("Memory model", "Gedächtnismodell");
             case EYES: return Lang.t("My eyes", "Meine Augen");
+            case GLASSES: return Lang.t("My reading glasses", "Meine Lesebrille");
             case EARS: return Lang.t("My ears", "Meine Ohren");
             case SHARPENER: return Lang.t("Sharpener", "Schärfer");
             default: return Lang.t("Picture model", "Bildmodell");
@@ -76,6 +77,7 @@ final class Loads {
             case BRAIN: return Lang.t("Loading a language model", "Lade ein Sprachmodell");
             case MEANING: return Lang.t("Loading my memory model", "Lade mein Gedächtnismodell");
             case EYES: return Lang.t("Loading my eyes", "Lade meine Augen");
+            case GLASSES: return Lang.t("Loading my reading glasses", "Lade meine Lesebrille");
             case EARS: return Lang.t("Loading my ears", "Lade meine Ohren");
             case SHARPENER: return Lang.t("Loading a sharpener", "Lade einen Schärfer");
             default: return Lang.t("Loading a picture model", "Lade ein Bildmodell");
@@ -87,6 +89,7 @@ final class Loads {
             case BRAIN: return Lang.t("My new language model is ready. I use it from the next answer on.", "Mein neues Sprachmodell ist da. Ab der nächsten Antwort benutze ich es.");
             case MEANING: return Lang.t("I find notes by their meaning now.", "Ich finde Notizen jetzt nach ihrer Bedeutung.");
             case EYES: return Lang.t("My eyes are ready. I can look at pictures now.", "Meine Augen sind da. Ich kann jetzt Bilder ansehen.");
+            case GLASSES: return Lang.t("My reading glasses are ready. I can read letters and scans now.", "Meine Lesebrille ist da. Ich kann jetzt Briefe und Scans lesen.");
             case EARS: return Lang.t("My ears are ready. I understand speech in recordings now.", "Meine Ohren sind da. Ich verstehe jetzt Sprache in Aufnahmen.");
             case SHARPENER: return Lang.t("The sharpener is ready.", "Der Schärfer ist da.");
             default: return Lang.t("The picture model is ready.", "Das Bildmodell ist da.");
@@ -98,6 +101,7 @@ final class Loads {
             case BRAIN: return Lang.t("The language model is not loaded completely.", "Das Sprachmodell ist nicht ganz geladen.");
             case MEANING: return Lang.t("My memory model is not loaded completely.", "Mein Gedächtnismodell ist nicht ganz geladen.");
             case EYES: return Lang.t("My eyes are not loaded completely.", "Meine Augen sind nicht ganz geladen.");
+            case GLASSES: return Lang.t("My reading glasses are not loaded completely.", "Meine Lesebrille ist nicht ganz geladen.");
             case EARS: return Lang.t("My ears are not loaded completely.", "Meine Ohren sind nicht ganz geladen.");
             case SHARPENER: return Lang.t("The sharpener is not loaded completely.", "Der Schärfer ist nicht ganz geladen.");
             default: return Lang.t("The picture model is not loaded completely.", "Das Bildmodell ist nicht ganz geladen.");

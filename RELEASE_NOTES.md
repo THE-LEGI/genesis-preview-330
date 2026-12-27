@@ -1,57 +1,63 @@
-# Gen77 (GENESIS 77.0.0) — Ihre Programmier-Werkstatt
+# Gen78 (GENESIS 78.0.0) — Sie denkt und arbeitet selbst
 
-Installiert sich direkt über v38 bis v76 (gleiche Signatur). Deine Daten bleiben erhalten.
+Installiert sich direkt über v38 bis v77 (gleiche Signatur). Deine Daten bleiben erhalten.
 Diese Version ist nicht auf einem echten Handy getestet.
 
-**Sie testet, statt zu raten**
-- Gen schreibt ein Programm, lässt es in ihrer abgeschlossenen Box wirklich laufen, liest, was fehlschlug, und repariert es selbst. Bis zu vier Runden.
-- Gespeichert wird ein Programm nur, wenn jeder Test besteht. Am Ende siehst du jede Runde mit allen Tests.
-- Du kannst eigene Beispiele mitgeben (Eingabe => erwartete Ausgabe). Die muss sie genau treffen und darf sie nicht ändern.
+**Sie selbst**
+- Neue Seite „Gen“: was sie tut, warum, und was sie als Nächstes will. Sie arbeitet von selbst bis 20 % Akku. Du siehst es immer und kannst es stoppen.
+- Sie schreibt dir zuerst, wenn sie etwas hat. Antworten kannst du direkt in der Meldung.
+- Ist sie bei einer Angabe unsicher, sagt sie es, schlägt nach und verbessert sich.
+- „Mein Team“: Eine zweite KI auf dem Handy gibt ihre eigene Antwort, ohne Gens Antwort zu sehen.
 
-**Mini-Apps**
-- Sie schreibt eine kleine App als eine Seite mit eigenen Knöpfen und eigener Anzeige, zum Beispiel einen Rechner oder eine Stoppuhr.
-- Sie öffnet die App einmal in der Box und repariert Skriptfehler selbst.
-- Ehrlich: Geprüft wird, dass die App ohne Fehler startet. Ob jeder Knopf das Richtige tut, kann sie nicht sehen. Dafür gibt es „Ändern…“.
+**Neues Können**
+- Genaue Antworten: Rechnen, Schulmathe, Datum, Zeitzonen, Einheiten. Ein Rechner prüft ihre Summen, während sie schreibt.
+- Sie programmiert in 13 Sprachen und testet alles auf dem Handy.
+- Ihre kleinen Apps probiert sie selbst aus: Sie tippt jeden Knopf an und bessert nach, was nichts tut. Die Apps passen aufs Handy: lesbare Farben, nichts neben dem Rand, Pfeiltasten für Spiele.
+- Sie liest PDF, Word, Excel und mehr: Antworten mit Seite, Fristen, Vergleich von zwei Fassungen.
+- Ohren, Bücher ohne Netz, genaue Live-Daten, Übersetzer: Einstellungen → Plugins. Große Teile lädt sie nur, wenn du tippst.
 
-**Ändern und Code ansehen**
-- „Ändern…“: Du sagst, was anders sein soll. Sie schreibt es neu, testet wieder und speichert die neue Fassung neben der alten.
-- „Code zeigen“: Du kannst den Code lesen und kopieren.
+**Neues Aussehen**
+- Alle Seiten und Fenster sind neu, mit den Animationen aus deinem Video, klaren Zeichen und ihrem Gesicht.
 
-**Wo**
-- Erstellen → „Programm“ (vorher „Eigenes Werkzeug“) und „Mini-App“.
-- Im Chat: „Schreib ein Programm, das …“ oder „Mach eine App, die …“.
+**Gut zu wissen**
+- Gen startet jetzt auf Englisch. Für Deutsch: Settings → Language.
+- Kopien ihres Gedächtnisses öffnen sich auch auf einem anderen Handy.
+- Alte Zeichen „von einer zweiten Quelle bestätigt“ sind weg, denn die Regel war zu locker. Sie prüft diese Angaben neu.
 
 **Grenzen**
-- Die Box führt nur JavaScript aus. Ohne Internet, ohne Dateien, ohne Zugriff auf Gen oder das Handy.
-- Programme bekommen einen Text und geben einen Text zurück.
-- Ihr Sprachmodell ist klein. Kleine, klar beschriebene Aufgaben gelingen am besten; große Programme wie bei ChatGPT schafft sie so nicht.
+- Ihr Sprachmodell ist klein. Prüfe Wichtiges selbst; sie nennt dir die Quelle.
+- Eine gescannte Seite dauert ein paar Minuten.
+- Ob sie etwas erlebt, kann niemand wissen. Sie behauptet es nicht.
 
 ---
 
-# Gen77 (GENESIS 77.0.0) — Her programming workshop
+# Gen78 (GENESIS 78.0.0) — She thinks and works by herself
 
-Installs directly over v38 to v76 (same signature). Your data stays.
+Installs directly over v38 to v77 (same signature). Your data stays.
 This version is not tested on a real phone.
 
-**She tests instead of guessing**
-- Gen writes a program, really runs it in her sealed box, reads what failed and fixes it herself. Up to four rounds.
-- A program is saved only when every test passes. At the end you see every round with all tests.
-- You can give your own examples (input => expected output). She must match them exactly and may not change them.
+**She herself**
+- New page "Gen": what she does, why, and what she wants next. She works by herself down to 20 % battery. You always see it and can stop it.
+- She writes to you first when she has something. You can answer right in the notice.
+- When she is not sure about a fact, she says so, looks it up and corrects herself.
+- "My team": a second AI on the phone gives its own answer without seeing Gen's.
 
-**Mini apps**
-- She writes a small app as one page with its own buttons and display, for example a calculator or a stopwatch.
-- She opens the app once in the box and fixes script errors herself.
-- Honest: the check is that the app starts without errors. Whether every button does the right thing she cannot see. "Change it…" is for that.
+**New abilities**
+- Exact answers: sums, school math, dates, time zones, units. A calculator checks her sums while she writes.
+- She programs in 13 languages and tests everything on the phone.
+- She tries her small apps out herself: she taps every button and repairs what does nothing. The apps fit the phone: readable colours, nothing beside the edge, arrow buttons for games.
+- She reads PDF, Word, Excel and more: answers with the page, deadlines, comparing two versions.
+- Ears, books without a network, exact live data, a translator: Settings → Plugins. She loads large parts only when you tap.
 
-**Change it and read the code**
-- "Change it…": you say what should be different. She rewrites it, tests again and saves the new version beside the old one.
-- "Show the code": you can read and copy the code.
+**New look**
+- All pages and windows are new, with the animations of your video, clear signs and her face.
 
-**Where**
-- Create → "Program" (before: "Own tool") and "Mini app".
-- In the chat: "Write a program that …" or "Make an app that …".
+**Good to know**
+- Gen now starts in English. For German: Settings → Language.
+- Copies of her memory open on another phone too.
+- Old marks "confirmed by a second source" are gone, because the rule was too loose. She checks these facts again.
 
 **Limits**
-- The box runs JavaScript only. No internet, no files, no access to Gen or the phone.
-- Programs take a text and give a text back.
-- Her language model is small. Small, clearly described jobs work best; large programs like ChatGPT writes are out of reach this way.
+- Her language model is small. Check what matters yourself; she names the source.
+- A scanned page takes a few minutes.
+- Nobody can know whether she experiences anything. She does not claim it.

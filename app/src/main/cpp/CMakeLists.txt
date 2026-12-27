@@ -50,6 +50,8 @@ endif()
 # Update 78: her ears. Speech is understood with the same engine, so there is no second ggml for it; only the writing half of the
 # hearing model is our own code on ggml. That model needs llama.cpp b13719 or newer.
 target_sources(genesis_native PRIVATE native_ears.cpp)
+# Update 78: her eyes for paper: pages that are only pictures become text (mtmd, like native_vision.cpp).
+target_sources(genesis_native PRIVATE native_reader.cpp)
 
 # ---------------------------------------------------------------------------------------------
 # Update 31: on-device picture engine (stable-diffusion.cpp). It brings its own ggml revision, so it

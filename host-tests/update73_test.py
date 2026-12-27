@@ -17,7 +17,8 @@ ok('setContentText(line)' in BOT and 'Never contains the token' in BOT,'nor the 
 forget=BOT[BOT.index('static void forget(Context c) {'):];forget=forget[:forget.index('\n    }')]
 ok(forget.index('prefs(c).edit().clear().commit()')<forget.index('ks.deleteEntry(KEY)')<forget.index('stop(c);') and forget.count('prefs(c).edit().clear().commit()')==2 and 'games(c).delete()' in forget,'forgetting deletes the token and its key first, then stops the bot; nothing that fails later can keep them (Update 78)')
 ok('s.close()' not in BOT.replace('ws.close()','') and BOT.count('s.cut();')==2 and 'NetworkOnMainThread' not in BOT and 'void cut()' in SOCK,'the main thread only cuts the line; closing the encrypted layer there would fail (Update 78)')
-ok('TYPE_TEXT_VARIATION_PASSWORD' in MAIN and 'field.setText("");' in MAIN,'the token field is hidden and emptied')
+SMALL=open(os.path.join(ROOT,*J,'SmallWindows.java'),encoding='utf-8').read()
+ok('TYPE_TEXT_VARIATION_PASSWORD' in SMALL and SMALL.count('e.setText("")')==2,'the token field is hidden and emptied')
 # Only Discord, only TLS, nothing switched off
 ok('private static final String CHANNEL = "genesis_discord", KEY = "genesis_discord_bot", API = "https://discord.com/api/v10";' in BOT,'REST goes to discord.com')
 ok('again.matches("[a-z0-9.-]{1,80}\\\\.discord\\\\.gg") ? again : "gateway.discord.gg"' in BOT and 'new GenSocket(session == null ? "gateway.discord.gg" : host, 443, "/?v=10&encoding=json", true)' in BOT,'the gateway is always a discord.gg host over TLS')
@@ -39,7 +40,7 @@ ok('Notification.Builder b = new Notification.Builder(this);OneNotice.join(this,
 ok('return START_NOT_STICKY;      // after Android ended the app, the bot stays off until Gen is opened again; nothing restarts in secret' in BOT and MAN.count('DiscordBot')==1,'no hidden restart')
 import glob
 users=sorted(os.path.basename(f) for f in glob.glob(os.path.join(ROOT,*J,'*.java')) if re.search(r'DiscordBot\.(start|resume)\(',open(f,encoding='utf-8').read()))
-ok(users==['MainActivity.java'],'only the open app starts the bot, no job and no receiver: '+str(users))
+ok(users==['MainActivity.java','SmallWindows.java'],'only the open app and its window start the bot, no job and no receiver: '+str(users))
 ok('if (!hasToken(c)) return false; prefs(c).edit().putBoolean("on", true).apply();' in BOT and 'static void resume(Context c) { if (on(c) && hasToken(c) && live == null) start(c); }' in BOT,'on only by the owner\'s switch')
 ok('if (closed > 0 && DiscordRules.fatal(closed)) {' in BOT and 'prefs(this).edit().putBoolean("on", false).apply();' in BOT,'a refused token stops the bot instead of trying for ever')
 ok('long wait = DiscordRules.backoff(attempt++, random);' in BOT and 'if (!acked[0]) { ws.close(); return; }' in BOT,'reconnects wait longer each time; a dead line is noticed')
@@ -51,8 +52,9 @@ ok('reply(interaction);' in BOT and 'keep();' in BOT and 'takeUp(); final java.u
 ok('de = i.optString("locale").startsWith("de");' in RULES and '"description_localizations"' in RULES and BOT.count('return "!')==0,'answers in the language of the person\'s own Discord app')
 ok('PendingIntent show = Places.open(this, Places.DISCORD);' in BOT,'a tap on the notice leads to the bot')
 # The screen
-ok('case SettingsPage.DISCORD:discordMenu();break;' in MAIN and 'case SettingsPage.DISCORD:return discordLine();' in MAIN and 'DiscordBot.resume(this);' in MAIN,'settings row; the bot comes back when Gen opens and the switch is on')
-for word in ('Lang.t("Owner code for /gen claim","Besitzer-Code für /gen claim")','Lang.t("Invite the bot to a server","Bot auf einen Server einladen")','Lang.t("Forget the token","Token vergessen")','Lang.t("How to set it up","So richtest du es ein")'):ok(word in MAIN,word)
+ok('if(key==SettingsPage.DISCORD)discordMenu();' in MAIN and 'case SettingsPage.DISCORD:return discordLine();' in MAIN and 'DiscordBot.resume(this);' in MAIN,'settings row; the bot comes back when Gen opens and the switch is on')
+for word in ('Lang.t("Who controls the music", "Wer die Musik steuert")','Lang.t("Invite the bot to a server","Bot auf einen Server einladen")','Lang.t("Hold to forget the token", "Halten: Token vergessen")','Lang.t("How to set it up","So richtest du es ein")'):ok(word in SMALL,word)
+ok('private void discordMenu(){if(unlocked&&hostReady&&!closed)net.discord();}' in MAIN and 'InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS' in SMALL and 'e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO)' in SMALL and SMALL.count('DiscordBot.saveToken(')==1,'one window for the bot; the token is typed unseen and goes only into the sealed store')
 # The chess pad: a picture with Gen's own board and pieces, eight directions and a few action keys
 ok('private static final String[] DIRS = {"nw", "n", "ne", "w", "e", "sw", "s", "se"};' in RULES and 'key(id, "ok", "✔", 3, false)' in RULES and '"🏳 Resign", "🏳 Aufgeben"), 4, false)' in RULES and 'key(id, "pq", t(de, "♛ Queen", "♛ Dame"), 1, false)' in RULES,'eight directions, pick, next, cancel, resign, and the four pieces for a pawn')
 ok('ChessArt.piece(this, set, original ? ChessArt.ORIGINAL : board, v)' in BOT and 'getSharedPreferences(ChessScreen.PREF, MODE_PRIVATE)' in BOT,'the picture uses the board and pieces chosen in Gen')

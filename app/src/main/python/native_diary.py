@@ -50,6 +50,7 @@ RESULTS = {                    # (English, German, 1 = something came of it, 0 =
     'unusable': ('cannot be asked as a public search', 'lässt sich nicht als öffentliche Suche stellen', -1),
     'done': ('done', 'fertig', 1),
     'works': ('works, all its tests passed', 'läuft, alle Tests bestanden', 1),
+    'opens': ('opens, but something in it may not work', 'öffnet sich, aber etwas darin geht vielleicht nicht', 1),
     'fails': ('does not work properly yet', 'läuft noch nicht richtig', -1),
     'refused': ('was not usable, dropped', 'war nicht brauchbar, verworfen', -1),
     'agree': ('both give the same results', 'beide liefern dasselbe', 1),
@@ -266,7 +267,7 @@ _ASKS = (
                  r"|what are your (?:own |current )?projects|(?:which|what) projects do you have|show(?: me)? your (?:own )?projects|do you have (?:any )?(?:own )?projects"),
     ('goals', r"(?:zeig|zeige|nenn|nenne|liste)(?: mir)?(?: mal)? (?:deine|die|meine) (?:offenen )?(?:lernziele|ziele)|was sind deine (?:offenen |aktuellen )?(?:lern)?ziele|welche (?:lern)?ziele hast du(?: gerade| noch)?|was willst du (?:als nächstes |noch )*(?:lernen|wissen|herausfinden)"
               r"|(?:show|list|tell)(?: me)? your (?:open )?(?:learning )?goals|what are your (?:open |current )?(?:learning )?goals|what do you want to (?:learn|know|find out)(?: next)?"),
-    ('working', r"(?:woran|an was) arbeitest du(?: gerade| im moment| jetzt| zurzeit)?|was machst du (?:gerade|im moment|jetzt)(?: so)?|womit beschäftigst du dich(?: gerade)?|arbeitest du gerade(?: an (?:etwas|was))?"
+    ('working', r"(?:woran|an was) arbeitest du(?: gerade| im moment| jetzt| zurzeit)?|was machst du(?: gerade| im moment| jetzt| so| denn)*|womit beschäftigst du dich(?: gerade)?|arbeitest du gerade(?: an (?:etwas|was))?"
                 r"|what are you (?:working on|doing|up to)(?: right now| now| at the moment| today)?|are you working on (?:something|anything)(?: right now)?"),
     ('missing', r"was weißt du noch nicht|was ist (?:bei dir )?noch offen|welche fragen sind (?:bei dir )?noch offen|what (?:do|don t) you (?:still )?(?:not know yet|know yet)|what is still open(?: for you)?|which questions are still open(?: for you)?"),
 )

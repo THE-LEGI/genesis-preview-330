@@ -92,6 +92,15 @@ ok(done>4000,done)
 import native_evolution as e,native_reasoning as rr
 for text in ('12,5 + 3 = 15,5','1.500 + 500 = 2.000','Das sind 2,5 × 4 = 10 Euro.','500 + 500 = 1.000','1,250 + 250 = 1,500','2.5 + 2.5 = 5','1.5 + 2 = 3.5.','2 + 2 = 4.0','127 × 34 = 4.318','0,1 + 0,2 = 0,3.','1.234,50 - 0,50 = 1.234'):ok(e.math_claim_problem(text)=='',(text,e.math_claim_problem(text)))
 for text in ('2 + 2 = 5','127 × 34 = 306.','0.1 + 0.2 = 0.4.','12,5 + 3 = 16,5','1.500 + 500 = 2.100','Also 3 × 4 = 13.','2,5 × 4 = 11'):ok(e.math_claim_problem(text).startswith('Math review'),text)
+# The right result is written in the way of the numbers beside it, also when their signs can be read in two ways.
+for text,right in (('12,5 + 3 = 16,5','15,5'),('12.5 + 3 = 16.5','15.5'),('1.500 + 500 = 2.100','2000'),('1,500 + 500 = 2,100','2000'),('1.500,5 + 1 = 1.501','1501,5'),('1,500.5 + 1 = 1,501','1501.5'),('2,5 × 4 = 11','10'),('0.500 + 0.250 = 0.700','0.75')):ok(' equals '+right+', not ' in e.math_claim_problem(text),text+' → '+e.math_claim_problem(text)[:60])
+# What the chat says about it: her words, both languages, nothing technical.
+import native_english as words
+for lang,start in (('en','I made a mistake here: 1,500 + 500 = 2000, not 2,100.'),('de','Hier habe ich mich verrechnet: 1,500 + 500 = 2000, nicht 2,100.')):
+    words.set_language(lang);ok(words.noted(e.math_claim_problem('1,500 + 500 = 2,100'))==start,lang+' words for a wrong sum')
+    for raw in (e.math_claim_problem('4 is a prime number.'),e.math_claim_problem('1 is prime.'),e.math_claim_problem('2 + 2 = 5'),'Question-aware check: the exact local result is 14. Review the model answer.','Owner marked this answer incorrect; exclude it from automatic context.','Possible inaccurate app-identity claim: the reasoning model is not the GENESIS application identity.','Some source services were unavailable. See access notes.','The summary cites no source. Rely on the evidence below.'):
+        said=words.noted(raw);ok(raw and said!=raw and said.endswith('.') and not any(x in said for x in ('review','Review','{','}','app-identity')),lang+' '+said)
+words.set_language('en');ok(words.noted('')=='' and words.noted('Something new.')=='Something new.','a text without own words stays')
 ok(not rr.question_problem('Calculate 2500 * 3','7.500') and not rr.question_problem('Calculate 5 / 2','2,5') and rr.question_problem('Calculate 5 / 2','2,6') and rr.question_problem('What is 2 plus 2?','5'),'an answer in German writing is not called wrong')
 
 # ---- in the app: the chat, a spoken question, a question that stays on the phone, and a step of a task

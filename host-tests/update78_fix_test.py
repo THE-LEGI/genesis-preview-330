@@ -66,6 +66,7 @@ ok("JOBS.progressFrom(" in STUDIO and '"tiling"' in STUDIO and '0.95f' not in ST
 ok('StudioJobs.State.FAILED) announce(j);' in STUDIO and 'unfinished(' in STUDIO and 'failed ? FAILED_NOTICE : DONE_NOTICE' in STUDIO,'a creation that failed is announced, and it does not cover a finished one')
 ok('notify(j)' in body(JOBS,'boolean cancel(') if 'boolean cancel(' in JOBS else 'else notify(j)' in JOBS,'stopping shows at once')
 for name in ('Eyes','NativeMedia','ChessScreen','GalleryScreen','Viewer'):ok('Upright.' in java(name),name+': a photo stands the way it was taken')
+builder=java('MainActivity').split('class PrivateDialogBuilder extends',1)[1].split('AlertDialog show()',1)[0];ok('setOnDismissListener(android.content.DialogInterface.OnDismissListener l){gone=l;return this;}' in builder and 'if(gone!=null)gone.onDismiss(d);' in builder.split('dialog.setOnDismissListener(d->{',1)[1][:80],'a window does what its caller wants when it closes: the photo of the camera goes')
 VIEW=java('Viewer')
 ok(VIEW.count('if (!dialog.isShowing()) return;')>=5 and 'private boolean over() { return closed || !dialog.isShowing(); }' in VIEW and 'if (closed || mine' not in VIEW,'an answer that comes after the window was closed opens nothing')
 GALLERY=java('GalleryScreen')

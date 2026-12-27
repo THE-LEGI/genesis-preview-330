@@ -212,6 +212,10 @@ def _live():
     import native_live
     return native_live
 
+def _team():
+    import native_team
+    return native_team
+
 def _prompt_hint(query=""):
     fresh=''
     try:
@@ -236,10 +240,11 @@ _CONTEXT_START=None   # first turn id of the cached conversation window (see evo
 # Update 78: a prompt that plans a search, judges a page or writes a report is clean. Nothing about the owner travels with it: no
 # profile, no chat, no lessons, no notes, no earlier reports. The words such a prompt brings back are searched on the public web.
 # The app says so with the field "model_prompt". When a caller forgets it, the bridge still knows, because it handed the prompt out itself.
-_LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_heard','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth','programs')   # native_life
+_LIFE=('work_next','work_result','work_saved','work_messages','work_told','work_heard','work_state','work_drop','work_wish','work_clear','make','mind','mind_facts','mind_clear','growth','programs','team','opinion')   # native_life
 _BOOKS=('books_folder','books_list','books_close','book_rows','book_search','book_page','book_link')   # native_books
 _LIVE=('live_ask','live_next','live_place')   # native_live
 _EARS=('ears_summary','ears_ask','ears_remember','ears_keep')   # native_ears
+_PAPERS=('paper_open','paper_page','paper_scan','paper_close','paper_load','paper_view','paper_text','paper_save','paper_ask','paper_summary','paper_todo','paper_remember','paper_keep','paper_words','paper_web','paper_differ')   # native_papers
 _TOOL_KEYS=('"prompt": ','"synthesis_prompt": ')   # how a prompt for the model looks in an answer of this bridge
 _CHAT_COMMANDS=('ask','voice_ask','local_only_ask','free_auto_chat','workspace_chat','workspace_auto_chat')   # a message of the owner begins
 _FRESH_COMMANDS=('record_chat','new_chat','conversation_open','create','restore','unlock','resume','lock','suspend','pre_update_restore')   # nothing is waiting any more
@@ -348,14 +353,18 @@ def _forget_notes(ids):
 def _identity_reply(text):
     if not isinstance(text,str) or not text.strip() or len(text)>2000 or text.lstrip().startswith(('"',"'",'“','`')) or "\n" in text or "\r" in text:return None
     # Update 78: "Are you conscious?" gets what is open, and what goes on in her right now, measured.
-    if research is not None and _talk().asked(text)=='inside':return {'answer':_talk().inside(_core,_de(text),_model_name()),'origin':_talk().ORIGIN}
+    if research is not None:
+        about=_talk().asked(text)
+        if about=='inside':return {'answer':_talk().inside(_core,_de(text),_model_name()),'origin':_talk().ORIGIN}
+        if about=='us':return {'answer':_talk().US['de' if _de(text) else 'en'],'origin':_talk().ORIGIN}
+    if research is not None and _team().about(text):return {'answer':_team().told(_core,_de(text)),'origin':'My team · counted on this phone'}   # Update 78: who works for her, and who is better at what
     kind=identity.intent(intents.key(text))
     if kind=='review':
         c=_capabilities()
         answer=identity.self_review(c['version'],c['web_enabled'],c['model_installed'],cloud.configured(_root),_cloud_mode in cloud.MODELS or _free_auto(),_native_history(32))
         answer+='\n\n'+cognition.improvement_plan(_core)['answer']
     elif kind:
-        answer=identity.report(kind,_core.VERSION)
+        answer=identity.report(kind,_core.VERSION,_de(text))
         if kind=='relationship' and intents.key(text) in {'who created you','who made you','who developed you'}:answer='I am GENESIS '+_core.VERSION+'. '+answer
     else:return None
     return {'answer':answer,'origin':'GENESIS bundled identity and self-model'}
@@ -391,7 +400,8 @@ def _self_report(kind,c,de):
             '- Kleine Programme und Apps schreiben, testen und selbst reparieren.\n'
             '- Von mir aus lernen: eigene Suchen, Projekte und Ideen'+('' if _core.setting('self_study','0')=='1' else ' (gerade ausgeschaltet)')+'. Frag mich „Was hast du heute gelernt?“.\n'
             '- Apps öffnen und Dinge am Handy erledigen, zum Beispiel einen Timer stellen.\n'
-            '- Dokumente und Bilder ansehen und auswerten.\n'
+            '- PDFs, Briefe, Verträge und andere Dokumente lesen, mit meiner Lesebrille auch Scans und Fotos: Fragen dazu beantworten und die Seite nennen, auf der es steht, kurz zusammenfassen, sagen, was du bis wann tun musst, und zwei Fassungen vergleichen.\n'
+            '- Bilder ansehen und auswerten.\n'
             '- Mich selbst prüfen (Selbsttest) und ein Fehlerprotokoll führen.\n'
             '- Für Fortgeschrittene: Entwicklungsaufträge an einen eingerichteten Worker geben und die Ergebnisse prüfen.\n\n'
             'Frag mich „Was kannst du noch nicht?“, dann nenne ich dir ehrlich meine Lücken.')
@@ -407,7 +417,8 @@ def _self_report(kind,c,de):
             '- Write small programs and apps, test them and repair them myself.\n'
             '- Learn on my own: searches, projects and ideas'+('' if _core.setting('self_study','0')=='1' else ' (switched off at the moment)')+'. Ask me "What did you learn today?".\n'
             '- Open apps and do things on the phone, for example set a timer.\n'
-            '- Look at documents and pictures and work with them.\n'
+            '- Read PDFs, letters, contracts and other documents, with my reading glasses also scans and photos: answer questions about them and name the page that says it, sum them up, say what you have to do and until when, and compare two versions.\n'
+            '- Look at pictures and work with them.\n'
             '- Check myself (self-test) and keep an error log.\n'
             '- Advanced: send software development jobs to a configured worker and review the results.\n\n'
             'Ask me "What can you not do yet?" and I will tell you my gaps honestly.')
@@ -493,7 +504,7 @@ def _research_route(text):
         return {'research_action':'dossier_learn','research_topic':research.query_text(_core,objective[1]),'objective_id':objective[0]}
     action=intents.research_intent(text)
     # Update 42: with Web on she also offers a search herself when a question asks for something current, in every mode.
-    if not action and (_cloud_mode in cloud.MODELS or _free_auto() or _core.online_enabled()) and cloud.fresh_question(text):
+    if not action and (_cloud_mode in cloud.MODELS or _free_auto() or _core.online_enabled()) and cloud.fresh_question(text) and not _talk().asked(text) and not intents.between_us(text):
         # Preview only: user still has to approve the exact public query.
         try:action=('search',research.query_text(_core,text))
         except ValueError:return None
@@ -519,10 +530,11 @@ def _native_history(limit=24,full=False):
                     d=json.loads(meta); provenance=d.get('native_label') or (_core.origin_reply210(d).split('\n')[0])
                     finish=d.get('native_finish','eos'); problem=str(d.get('native_problem',''))[:300]
                     if not isinstance(finish,str) or finish not in _FINISH_REASONS:finish='eos'
-                    more={k:d[n] for k,n in (('unsure','unsure78'),('checked','checked78'),('looked','look78'),('facts','facts78'),('model','model')) if d.get(n)}      # Update 78: how sure she was, and what came out when she looked it up
+                    more={k:d[n] for k,n in (('unsure','unsure78'),('checked','checked78'),('second','second78'),('looked','look78'),('facts','facts78'),('model','model')) if d.get(n)}      # Update 78: how sure she was, and what came out when she looked it up or asked her team
                 except (ValueError,TypeError,AttributeError):pass
             if mode=='chat' and not problem:problem=evolution.math_claim_problem(a) or reasoning.question_problem(q,a)
             items.append({'id':ident,'question':q[:2000],'answer':a if full else a[:6000],'origin':str(provenance)[:200],'created':t,'excerpt':len(q)>2000 or len(a)>6000,'finish':finish,'incomplete':finish!='eos','reason':_FINISH_REASONS[finish],'problem':problem,**more})
+            if problem:items[-1]['note']=native_english.noted(problem)      # Update 78: in her words and in the language of the app; 'problem' stays for the checks
             if not q.strip():items[-1]['wrote_first']=conversations.LOOKED if more.get('looked') else conversations.WROTE_FIRST      # Update 78: she wrote without being asked
             if '```' in a and ('llama.cpp' in provenance or provenance.startswith(('Online','OpenAI'))):      # Update 78: a program she only wrote never ran here, and the answer says so
                 line=langs.unrun(a,native_english.language()=='de')
@@ -533,6 +545,9 @@ def _native_history(limit=24,full=False):
             r=rated.get(t['id'])
             if r:t['rating']=r['rating'];t['rating_reason']=r['reason']
     except Exception:pass
+    if any('unsure' in t for t in items):
+        try:_team().under(_core,items)      # Update 78: one sentence below an answer she was not sure of: what a guest of her team says about it
+        except Exception:pass
     return list(reversed(items))
 
 def _access_mode():
@@ -772,6 +787,10 @@ def _wanted():
     """True when somebody waits while this thread does something that can wait."""
     return any(ident!=threading.get_ident() for ident in list(_callers))
 
+def _paper_away():
+    """Behind the lock nothing of a document stays in memory. The app hands it back when it is needed again."""
+    if 'native_papers' in sys.modules:sys.modules['native_papers'].close()
+
 def dispatch(command,payload='{}'):
     """Runs one command of the app and returns its answer as JSON."""
     _callers.add(threading.get_ident())
@@ -800,10 +819,10 @@ def _command(command,payload):
             if command in _CHAT_COMMANDS or command in _FRESH_COMMANDS:_chat_request(command,data.get('text'))
             if command=='status':return json.dumps(_status())
             if command=='resume':return json.dumps(_resume_app())
-            if command=='suspend':_unlocked=_session_action=False;_recall_authorized=False;lab.clear();cloud_revoke();return json.dumps(_status())
+            if command=='suspend':_unlocked=_session_action=False;_recall_authorized=False;lab.clear();_paper_away();cloud_revoke();return json.dumps(_status())
             if command=='lock':
                 # Explicit Lock always reinstates passphrase protection, even after restart.
-                _set_app_password_required(True);_unlocked=_session_action=False;_recall_authorized=False;lab.clear();cloud_revoke();return json.dumps(_status())
+                _set_app_password_required(True);_unlocked=_session_action=False;_recall_authorized=False;lab.clear();_paper_away();cloud_revoke();return json.dumps(_status())
             if command=='verify_owner':
                 _action_owner_auth(data);return json.dumps({'verified':True})
             if command=='authorize_local_action':
@@ -1089,6 +1108,7 @@ def _command(command,payload):
                 if command in ('model_info','staged_model_info'):
                     folder=(_root/'native-model').resolve()
                     slot=data.get('slot','chat')
+                    if slot=='guest' and command=='staged_model_info':return json.dumps(_team().staged(data.get('path')))   # Update 78: a guest, looked at by plain code before the engine sees it
                     if slot not in ('chat','embed'):raise ValueError('Invalid model slot.')
                     path=folder/('local.gguf' if slot=='chat' else 'embed.gguf')
                     if command=='staged_model_info':
@@ -1105,6 +1125,8 @@ def _command(command,payload):
                     pooling=meta.get('pooling_type')
                     # Chat: tested Qwen2/Qwen3 instruction models only; an embedding model is never used for chat.
                     compatible=meta.get('architecture') in ('qwen2','qwen3') and pooling is None if slot=='chat' else pooling in (1,2,3)
+                    # Update 78: another kind of model may lead only when it was a guest and the owner made this very file the leader.
+                    if slot=='chat' and command=='model_info' and not compatible and pooling is None:compatible=_team().led(_core,meta.get('architecture',''),meta.get('size_bytes',0))
                     result={'installed':True,'slot':slot,'name':meta.get('name',''),'architecture':meta.get('architecture',''),'quantization':meta.get('quantization',''),'size_bytes':meta.get('size_bytes',0),'compatible_candidate':compatible}
                     if slot=='embed':result['prefixes']=semantic.profile(meta)
                     return json.dumps(result)
@@ -1165,13 +1187,14 @@ def _command(command,payload):
                 if command=='inbox':
                     with _core.WEB120_LOCK:
                         items=_core.web_inbox120()
-                        return json.dumps({'items':[{'id':x['id'],'url':_core.web_safe_link120(x.get('url','')),'message':native_english.shown(x.get('message',''))[:500],'resolved':bool(x.get('resolved')),'count':int(x.get('count',1))} for x in items[:80]]})
+                        return json.dumps({'items':[{'id':x['id'],'url':_core.web_safe_link120(x.get('url','')),'message':_core.refusal_words(x,native_english.language()=='de'),'resolved':bool(x.get('resolved')),'count':int(x.get('count',1))} for x in items[:80]]})
                 if command=='resolve_notice':
                     if data.get('confirmed') is not True:raise ValueError('Confirm dismissal.')
                     with _core.WEB120_LOCK:
-                        items=_core.web_inbox120();match=next((x for x in items if x['id']==data.get('id')),None)
-                        if match is None:raise ValueError('Notification not found.')
-                        match['resolved']=True;_core.web_inbox_save120(items)
+                        items=_core.web_inbox120();match=[x for x in items if data.get('id') in ('all',x['id'])]
+                        if not match and data.get('id')!='all':raise ValueError('Notification not found.')
+                        for x in match:x['resolved']=True
+                        _core.web_inbox_save120(items)
                     return json.dumps(_status())
                 if command=='new_chat':
                     if data.get('confirmed') is not True:raise ValueError('Confirm a new chat.')
@@ -1404,6 +1427,12 @@ def _command(command,payload):
                         except Exception:
                             c.execute('ROLLBACK TO learning_observation')
                         finally:c.execute('RELEASE learning_observation')
+                    if 'doubt' in result78:   # Update 78: as soon as the owner leaves her alone, a guest of her team checks it, unless the pages of the web have settled it by then
+                        try:_team().unsure(_core,q,a,result78['doubt'])
+                        except Exception:pass
+                    if kind=='model' and meta.get('native_finish','eos')=='eos' and not result78.get('doubt',{}).get('alone'):   # Update 78: the key "Second opinion" below the answer, when another model is here that could say something about it
+                        try:result78['second']=_team().worth(_core,q,turn)
+                        except Exception:pass
                     result={**_status(),**result78}
                     if kind in ('model','cloud','nexus'):
                         # Optional: a failure here must never lose the recorded chat.
@@ -1676,6 +1705,9 @@ def _command(command,payload):
                 if command in _EARS:
                     # Update 78: the words of a recording. She sums them up, answers questions about them and finds what is worth remembering; what she wrote is checked.
                     _auth();import native_ears;return json.dumps(native_ears.run(_core,command,data))
+                if command in _PAPERS:
+                    # Update 78: a PDF, a letter, a contract. She reads its pages, answers questions with the page that says it, sums it up and says what has to be done.
+                    _auth();import native_papers;return json.dumps(native_papers.run(_core,command,data))
                 if command=='self_page':
                     _auth();out=selfpage.page(_core);out['due']=selfpage.due(_core,research.study_state(_core)['log']);return json.dumps(out)
                 if command=='self_page_set':

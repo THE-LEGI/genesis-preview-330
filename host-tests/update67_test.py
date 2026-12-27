@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Update 67: the small updates list closes for good when the Update Center is opened."""
+"""Update 67: no small list in front of the Update Center comes back (Update 78: there is no such list any more)."""
 import os
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAIN=open(os.path.join(ROOT,'app','src','main','java','org','genesis','preview','MainActivity.java'),encoding='utf-8').read()
 CI=open(os.path.join(ROOT,'.github','workflows','android-build.yml'),encoding='utf-8').read()
-assert 'if(i==0){final AlertDialog list=openingFrom;openingFrom=null;try{releaseCenter();}finally{openingFrom=list;}}' in MAIN,'the Update Center is not linked to the list, so the list does not return'
+assert 'private void releaseCenter(){if(unlocked&&hostReady&&!closed)setup.updates();}' in MAIN and '        releaseCenter();\n    }' in MAIN[MAIN.index('private void versionInfo(){'):][:260] and 'Native Update Center' not in MAIN,'the version line opens the Update Center itself, so no list can return'
 SCREEN=open(os.path.join(ROOT,'app','src','main','java','org','genesis','preview','ChessScreen.java'),encoding='utf-8').read()
 assert SCREEN.count('if (view != null) view.forceLayout();')==2,'the board is asked for its size again on every measure, so it shrinks when rows appear after the game'
 assert 't.setSingleLine(true); t.setMinHeight(dp(46));' in SCREEN,'the step buttons have a comfortable height'

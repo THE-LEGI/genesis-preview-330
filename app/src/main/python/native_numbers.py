@@ -426,9 +426,13 @@ def dress(text, german):
 
 
 def wrong(a, op, b, c):
-    """The right result when a op b = c is wrong however its numbers are read, otherwise None: 1.500 + 500 = 2.000 and 2,5 × 4 = 10 are right in German."""
+    """None when a op b = c is right in one way to read its numbers (1.500 + 500 = 2.000 and 2,5 × 4 = 10 are right in
+    German). Otherwise the right result and the decimal sign it belongs to: the one that the numbers prove, or the one
+    whose reading comes nearest to what was written."""
+    known, sure = decimal_sign((a, b, c), True); ways = []
     for mark in '.,':
         x, y, z = (Fraction(machine(n, mark)) for n in (a, b, c)); v = x + y if op == '+' else x - y if op in '-−' else x * y
         if v == z:
             return None
-    return v
+        ways.append((sure and mark != known, abs(v - z) / max(abs(v), abs(z)), mark != known, v, mark))
+    return min(ways)[3:]

@@ -3,7 +3,7 @@ The languages themselves do not run here (that is done in a real page engine); P
 import hashlib, json, os, pathlib, re, subprocess, sys, tempfile, time
 ROOT = pathlib.Path(__file__).resolve().parents[1]; PY = ROOT / 'app/src/main/python'; JAVA = ROOT / 'app/src/main/java/org/genesis/preview'; PACKS = ROOT / 'app/src/main/assets/langs'
 sys.path.insert(0, str(PY)); sys.dont_write_bytecode = True
-os.environ['TZ'] = 'Europe/Berlin'; time.tzset()
+os.environ['TZ'] = 'NGT%+d' % -((34 - time.gmtime().tm_hour) % 24 - 12); time.tzset()      # always ten in the evening: her daily report comes between 7 and 21 o'clock and must not fall into a check
 import native_bridge as b
 import native_creations as C, native_drive as drive, native_growth as growth, native_langs as L, native_maker as maker, native_making as making, native_self as selfpage, native_shelf as shelf, native_work as work, native_workshop as W
 SHOW = '-v' in sys.argv; PW = 'Langs-owner-test-7800'; n = 0

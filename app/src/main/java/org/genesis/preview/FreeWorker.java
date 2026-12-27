@@ -47,7 +47,7 @@ final class FreeWorker {
         if(!enabled(c)||!prefs(c).contains("id")||prefs(c).getBoolean("discarded",false)||ReleasePolicy.code("v"+prefs(c).getString("base",""))!=installed)return;
         JSONObject r=run(c,token(c),stop);if(r==null||!"completed".equals(r.optString("status"))||stop.getAsBoolean())return;
         String key="dev-"+r.optLong("id")+"-"+r.optInt("run_attempt",1);boolean ok="success".equals(r.optString("conclusion"));
-        AutomaticUpdateJob.notify(c,key,ok?Lang.t("GENESIS development candidate ready","GENESIS-Entwicklung: Vorschlag fertig"):Lang.t("GENESIS development failed","GENESIS-Entwicklung fehlgeschlagen"),ok?Lang.t("Open GENESIS and send Development status to review the candidate. No source was submitted automatically.","Öffne GENESIS und schreib „Development status“, um den Vorschlag anzusehen. Es wurde nichts von allein übergeben."):Lang.t("GitHub reported an unsuccessful development run. Use Development status for the report. No automatic retry.","GitHub meldet einen Lauf ohne Erfolg. Den Bericht bekommst du mit „Development status“. Ich wiederhole nichts von allein."),!ok,false);
+        AutomaticUpdateJob.notify(c,key,ok?Lang.t("Gen development candidate ready","Gen-Entwicklung: Vorschlag fertig"):Lang.t("Gen development failed","Gen-Entwicklung fehlgeschlagen"),ok?Lang.t("Open Gen and send Development status to review the candidate. No source was submitted automatically.","Öffne Gen und schreib „Development status“, um den Vorschlag anzusehen. Es wurde nichts von allein übergeben."):Lang.t("GitHub reported an unsuccessful development run. Use Development status for the report. No automatic retry.","GitHub meldet einen Lauf ohne Erfolg. Den Bericht bekommst du mit „Development status“. Ich wiederhole nichts von allein."),!ok,false);
     }
     static synchronized boolean blocksFolderSubmission(Context c,BooleanSupplier stop)throws Exception{
         if(!enabled(c)||!prefs(c).contains("id"))return false;
@@ -115,7 +115,7 @@ final class FreeWorker {
         if(!p.edit().putString("id",id).putString("head",head).putString("base",base).putString("sealed_task",sealTask(task)).putBoolean("discarded",false).remove("run").remove("day").remove("count").remove("failure_evidence").remove("failure_run").commit())throw new IOException("Unable to persist dispatch identity.");
         JSONObject inputs=new JSONObject().put("job_id",id).put("task",task.trim()).put("base",base).put("base_commit",head);
         try{request(WORKFLOW+"/dispatches",t,new JSONObject().put("ref","main").put("inputs",inputs),stop);}catch(Exception e){throw new IOException("Dispatch not confirmed. Check GitHub Actions before retrying. "+e.getMessage());}
-        return "Development task accepted by GitHub. It may continue after GENESIS closes. Use Development status or Fetch development update. No production source changed.";
+        return "Development task accepted by GitHub. It may continue after Gen closes. Use Development status or Fetch development update. No production source changed.";
     }
     static boolean candidateForVersion(Context c,String installed){return installed.equals(prefs(c).getString("base",""));}
     static String status(Context c,boolean cancel,BooleanSupplier stop)throws Exception{

@@ -116,7 +116,7 @@ final class BiometricVault {
             clear(a); done.result(null, Lang.t("Quick unlock data is unreadable and was removed. Use your passphrase.", "Daten der Schnell-Entsperrung waren unlesbar und wurden entfernt. Nutze deine Passphrase.")); return;
         } catch (Exception e) { trouble(a, done); return; }
         final byte[] data = blob; final int offset = 1 + (blob[0] & 0xff);
-        prompt(a, cipher, Lang.t("Unlock GENESIS", "GENESIS entsperren"), (c, problem) -> {
+        prompt(a, cipher, Lang.t("Unlock Gen", "Gen entsperren"), (c, problem) -> {
             if (c == null) { done.result(null, problem); return; }
             try {
                 byte[] plain = c.doFinal(data, offset, data.length - offset);

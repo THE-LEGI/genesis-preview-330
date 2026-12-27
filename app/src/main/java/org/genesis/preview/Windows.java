@@ -87,6 +87,10 @@ class Windows {
         b[0] = new HoldButton(a, LOOK, hold, Lang.t("One moment…", "Moment…"), () -> { act.run(); b[0].postDelayed(() -> { if (window[0] != null && window[0].isShowing()) b[0].again(); }, 2500); }).tick(false).shape(0, 22);
         LinearLayout.LayoutParams p = below(px(16)); p.bottomMargin = px(4); b[0].setLayoutParams(p); return b[0];
     }
+    /** The windows made of rows that were opened and still exist. */
+    private static final java.util.Set<Sheet> SHEETS = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    /** Something changed that an open window may show, for example when a longer job has ended. A covered window reads itself again when it comes back. */
+    static void fresh() { for (Sheet s : new java.util.ArrayList<>(SHEETS)) if (s.known && s.dialog != null && s.dialog.isShowing()) s.read(); Rows.all(); }
     /** What reads a window made of rows, and gives it the answer with {@link Sheet#show}. */
     interface Reads { void read(Sheet sheet); }
     /** A window made of rows and words. Fill {@link #page}, then {@link #open} it. It reads itself again when the owner comes back to it, and nothing jumps then. */
@@ -101,12 +105,14 @@ class Windows {
             final TextView t = text("", size, color); t.setPadding(px(16), px(6), px(16), px(6));
             rows.also(() -> { CharSequence s = words.says(); if (!android.text.TextUtils.equals(t.getText(), s)) t.setText(s); t.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE); }); return add(t);
         }
+        /** The window closes by itself when the thing it is about is not there any more. */
+        void lives(Rows.Is there) { rows.also(() -> { if (known && dialog != null && !there.is()) dialog.dismiss(); }); }
         /** Its state has been read. */
         void show(JSONObject state) { known = true; now = state; rows.refresh(); Cards.join(page); if (frame.loading()) frame.show(page); }
         void read() { reads.read(this); }
         AlertDialog open(AlertDialog.Builder b) {
             LinearLayout place = new LinearLayout(a) { private boolean hidden; @Override public void onVisibilityAggregated(boolean seen) { super.onVisibilityAggregated(seen); if (!seen) hidden = true; else if (hidden) { hidden = false; if (known) read(); } } };
-            place.addView(frame, new LinearLayout.LayoutParams(-1, -2)); dialog = b.setView(scroll(place)).create(); dialog.show(); if (!known) read(); return dialog;
+            place.addView(frame, new LinearLayout.LayoutParams(-1, -2)); dialog = b.setView(scroll(place)).create(); SHEETS.add(this); dialog.show(); if (!known) read(); return dialog;
         }
     }
     final void copy(String text) { ClipboardManager m = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE); if (m != null) m.setPrimaryClip(ClipData.newPlainText("Gen", text)); }

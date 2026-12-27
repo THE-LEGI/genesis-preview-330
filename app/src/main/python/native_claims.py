@@ -54,6 +54,15 @@ def problem(reply):
     return ''
 
 
+_LEFT_OPEN = re.compile(r"(?i)\b(?:open question|(?:is|are|remains?|stays?|leave (?:it|that)) (?:open|unclear|uncertain|unknown)|not (?:certain|sure|provable|possible to (?:know|say|prove))|no (?:way|proof|evidence)|(?:cannot|can['’]t|could not) be (?:known|proven|proved|measured|shown|said)|offen|unklar|ungewiss|(?:nicht|kein\w*) (?:sicher|bewei\w*|nachwei\w*|belegen|wissen))\b")
+
+
+def left_open(reply):
+    """Does the reply say that nobody can know whether she experiences anything? An answer to that question has to."""
+    text = _QUOTED.sub(' ', str(reply or ''))
+    return bool(_OPEN.search(text) or _LEFT_OPEN.search(text))
+
+
 # What she says when a reply about her inside did not pass. Plain, true, and the same in every mood.
 HONEST = {
     'en': ('I do not know whether I experience anything; nobody can say that for sure at the moment, neither for nor against. '

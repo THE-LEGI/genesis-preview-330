@@ -52,9 +52,9 @@ final class PictureSaver {
                 v.put(MediaStore.MediaColumns.RELATIVE_PATH, place);
                 v.put(MediaStore.MediaColumns.IS_PENDING, 1);
                 item = r.insert(mime.startsWith("video/") ? MediaStore.Video.Media.getContentUri(volume) : mime.startsWith("audio/") ? MediaStore.Audio.Media.getContentUri(volume) : MediaStore.Images.Media.getContentUri(volume), v);
-                if (item == null) throw new IOException("The picture collection refused the file.");
+                if (item == null) throw new IOException("Android's gallery refused the file.");
                 try (InputStream in = new FileInputStream(source); OutputStream o = r.openOutputStream(item)) {
-                    if (o == null) throw new IOException("The picture collection refused the file.");
+                    if (o == null) throw new IOException("Android's gallery refused the file.");
                     copy(in, o);
                 }
                 ContentValues done = new ContentValues();
@@ -66,10 +66,10 @@ final class PictureSaver {
                 return out;
             } catch (IOException | RuntimeException e) {
                 if (item != null) try { r.delete(item, null, null); } catch (RuntimeException ignored) {}
-                last = e instanceof IOException ? (IOException) e : new IOException("The picture could not be saved.");
+                last = e instanceof IOException ? (IOException) e : new IOException("The file could not be saved.");
             }
         }
-        throw last == null ? new IOException("The picture could not be saved.") : last;
+        throw last == null ? new IOException("The file could not be saved.") : last;
     }
 
     /** Pictures, Movies or Music, by the real file type. Update 78: a document from a website goes to the Download folder. */

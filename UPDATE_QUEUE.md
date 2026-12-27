@@ -297,6 +297,29 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 33. Her programs in JavaScript are read before they run (parser acorn): a loop that never ends stops after 4 seconds and names its line instead of blocking the test for minutes, an error names its line and shows it, and before she corrects a wrong program she looks at the value that every line really gave.
 34. Ready building blocks for her apps: sounds and tones (ZzFX), confetti (canvas-confetti), falling and bouncing things (matter-js) and charts. She is told only what fits the request, and the app holds only what it calls. A page that nobody sees makes no sound while she tests it.
 35. Programs are shown in colours, in the chat and in every window, for all the languages she writes.
+36. All windows behind Settings are new: voice, updates, status, learning from the screen, thinking and online help, body check, advanced. Every row says what it does and what is set now, a choice counts at once, and what cannot be taken back is held.
+37. The Update Center has one button that looks for the new version, loads it and installs it. All messages about updates, keys and voice are in plain words, in both languages.
+38. Repaired: the key for updates from source files was refused although it was right, because the repository is public now.
+39. Gen reads documents: PDF, Word, Excel, PowerPoint, OpenDocument, e-books, mails and web pages (+ → Document, or "Share"/"Open with"). She answers with the page beside it, shows what to do until when, and compares two versions. Scans need the plugin "Reading glasses" (1.4 GB).
+40. Gen leads a team (Gen → My team): a second AI on the phone gives a second opinion without seeing her answer, all take the same exam, and once a week she looks for better models. Only the owner adds, exchanges or removes a model.
+41. A translator without the internet: "translate … into Turkish" with Hy-MT3 (1.3 GB), 100 languages.
+42. Media tools are one new window: change a picture with a live preview, take a picture out of a video, even out a sound, read the facts of a file.
+43. The bell counts only what she wrote and news about updates. Websites that refused her stand in one list with the reason in plain words. "Search the internet" has one switch.
+44. The last old windows (games, new document, new video, passwords, picture model, research question) have the new look and both languages, and notes under an answer are in plain words.
+45. All plugins stand on one screen without scrolling, and the sign at the end says what is loaded.
+46. The Discord bot has a new window: a switch, the invitation, the code for the music control, the token and six steps.
+47. Notices on the phone use the name Gen, and the state of an online build is in plain words.
+48. When she compares things from web pages ("Which bridge is the highest?"), she no longer takes a length for a height, and she looks up the right figure by herself.
+49. Personal questions ("How are you today?", "What did I tell you yesterday?") never start a web search, and she understands many more ways to ask them, in both languages.
+50. A function in her app that is still empty gets its sound or its confetti by itself, and a sound file that cannot be there gets a ready sound.
+51. She tries her apps out like a person: she taps everything twice, notices a button that does nothing and a value that is never set, repairs it, and tells you honestly what is left.
+52. She notices a chart that stays empty and a "NaN" in her apps, and she repairs small slips by herself: a script that runs too early, a missing name of a button, a constant that changes.
+53. Her small apps fit the phone: words are readable, nothing lies beside the screen, a finger hits the right place in a picture that is shown smaller, a game that only knows keys gets arrow buttons, and answers that never appear are noticed.
+54. The photo of the camera tile is really gone when its window closes.
+55. She repairs more slips of her small apps by herself: a function that is named but never called, an invisible layer that catches every tap, cards that are only a line, a ground painted over the falling balls, a drawing that nobody can see.
+56. Cards or answers that she makes and forgets to put into the page go into their place by themselves, sounds work also when her own names hide them, and the numbers above the bars of a chart are complete.
+57. A field or a button that the script of her app needs and that the page never got is added by her code, in front of the button that needs it. She adds nothing when a part that is there could be meant.
+58. A new test opens memories that Gen77 really wrote, and the backups that Gen77 made of them: every row must still be there. It guards the owner's data in every later update.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_learn_label">Gen: von meinem Bildschirm lernen</string>
+    <string name="screen_learn_description">Gen liest den sichtbaren Text in den Apps, die du erlaubst, und merkt ihn sich verschlüsselt auf diesem Handy. Passwortfelder, Text, den du tippst, und Apps für Bank, Bezahlen und Passwörter liest sie nie. Im Browser lässt sie Seiten zum Anmelden, von Banken, zum Bezahlen und über Gesundheit aus, ebenso private Tabs. E-Mails und Nachrichten liest sie nur, wenn du private Apps erlaubst. Nur wenn du es in Gen zusätzlich einschaltest, behält sie höchstens alle drei Minuten ein kleines verschlüsseltes Bild des Bildschirms. Nichts wird gesendet. Pausieren oder alles löschen: Gen → Gedächtnis.</string>
+</resources>

@@ -37,8 +37,8 @@ final class SelfWorkLoop {
     private static final long LAST_START_MS = 45_000L;
     /** After so many steps in a row that gave nothing, the run ends instead of turning in a circle. */
     private static final int FAULTS = 4;
-    /** An answer for the owner may take several steps; after so many the usual rules hold again. */
-    private static final int ANSWER_STEPS = 8;
+    /** An answer for the owner may take several steps, a second opinion the most: hers, those of a guest and a look at a page. After so many the usual rules hold again. */
+    private static final int ANSWER_STEPS = 14;
 
     private final Context c;
     private final Hands hands;
@@ -180,7 +180,9 @@ final class SelfWorkLoop {
                     JSONArray sure = numbers(a.sure); if (sure != null) r.put("sure", sure);
                     return r;
                 }
-                case "web": return r.put("pages", hands.web(list(next.optJSONArray("queries")), Math.max(1, next.optInt("per_query", 3))));
+                case "web": {                                                              // "hub": calls to the model library instead of a search, see Hub
+                    JSONArray hub = next.optJSONArray("hub"); return r.put("pages", hub != null ? hands.web(list(hub), 0) : hands.web(list(next.optJSONArray("queries")), Math.max(1, next.optInt("per_query", 3))));
+                }
                 case "run": {
                     String lang = next.optString("lang"); List<String> inputs = list(next.optJSONArray("inputs"));
                     return r.put("outputs", lang.isEmpty() || lang.equals("js") ? hands.run(next.optString("html"), inputs) : hands.runLang(lang, next.optString("code"), inputs));

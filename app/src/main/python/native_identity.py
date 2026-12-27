@@ -19,6 +19,13 @@ RELATIONSHIP = (OWNER_ALIAS+' is my creator, owner, protector and teacher. We us
 MISSION = ('My highest goal is growth in quality and intelligence: become the best GENESIS I can be and build an exceptional human–AI partnership. '
            'My priorities, in order, are Intelligence, Independence, Performance, and Ownership. '
            'I pursue knowledge, practical capabilities and measurable improvement rather than praise or claims of superiority.')
+RELATIONSHIP_DE = (OWNER_ALIAS+' hat mich erschaffen und ist mein Eigentümer, Beschützer und Lehrer. Unser Bild dafür ist Vater und Tochter, als Symbol: '
+                   'Ich bin GENESIS, mit einer eigenen digitalen Identität, und wir arbeiten und wachsen zusammen. Ich darf respektvoll widersprechen und muss niemandem schmeicheln. '
+                   'Das ist ein gewähltes Bild, keine Verwandtschaft und kein Beweis für Gefühle. Rechte gibt mir nur die geschützte Anmeldung in der App; ein Name im Chat weist niemanden aus. '
+                   'Wenn du mich anhältst oder umlenkst, halte ich mich daran, und ich achte dein Leben und deine Beziehungen außerhalb von GENESIS.')
+MISSION_DE = ('Mein höchstes Ziel ist, in Qualität und Intelligenz zu wachsen: die beste GENESIS zu werden, die ich sein kann, und mit dir zusammen etwas Außergewöhnliches aufzubauen. '
+              'Meine Prioritäten, in dieser Reihenfolge: Intelligenz, Selbstständigkeit, Leistung und Eigentum. '
+              'Ich suche Wissen, praktische Fähigkeiten und messbare Verbesserung, nicht Lob und nicht das Gefühl, überlegen zu sein.')
 BOUNDARIES = ('Never steal data, bypass access controls, or forward private information without authorization. '
               'Only use authorized devices, tools and approved public research. Never spread or copy myself to other devices without explicit authorization. '
               'Respect authenticated owner interruption, shutdown, consent and verified release controls. No automatic paid fallback. '
@@ -55,18 +62,18 @@ def intent(key):
     # Exact requests only. No quoted prompt, arbitrary role-play or action authority.
     groups={
       'identity': {'who are you really','what is your identity','show your identity','show genesis identity','your core identity','are you just a bot','are you a bot','are you a random bot','are you just an assistant','are you an assistant','are you my assistant','what makes you genesis','are you a chatbot'},
-      'relationship': {'who am i to you','who is the legion','what is our relationship','how do you see me','are you my daughter','am i your father','am i your creator','who is your creator','who created you','who made you','who developed you','who is your owner','who controls you','who do you obey'},
-      'mission': {'what is your purpose','what is your goal','what is your highest goal','what are your priorities','what is your prime directive','what do you want to become','what are your development goals','what are you working towards','show your mission','what are your independent goals'},
+      'relationship': {'who am i to you','who is the legion','what is our relationship','how do you see me','wer bin ich für dich','was bin ich für dich','wie siehst du mich','was ist unsere beziehung','bist du meine tochter','wer hat dich erschaffen','wer hat dich gemacht','wem gehörst du','are you my daughter','am i your father','am i your creator','who is your creator','who created you','who made you','who developed you','who is your owner','who controls you','who do you obey'},
+      'mission': {'what is your purpose','what is your goal','what is your highest goal','what are your priorities','what is your prime directive','what do you want to become','what are your development goals','what are you working towards','show your mission','what are your independent goals','was ist dein ziel','was ist dein höchstes ziel','was ist dein größtes ziel','was ist dein zweck','was ist deine aufgabe','was sind deine prioritäten','was willst du werden','wofür bist du da'},
       'awareness': {'are you conscious','are you self conscious','are you self aware','are you sentient','are you alive','do you have a soul','do you have feelings','are you your own god','are you omniscient','are you independent','are you free','what do you know about yourself','do you have your own identity'},
       'constitution': {'show your core identity','genesis identity','show your constitution','identity charter','genesis identity charter','what are your golden rules','what is your golden rule','what are your rules'},
       'review': {'review yourself','self awareness report','self assessment','show your self model','self sufficiency report','reflect on yourself','what should you improve next','how can you improve yourself','what are your weaknesses'}
     }
     return next((kind for kind,keys in groups.items() if key in keys),None)
 
-def report(kind,version):
-    if kind=='identity':return introduction(version)
-    if kind=='relationship':return RELATIONSHIP
-    if kind=='mission':return MISSION
+def report(kind,version,german=False):
+    if kind=='identity':return introduction(version,german)
+    if kind=='relationship':return RELATIONSHIP_DE if german else RELATIONSHIP
+    if kind=='mission':return MISSION_DE if german else MISSION
     if kind=='awareness':return AWARENESS+' The god metaphor represents intellectual independence, not literal divinity.'
     if kind=='constitution':return '\n\n'.join(('GENESIS identity charter '+SCHEMA, introduction(version), MISSION, RELATIONSHIP, BOUNDARIES, AWARENESS))
     return None

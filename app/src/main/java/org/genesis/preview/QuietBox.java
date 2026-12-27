@@ -81,19 +81,29 @@ final class QuietBox {
         + "var x=t.context,m=x.__still;if(!m){m=x.__still=x.createGain();m.gain.value=0;c.call(m,t)}c.call(this,m,arguments[1]||0);return t}})(window)</script>";
 
     /**
-     * Tries out an app the way a person does: every empty field gets a value, then the buttons are pressed one after the other,
-     * one with each call. k: what was pressed, missing when nothing is left. Before the press: e: the faults up to then, so a new
-     * one belongs to the button before; b: something is still shown.
+     * Tries out an app the way a person does: every empty field gets a value, then everything that can be pressed is tapped one after the other
+     * (finger down, finger up, click, as on a phone), one with each call, and then all of it once more, because "Back" or "Reset" can do nothing
+     * before something else has happened.
+     * k: what was pressed, missing when nothing is left. Before the press: e: the faults up to then, so a new one belongs to the button before;
+     * b: something is still shown. A page with a watcher (native_appcheck) tells at the end what it noticed; such a doubt begins with DOUBT.
      */
     static final String PRESS = "(function(w,d,i){var K=w.__genesisKeys,E=w.__genesisErr||[],B=d.body&&(d.body.children.length||d.body.innerText.length)?1:0,k;"
         + "function seen(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0&&w.getComputedStyle(e).visibility!=='hidden'}"
         + "function say(e,n){e.dispatchEvent(new Event(n,{bubbles:true}))}function each(q,f){[].forEach.call(d.querySelectorAll(q),f)}"
-        + "try{E=E.slice(0);if(!K){K=w.__genesisKeys=[];"
-        + "each('input,textarea',function(e){var v={number:'12',text:'test',search:'test',email:'a@b.de',tel:'123',url:'https://example.org',password:'test',date:'2024-05-17',time:'12:30',textarea:'test'}[e.type];if(v&&!e.value&&!e.disabled&&!e.readOnly&&seen(e)){e.value=v;say(e,'input');say(e,'change')}});"
-        + "each('button,input[type=button],input[type=submit],input[type=reset],input[type=checkbox],input[type=radio],select,summary,[role=button],[onclick]',function(e){if(K.length<24&&!e.disabled&&seen(e))K.push(e)})}"
-        + "var e=K[i];if(e){k=String(e.getAttribute('aria-label')||e.innerText||(e.labels&&e.labels[0]?e.labels[0].innerText:'')||(/^(checkbox|radio)$/.test(e.type)?'':e.value)||e.id||e.tagName).trim().replace(/\\s+/g,' ').slice(0,30)||'?';"
-        + "if(e.isConnected&&!e.disabled&&seen(e)){if(e.tagName==='SELECT'){if(e.options.length>1){e.selectedIndex=(e.selectedIndex+1)%e.options.length;say(e,'input');say(e,'change')}}else e.click()}}}catch(x){}"
+        + "function fill(){each('input,textarea',function(e){var v={number:'12',text:'test',search:'test',email:'a@b.de',tel:'123',url:'https://example.org',password:'test',date:'2024-05-17',time:'12:30',textarea:'test'}[e.type];if(v&&!e.value&&!e.disabled&&!e.readOnly&&seen(e)){e.value=v;say(e,'input');say(e,'change')}})}"
+        + "function list(){var N=[];function put(e){if(N.length<24&&e.isConnected&&!e.disabled&&seen(e)&&N.indexOf(e)<0)N.push(e)}"
+        + "each('button,input[type=button],input[type=submit],input[type=reset],input[type=checkbox],input[type=radio],select,summary,[role=button],[onclick]',put);(w.__genesisTaps||[]).forEach(put);return N}"
+        + "function tap(e){var r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,g={pointerId:1,pointerType:'touch',isPrimary:true};"
+        + "function fire(C,n,more){try{return e.dispatchEvent(new w[C](n,Object.assign({bubbles:true,cancelable:true,composed:true,clientX:x,clientY:y},more)))}catch(z){return true}}"
+        + "function touch(n,on){try{var t=new Touch({identifier:1,target:e,clientX:x,clientY:y}),l=on?[t]:[];return fire('TouchEvent',n,{touches:l,targetTouches:l,changedTouches:[t]})}catch(z){return true}}"
+        + "var m=fire('PointerEvent','pointerdown',g),a=touch('touchstart',1);fire('PointerEvent','pointerup',g);var b=touch('touchend',0);if(!a||!b||!e.isConnected)return;if(m){fire('MouseEvent','mousedown');fire('MouseEvent','mouseup')}if(e.isConnected)e.click()}"
+        + "try{if(!K){['setPointerCapture','releasePointerCapture'].forEach(function(n){var f=Element.prototype[n];Element.prototype[n]=function(){try{return f.apply(this,arguments)}catch(z){}}});fill();K=w.__genesisKeys=list()}else if(!K[i]&&i>0&&!w.__genesisTwice){w.__genesisTwice=1;fill();K=w.__genesisKeys=K.concat(list())}"
+        + "var e=K[i],L=w.__genesisLook;if(!e&&L){w.__genesisLook=null;L()}E=(w.__genesisErr||[]).slice(0);"
+        + "if(e){k=String(e.getAttribute('aria-label')||e.innerText||(e.labels&&e.labels[0]?e.labels[0].innerText:'')||(/^(checkbox|radio)$/.test(e.type)?'':e.value)||e.id||e.tagName).trim().replace(/\\s+/g,' ').slice(0,30)||'?';"
+        + "if(e.isConnected&&!e.disabled&&seen(e)){if(e.tagName==='SELECT'){if(e.options.length>1){e.selectedIndex=(e.selectedIndex+1)%e.options.length;say(e,'input');say(e,'change')}}else tap(e)}}}catch(x){}"
         + "return JSON.stringify({k:k,e:E,b:B})})(window,document,";
+    /** In front of what the watcher in a page noticed: a doubt, no error, and it belongs to no single button. */
+    static final String DOUBT = "\u2060";
     /** After each press the page gets this long to show a fault. */
     private static final long PRESS_MS = 70L;
 
@@ -148,7 +158,7 @@ final class QuietBox {
             if (value == null) { faults.put(after + Lang.t("the page does not answer any more. A script in it probably runs without end.", "die Seite antwortet nicht mehr. Wahrscheinlich läuft ein Skript darin ohne Ende.")); return false; }
             JSONObject r = object(value); if (r == null) return true;
             JSONArray e = r.optJSONArray("e");
-            for (int k = known; e != null && k < e.length() && faults.length() < FAULTS; k++) if (!said.contains(e.optString(k))) { said.add(e.optString(k)); faults.put(cut(after + e.optString(k), FAULT)); }
+            for (int k = known; e != null && k < e.length() && faults.length() < FAULTS; k++) if (!said.contains(e.optString(k))) { said.add(e.optString(k)); faults.put(cut((e.optString(k).startsWith(DOUBT) ? "" : after) + e.optString(k), FAULT)); }
             known = e == null ? known : e.length();
             if (r.optInt("b", 1) == 0) { faults.put(after + Lang.t("the page is empty.", "die Seite ist leer.")); return true; }
             last = r.optString("k"); if (last.isEmpty()) return true;

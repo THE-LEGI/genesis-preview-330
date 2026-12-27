@@ -52,7 +52,7 @@ final class Cards {
 
     /** One line of a list: sign, title, short explanation, and at the end an arrow, a value or a switch. */
     static final class Row extends LinearLayout {
-        private final Motion.Look k; final TextView title, detail; /** The sign at the start, or null. */ final ImageView sign; private final LinearLayout words;
+        private final Motion.Look k; final TextView title, detail; /** The sign at the start, or null. */ final ImageView sign; private final LinearLayout words; private ImageView mark; private int marked; private CharSequence state = "";
         Row(Context c, Motion.Look k, int icon, CharSequence name, CharSequence more, View end) {
             super(c); this.k = k; setGravity(Gravity.CENTER_VERTICAL); setPadding(px(c, SIDE), px(c, SMALL), px(c, SIDE), px(c, SMALL)); setMinimumHeight(px(c, 64)); setBaselineAligned(false);
             View place = icon == 0 ? new View(c) : Icons.view(c, icon, k.soft, Icons.BIG); LayoutParams s = new LayoutParams(px(c, Icons.BIG), px(c, Icons.BIG)); s.setMarginEnd(px(c, SIDE)); addView(place, s);
@@ -60,7 +60,7 @@ final class Cards {
             sign = icon == 0 ? null : (ImageView) place; title = text(c, name, READ, k.text); words.addView(title);
             detail = text(c, "", DETAIL, k.soft); detail.setPadding(0, px(c, 2), 0, 0); words.addView(detail); say(more);
             LayoutParams e = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT); e.setMarginStart(px(c, SMALL));
-            addView(end == null ? Icons.view(c, R.drawable.ic_caret_right, k.soft, Icons.SMALL) : end, e);
+            if (end == null) end = mark = Icons.view(c, R.drawable.ic_caret_right, k.soft, Icons.SMALL); addView(end, e);
             ends(true, true);
         }
         /** Changes the second line in place; an empty one takes no room. TalkBack reads both lines as one. */
@@ -72,7 +72,14 @@ final class Cards {
         }
         /** Changes the first line in place. */
         void name(CharSequence name) { if (!TextUtils.equals(title.getText(), name)) title.setText(name); describe(); }
-        private void describe() { setContentDescription(detail.getVisibility() == GONE ? title.getText() : TextUtils.concat(title.getText(), ". ", detail.getText())); }
+        private void describe() { CharSequence all = detail.getVisibility() == GONE ? title.getText() : TextUtils.concat(title.getText(), ". ", detail.getText()); setContentDescription(state.length() == 0 ? all : TextUtils.concat(all, ". ", state)); }
+        /** For a long list that shall stand on one screen: less air above and below. Still high enough to tap. */
+        Row tight() { setPadding(px(getContext(), SIDE), px(getContext(), 6), px(getContext(), SIDE), px(getContext(), 6)); setMinimumHeight(px(getContext(), 54)); return this; }
+        /** Another sign at the end in place of the arrow, with its meaning for TalkBack. */
+        void mark(int icon, int color, CharSequence means) {
+            if (mark == null || marked == icon) return; marked = icon; state = means; mark.setImageDrawable(Icons.of(getContext(), icon, color, Icons.MID));
+            ViewGroup.LayoutParams p = mark.getLayoutParams(); p.width = p.height = px(getContext(), Icons.MID); mark.setLayoutParams(p); describe();
+        }
         /** Something that belongs to this row and stands below its words, for example a short choice. */
         void under(View v) { LayoutParams p = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT); p.topMargin = px(getContext(), GAP); words.addView(v, p); }
         /** Round corners only where the list begins and ends; a thin line, as far in as the words, above every other row. */

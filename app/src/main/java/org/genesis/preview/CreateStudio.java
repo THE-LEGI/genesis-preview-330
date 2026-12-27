@@ -230,6 +230,7 @@ final class CreateStudio {
         if (MediaVault.GAME.equals(it.kind)) { first = 1; names.add(app ? Lang.t("Open", "Öffnen") : Lang.t("Play", "Spielen")); does.add(() -> h.openGame(it)); }
         if (tool) { first = 1; names.add(Lang.t("Use", "Benutzen")); does.add(() -> h.runTool(it)); }
         if (MediaVault.VIDEO.equals(it.kind)) box.addView(player(d, v, it), line(0, 0));
+        if (MediaVault.DOCUMENT.equals(it.kind)) { first = 1; names.add(Lang.t("Read and ask", "Lesen und fragen")); does.add(() -> paper(v, it)); }
         if (tool || app) {
             names.add(Lang.t("Change it…", "Ändern…")); does.add(() -> h.improve(it));
             names.add(Lang.t("Show the code", "Code zeigen")); does.add(() -> h.showCode(it));
@@ -289,6 +290,13 @@ final class CreateStudio {
 
     /** The player needs a plain file, so a copy is decrypted for as long as the player is open. */
     private File copies() { return new File(a.getCacheDir(), "studio-play"); }
+    private void paper(final MediaVault v, final MediaVault.Item it) {
+        final String ending = MediaNames.extension(it.mime); final File copy = new File(copies(), it.id + (ending == null ? "" : ending));
+        WORK.execute(() -> {
+            boolean good = copies().isDirectory() || copies().mkdirs(); if (good) try (OutputStream out = new FileOutputStream(copy)) { v.read(it.id, out); } catch (IOException | RuntimeException e) { good = false; }
+            final boolean ok = good; main.post(() -> { if (ok) PaperScreen.open(a, null, copy, it.title, copy::delete); else { copy.delete(); h.problem(Lang.t("The document could not be opened.", "Das Dokument konnte nicht geöffnet werden.")); } });
+        });
+    }
     private View player(final AlertDialog d, final MediaVault v, final MediaVault.Item it) {
         final ProgressButton b = new ProgressButton(a, WINDOW, Lang.t("Play", "Abspielen"), true);
         b.setOnClickListener(w -> {
@@ -424,8 +432,12 @@ final class CreateStudio {
         final int[] quality = {"quality".equals(t.modeId) ? 1 : 0}, size = {t.width <= 0 || t.width < t.height ? 0 : t.width == t.height ? 1 : 2}, up = {t.hires ? 1 : t.upscale};
         TextView qualityIs = words("", 13, WINDOW.soft), sizeIs = words("", 13, WINDOW.soft), upIs = words("", 13, WINDOW.soft); final Runnable[] tell = new Runnable[1];
         Button packButton = button(Lang.t("Model: ", "Modell: ") + packNames[pi[0]], false, null);
-        packButton.setOnClickListener(v -> h.dialog().setTitle(Lang.t("Picture model", "Bildmodell")).setSingleChoiceItems(packNames, pi[0], (d, i) -> {
-            pi[0] = i; packButton.setText(Lang.t("Model: ", "Modell: ") + packNames[i]); tell[0].run(); d.dismiss(); }).setNegativeButton(Lang.t("Close", "Schließen"), null).setNeutralButton(Lang.t("More models", "Weitere Modelle"), (d, i) -> h.models("")).show());
+        packButton.setOnClickListener(v -> {
+            final ListWindow[] w = new ListWindow[1];
+            w[0] = ListWindow.open(a, h.dialog().setNegativeButton(Lang.t("Back", "Zurück"), null).setNeutralButton(Lang.t("More models", "Weitere Modelle"), (d, i) -> h.models("")), Lang.t("Picture model", "Bildmodell"), "", (item, row) -> {
+                pi[0] = (Integer) item.about; packButton.setText(Lang.t("Model: ", "Modell: ") + packNames[pi[0]]); tell[0].run(); w[0].close();
+            }, x -> { List<ListWindow.Item> out = new ArrayList<>(); for (int i = 0; i < packNames.length; i++) out.add(new ListWindow.Item(i == pi[0] ? R.drawable.ic_check_circle : R.drawable.ic_palette, packNames[i], i == pi[0] ? Lang.t("In use", "Ausgewählt") : "", i == pi[0], i)); x.show(out); });
+        });
         box.addView(packButton);
         PillTabs speeds = choice(box, qualityIs, new String[] {Lang.t("Fast", "Schnell"), Lang.t("Quality", "Qualität")}, quality[0], i -> { quality[0] = i; tell[0].run(); });
         choice(box, sizeIs, Lang.german() ? SIZES_DE : SIZES_EN, size[0], i -> { size[0] = i; tell[0].run(); });

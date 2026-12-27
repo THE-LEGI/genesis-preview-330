@@ -17,6 +17,8 @@ The licence texts are in assets/licences/modules.txt.
 import json
 import re
 
+import native_phone as phone
+
 MATTER = r'''/*!
  * matter-js 0.20.0 by @liabru
  * http://brm.io/matter-js/
@@ -944,17 +946,30 @@ function play(row){
     w.__sound(row);
   }catch(e){}
 }
-w.sound=function(name,loud){
-  var n=String(name==null?'click':name).toLowerCase().replace(/[^a-z]/g,''),row=(TONES[n]||TONES[SAME[n]]||TONES.click).slice();
-  row[0]*=loud>=0&&loud<=2?loud:1;play(row);
-};
-w.note=function(pitch,seconds,loud){
+function known(name){                                                  // 'coin', 'laser.mp3', 'sounds/big-win.ogg' -> a row of TONES
+  var n=String(name==null?'click':name).toLowerCase().replace(/^data:.*/,'').replace(/[?#].*$/,'').replace(/\.\w{2,4}$/,'').replace(/^.*\//,'').replace(/[^a-z]/g,''),best='',k;
+  if(!TONES[n]&&!SAME[n]){for(k in TONES)if(n.indexOf(k)>=0&&k.length>best.length)best=k;for(k in SAME)if(n.indexOf(k)>=0&&k.length>best.length)best=k;n=best}
+  return TONES[n]||TONES[SAME[n]]||TONES.click;
+}
+function sound(name,loud){
+  if(typeof name==='number'&&name>0){note(name);return}
+  var row=known(name).slice();row[0]*=loud>=0&&loud<=2?loud:1;play(row);
+}
+function note(pitch,seconds,loud){
   var m=/^\s*([a-h])([#b]?)(-?\d)?\s*$/i.exec(String(pitch)),n=m?12*((m[3]===undefined?4:+m[3])+1)+STEP[m[1].toLowerCase()]+(m[2]==='#'?1:m[2]==='b'?-1:0):Number(pitch);
-  if(!(n>=0))return;
+  if(!(n>=0)){if(/[a-z]{3}/i.test(pitch))sound(pitch);return}           // note('coin')
+  if(seconds>20)seconds/=1000;                                          // somebody counted in milliseconds
   var hz=!m&&n>127?n:440*Math.pow(2,(n-69)/12),long=Math.min(4,seconds>0?+seconds:.4);
   play([loud>=0&&loud<=2?loud:1,0,hz,.005,long*.35,long*.65,1,1.5]);
-};
-w.zzfx=function(){play([].slice.call(arguments))};
+}
+w.sound=sound;w.note=note;w.zzfx=function(){play([].slice.call(arguments))};
+var G=w.__gen=w.__gen||{},A=w.HTMLAudioElement&&w.HTMLAudioElement.prototype;G.sound=sound;G.note=note;
+if(A){                                                                // no sound file can be loaded in here: the ready sound that fits its name takes its place
+  A.play=function(){var s=this.querySelector('source');sound(this.getAttribute('src')||s&&s.getAttribute('src')||this.id,this.volume);return Promise.resolve()};
+  A.pause=A.load=function(){};
+}
+var B=w.HTMLElement&&w.HTMLElement.prototype;                          // <div id="coin-sound">, used like a sound file
+if(B&&!B.play){B.play=function(){sound(this.id||this.className);return Promise.resolve()};B.pause=B.load=function(){}}
 })(window);
 '''
 
@@ -969,30 +984,43 @@ w.confetti=function(more){
   var o={particleCount:120,spread:75,startVelocity:38,origin:{y:.75}};if(more&&typeof more==='object')for(var k in more)o[k]=more[k];
   fire(o);
 };
-w.confetti.reset=function(){if(fire)fire.reset()};
+w.confetti.reset=function(){if(fire)fire.reset()};(w.__gen=w.__gen||{}).confetti=w.confetti;
 })(window);
 '''
 
+# the canvas of this name; when there is none, one is made: in the element of this name, or at the end of the page
+FIND = r'''function find(c,who,high){
+  var id=typeof c==='string'?c.replace(/^#/,''):'',x=c,at,y;if(id){x=document.getElementById(id);try{x=x||document.querySelector(c)}catch(e){}}if(x&&x.canvas)x=x.canvas;
+  if(!x&&id||x&&x.nodeType===1&&!x.getContext){
+    at=x&&!/^(?:HTML|SCRIPT|STYLE|INPUT|SELECT|TEXTAREA|IMG|BUTTON)$/.test(x.tagName)?x:document.body;y=x&&at===x&&at.querySelector('canvas');
+    if(!y&&at){y=document.createElement('canvas');if(!x)y.id=id;y.style.cssText='display:block;width:100%;height:'+(high||'220px');at.appendChild(y)}
+    x=y||x;
+  }
+  if(!x||!x.getContext)throw new Error(who+' needs a canvas element or its id');return x;
+}'''
 CHART = r'''(function(w){
 'use strict';
 var DARK=['#338ced','#e76624','#00a888','#d28e05','#e24d8b','#0aac23','#9887ef','#eb6263'],LIGHT=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
-function find(c,who){
-  var x=typeof c==='string'?document.getElementById(c.replace(/^#/,''))||document.querySelector(c):c;if(x&&x.canvas)x=x.canvas;
-  if(!x||!x.getContext)throw new Error(who+' needs a canvas element or its id');return x;
-}
+__FIND__
 function light(x){                                                    // is the ground behind the chart light?
   for(;x&&x.nodeType===1;x=x.parentElement){var m=/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/.exec(getComputedStyle(x).backgroundColor);if(m&&(m[4]===undefined||+m[4]>.5))return .3*m[1]+.59*m[2]+.11*m[3]>140}
   return true;
 }
 function words(v){var a=Math.abs(v);return a>=1e6?+(v/1e6).toFixed(1)+'M':a>=1e4?+(v/1e3).toFixed(1)+'k':String(+v.toFixed(a<1?2:a<100?1:0))}
-function nice(low,high,n){
-  var raw=(high-low)/n||1,p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p,s=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p,a=Math.floor(low/s+1e-9)*s,out=[];
+function nice(low,high,n,whole){
+  var raw=(high-low)/n||1,p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p,s=Math.max(whole?1:0,(f<=1?1:f<=2?2:f<=2.5&&(!whole||p>=10)?2.5:f<=5?5:10)*p),a=Math.floor(low/s+1e-9)*s,out=[];
   for(var v=a;v<high+s*.999&&out.length<20;v+=s)out.push(+v.toPrecision(12));return out;
 }
 var last=new WeakMap();
 function chart(c,kind,labels,values,names){
   c=find(c,'chart');var rows;
-  if(labels&&!Array.isArray(labels)&&typeof labels==='object'){names=values;values=labels.values||labels.data||Object.keys(labels).map(function(k){return labels[k]});labels=labels.labels||Object.keys(labels)}
+  if(labels&&Array.isArray(labels.datasets)){names=labels.datasets.map(function(d){return d.label||''});values=labels.datasets.map(function(d){return d.data||[]});labels=labels.labels||[]}
+  else if(Array.isArray(labels)&&!Array.isArray(values)){
+    names=values;                                                      // only the numbers, or a list of things with a name and a number
+    if(labels[0]&&typeof labels[0]==='object'&&!Array.isArray(labels[0])){
+      var list=labels;labels=[];values=[];list.forEach(function(o){var n=null,v=null;for(var k in o)if(v===null&&typeof o[k]==='number')v=o[k];else if(n===null&&typeof o[k]==='string')n=o[k];labels.push(n===null?'':n);values.push(v===null?0:v)});
+    }else{values=labels;labels=values.map(function(v,i){return i+1})}
+  }else if(labels&&!Array.isArray(labels)&&typeof labels==='object'){names=values;values=labels.values||labels.data||Object.keys(labels).map(function(k){return labels[k]});labels=labels.labels||Object.keys(labels)}
   labels=(labels||[]).map(String);values=values||[];rows=Array.isArray(values[0])?values:[values];
   rows=rows.map(function(r){return r.map(function(v){v=Number(v);return isFinite(v)?v:0})});
   names=Array.isArray(names)?names.map(String):typeof names==='string'?[names]:[];kind=String(kind||'bar').toLowerCase();
@@ -1023,7 +1051,7 @@ function chart(c,kind,labels,values,names){
   var count=Math.max.apply(null,rows.map(function(r){return r.length}).concat([labels.length,1])),all=[].concat.apply([],rows),low=Math.min.apply(null,all.concat([0])),top=Math.max.apply(null,all.concat([low===0?0:low]));
   if(kind==='line'&&low>=0&&top>0){var least=Math.min.apply(null,all);if(least>top*.5)low=least-(top-least)*.2;if(low<0)low=0}
   if(top===low)top=low+1;
-  var ticks=nice(low,top,high<160?2:4),y0=ticks[0],y1=ticks[ticks.length-1],wide=Math.max.apply(null,ticks.map(function(t){return g.measureText(words(t)).width})),head=rows.length>1?legend(rows.map(function(r,i){return names[i]||String(i+1)}),14)+18:12;
+  var ticks=nice(low,top,high<160?2:4,all.every(function(v){return v%1===0})),y0=ticks[0],y1=ticks[ticks.length-1],wide=Math.max.apply(null,ticks.map(function(t){return g.measureText(words(t)).width})),head=rows.length>1?legend(rows.map(function(r,i){return names[i]||String(i+1)}),14)+18:kind==='line'?12:22;                    // room for the numbers above the bars
   var L=wide+16,R=box-8,T=head,B=high-26,Y=function(v){return B-(v-y0)/(y1-y0)*(B-T)},step=(R-L)/count;
   ticks.forEach(function(t){g.fillStyle=t===0?base:line;g.fillRect(L,Math.round(Y(t)),R-L,1);text(words(t),L-8,Y(t),'right',soft)});
   var jump=Math.max(1,Math.ceil(count*30/(R-L)));for(var i=0;i<count;i+=jump)if(labels[i]!==undefined)text(labels[i],L+step*(i+.5),high-12,'center',soft,step*jump-4);
@@ -1042,7 +1070,7 @@ function chart(c,kind,labels,values,names){
   });
   return c;
 }
-w.chart=function(c,kind,labels,values,names){return chart(c,kind,labels,values,names)};
+w.chart=(w.__gen=w.__gen||{}).chart=function(c,kind,labels,values,names){return chart(c,kind,labels,values,names)};
 // the form of the well-known library "Chart.js", for the kinds that chart() can draw
 w.Chart=function(c,o){
   var me=this;c=find(c,'Chart');o=o||{};me.data=o.data||{};me.type=o.type||'bar';me.canvas=c;
@@ -1056,11 +1084,11 @@ w.addEventListener('resize',function(){document.querySelectorAll('canvas').forEa
 PHYSICS = r'''(function(w){
 'use strict';
 var M=w.Matter;
-w.physics=function(c,more){
-  c=typeof c==='string'?document.getElementById(c.replace(/^#/,''))||document.querySelector(c):c;if(c&&c.canvas)c=c.canvas;
-  if(!c||!c.getContext)throw new Error('physics needs a canvas element or its id');
+__FIND__
+w.physics=(w.__gen=w.__gen||{}).physics=function(c,more){
+  c=find(c,'physics','60vh');
   more=more||{};if(!c.hasAttribute('width')&&c.clientWidth)c.width=c.clientWidth;if(!c.hasAttribute('height')&&c.clientHeight)c.height=c.clientHeight;
-  c.style.touchAction='none';
+  c.style.touchAction='none';c.__world=true;
   var E=M.Engine.create(),g=c.getContext('2d'),things=[],hits=[],ticks=[],taps=[],paints=[],on=true,edge=[],W=0,H=0,pull=null,before=0,rest=0;
   function sides(){
     if(W===c.width&&H===c.height)return;W=c.width;H=c.height;if(edge.length)M.Composite.remove(E.world,edge);
@@ -1071,7 +1099,7 @@ w.physics=function(c,more){
   }
   function number(v,other){v=Number(v);return isFinite(v)?v:other}
   function add(body,color,name,look){
-    var t={body:body,color:color||'#8b7cf6',name:name||'',
+    var t={body:body,color:color&&(!w.CSS||w.CSS.supports('color',color))?color:'#8b7cf6',name:name||'',
       get x(){return body.position.x},set x(v){M.Body.setPosition(body,{x:number(v,0),y:body.position.y})},get y(){return body.position.y},set y(v){M.Body.setPosition(body,{x:body.position.x,y:number(v,0)})},
       get angle(){return body.angle},set angle(v){M.Body.setAngle(body,number(v,0))},get dx(){return body.velocity.x},get dy(){return body.velocity.y},
       push:function(x,y){M.Body.setVelocity(body,{x:body.velocity.x+number(x,0),y:body.velocity.y+number(y,0)});return t},speed:function(x,y){M.Body.setVelocity(body,{x:number(x,0),y:number(y,0)});return t},
@@ -1088,15 +1116,22 @@ w.physics=function(c,more){
   c.addEventListener('pointermove',function(e){if(pull)pull.pointA=spot(e)});
   ['pointerup','pointercancel','pointerleave'].forEach(function(n){c.addEventListener(n,function(){if(pull){M.Composite.remove(E.world,pull);pull=null}})});
   M.Events.on(E,'collisionStart',function(e){e.pairs.forEach(function(p){tell(hits,[p.bodyA.plugin.thing,p.bodyB.plugin.thing])})});
+  var under=false,fills=g.fillRect,wipes=g.clearRect,puts=g.drawImage;
+  function full(x,y,a,b){if(Math.abs(a*b)>=W*H*.8)under=true}
+  function hers(){                                                      // what she paints herself; when it covers everything it is the ground, and the things stand on it
+    g.fillRect=function(x,y,a,b){full(x,y,a,b);return fills.apply(g,arguments)};g.clearRect=function(x,y,a,b){full(x,y,a,b);return wipes.apply(g,arguments)};g.drawImage=function(p,x,y,a,b){if(arguments.length===5)full(x,y,a,b);return puts.apply(g,arguments)};
+    try{tell(paints,[g,W,H])}finally{delete g.fillRect;delete g.clearRect;delete g.drawImage}
+  }
   function draw(){
-    g.clearRect(0,0,W,H);
+    g.clearRect(0,0,W,H);if(under)hers();shape();if(!under){hers();if(under)shape()}
+  }
+  function shape(){
     things.forEach(function(t){
       var b=t.body;if(t.draw){t.draw(g,t);return}
-      g.fillStyle=t.color;g.beginPath();
+      g.fillStyle='#8b7cf6';g.fillStyle=t.color;g.beginPath();
       if(b.circleRadius){g.arc(b.position.x,b.position.y,b.circleRadius,0,7);g.fill();g.beginPath();g.moveTo(b.position.x,b.position.y);g.lineTo(b.position.x+Math.cos(b.angle)*b.circleRadius*.8,b.position.y+Math.sin(b.angle)*b.circleRadius*.8);g.strokeStyle='rgba(0,0,0,.3)';g.lineWidth=2;g.stroke()}
       else{b.vertices.forEach(function(v,i){i?g.lineTo(v.x,v.y):g.moveTo(v.x,v.y)});g.closePath();g.fill()}
     });
-    tell(paints,[g,W,H]);
   }
   function frame(now){
     requestAnimationFrame(frame);sides();if(!c.isConnected)return;
@@ -1110,7 +1145,10 @@ w.physics=function(c,more){
     wall:function(x,y,wide,high,color,o){return add(M.Bodies.rectangle(number(x,20),number(y,20),Math.max(1,number(wide,80)),Math.max(1,number(high,12)),how(o,true)),color||'#64748b',name(o),{w:number(wide,80),h:number(high,12),fixed:true})},
     hit:function(f){hits.push(f);return world},tick:function(f){ticks.push(f);return world},tap:function(f){taps.push(f);return world},paint:function(f){paints.push(f);return world},
     drag:function(v){world.pulls=v!==false;return world},gravity:function(x,y){if(y===undefined){y=x;x=0}E.gravity.x=number(x,0);E.gravity.y=number(y,1);return world},
-    stop:function(){on=false;return world},start:function(){on=true;return world},clear:function(){things.slice().forEach(function(t){t.remove()});return world}};
+    stop:function(){on=false;return world},start:function(f){on=true;return f?world.tick(f):world},clear:function(){things.slice().forEach(function(t){t.remove()});return world},remove:function(t){if(t&&t.remove)t.remove();return world}};
+  [['tick','loop update animate run step frame onTick'],['hit','collide collision onHit onCollision'],['tap','click touch onTap onClick'],['paint','draw render onPaint onDraw'],['ball','circle addBall addCircle'],['box','rect rectangle addBox addRect'],['wall','platform ground addWall'],['clear','reset removeAll'],['stop','pause'],['start','resume play']]
+    .forEach(function(a){a[1].split(' ').forEach(function(k){world[k]=function(f){if(typeof f!=='function'&&/^(?:tick|hit|tap|paint)$/.test(a[0]))return world;return world[a[0]].apply(world,arguments)}})});
+  ['objects','bodies','items','balls','boxes','shapes','elements'].forEach(function(k){Object.defineProperty(world,k,{get:function(){return things.slice()}})});
   sides();requestAnimationFrame(frame);return world;
 };
 })(window);
@@ -1123,35 +1161,38 @@ def _script(name, text):
             % (name, json.dumps(text, ensure_ascii=False).replace('<', '\\u003c').replace('\u2028', '\\u2028').replace('\u2029', '\\u2029')))
 
 
-def _block(name):
+def source(name):
+    """The code of one block."""
     if name == 'sound':
         return 'window.__zzfx=' + json.dumps(ZZFX + '\n;window.__sound=function(r){if(zzfxX.state==="suspended")zzfxX.resume();zzfx.apply(null,r)}') + ';\n' + SOUND
-    return {'confetti': CONFETTI_MODULE + '\n' + CONFETTI, 'chart': CHART, 'physics': MATTER + '\n' + PHYSICS}[name]
+    return {'confetti': CONFETTI_MODULE + '\n' + CONFETTI, 'chart': CHART.replace('__FIND__', FIND), 'physics': MATTER + '\n' + PHYSICS.replace('__FIND__', FIND)}[name]
 
 
 NAMES = ('sound', 'confetti', 'chart', 'physics')
 # what a page calls -> the block it needs, unless the page defines that name itself
 _CALLS = (('sound', 'sound', r'sound\s*\('), ('note', 'sound', r'note\s*\('), ('zzfx', 'sound', r'zzfx\s*\('), ('confetti', 'confetti', r'confetti\s*\('), ('chart', 'chart', r'chart\s*\('),
-          ('Chart', 'chart', r'Chart\s*\('), ('physics', 'physics', r'physics\s*\('), ('Matter', 'physics', r'Matter\s*\.'))
+          ('Audio', 'sound', r'Audio\s*\('), ('Chart', 'chart', r'Chart\s*\('), ('physics', 'physics', r'physics\s*\('), ('Matter', 'physics', r'Matter\s*\.'))
 
 
 def used(page):
-    """The blocks this page calls. A function of the same name in the page wins: then nothing is added."""
+    """The blocks this page calls. A function of the same name in the page wins: then nothing is added (see native_appcheck.fit)."""
     code = '\n'.join(re.findall(r'(?is)<script\b[^>]*>(.*?)</script\s*>', page)); marks = ' '.join(re.findall(r'(?is)\son\w+\s*=\s*("[^"]*"|\'[^\']*\')', page))
-    code = re.sub(r'(?m)(^|[\s;{}])//[^\n]*', r'\1', re.sub(r'(?s)/\*.*?\*/', ' ', code)); found = []
+    code = re.sub(r'(?m)(^|[\s;{}])//[^\n]*', r'\1', re.sub(r'(?s)/\*.*?\*/', ' ', code))
+    found = [b for b, call in (('sound', r'__gen\.(?:sound|note)\b'), ('confetti', r'__gen\.confetti\b')) if re.search(call, code)] + (
+        ['sound'] if re.search(r'(?i)<audio\b', page) or re.search(r'\.\s*play\s*\(', code) and re.search(r'(?i)<(?!audio|video|canvas|script|style)\w+\b[^<>]*\sid\s*=\s*["\']?[\w-]*(?:sound|audio|music|melody|beep|jingle)', page) else [])
     for name, block, call in _CALLS:
-        if block not in found and re.search(r'(?<![\w$.])' + call, code + '\n' + marks) and not re.search(r'\bfunction\s+%s\b|\bclass\s+%s\b|\b(?:const|let|var)\s+(?:[\w$]+\s*(?:=[^,;\n]*)?,\s*)*%s\b' % (name, name, name), code):
+        if block not in found and re.search(r'(?<![\w$.])(?:window\.)?' + call, code + '\n' + marks) and not re.search(r'\bfunction\s+%s\b|\bclass\s+%s\b|\b(?:const|let|var)\s+(?:[\w$]+\s*(?:=[^,;\n]*)?,\s*)*%s\b' % (name, name, name), code):
             found.append(block)
     return [n for n in NAMES if n in found]
 
 
 def scripts(page):
-    return ''.join(_script(n, _block(n)) for n in used(page))
+    return phone.parts(page, _script) + ''.join(_script(n, source(n)) for n in used(page))
 
 
 def strip(html):
     """The page without the blocks, as she wrote it."""
-    return re.sub(r'<script data-block="\w+">.*?</script>', '', html, flags=re.S)
+    return phone.strip(re.sub(r'<script data-block="\w+">.*?</script>', '', html, flags=re.S))
 
 
 # ---- what she is told ------------------------------------------------------------------------------------------------

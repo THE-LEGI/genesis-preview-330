@@ -29,8 +29,12 @@ class QuietHands implements Hands {
 
     /** The model in memory was loaded the gentle way. That is slower when it reads, so the chat loads it anew. */
     private static volatile boolean loadedGently;
-    static boolean loadedGently() { return loadedGently && NativeChat.AVAILABLE; }
-    static void forgotten() { loadedGently = false; }
+    /** The guest whose weights are in memory, or "". There is only one model in memory at a time, so the chat has to load its own again. */
+    private static volatile String guest = "";
+    static String guest() { return guest; }
+    /** The model in memory is of no use to the chat: loaded the gentle way, or a guest. */
+    static boolean loadedGently() { return (loadedGently || !guest.isEmpty()) && NativeChat.AVAILABLE; }
+    static void forgotten() { loadedGently = false; guest = ""; }
 
     final Context c;
     Head head = Head.PYTHON;                    // only asked which model is installed
@@ -57,7 +61,9 @@ class QuietHands implements Hands {
     @Override public JSONObject can() {
         try {
             boolean web = SelfWork.web(c), run = android.os.Build.VERSION.SDK_INT < 26 || android.webkit.WebView.getCurrentWebViewPackage() != null;
-            return new JSONObject().put("ask", file() != null).put("web", web).put("run", run).put("langs", run ? languages(web) : new JSONArray());
+            GuestStore.Guest first = file() == null ? null : Guests.leader(c); if (first != null && first.label.isEmpty()) first.label = called;                                     // her own model as one of the team: the exam compares it with the guests
+            return new JSONObject().put("ask", file() != null).put("web", web).put("run", run).put("langs", run ? languages(web) : new JSONArray()).put("guests", NativeChat.AVAILABLE ? Guests.list(c) : new JSONArray())
+                .put("leader", first == null ? JSONObject.NULL : Guests.facts(c, first));
         } catch (JSONException e) { return new JSONObject(); }
     }
 
@@ -76,17 +82,22 @@ class QuietHands implements Hands {
         return usable ? file : null;
     }
 
+    /** "who":"guest" with the id of a guest: that one answers instead of her own model. It gets the words of this step and nothing else. */
     @Override public Answer ask(JSONObject s) throws Failed {
-        File file = file(); if (file == null) throw new Failed("no_model", "no usable model is installed");
-        String path = file.getAbsolutePath(); WorkRules.Now now = SelfWork.now(c); boolean quiet = now.screenOn && !owner;
-        boolean gentle = quiet || now.heat >= WorkRules.WARM || SelfWork.gentle(c), warm = NativeChat.cached(path);
-        if (warm && loadedGently && !gentle) { NativeChat.release(); warm = false; now = SelfWork.now(c); }       // the phone is free now: the fast way is worth loading it again
-        if (now.memoryShort || !warm && !WorkRules.roomFor(file.length() / MB, now.freeMb, now.screenOn)) { NativeChat.release(); throw new Failed("memory", now.freeMb + " MB free"); }
+        boolean asGuest = "guest".equals(s.optString("who")); GuestStore.Guest g = asGuest ? GuestStore.one(Guests.dir(c), s.optString("guest")) : null;
+        File file = asGuest ? g == null ? null : Guests.find(c, g) : file(); if (file == null) throw new Failed("no_model", asGuest ? "this guest is not here" : "no usable model is installed");
+        String path = file.getAbsolutePath(), inside = guest; boolean warm = NativeChat.cached(path);
+        if (!warm && (asGuest || !inside.isEmpty())) { NativeChat.release(); guest = ""; }                        // one model at a time: the other one goes first, and only then the free memory is counted
+        WorkRules.Now now = SelfWork.now(c); boolean quiet = now.screenOn && !owner, gentle = quiet || now.heat >= WorkRules.WARM || SelfWork.gentle(c);
+        if (warm && loadedGently && !gentle && !asGuest) { NativeChat.release(); warm = false; now = SelfWork.now(c); }       // the phone is free now: the fast way is worth loading it again
+        if (now.memoryShort || !warm && !WorkRules.roomFor(file.length() / MB, now.freeMb, now.screenOn)) { NativeChat.release(); guest = ""; throw new Failed("memory", now.freeMb + " MB free"); }
+        final long came = SystemClock.elapsedRealtime(); final boolean fresh = !warm && asGuest;
+        if (fresh) check(g, file);
         boolean tight = now.freeMb < 768; int[] threads = GenerationPolicy.threads(SelfWork.allowedCores(), quiet, now.heat >= WorkRules.WARM, tight);
         GenerationPolicy policy = GenerationPolicy.work(s.optInt("tokens", 400), s.optInt("seconds", 300), (float) s.optDouble("temperature", 0.6), s.optInt("think", 0));
         int kv = GenerationPolicy.kvBudgetMb(now.freeMb * MB, file.length(), warm, tight); String[] before = history(s.optJSONArray("history"), tight);
-        if (!warm) loadedGently = gentle;
-        final int[] last = {3, 0}; long start = SystemClock.elapsedRealtime(); Thread watcher = new Thread(this::watch, "genesis-watch");
+        if (!warm) { loadedGently = gentle; guest = asGuest ? g.id : ""; }
+        final int[] last = {3, 0}; final boolean[] timed = {!fresh}; final long[] wrote = {0, 0}; long start = SystemClock.elapsedRealtime(); Thread watcher = new Thread(this::watch, "genesis-watch");
         synchronized (step) {
             if (stopped) throw new Failed("stopped", "");
             NativeChat.resetCancel(); modelRuns = true;                                  // from here on stop() and the watcher end the model
@@ -95,19 +106,29 @@ class QuietHands implements Hands {
         watcher.start();
         try {
             NativeChat.next(s.optInt("seed", 0), gentle);
-            NativeChat.Progress note = (bytes, stage, tokens, millis, reused, cached) -> { if (stage >= 2) { last[0] = stage; last[1] = tokens; count.accept(tokens); } };
+            NativeChat.Progress note = (bytes, stage, tokens, millis, reused, cached) -> { if (stage >= 1 && !timed[0]) { timed[0] = true; Guests.loaded(c, g.id, SystemClock.elapsedRealtime() - came); } if (stage >= 2) { last[0] = stage; last[1] = tokens; if (wrote[0] == 0) { wrote[0] = SystemClock.elapsedRealtime(); wrote[1] = tokens; } count.accept(tokens); } };
             String raw = NativeChat.askForm(path, s.optString("prompt"), before, s.optString("system", NativeChat.DEFAULT_SYSTEM), threads[0], threads[1], policy, kv, s.optString("grammar"), note);
             Answer a = new Answer(); a.text = Reasoning.answer(raw).trim(); a.finish = last[0] >= 3 ? GenerationPolicy.finish(last[0]) : ""; a.tokens = last[1];
             a.millis = SystemClock.elapsedRealtime() - start; a.sure = NativeChat.sureness();
+            if (!quiet && wrote[0] > 0) { GuestStore.Guest who = asGuest ? g : Guests.leader(c); if (who != null) Guests.wrote(c, who.id, (int) (a.tokens - wrote[1]), SystemClock.elapsedRealtime() - wrote[0]); }      // at the gentle pace it says nothing about the model
             return a;
         } catch (IllegalStateException e) {
-            synchronized (step) { if (stopped) throw new Failed("stopped", ""); if (!cut.isEmpty()) { if (cut.equals("memory")) NativeChat.release(); throw new Failed(cut, "after " + (SystemClock.elapsedRealtime() - start) / 1000 + " s"); } }
+            synchronized (step) { if (stopped) throw new Failed("stopped", ""); if (!cut.isEmpty()) { if (cut.equals("memory")) { NativeChat.release(); guest = ""; } throw new Failed(cut, "after " + (SystemClock.elapsedRealtime() - start) / 1000 + " s"); } }
             String why = String.valueOf(e.getMessage());                                 // a fixed sentence of the engine, never content
             throw new Failed(why.contains("time limit") || why.contains("Time limit") ? "time" : why.contains("RAM") || why.contains("allocation") ? "memory" : "error", why);
         } finally {
             synchronized (step) { modelRuns = false; NativeChat.resetCancel(); step.notifyAll(); }
             if (manner != 0) pace(mine, 0);
         }
+    }
+
+    /** Every byte of a guest's file is looked at before the engine loads it. From a memory card that takes about as long as loading it, and the loading itself is quick afterwards. */
+    private void check(GuestStore.Guest g, File weights) throws Failed {
+        tell.accept(Lang.t("Loading ", "Lädt ") + g.name() + "…"); boolean whole;
+        try { whole = Guests.ready(c, g, weights, () -> { synchronized (step) { return stopped; } }) != null; }
+        catch (java.io.IOException e) { synchronized (step) { if (stopped) throw new Failed("stopped", ""); } throw new Failed("no_model", "the file of the guest cannot be read"); }
+        finally { tell.accept(""); }
+        if (!whole) { DiagLog.add("team", g.id + ": its file is damaged"); throw new Failed("no_model", "the file of the guest is damaged"); }
     }
 
     /**
@@ -180,8 +201,8 @@ class QuietHands implements Hands {
         if (pages[0].length() == 0 && !SelfWork.web(c)) throw new Failed("network", "");
         return pages[0];
     }
-    /** Pages as text. The network is looked at before every page: when Wi-Fi goes away she does not go on with mobile data on her own. */
-    JSONArray pages(List<String> queries, int perQuery, AtomicBoolean end) { return Viewer.lightResearch(c, queries, perQuery, () -> end.get() || !SelfWork.web(c)); }
+    /** Pages as text. The network is looked at before every page: when Wi-Fi goes away she does not go on with mobile data on her own. No page per question: these are calls to the model library. */
+    JSONArray pages(List<String> queries, int perQuery, AtomicBoolean end) { if (perQuery == 0) return Hub.read(Hub::web, queries, () -> end.get() || !SelfWork.web(c)); return Viewer.lightResearch(c, queries, perQuery, () -> end.get() || !SelfWork.web(c)); }
 
     // ---- her own programs ----
 
@@ -189,7 +210,7 @@ class QuietHands implements Hands {
     @Override public JSONArray open(String html) throws Failed { room(); return box.open(html); }
     /** The page engine needs memory of its own. When that is short, the model makes room and is loaded again later. */
     private void room() { room(1024); }
-    private void room(int mb) { WorkRules.Now n = SelfWork.now(c); if (n.freeMb < mb && NativeChat.AVAILABLE) NativeChat.release(); }
+    private void room(int mb) { WorkRules.Now n = SelfWork.now(c); if (n.freeMb < mb && NativeChat.AVAILABLE) { NativeChat.release(); guest = ""; } }
 
     /** Languages that are here, and small ones she may load by herself at this moment. */
     private JSONArray languages(boolean web) {

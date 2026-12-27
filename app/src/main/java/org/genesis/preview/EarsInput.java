@@ -70,14 +70,14 @@ final class EarsInput {
     private void write() {
         boolean took = false; StringBuilder said = new StringBuilder(); String problem = null;
         // The model loads while the owner already speaks, so nobody has to wait for it.
-        try { Ears.take(c); took = true; } catch (IOException | RuntimeException e) { problem = reason(e); over = true; }
+        PaperEyes.aside(); try { Ears.take(c); took = true; } catch (IOException | RuntimeException e) { problem = reason(e); over = true; }
         try {
             for (EarsRules.Piece p; (p = pieces.take()) != END; Arrays.fill(p.sound, (short) 0)) {
                 if (gone || problem != null) continue;
                 try { said.append(' '); for (Transcript.Word w : NativeEars.words(p.sound, EarsRules.task(true, language), 0, null)) said.append(w.text); } catch (RuntimeException e) { problem = reason(e); over = true; }
             }
         } catch (InterruptedException ignored) { }
-        if (took) Ears.give(c, true); turn.give();
+        if (took) Ears.give(c, true); PaperEyes.back(); turn.give();
         final String text = said.toString().replaceAll("\\s+", " ").trim(), why = problem != null ? problem : fault;
         main.post(() -> { if (gone) return; gone = true; if (why != null && text.isEmpty()) host.failed(why, spoken); else host.text(text); });
     }

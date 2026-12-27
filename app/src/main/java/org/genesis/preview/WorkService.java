@@ -72,24 +72,24 @@ public final class WorkService extends Service {
         try{
             if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
             NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm==null)return;
-            if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(DONE_CHANNEL,Lang.t("GENESIS is finished","GENESIS ist fertig"),NotificationManager.IMPORTANCE_DEFAULT));
+            if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(DONE_CHANNEL,Lang.t("Gen is finished","Gen ist fertig"),NotificationManager.IMPORTANCE_DEFAULT));
             PendingIntent show=Places.open(c,Places.CHAT);
             Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,DONE_CHANNEL):new Notification.Builder(c);OneNotice.join(c,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(c,R.drawable.genesis_face));
-            nm.notify(DONE_NOTICE,b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("GENESIS is finished","GENESIS ist fertig")).setContentText(Lang.t("Your request is done. Tap to open.","Deine Anfrage ist fertig. Tippen zum Öffnen.")).setContentIntent(show).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());
+            nm.notify(DONE_NOTICE,b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("Gen is finished","Gen ist fertig")).setContentText(Lang.t("Your request is done. Tap to open.","Deine Anfrage ist fertig. Tippen zum Öffnen.")).setContentIntent(show).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());
         }catch(RuntimeException ignored){}
     }
     static void clearDone(Context c){try{NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(nm!=null)nm.cancel(DONE_NOTICE);}catch(RuntimeException ignored){}}
 
     @Override public void onCreate(){
         super.onCreate();live=this;
-        if(Build.VERSION.SDK_INT>=26){NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.createNotificationChannel(new NotificationChannel(CHANNEL,Lang.t("GENESIS is working","GENESIS arbeitet"),NotificationManager.IMPORTANCE_LOW));}
+        if(Build.VERSION.SDK_INT>=26){NotificationManager nm=getSystemService(NotificationManager.class);if(nm!=null)nm.createNotificationChannel(new NotificationChannel(CHANNEL,Lang.t("Gen is working","Gen arbeitet"),NotificationManager.IMPORTANCE_LOW));}
     }
     private Notification notification(){
         PendingIntent show=Places.open(this,Places.CHAT);
         PendingIntent stop=PendingIntent.getService(this,NOTICE+1,new Intent(this,WorkService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);OneNotice.join(this,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
         // The notification never shows the question or the answer.
-        return b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("GENESIS is working","GENESIS arbeitet"))
+        return b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("Gen is working","Gen arbeitet"))
             .setContentText(note.isEmpty()?Lang.t("Finishing your request in the background. Tap to open.","Deine Anfrage wird im Hintergrund fertiggestellt. Tippen zum Öffnen."):note)
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .addAction(R.drawable.ic_x,Lang.t("Stop","Stopp"),stop).setProgress(permille>=0?1000:0,Math.max(0,permille),false).build();
