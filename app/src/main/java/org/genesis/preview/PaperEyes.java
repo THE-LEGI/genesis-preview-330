@@ -44,9 +44,8 @@ final class PaperEyes {
         synchronized (MODEL) {
             works = true; Way w = way(c); if (w == null || !NativeReader.available()) throw new IOException(missing()); ImageModels m = new ImageModels(StudioService.modelDir(c)); ImageCatalog.Pack p = ImageCatalog.find(w.pack);
             String text = m.file(p.file(ImageCatalog.VISION)).getAbsolutePath(), projector = m.file(p.file(ImageCatalog.PROJECTOR)).getAbsolutePath(); if (text.equals(loaded)) return;
-            if (StudioService.JOBS.making() != null) throw new IOException(Lang.t("I am creating something right now. Both together need too much memory. Try again when it is finished.", "Ich erstelle gerade etwas. Beides zusammen braucht zu viel Speicher. Versuch es noch einmal, wenn es fertig ist."));
-            GenSide.stop();      // what the owner wants goes before her own work beside the window
-            if (free(c) < NEED + SPARE) { GenSide.stopAndWait(20_000); NativeChat.release(); }      // the chat model loads again with the next message
+            SelfWork.handOver(20_000);      // what the owner wants goes before her own work
+            if (free(c) < NEED + SPARE) NativeChat.release();      // the chat model loads again with the next message
             if (free(c) < NEED) throw new IOException(Lang.t("There is not enough free memory right now. Close other apps and try again.", "Gerade ist zu wenig Speicher frei. Schließe andere Apps und versuch es noch einmal."));
             try { NativeReader.resetCancel(); NativeReader.load(text, projector, ImageEngine.threads(), PIECE + PIECE / 4, WORDS); } catch (IllegalStateException e) { throw new IOException(ErrorsGerman.of(e.getMessage())); } loaded = text;
         }
@@ -63,8 +62,8 @@ final class PaperEyes {
     static void back() { synchronized (PaperEyes.class) { guests = Math.max(0, guests - 1); } }
     /** Android reports that the memory runs out: she stops, the pages she has read are saved. */
     static void rest() { Papers.Run r = Papers.running(); if (r != null) r.lacks(); }
-    /** Must she make room? Her ears need the memory and the processor as well. */
-    static boolean guest() { return guests > 0 || Ears.running() != null; }
+    /** Must she make room? Her ears need the memory and the processor as well, and so does a picture she is making. */
+    static boolean guest() { return guests > 0 || Ears.running() != null || StudioService.JOBS.making() != null; }
     /** When Android calls the phone too hot she takes a break. */
     static boolean hot(Context c) { if (Build.VERSION.SDK_INT < 29) return false; PowerManager p = (PowerManager) c.getSystemService(Context.POWER_SERVICE); return p != null && p.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_SEVERE; }
 

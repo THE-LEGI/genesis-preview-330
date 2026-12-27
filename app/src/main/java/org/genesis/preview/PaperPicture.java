@@ -196,8 +196,8 @@ final class PaperPicture {
             int end = raw.indexOf('\n'); String[] first = raw.substring(0, Math.max(0, end)).split("\t"); if (first.length < 3) throw new IllegalStateException("The model could not process the picture.");
             return new Words(raw.substring(end + 1), first[0].equals("1"), Integer.parseInt(first[1]));
         }
-        /** The pieces of a page, one below the other. */
-        static Words of(List<Words> pieces) { StringBuilder b = new StringBuilder(); boolean whole = true; int sure = 100; for (Words w : pieces) { String t = w.text.trim(); if (!t.isEmpty()) b.append(b.length() > 0 ? "\n\n" : "").append(t); whole &= w.whole; sure = Math.min(sure, w.sure); } return new Words(b.toString(), whole, sure); }
+        /** The pieces of a page, one below the other; a form feed stands between them, because a sentence may go on there (native_seen.py). */
+        static Words of(List<Words> pieces) { StringBuilder b = new StringBuilder(); boolean whole = true; int sure = 100; for (Words w : pieces) { String t = w.text.replace('\f', '\n').trim(); if (!t.isEmpty()) b.append(b.length() > 0 ? "\n\f\n" : "").append(t); whole &= w.whole; sure = Math.min(sure, w.sure); } return new Words(b.toString(), whole, sure); }
     }
 
     /** The colours of a picture that was drawn twice as large, made smaller by taking the middle of four points: thin strokes stay whole. */

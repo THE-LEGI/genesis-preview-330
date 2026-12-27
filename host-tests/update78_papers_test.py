@@ -567,6 +567,56 @@ ok(set(b._PAPERS) - {'paper_todo'} <= used and used - {'paper_'} <= set(b._PAPER
 kinds = set(re.findall(r'"([^"]+/[^"]+)"', re.search(r'TYPES = \{(.*?)\};', java, re.S)[1]))
 offered = [l for l in (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8').split('\n') if 'intent.action.VIEW"/><category' in l and 'intent.action.SEND"/>' in l]
 ok(len(offered) == 1 and set(re.findall(r'mimeType="([^"]+)"', offered[0])) == kinds and len(kinds) == 21, 'Android offers Gen for the kinds of files the page can open, and for no others')
+# ---- a page that was a picture: from lines, Markdown or HTML to the parts of a page --------------------------------------------------------------------------
+import native_seen as eyes
+kinds_of = lambda t: ''.join(p['k'] for p in eyes.parts(t))
+LINES = '''Möbelhaus Lund GmbH Buchhaltung
+
+Herrn
+Emil Sandvoß
+Kastanienallee 3
+23568 Lübeck
+
+Zweite Mahnung
+
+Sehr geehrter Herr Sandvoß,
+
+leider haben wir auf unsere Zahlungserinnerung vom
+7. Dezember 2026 keine Antwort erhalten. Die Rech-
+nung über das Regal „Lund“ und den Tisch ist offen.
+Posten Betrag
+
+Rechnung R-2026-11874 689,00 €
+Bereits gezahlt am 20.11.2026 – 200,00 €
+Mahngebühr 5,00 €
+Offener Betrag 494,00 €
+Bitte überweisen Sie 494,00 € bis zum 25. Januar
+2027 auf unser Konto. Danach geben wir die Forde-
+rung ab.
+Sie können den Betrag nicht auf einmal bezahlen?
+Dann rufen Sie uns an.
+1. Schreiben Sie uns eine Nachricht mit der Nummer
+Ihrer Rechnung.
+2. Rufen Sie an.
+
+Seite 1 von 2'''
+got = eyes.parts(LINES)
+ok([p['k'] for p in got] == list('plhpptppiie'), 'a letter line by line: %s' % [(p['k'], p.get('t', p.get('r'))) for p in got])
+ok(got[1]['t'].split('\n')[1] == 'Emil Sandvoß' and got[2]['t'] == 'Zweite Mahnung' and got[4]['t'] == 'leider haben wir auf unsere Zahlungserinnerung vom 7. Dezember 2026 keine Antwort erhalten. Die Rechnung über das Regal „Lund“ und den Tisch ist offen.', 'lines become a paragraph, a day at the start of a line is no list, an address keeps its lines')
+ok(got[5]['r'][0] == ['Posten', 'Betrag'] and got[5]['r'][2] == ['Bereits gezahlt am 20.11.2026', '– 200,00 €'] and len(got[5]['r']) == 5, 'rows that end with amounts are a table: %s' % got[5]['r'])
+ok(got[6]['t'].endswith('Forderung ab.') and got[8] == {'k': 'i', 'm': '1.', 'd': 0, 't': 'Schreiben Sie uns eine Nachricht mit der Nummer Ihrer Rechnung.'} and got[-1]['w'] == 'low', 'a list, and the number of the page')
+ok(eyes.parts('Kostenart Gesamt Ihr Anteil\nHeizung 8.400,00 € 612,30 €\nWasser 2.150,00 € 148,20 €\nHausmeister 3.900,00 € 271,90 €\nIhr Anteil 1.032,40 €')[0]['r'] == [['Kostenart', 'Gesamt', 'Ihr Anteil'], ['Heizung', '8.400,00 €', '612,30 €'], ['Wasser', '2.150,00 €', '148,20 €'], ['Hausmeister', '3.900,00 €', '271,90 €'], ['Ihr Anteil', '', '1.032,40 €']], 'names of columns that are more than one word, and a sum in the last column')
+ok(eyes.parts('Die Frist endet am 3. Mai, und danach kostet jede wei-\n\f\ntere Mahnung fünf Euro.\n\nWir danken Ihnen.')[0]['t'] == 'Die Frist endet am 3. Mai, und danach kostet jede weitere Mahnung fünf Euro.' and kinds_of('Ein Satz ohne Ende, der hier in der Mitte aufhört und\n\nder nächste fängt an.') == 'pp', 'a paragraph goes on in the next piece of the page, but not after an empty line')
+ok(kinds_of('Kasse 1\nBrot 2,50 €\nMilch 1,20 €') == 'l' and kinds_of('Wir zahlten 5,00 €\nund dann 6,00 €\nund am Ende noch 7,00 €') in ('l', 't') and kinds_of('Montag 8 bis 12\nDienstag 9 bis 13\nMittwoch 8 bis 16') == 'l', 'two rows are no table, times are no amounts')
+html_table = '<table border="1"><thead><tr><th rowspan="2">Zählerstand</th><th colspan="2">2026</th></tr><tr><th>alt</th><th>neu</th></tr></thead><tr><td>Strom &amp; Gas</td><td>12.044</td><td>14.454</td></tr></table>'
+got = eyes.parts('# Ihr Verbrauch\n\n' + html_table + '\n\nDanke, dass Sie ablesen.')
+ok([p['k'] for p in got] == ['h', 't', 'p'] and got[1]['r'] == [['Zählerstand', '2026', ['2026']], [['Zählerstand'], 'alt', 'neu'], ['Strom & Gas', '12.044', '14.454']], 'a table in HTML, with merged cells: %s' % got)
+ok(eyes.parts('<table><tr><td>Datum<td>Betrag<tr><td>1.3.<td>5 €')[0]['r'] == [['Datum', 'Betrag'], ['1.3.', '5 €']] and eyes.parts('<table></table>') == [] and eyes.parts('') == [] and eyes.parts('\n \n') == [], 'a table that was cut off, an empty page')
+got = eyes.parts('```markdown\n## Rechnung\n\nBitte **sofort** zahlen.\n\n| Ware | Preis |\n|---|---|\n| Lampe | 49,90 € |\n```')
+ok([p['k'] for p in got] == ['h', 'p', 't'] and got[1]['t'] == 'Bitte sofort zahlen.', 'Markdown stays what it is')
+ok([eyes._tex(x) for x in ('68,5 m^{2}', '\\( 20 ^{\\circ} \\mathrm{C} \\)', '$ H _{2} O $', '5 \\times 3 \\leq 20\\,\\%', 'Preis: $5 und $6', 'a_b und C:\\Daten', '\\frac{1}{2} Liter')] == ['68,5 m²', ' 20° C ', ' H₂O ', '5 × 3 ≤ 20 %', 'Preis: $5 und $6', 'a_b und C:\\Daten', '1/2 Liter'], 'simple formulas as signs: %s' % [eyes._tex(x) for x in ('68,5 m^{2}', '\\( 20 ^{\\circ} \\mathrm{C} \\)', '$ H _{2} O $', '5 \\times 3 \\leq 20\\,\\%', 'Preis: $5 und $6', 'a_b und C:\\Daten', '\\frac{1}{2} Liter')])
+begin = time.time(); eyes.parts('<table>' * 3000 + '| a |' * 20000 + '\n1,00 € ' * 3000 + '$^{' * 5000 + '**' * 9000); eyes.parts('1.000' * 15000); eyes.parts(('a' * 99 + ' ') * 990); ok(time.time() - begin < 3, 'nonsense takes no time: %.1f s' % (time.time() - begin))
+
 # ---- her eyes: whatever the engine says when it cannot go on is said in the language of the owner --------------------------------------------------------------------
 native = (ROOT / 'app/src/main/cpp/native_reader.cpp').read_text(encoding='utf-8'); errors = (ROOT / 'app/src/main/java/org/genesis/preview/ErrorsGerman.java').read_text(encoding='utf-8')
 reasons = set(re.findall(r'"([A-Z][^"\n]{8,}\.)"', native)) | set(re.findall(r'IllegalStateException\("([^"]+)"', ''.join((ROOT / 'app/src/main/java/org/genesis/preview' / f).read_text(encoding='utf-8') for f in ('NativeReader.java', 'PaperPicture.java'))))

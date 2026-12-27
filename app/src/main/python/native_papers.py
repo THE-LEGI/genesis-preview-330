@@ -26,6 +26,7 @@ import native_office as office
 import native_pdf as pdf
 import native_phrases as phrases
 import native_remember as remember
+import native_seen as eyes
 import native_stems as stems
 
 PART = 2600            # letters of a document she reads at a time (see native_ears)
@@ -1732,7 +1733,7 @@ def run(core, command, data):
         text = data.get('text')
         if not isinstance(text, str) or len(text) > 100000:
             raise ValueError('Invalid text.')
-        return {'n': _number(data.get('n'), 1 << 30), 'parts': office.text_parts(text, True), 'seen': True}
+        return {'n': _number(data.get('n'), 1 << 30), 'parts': eyes.parts(text), 'seen': True}
     if command == 'paper_load':
         return _load(data)
     if command == 'paper_keep':
