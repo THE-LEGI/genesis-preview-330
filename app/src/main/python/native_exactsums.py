@@ -159,7 +159,7 @@ def _prime(n):
     return n > 1 and all(n % p for p in range(2, math.isqrt(n) + 1))
 
 
-@rule(False, r'prime :: (?:is|are) (?P<a>\d[\d,]*)(?: an?)? prime(?: number)?', r'prime :: is (?P<a>\d[\d,]*) (?:divisible only by itself|a prime or not)')
+@rule(False, r'prime :: (?:is|are) (?P<a>\d[\d,]*)(?: an?)? prime(?: number)?', r'prime|divisible :: is (?P<a>\d[\d,]*) (?:divisible only by itself|a prime or not)')
 @rule(True, r'prim :: ist (?:die zahl )?(?P<a>\d[\d.]*)(?: eine)? (?:primzahl|prim)')
 def is_prime(m, q):
     n = number(m['a'], q.de)
@@ -244,7 +244,7 @@ def _size(v, u, power, q):
 @rule(True, r'kreis|kugel :: ' + IST + r'(?P<k>fläche|flächeninhalt|umfang) (?:von einem|eines|vom|des) kreise?s?(?: mit)?(?: dem| einem)? (?P<w>radius|durchmesser)(?: von)? ?(?P<a>{n})' + _L % 1, r'kugel :: ' + IST + r'(?P<k>volumen|oberfläche|rauminhalt) (?:von einer|einer|der) kugel(?: mit)?(?: dem| einem)? (?P<w>radius|durchmesser)(?: von)? ?(?P<a>{n})' + _L % 1)
 def round_shape(m, q):
     r = number(m['a'], q.de)
-    if r is None or not 0 < r <= 10 ** 9:
+    if r is None or not 0 < r <= 10 ** 9 or m['u1'] and not unit(m['u1'], q.de):
         return None
     r = r / 2 if m['w'][0] == 'd' else r; k = m['k']; w = write(r, q.de)
     if re.search(r'sphere|ball|kugel', m[0]):
@@ -258,7 +258,7 @@ def round_shape(m, q):
 @rule(True, r'rechteck|zimmer|raum|dreieck|garten|wand & fläche|umfang :: ' + IST + r'(?P<k>fläche|flächeninhalt|umfang) (?:von einem|eines|einer|vom|des|der|von einer) (?P<w>rechtecks?|zimmers?|raume?s?|dreiecks?|gartens?|wand)(?: mit| von)?(?: (?:der )?(?:grundseite|länge|breite|seiten))?(?: von)? ?(?P<a>{n})' + _L % 1 + r'(?: (?:und|mal|x|×)(?: (?:der )?(?:höhe|breite|länge))?(?: von)?|,) ?(?P<b>{n})' + _L % 2, r'quadrat & fläche|umfang :: ' + IST + r'(?P<k>fläche|flächeninhalt|umfang) (?:von einem|eines|vom|des) (?P<w>quadrate?s?)(?: mit| von)?(?: (?:der |einer )?(?:seite|seitenlänge|kantenlänge))?(?: von)? ?(?P<a>{n})' + _L % 1, r'würfel & volumen :: ' + IST + r'(?P<k>volumen) (?:von einem|eines|vom|des) (?P<w>würfels?)(?: mit| von)?(?: (?:der |einer )?(?:seite|seitenlänge|kantenlänge))?(?: von)? ?(?P<a>{n})' + _L % 1, r'quader|kiste|raum|becken|aquarium & volumen :: ' + IST + r'(?P<k>volumen) (?:von einem|von einer|eines|einer|vom|des|der) (?P<w>quaders?|kiste|raume?s?|beckens?|aquariums?)(?: mit| von)? ?(?P<a>{n})' + _L % 1 + r'(?: (?:mal|x|×|und)|,) ?(?P<b>{n})' + _L % 2 + r'(?: (?:mal|x|×|und)|,) ?(?P<h>{n})' + _L % 3, r'zylinder|kegel & volumen :: ' + IST + r'(?P<k>volumen) (?:von einem|eines|vom|des) (?P<w>zylinders?|kegels?)(?: mit| von)?(?: dem| einem)? (?:radius|r)(?: von| =)? ?(?P<a>{n})' + _L % 1 + r'(?:,| und)?(?: der| einer)? (?:höhe|h)(?: von| =)? ?(?P<b>{n})' + _L % 2)
 def flat_shape(m, q):
     g = m.groupdict(); a = number(g['a'], q.de); b = number(g['b'], q.de) if g.get('b') else a; h = number(g['h'], q.de) if g.get('h') else a; known = [x for x in (g.get('u1'), g.get('u2'), g.get('u3')) if x]; k, w = g['k'], g['w']
-    if None in (a, b, h) or min(a, b, h) <= 0 or len({unit(x, q.de) for x in known}) > 1 or max(a, b, h) > 10 ** 9:
+    if None in (a, b, h) or min(a, b, h) <= 0 or len({unit(x, q.de) for x in known}) > 1 or known and not unit(known[0], q.de) or max(a, b, h) > 10 ** 9:
         return None
     u = known[0] if known else None; x, y, z = (write(v, q.de) for v in (a, b, h)); three = w.startswith(('tri', 'drei'))
     if k.startswith('vol'):
@@ -277,7 +277,7 @@ def flat_shape(m, q):
 @rule(True, r'hypotenuse|diagonale :: ' + IST + r'(?:hypotenuse|diagonale)(?: (?:von|bei|mit|für|den|katheten|seiten|einem|eines|rechtecks?|dreiecks?))* ?(?P<a>{n})' + _L % 1 + r' (?:und|mal|x|×) (?P<b>{n})' + _L % 2)
 def hypotenuse(m, q):
     a, b = number(m['a'], q.de), number(m['b'], q.de); u = m['u1'] or m['u2']
-    if a is None or b is None or min(a, b) <= 0 or max(a, b) > 10 ** 9:
+    if a is None or b is None or min(a, b) <= 0 or max(a, b) > 10 ** 9 or u and not unit(u, q.de):
         return None
     s = a * a + b * b; r = Fraction(math.isqrt(s.numerator), math.isqrt(s.denominator)); r = r if r * r == s else Fraction(math.sqrt(s))
     return '√(%s² + %s²) ' % (write(a, q.de), write(b, q.de)) + _size(r, u, 1, q) + '.'
@@ -291,7 +291,7 @@ def coin(m, q):
 
 
 @rule(False, r'dice|die :: (?:roll|throw)(?: a| the| one)? (?:dice|die)', r'dice :: (?:roll|throw) (?P<n>{n}) dice', r'd4|d6|d8|d10|d12|d20|d100 :: roll (?:a )?(?P<k>\d{0,2})d(?P<s>4|6|8|10|12|20|100)')
-@rule(True, r'würf :: (?:würfle|würfel|wirf(?: einen| den| mal)* würfel)(?: mal| für mich)?', r'würf :: (?:würfle mit|wirf) (?P<n>{n}) würfeln?', r'd4|d6|d8|d10|d12|d20|d100|w6|w20 :: (?:würfle|wirf) (?:einen? )?(?P<k>\d{0,2})[dw](?P<s>4|6|8|10|12|20|100)')
+@rule(True, r'würf :: (?:würfle|würfel|wirf(?: einen| den| mal)* würfel)(?: mal| für mich)?', r'würf :: (?:würfle mit|wirf) (?P<n>{n}) würfeln?', r'd4|d6|d8|d10|d12|d20|d100|w4|w6|w8|w10|w12|w20|w100 :: (?:würfle|wirf) (?:einen? )?(?P<k>\d{0,2})[dw](?P<s>4|6|8|10|12|20|100)')
 def dice(m, q):
     g = m.groupdict(); n = whole(g['n'], q.de) if g.get('n') else int(g.get('k') or 1); sides = int(g.get('s') or 6)
     if not n or not 1 <= n <= 20:
@@ -300,7 +300,7 @@ def dice(m, q):
 
 
 @rule(False, r'random|number :: (?:(?:pick|give me|choose|generate|say|name|think of)(?: me)? )?(?:a |any )?random (?:number|integer)(?: (?:between|from) (?P<a>{n}) (?:and|to) (?P<b>{n}))?', r'number :: (?:pick|choose|give me|say)(?: me)? a number (?:between|from) (?P<a>{n}) (?:and|to) (?P<b>{n})', r'random :: (?:(?:pick|give me|choose|generate|draw)(?: me)? )?(?P<n>{n}) (?:different )?random numbers (?:between|from) (?P<a>{n}) (?:and|to) (?P<b>{n})', r'lotto|lottery :: (?:(?:pick|give me|choose|generate|draw)(?: me)? )?(?:random )?(?P<l>lotto|lottery) numbers')
-@rule(True, r'zufall|zahl :: (?:(?:nenne?|gib|wähle?|sag)(?: mir| mal)* )?(?:eine |irgendeine )?zufallszahl(?: (?:zwischen|von) (?P<a>{n}) (?:und|bis) (?P<b>{n}))?', r'zahl :: (?:nenne?|gib|wähle?|sag|such)(?: mir| mal)* (?:eine |irgendeine )?(?:zufällige )?zahl (?:zwischen|von) (?P<a>{n}) (?:und|bis) (?P<b>{n})(?: aus)?', r'zufall :: (?:(?:nenne?|gib|wähle?|sag|zieh)(?: mir| mal)* )?(?P<n>{n}) (?:verschiedene )?(?:zufallszahlen|zufällige zahlen) (?:zwischen|von) (?P<a>{n}) (?:und|bis) (?P<b>{n})', r'lotto :: (?:(?:nenne?|gib|zieh|sag)(?: mir| mal)* )?(?P<l>lotto)-?zahlen')
+@rule(True, r'zufall|zahl :: (?:(?:nenne?|gib|wähle?|sag)(?: mir| mal)* )?(?:eine |irgendeine )?zufallszahl(?: (?:zwischen|von) (?P<a>{n}) (?:und|bis) (?P<b>{n}))?', r'zahl :: (?:nenne?|gib|wähle?|sag|such)(?: mir| mal)* (?:eine |irgendeine )?(?:zufällige )?zahl (?:zwischen|von) (?P<a>{n}) (?:und|bis) (?P<b>{n})(?: aus)?', r'zufall|zufäll :: (?:(?:nenne?|gib|wähle?|sag|zieh)(?: mir| mal)* )?(?P<n>{n}) (?:verschiedene )?(?:zufallszahlen|zufällige zahlen) (?:zwischen|von) (?P<a>{n}) (?:und|bis) (?P<b>{n})', r'lotto :: (?:(?:nenne?|gib|zieh|sag)(?: mir| mal)* )?(?P<l>lotto)-?zahlen')
 def by_chance(m, q):
     g = m.groupdict()
     if g.get('l'):
@@ -316,3 +316,23 @@ def by_chance(m, q):
             seen.add(a + secrets.randbelow(b - a + 1))
         return ', '.join(map(str, sorted(seen))) + '.'
     return write(a + secrets.randbelow(b - a + 1), q.de) + '.' if n == 1 else None
+
+
+# ---------------------------------------------------------------- "Is 17 × 23 = 401?"
+_SUM = r'(?P<a>[^=?]{3,120}?)'
+
+
+@rule(False, r'=|equal| is  :: (?:is|does|do|isn\'t|are) (?:it (?:true|right|correct) that )?' + _SUM + r' ?(?:=|(?:is )?equals?(?: to)?) ?(?P<b>-?{n})', r'right|correct|true :: (?:is|are) ' + _SUM + r' ?= ?(?P<b>-?{n}) (?:right|correct|true)')
+@rule(True, r'=|gleich :: (?:ist|sind|ergibt|stimmt(?: es,? dass)?,?) ' + _SUM + r' ?(?:=|gleich) ?(?P<b>-?{n})', r'richtig|korrekt|falsch|stimmt :: (?:ist|sind) ' + _SUM + r' ?= ?(?P<b>-?{n}) (?:richtig|korrekt|falsch)', r'stimmt :: ' + _SUM + r' ?= ?(?P<b>-?{n}),? stimmt das')
+def same(m, q):
+    """A sum that somebody else worked out, checked."""
+    a = re.sub(r'(?<=\d) ?x ?(?=\d)', ' × ', m['a'].strip()); got = None if re.fullmatch(r'-?' + DIGITS, a) else numbers.calculate(a, q.de); b = number(m['b'].strip(), q.de)
+    if not got or b is None:
+        return None
+    v = Fraction(got['value']) if not isinstance(got['value'], Fraction) else got['value']; told = write(b, q.de); right = got['answer'].split('\n')[0]; right = right if right.endswith('.') else right + '.'
+    if v == b:
+        return q.t('Yes. ', 'Ja. ') + right
+    places = len(re.split(r'[.,]', m['b'])[-1]) if re.search(r'[.,]\d', m['b']) else 0
+    if (v * 100).denominator != 1 and abs(v - b) * 10 ** places <= Fraction(1, 2):      # 12.5 is not 13, but 100 ÷ 7 is 14.29
+        return q.t('Yes, rounded. ', 'Ja, gerundet. ') + right
+    return q.t('No, not %s. ', 'Nein, nicht %s. ') % told + right

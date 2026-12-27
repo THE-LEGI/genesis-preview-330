@@ -1,5 +1,6 @@
 """Update 78: exact answers about days, ages and the clock (see native_exact)."""
 import datetime as dt
+from calendar import monthrange
 from fractions import Fraction
 
 import native_calendar as calendar
@@ -43,7 +44,7 @@ def now_clock(m, q):
     return q.t('It is %s.', 'Es ist %s Uhr.') % q.now.strftime('%H:%M')
 
 
-@rule(False, r"day|date & is|today|have :: (?:(?:what|which) )?(?:day|date|weekday|day of the week)(?: (?:is it|is today|it is|do we have|is|today|it))+", r"date|day :: (?:what is )?(?:the )?(?:current |exact )?(?:date|day)(?: today| of today)?", r"today :: (?:what is )?today(?:'s date|'s day)?(?: today)?", r"date :: what (?:is )?(?:the )?date (?:is )?today")
+@rule(False, r"day|date & is|today|have|it :: (?:(?:what|which) )?(?:day|date|weekday|day of the week)(?: (?:is it|is today|it is|do we have|is|today|it))+", r"date|day :: (?:what is )?(?:the )?(?:current |exact )?(?:date|day)(?: today| of today)?", r"today :: (?:what is )?today(?:'s date|'s day)?(?: today)?", r"date :: what (?:is )?(?:the )?date (?:is )?today")
 @rule(True, r'tag|datum & ist|haben :: (?:welche[rsn]?|was für ein(?:en)?) (?:tag|datum|wochentag)(?: (?:ist heute|heute ist|ist es(?: heute)?|haben wir(?: heute)?|ist))', r'wievielte :: (?:der|den|das) wievielte[n]? (?:ist(?: es)?(?: heute)?|haben wir(?: heute)?)', r'datum :: (?:was ist |wie ist )?(?:das |heutige[rs]? |aktuelle[s]? )*datum(?: (?:von |ist )?heute)?', r'heute :: was (?:ist heute|haben wir heute)(?: für ein(?:en)? (?:tag|datum|wochentag))?', r'heute :: heute ist (?:welcher|der wievielte)(?: tag)?')
 def today(m, q):
     return q.t('Today is %s. It is day %d of the year, in calendar week %d.', 'Heute ist %s. Es ist der %d. Tag des Jahres, in Kalenderwoche %d.') % (day_text(q.today, q.de), q.today.timetuple().tm_yday, q.today.isocalendar()[1])
@@ -70,7 +71,7 @@ def week(m, q):
 
 # ---------------------------------------------------------------- which day, how long until, how long since
 @rule(False, r"when|day|date & is|was|are|will|does|did|do|fall :: (?:when|what date|(?:on |at )?(?:what|which) (?:day|date|weekday)(?: of the week)?) (?P<v>is|was|are|will be|will|does|do|did|falls) (?P<d>{d})(?: (?:be|fall|on|fall on|start|begin|this time))*", r"day & is|was|falls :: what (?:day|weekday)(?: of the week)? (?P<d>{d}) (?P<v>is|was|falls on)", r"day & is|was :: (?P<d>{d}) (?P<v>is|was) (?:on )?(?:what|which) (?:day|weekday)", r"day & longest|shortest :: what is (?P<d>the (?:longest|shortest) day(?: of the year)?)", r"date & of|for :: (?:what is )?(?:the )?date (?:of|for) (?P<d>{d})")
-@rule(True, r'wann|tag|datum & ist|war|sind|beginnt|fängt|wird|fällt|hat|liegt :: (?:wann|(?:an |auf )?welche[rnms]? (?:tag|wochentag|datum)|(?:an |auf )?was für ein(?:en|em)? (?:tag|wochentag|datum)) (?P<v>ist|war|sind|beginnt|fängt|wird|fällt|hat|liegt) (?P<d>{d})(?: (?:gewesen|sein|an|dieses mal))?', r'tag & ist|war :: was (?P<v>ist|war) (?P<d>{d}) für ein (?:tag|wochentag|datum)', r'tag & ist|war|fällt :: (?P<d>{d}) (?P<v>ist|war|fällt auf) (?:welcher|welchen|was für ein(?:en)?) (?:tag|wochentag)', r'wochentag :: (?:welcher )?wochentag (?:vom |am |von )?(?P<d>{d})', r'datum & von|vom|für :: (?:was ist |wie ist )?(?:das )?datum (?:von|vom|für) (?P<d>{d})')
+@rule(True, r'wann|tag|datum & ist|war|sind|beginnt|fängt|wird|fällt|hat|liegt :: (?:wann|(?:an |auf )?welche[rnms]? (?:tag|wochentag|datum)|(?:an |auf )?was für ein(?:en|em)? (?:tag|wochentag|datum)) (?P<v>ist|war|sind|beginnt|fängt|wird|fällt|hat|liegt) (?P<d>{d})(?: (?:gewesen|sein|an|dieses mal))?', r'für ein & ist|war :: was (?P<v>ist|war) (?P<d>{d}) für ein (?:tag|wochentag|datum)', r'tag & ist|war|fällt :: (?P<d>{d}) (?P<v>ist|war|fällt auf) (?:welcher|welchen|was für ein(?:en)?) (?:tag|wochentag)', r'wochentag :: (?:welcher )?wochentag (?:vom |am |von )?(?P<d>{d})', r'datum & von|vom|für :: (?:was ist |wie ist )?(?:das )?datum (?:von|vom|für) (?P<d>{d})')
 def which_day(m, q):
     g = m.groupdict(); s = g['d']; past = g.get('v') in ('was', 'did', 'war'); found = days_of(s, q, 0 if _dated(s) else -1 if past else 1); lines = []
     if found and s.strip() in ('today', 'heute'):
@@ -85,8 +86,8 @@ def which_day(m, q):
     return _both(lines, q) if lines else None
 
 
-@rule(False, r"how & until|till|till |to |before|till & day|week|month|sleep|hour|night|long|far :: how (?:many (?P<k>days|weeks|months|sleeps|hours|nights)|(?P<long>long|far))(?: (?:is it|are there|are|is|are left|left|remain|remaining|more|do we have|do i have|does it take|to go|away|now|still|it is|there are|have we got))*(?: (?:until|till|til|to|before|from now until|up to))+ (?P<d>{d})(?: (?:left|starts|begins))?", r'days|weeks|months|time & until|till|to|before :: (?:the )?(?P<k>days|weeks|months|time) (?:left |to go )?(?:until|till|to|before) (?P<d>{d})', r"away|far :: how (?:many (?P<k>days|weeks|months) away|far away|far off) (?:is|are) (?P<d>{d})", r'countdown :: countdown (?:to|until|for) (?P<d>{d})', r"away|off & how :: how (?:many (?P<k>days|weeks|months)|far) (?:is|are) (?P<d>{d}) (?:away|off)")
-@rule(True, r'wie & bis|vor :: (?:in )?wie ?(?:viele (?P<k>tage?n?|wochen|monate?n?|stunden|nächte)|(?P<long>lange?))(?: (?:sind es|sind|ist es|ist|dauert es|haben wir|habe ich|noch|bleiben|muss ich|warten|es|mal schlafen))*(?: (?:bis|vor|bis zu))+ (?P<d>{d})(?: (?:sind es|ist es|dauert es|noch|warten|ist|sind))*', r'tage|wochen|zeit & bis :: (?:noch )?(?P<k>tage|wochen|zeit) bis (?P<d>{d})', r'countdown :: countdown (?:bis |zu |zum |für )?(?P<d>{d})', r'wie & ist :: (?:in )?wie ?vielen? (?P<k>tagen|wochen|monaten) (?:ist|hat|beginnt) (?P<d>{d})', r'wie & entfernt|weg :: wie (?:weit|lange|viele (?P<k>tage|wochen)) ist (?P<d>{d}) (?:noch )?(?:entfernt|weg|hin)')
+@rule(False, r"how & til|to |before & day|week|month|sleep|hour|night|long|far :: how (?:many (?P<k>days|weeks|months|sleeps|hours|nights)|(?P<long>long|far))(?: (?:is it|are there|are|is|are left|left|remain|remaining|more|do we have|do i have|does it take|to go|away|now|still|it is|there are|have we got))*(?: (?:until|till|til|to|before|from now until|up to))+ (?P<d>{d})(?: (?:left|starts|begins))?", r'days|weeks|months|time & until|till|to|before :: (?:the )?(?P<k>days|weeks|months|time) (?:left |to go )?(?:until|till|to|before) (?P<d>{d})', r"away|far :: how (?:many (?P<k>days|weeks|months) away|far away|far off) (?:is|are) (?P<d>{d})", r'countdown :: countdown (?:to|until|for) (?P<d>{d})', r"away|off & how :: how (?:many (?P<k>days|weeks|months)|far) (?:is|are) (?P<d>{d}) (?:away|off)")
+@rule(True, r'wie & bis|vor :: (?:in )?wie ?(?:viele (?P<k>tage?n?|wochen|monate?n?|stunden|nächte)|(?P<long>lange?))(?: (?:sind es|sind|ist es|ist|dauert es|haben wir|habe ich|noch|bleiben|muss ich|warten|es|mal schlafen))*(?: (?:bis|vor|bis zu))+ (?P<d>{d})(?: (?:sind es|ist es|dauert es|noch|warten|ist|sind))*', r'tage|wochen|zeit & bis :: (?:noch )?(?P<k>tage|wochen|zeit) bis (?P<d>{d})', r'countdown :: countdown (?:bis |zu |zum |für )?(?P<d>{d})', r'wie & ist|hat|beginnt :: (?:in )?wie ?vielen? (?P<k>tagen|wochen|monaten) (?:ist|hat|beginnt) (?P<d>{d})', r'wie & entfernt|weg|hin :: wie (?:weit|lange|viele (?P<k>tage|wochen)) ist (?P<d>{d}) (?:noch )?(?:entfernt|weg|hin)')
 def until(m, q):
     g = m.groupdict(); s = g['d']; found = days_of(s, q, 0 if _dated(s) else 1); lines = []; k = g.get('k') or ''
     for d, name in found[:2]:
@@ -116,7 +117,7 @@ def since(m, q):
     return q.t('%s was %s ago', '%s war vor %s') % (what, many(n, 'day', q.de, True)) + (q.t(', that is %s.', ', das sind %s.') % apart_text(d, q.today, q.de) if y or mo else '.')
 
 
-@rule(False, r"between|from & how|difference|number|time|days :: (?:how (?:many (?P<k>days|weeks|months|years|working days|business days|work days|weekdays|hours|nights)|long)(?: (?:is it|are there|are|is|lie|in total|do we have))*|(?:what is )?(?:the )?(?:difference(?: in days)?|number of (?P<k2>days|working days|business days|nights)|time|days|working days)) (?:between|from) (?P<a>{d}) (?:and|to|until|till|through) (?P<b>{d})", r"to|until & how|days :: (?:from )?(?P<a>{d}) (?:to|until|till) (?P<b>{d})(?: (?:is|are))? how many (?P<k>days|weeks|working days|nights)")
+@rule(False, r"between|from & how|difference|number|time|days :: (?:how (?:many (?P<k>days|weeks|months|years|working days|business days|work days|weekdays|hours|nights)|long)(?: (?:is it|are there|are|is|lie|in total|do we have))*|(?:what is )?(?:the )?(?:difference(?: in days)?|number of (?P<k2>days|working days|business days|nights)|time|days|working days)) (?:between|from) (?P<a>{d}) (?:and|to|until|till|through) (?P<b>{d})", r"to|til & how|days :: (?:from )?(?P<a>{d}) (?:to|until|till) (?P<b>{d})(?: (?:is|are))? how many (?P<k>days|weeks|working days|nights)")
 @rule(True, r'zwischen|von|vom :: (?:wie ?(?:viele (?P<k>tage|wochen|monate|jahre|arbeitstage|werktage|stunden|nächte)|lange)(?: (?:sind es|sind|liegen|ist es|ist|dauert es|haben wir))*|(?:was ist )?(?:die )?(?:differenz|zeit|anzahl der tage|tage|arbeitstage)) (?:zwischen|von|vom) (?P<a>{d}) (?:und|bis|bis zum|bis zur|bis zu) (?P<b>{d})(?: (?:sind es|liegen|ist es))?')
 def between(m, q):
     g = m.groupdict(); first = days_of(g['a'], q); second = days_of(g['b'], q); k = g.get('k') or g.get('k2') or ''
@@ -142,21 +143,21 @@ def between(m, q):
     return head + many(n, 'day', q.de) + (q.t(', that is %s', ', das sind %s') % more if more else '') + q.t('. With both days counted it is %s.', '. Mit beiden Tagen gezählt sind es %s.') % write(n + 1, q.de)
 
 
-@rule(False, r'th |st |nd |rd  & day & year|20|19 :: (?:(?:what|which) (?:day|date) is |when is )?(?:the )?(?P<n>\d{1,3})(?:st|nd|rd|th) day of (?:the year(?: (?P<y>\d{4}))?|(?P<y2>\d{4}))')
-@rule(True, r'tag & jahr|20|19 :: (?:(?:welcher tag|welches datum|was|wann) ist )?(?:der )?(?P<n>\d{1,3})\. tag (?:(?:des|vom|im) jahre?s?(?: (?P<y>\d{4}))?|(?:von )?(?P<y2>\d{4}))')
+@rule(False, r'th |st |nd |rd  & day of :: (?:(?:what|which) (?:day|date) is |when is )?(?:the )?(?P<n>\d{1,3})(?:st|nd|rd|th) day of (?:the year(?: (?P<y>\d{4}))?|(?P<y2>\d{4}))')
+@rule(True, r'. tag :: (?:(?:welcher tag|welches datum|was|wann) ist )?(?:der )?(?P<n>\d{1,3})\. tag (?:(?:des|vom|im) jahre?s?(?: (?P<y>\d{4}))?|(?:von )?(?P<y2>\d{4}))')
 def nth_day(m, q):
     y = int(m['y'] or m['y2'] or q.today.year); n = int(m['n']); d = safe(y, 1, 1)
     return None if not d or not 1 <= n <= (366 if _leap(y) else 365) else q.t('Day %d of %d is %s.', 'Der %d. Tag im Jahr %d ist %s.') % (n, y, day_text(d + DAY * (n - 1), q.de))
 
 
-@rule(False, r'year & between|from :: how (?:many years|long)(?: (?:is it|are there|are|is|lie|passed))* (?:between|from) (?P<a>\d{4}) (?:and|to|until) (?P<b>\d{4})', r'year & between|from :: how many (?:decades|years) (?:between|from) (?P<a>\d{4}) (?:and|to|until) (?P<b>\d{4})')
-@rule(True, r'jahre & zwischen|von :: wie ?(?:viele jahre|lange)(?: (?:sind es|sind|liegen|ist es|vergingen))* (?:zwischen|von) (?P<a>\d{4}) (?:und|bis) (?P<b>\d{4})(?: (?:vergangen|sind es))?')
+@rule(False, r'how & between|from & 0|1|2|3|4|5|6|7|8|9 :: how (?:many years|long)(?: (?:is it|are there|are|is|lie|passed))* (?:between|from) (?P<a>\d{4}) (?:and|to|until) (?P<b>\d{4})', r'how many & between|from & 0|1|2|3|4|5|6|7|8|9 :: how many decades (?:between|from) (?P<a>\d{4}) (?:and|to|until) (?P<b>\d{4})')
+@rule(True, r'wie & zwischen|von & 0|1|2|3|4|5|6|7|8|9 :: wie ?(?:viele jahre|lange)(?: (?:sind es|sind|liegen|ist es|vergingen))* (?:zwischen|von) (?P<a>\d{4}) (?:und|bis) (?P<b>\d{4})(?: (?:vergangen|sind es))?')
 def years_between(m, q):
     return many(abs(int(m['b']) - int(m['a'])), 'year', q.de) + '.'
 
 
-@rule(False, r"in  & day|date|week :: (?:(?:what|which) (?:day|date|weekday)|what|when)(?: of the week)?(?: (?:is it|will it be|is|will|it be|it is|was it|was|do we have))* in (?P<s>{s})(?: time| from now)?", r"in  & date :: (?:what is )?(?:the )?date (?:in|today in) (?P<s>{s})", r"date|day & from now|in  :: what (?:will|would) the (?:date|day) be (?:in )?(?P<s>{s})(?: from (?:now|today))?", r"date|day & ago :: what was the (?:date|day) (?P<ago>{s}) ago", r"from|after :: (?:(?:what|which) (?:day|date|weekday)|what|when)?(?: ?(?:is it|will it be|is|will be|it is))* ?(?P<s2>{s}) (?:from (?:now|today|(?P<d>{d}))|after (?:today|(?P<d2>{d})))", r"ago|before :: (?:(?:what|which) )?(?:(?:date|day|weekday)|what)?(?: ?(?:was|is|it was|was it|it))* ?(?P<ago>{s}) (?:ago|before (?:today|(?P<d3>{d})))", r'plus|+ :: (?:what is )?(?P<d>{d}) (?:plus|\+) (?P<s2>{s})', r'minus|- :: (?:what is )?(?P<d3>{d}) (?:minus|-) (?P<ago>{s})')
-@rule(True, r'tag|datum & in  :: (?:welche[rsn]?|was für ein(?:en)?) (?:tag|datum|wochentag)(?: (?:ist(?: es)?|haben wir|wird es|ist heute))? in (?P<s>{s})(?: sein)?', r'tag|datum & nach|ab :: (?:welche[rsn]?|was für ein) (?:tag|datum|wochentag)(?: (?:ist(?: es)?|haben wir))? (?P<s2>{s}) (?:nach (?P<d2>{d})|ab (?:heute|jetzt|(?P<d>{d})))', r'tag|datum & vor :: (?:welche[rsn]?|was für ein(?:en)?) (?:tag|datum|wochentag) (?:war(?: es)?|hatten wir) vor (?P<ago>{s})', r'nach|ab :: (?:was ist )?(?P<s2>{s}) (?:nach|ab) (?:heute|(?P<d2>{d}))', r'vor :: (?:was ist |was war )?(?P<ago>{s}) vor (?:heute|(?P<d3>{d}))', r'in  & datum|heute|wann :: (?:was ist |wann ist |heute )?(?:das datum )?in (?P<s>{s})(?: ist welche[rs] (?:tag|datum))?', r'plus|+ :: (?:was ist )?(?P<d>{d}) (?:plus|\+) (?P<s2>{s})', r'minus|- :: (?:was ist )?(?P<d3>{d}) (?:minus|-) (?P<ago>{s})')
+@rule(False, r"in  & day|date|week|what|when :: (?:(?:what|which) (?:day|date|weekday)|what|when)(?: of the week)?(?: (?:is it|will it be|is|will|it be|it is|was it|was|do we have))* in (?P<s>{s})(?: time| from now)?", r"in  & date :: (?:what is )?(?:the )?date (?:in|today in) (?P<s>{s})", r"date|day & will|would :: what (?:will|would) the (?:date|day) be (?:in )?(?P<s>{s})(?: from (?:now|today))?", r"date|day & ago :: what was the (?:date|day) (?P<ago>{s}) ago", r"from|after :: (?:(?:what|which) (?:day|date|weekday)|what|when)?(?: ?(?:is it|will it be|is|will be|it is))* ?(?P<s2>{s}) (?:from (?:now|today|(?P<d>{d}))|after (?:today|(?P<d2>{d})))", r"ago|before :: (?:(?:what|which) )?(?:(?:date|day|weekday)|what)?(?: ?(?:was|is|it was|was it|it))* ?(?P<ago>{s}) (?:ago|before (?:today|(?P<d3>{d})))", r'plus|+ :: (?:what is )?(?P<d>{d}) (?:plus|\+) (?P<s2>{s})', r'minus|- :: (?:what is )?(?P<d3>{d}) (?:minus|-) (?P<ago>{s})')
+@rule(True, r'tag|datum & in  :: (?:welche[rsn]?|was für ein(?:en)?) (?:tag|datum|wochentag)(?: (?:ist(?: es)?|haben wir|wird es|ist heute))? in (?P<s>{s})(?: sein)?', r'tag|datum & nach|ab :: (?:welche[rsn]?|was für ein) (?:tag|datum|wochentag)(?: (?:ist(?: es)?|haben wir))? (?P<s2>{s}) (?:nach (?P<d2>{d})|ab (?:heute|jetzt|(?P<d>{d})))', r'tag|datum & vor :: (?:welche[rsn]?|was für ein(?:en)?) (?:tag|datum|wochentag) (?:war(?: es)?|hatten wir) vor (?P<ago>{s})', r'nach|ab :: (?:was ist )?(?P<s2>{s}) (?:nach|ab) (?:heute|(?P<d2>{d}))', r'vor :: (?:was ist |was war )?(?P<ago>{s}) vor (?:heute|(?P<d3>{d}))', r'in  & was ist|datum|heute|wann :: (?:was ist |wann ist |heute |das datum )+in (?P<s>{s})', r'in  & welche :: in (?P<s>{s}) ist welche[rs] (?:tag|datum)', r'plus|+ :: (?:was ist )?(?P<d>{d}) (?:plus|\+) (?P<s2>{s})', r'minus|- :: (?:was ist )?(?P<d3>{d}) (?:minus|-) (?P<ago>{s})')
 def shifted(m, q):
     g = m.groupdict(); back = bool(g.get('ago')); s = g.get('s') or g.get('s2') or g.get('ago'); base = g.get('d') or g.get('d2') or g.get('d3'); d = q.today; v = span(s, q.de)
     if base:
@@ -187,8 +188,8 @@ def moved(q, seconds, back):
     return q.t('It %s %s%s.' % ('was' if back else 'will be', end.strftime('%H:%M'), day), 'Es %s %s Uhr%s.' % ('war' if back else 'ist dann', end.strftime('%H:%M'), day))
 
 
-@rule(False, r'left|remain|in this|in the & year|month|quarter :: (?:how many )?(?P<k>days|weeks|months)(?: (?:are|is|there|left|remain|remaining|do we have|still|does))*(?: (?:in|of|until the end of|to the end of|till the end of))? (?:this|the|the current) (?P<p>year|month|quarter)(?: (?:left|remaining|have left|still have))?', r'year & over|left|gone|passed :: how much (?:of (?:this|the) )?(?P<p>year)(?: is)?(?: already)?(?: left| over| gone| has passed)', r'percent|% & year :: (?:how many percent|what percent(?:age)?|how much percent) of the (?P<p>year) (?:is|has) (?:already )?(?:over|gone|passed|left)')
-@rule(True, r'jahr|monat & noch|übrig|bleiben :: wie ?viele (?P<k>tage|wochen|monate)(?: (?:hat|sind|bleiben|haben wir|noch|übrig|es))*(?: (?:von|in|im|bis zum ende))* (?:diese[srmn]{1,2}|des|das|dem|vom|der) (?P<p>jahre?s?|monate?s?)(?: (?:noch|übrig|übrig bleiben|noch übrig))?', r'jahr & übrig|vorbei|vergangen :: wie ?viel(?: prozent)? (?:vom|von diesem|des) (?P<p>jahre?s?) (?:ist |sind )?(?:schon |bereits |noch )?(?:übrig|vorbei|vergangen)')
+@rule(False, r'day|week|month & year|month|quarter :: (?:how many )?(?P<k>days|weeks|months)(?: (?:are|is|there|left|remain|remaining|do we have|still|does))*(?: (?:in|of|until the end of|to the end of|till the end of))? (?:this|the|the current) (?P<p>year|month|quarter)(?: (?:left|remaining|have left|still have))?', r'year & over|left|gone|passed :: how much (?:of (?:this|the) )?(?P<p>year)(?: is)?(?: already)?(?: left| over| gone| has passed)', r'percent|% & year :: (?:how many percent|what percent(?:age)?|how much percent) of the (?P<p>year) (?:is|has) (?:already )?(?:over|gone|passed|left)')
+@rule(True, r'viele & jahr|monat|quartal :: wie ?viele (?P<k>tage|wochen|monate)(?: (?:hat|sind|bleiben|haben wir|noch|übrig|es))*(?: (?:von|in|im|bis zum ende))* (?:diese[srmn]{1,2}|des|das|dem|vom|der) (?P<p>jahre?s?|monate?s?)(?: (?:noch|übrig|übrig bleiben|noch übrig))?', r'jahr & übrig|vorbei|vergangen :: wie ?viel(?: prozent)? (?:vom|von diesem|des) (?P<p>jahre?s?) (?:ist |sind )?(?:schon |bereits |noch )?(?:übrig|vorbei|vergangen)')
 def left(m, q):
     p = m['p']; end = dt.date(q.today.year, 12, 31) if p[0] in 'yj' else later(q.today.replace(day=1), 1) - DAY if p != 'quarter' else later(dt.date(q.today.year, (q.today.month - 1) // 3 * 3 + 1, 1), 3) - DAY
     n = (end - q.today).days; size = 366 if _leap(end.year) else 365; more = weeks_text(n, q.de)
@@ -200,13 +201,13 @@ def _leap(y):
     return y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
 
 
-@rule(False, r'leap :: (?:is|was|will) (?P<y>\d{1,4}) (?:be )?a leap year', r'leap :: (?:when is|what is|which (?:year )?is) the next leap year', r'day & have|has|are in|did|had|does :: how many days (?:has|does|are in|are there in|had|did) (?:the year )?(?P<y>\d{4})(?: have)?', r'day & have|has|are|does|did|had :: how many days (?:has|does|are in|are there in|had|did) (?P<mo>' + MONTH + r')(?: (?P<y2>\d{4}))?(?: have)?')
+@rule(False, r'leap :: (?:is|was|will) (?P<y>\d{1,4}) (?:be )?a leap year', r'leap :: (?:when is|what is|which (?:year )?is) the next leap year', r'how many days :: how many days (?:has|does|are in|are there in|had|did) (?:the year )?(?P<y>\d{4})(?: have)?', r'day & have|has|are|does|did|had :: how many days (?:has|does|are in|are there in|had|did) (?P<mo>' + MONTH + r')(?: (?P<y2>\d{4}))?(?: have)?')
 @rule(True, r'schaltjahr :: (?:ist|war|wird) (?:das jahr )?(?P<y>\d{1,4}) ein schaltjahr', r'schaltjahr :: wann ist das nächste schaltjahr', r'tage & hat :: wie ?viele tage (?:hat|hatte) (?:das jahr )?(?P<y>\d{4})', r'tage & hat :: wie ?viele tage (?:hat|hatte) (?:der )?(?P<mo>' + MONTH + r')(?: (?P<y2>\d{4}))?')
 def leap(m, q):
     g = m.groupdict()
     if g.get('mo'):
         y = int(g['y2'] or q.today.year); mo = MONTHS[g['mo']]
-        return q.t('%s %d has %d days.', 'Der %s %d hat %d Tage.') % ((MONTHS_DE if q.de else MONTHS_EN)[mo - 1], y, (later(dt.date(y, mo, 1), 1) - dt.date(y, mo, 1)).days) if y else None
+        return q.t('%s %d has %d days.', 'Der %s %d hat %d Tage.') % ((MONTHS_DE if q.de else MONTHS_EN)[mo - 1], y, monthrange(y, mo)[1]) if y else None
     if not g.get('y'):
         y = q.today.year + (0 if _leap(q.today.year) and q.today < dt.date(q.today.year, 3, 1) else 1)
         while not _leap(y):
@@ -216,8 +217,8 @@ def leap(m, q):
     return None if y < 1583 else q.t('%d is %sa leap year: it has %d days.', '%d ist %s Schaltjahr: Es hat %d Tage.') % (y, q.t('' if yes else 'not ', 'ein' if yes else 'kein'), 365 + yes)
 
 
-@rule(False, r'friday the 13th|friday the thirteenth :: (?:when is |what is )?(?:the )?next friday the (?:13th|thirteenth)', r'how many & mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays :: how many (?P<w>' + WEEKDAY + r')s (?:are (?:there )?in|has|does) (?P<mo>' + MONTH + r')(?: (?P<y>\d{4}))?(?: have)?')
-@rule(True, r'freitag & 13 :: (?:wann ist )?(?:der )?nächste freitag,? der (?:13\.?|dreizehnte)', r'wie & hat|gibt :: wie ?viele (?P<w>' + WEEKDAY + r')e (?:hat|gibt es im|sind im) (?:der )?(?P<mo>' + MONTH + r')(?: (?P<y>\d{4}))?')
+@rule(False, r'friday the 13th|friday the thirteenth :: (?:when is |what is )?(?:the )?next friday the (?:13th|thirteenth)', r'how many & day|tag|woch|abend :: how many (?P<w>' + WEEKDAY + r')s (?:are (?:there )?in|has|does) (?P<mo>' + MONTH + r')(?: (?P<y>\d{4}))?(?: have)?')
+@rule(True, r'freitag & 13|dreizehnte :: (?:wann ist )?(?:der )?nächste freitag,? der (?:13\.?|dreizehnte)', r'wie & hat|gibt|sind im :: wie ?viele (?P<w>' + WEEKDAY + r')e (?:hat|gibt es im|sind im) (?:der )?(?P<mo>' + MONTH + r')(?: (?P<y>\d{4}))?')
 def counted_days(m, q):
     g = m.groupdict()
     if not g.get('w'):
@@ -238,7 +239,7 @@ _GEBOREN = r'(?:geboren(?: (?:am|im jahr|in|wurde|ist))*|geburtstag(?: (?:am|ist
 
 
 @rule(False, r"old & born|birthday|birth :: how (?:many (?P<k>days|weeks|months|hours) )?old (?:is|was|am|are|would|will|be|someone|somebody|a person|people|i|you|he|she|they|who|that|whose|if|when|with|were|,| )+ " + _BORN + r" (?P<d>{d})(?: (?:be )?(?:today|now))?", r"old|age & born|birthday|birth :: (?:i was|i am|i'm|my|someone|somebody|a person|he was|she was|if i was|who was|is|was|,| )* ?" + _BORN + r" (?P<d>{d})[,.;]? (?:how old|what is my age|what age)(?: (?:am|is|are|would|i|he|she|they|be|now|today))*", r"age & born|birthday|birth :: (?:what is )?(?:the )?age (?:of (?:someone|a person) )?" + _BORN + r" (?P<d>{d})")
-@rule(True, r'alt & geb|am|im|19|20 :: wie (?:viele (?P<k>tage|wochen|monate) )?alt (?:ist|war|bin|sind|wäre|wird|jemand|eine person|man|ich|du|er|sie|der|die|das|wenn|mit|heute|jetzt|dem|,| )+ (?:am |im jahr |in |' + _GEBOREN + r' )?(?P<d>{d})(?: (?:geboren(?: (?:wurde|ist|bin|bist|sind|war))?|geburtstag (?:hat|habe)))?', r'alt & geboren :: (?:ich bin|jemand ist|wer|er ist|sie ist|ich wurde|wenn ich)? ?(?:am |im jahr |in )?(?P<d>{d}) geboren(?: (?:wurde|ist|bin))?[,.;]? wie alt (?:bin ich|ist er|ist sie|ist man|ist (?:die|diese) person|ist das)(?: (?:heute|jetzt))?', r'alt & geboren :: (?:ich bin |jemand ist )?geboren (?:am |im jahr |in )?(?P<d>{d})[,.;]? wie alt (?:bin ich|ist er|ist sie|ist man)(?: (?:heute|jetzt))?')
+@rule(True, r'alt :: wie (?:viele (?P<k>tage|wochen|monate) )?alt (?:ist|war|bin|sind|wäre|wird|jemand|eine person|man|ich|du|er|sie|der|die|das|wenn|mit|heute|jetzt|dem|,| )+ (?:am |im jahr |in |' + _GEBOREN + r' )?(?P<d>{d})(?: (?:geboren(?: (?:wurde|ist|bin|bist|sind|war))?|geburtstag (?:hat|habe)))?', r'alt & geboren :: (?:ich bin|jemand ist|wer|er ist|sie ist|ich wurde|wenn ich)? ?(?:am |im jahr |in )?(?P<d>{d}) geboren(?: (?:wurde|ist|bin))?[,.;]? wie alt (?:bin ich|ist er|ist sie|ist man|ist (?:die|diese) person|ist das)(?: (?:heute|jetzt))?', r'alt & geboren :: (?:ich bin |jemand ist )?geboren (?:am |im jahr |in )?(?P<d>{d})[,.;]? wie alt (?:bin ich|ist er|ist sie|ist man)(?: (?:heute|jetzt))?')
 def age(m, q):
     g = m.groupdict(); s = g['d'].strip()
     if re.fullmatch(r'\d{4}', s):
@@ -373,7 +374,7 @@ def _gap(seconds, q):
 
 
 @rule(False, r"time & in  :: (?:what(?: is)? )?(?:the )?(?:current |local )?time(?: is it| is| it is)?(?: now| right now)? in (?P<x>{w})(?: now| right now)?", r'late|clock & in  :: how late is it in (?P<x>{w})')
-@rule(True, r"spät|uhr & in |auf|bei :: (?:wie spät (?:ist es|es ist|ist|haben die es)|wie ?viel uhr (?:ist es|es ist|ist)|(?:was ist |wie ist )?(?:die )?(?:aktuelle )?(?:uhrzeit|ortszeit))(?: jetzt| gerade)? (?:in|auf|bei)(?: den| der| dem)? (?P<x>{w})(?: jetzt| gerade)?")
+@rule(True, r"spät|uhr|ortszeit & in |auf|bei :: (?:wie spät (?:ist es|es ist|ist|haben die es)|wie ?viel uhr (?:ist es|es ist|ist)|(?:was ist |wie ist )?(?:die )?(?:aktuelle )?(?:uhrzeit|ortszeit))(?: jetzt| gerade)? (?:in|auf|bei)(?: den| der| dem)? (?P<x>{w})(?: jetzt| gerade)?")
 def there(m, q):
     lines = []
     for name, zone in calendar.places(m['x'], q.de) or []:
@@ -404,7 +405,7 @@ def gap(m, q):
 _ZONES = {'est': 'New York', 'edt': 'New York', 'et': 'New York', 'cst': 'Chicago', 'ct': 'Chicago', 'mst': 'Denver', 'pst': 'Los Angeles', 'pdt': 'Los Angeles', 'pt': 'Los Angeles', 'bst': 'London', 'cet': 'Berlin', 'cest': 'Berlin', 'mez': 'Berlin', 'mesz': 'Berlin', 'jst': 'Tokyo', 'aest': 'Sydney', 'utc': 'UTC', 'gmt': 'UTC', 'zulu': 'UTC'}
 
 
-@rule(False, r"time & if|when :: (?:if|when) it is (?P<t>{t}) (?:in (?P<a>{w})|(?P<h>here)),? (?:what time|what|how late) (?:is it|will it be|is|is the time)(?: in (?P<b>{w})| (?P<h2>here))", r"in  :: (?:what is |what time is )?(?P<t>{t}) (?P<a>{w})(?: time)? (?:in|to) (?P<b>{w})(?: time)?", r"in  & to  :: (?:convert )?(?P<t>{t}) in (?P<a>{w}) to (?P<b>{w})(?: time)?")
+@rule(False, r"it is & if|when :: (?:if|when) it is (?P<t>{t}) (?:in (?P<a>{w})|(?P<h>here)),? (?:what time|what|how late) (?:is it|will it be|is|is the time)(?: in (?P<b>{w})| (?P<h2>here))", r"in |to  :: (?:what is |what time is )?(?P<t>{t}) (?P<a>{w})(?: time)? (?:in|to) (?P<b>{w})(?: time)?", r"in  & to  :: (?:convert )?(?P<t>{t}) in (?P<a>{w}) to (?P<b>{w})(?: time)?")
 @rule(True, r"spät|uhr & wenn :: wenn es (?:in (?P<a>{w})|(?P<h>hier)) (?P<t>{t}) ist,? (?:wie spät|wie ?viel uhr) ist es(?: dann)?(?: in (?P<b>{w})| (?P<h2>hier))", r"in  :: (?:was ist |wie spät ist )?(?P<t>{t}) (?P<a>{w})(?:er zeit)? in (?P<b>{w})")
 def elsewhere(m, q):
     """When it is 15:00 in Berlin, what time is it in Tokyo?"""
@@ -445,7 +446,7 @@ def moon_phase(m, q):
 
 
 @rule(False, r"clock|time change|daylight saving|summer time|winter time :: when (?:do|are|will|is|does|did) (?:the |we |next )*(?:clocks?(?: next)? (?:change|changed|go (?:forward|back)|turned (?:forward|back))|time change|clock change|change the clocks?|turn (?:back |forward )?the clocks?(?: back| forward)?|set (?:back |forward )?the clocks?(?: back| forward)?|daylight savings?(?: time)?|summer time|winter time)(?: (?:start|end|begin|next|again|be))*", r"time change|clock change :: (?:the )?next (?:time change|clock change)")
-@rule(True, r'zeitumstellung|sommerzeit|winterzeit :: (?:wann (?:ist|beginnt|endet|kommt|war) )?(?:wieder |die |nächste )*(?:zeitumstellung|sommerzeit|winterzeit)(?: (?:wieder|dieses jahr))?', r'uhr & stell :: wann (?:werden|wird|stellen wir|stellt man|muss ich|müssen wir) (?:wieder )?(?:die )?uhr(?:en)?(?: wieder)? (?:um|vor|zurück)?-?(?:gestellt|gestellt|stellen)?')
+@rule(True, r'zeitumstellung|sommerzeit|winterzeit :: (?:wann (?:ist|beginnt|endet|kommt|war) )?(?:wieder |die |nächste )*(?:zeitumstellung|sommerzeit|winterzeit)(?: (?:wieder|dieses jahr))?', r'uhr & stell :: wann (?:(?:werden|wird|muss ich|müssen wir) (?:wieder )?(?:die )?uhr(?:en)?(?: wieder)? (?:um|vor|zurück)?-?(?:gestellt|stellen)|(?:stellen wir|stellt man|stelle ich) (?:wieder )?(?:die )?uhr(?:en)?(?: wieder)? (?:um|vor|zurück))')
 def clocks(m, q):
     found = calendar.change(q.now)
     if not found:

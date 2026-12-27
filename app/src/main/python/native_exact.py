@@ -48,7 +48,7 @@ _CLOCK = {False: r"(?:\d{1,2}[:.]\d\d(?: ?[ap]\.?m\b\.?| o'clock)?|\d{1,2} ?[ap]
           True: r"(?:\d{1,2}[:.]\d\d(?: ?uhr)?|\d{1,2} ?uhr(?: \d{1,2})?|(?:halb|viertel vor|viertel nach|dreiviertel) \d{1,2}|mittags?|mitternacht)"}
 _MONEY = r'(?:€|\$|£|eur|euros?|dollars?|usd|pounds?|pfund|franken|chf|bucks)'
 # {n} a number, {s} a span of time, {t} a time of day, {c} a currency; {d} a day, {u} a unit and {w} some words are looked up by the rule itself.
-_LOOSE = {'{d}': r"(?:[\wäöüß][\wäöüß.,/’' -]{0,44}?)", '{u}': r'(?:[a-zäöüß°µ"\'²³][a-zäöüß²³/.°]*[23]?(?: [a-zäöüß²³]+[23]?){0,3}?)', '{w}': r"(?:[a-zäöüß][a-zäöüß0-9.' -]{0,40}?)", '{c}': _MONEY}
+_LOOSE = {'{d}': r"(?:[\wäöüß][\wäöüß.,/’' -]{0,44}?)", '{u}': r'(?:[a-zäöüß°µ"\'²³][a-zäöüß²³/.°]*[23]?(?: [a-zäöüß²³]+[23]?){0,3}?)', '{w}': r"(?:[^\W\d_][\w.' -]{0,40}?)", '{c}': _MONEY}
 
 
 def pattern(p, de):
@@ -404,9 +404,13 @@ def bare(text, de):
     return t.rstrip(' ?!') if re.search(r'(?:\d|mwst|ust|std|inkl|\bp\.? ?a|[ap]\.m)\.[ ?!]*$', t) else t.rstrip(' ?!.,:')
 
 
+_loaded = []
+
+
 def _load():
-    if not RULES[True]:
+    if not _loaded:             # not "are there rules": another module may have brought in one of these files alone
         import native_exactdays, native_exactunits, native_exactmoney, native_exactsums, native_exactwords      # noqa: F401 (each one adds its rules)
+        _loaded.append(True)
 
 
 def reply(text, german=False, now=None, born=None):

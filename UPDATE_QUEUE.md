@@ -290,6 +290,10 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 26. Licence pages for the models, icons, books and languages.
 27. The + button opens a sheet with 15 tiles in three groups, all seen without scrolling; new is the camera: Gen looks at a photo you take now.
 28. Every field in a window has a clear frame, and nothing touches the edge.
+29. Exact answers without a model and without the internet: days, dates, feasts, ages, birthdays from the owner's notes, time zones, units, money, number systems, text tools and school math with a check line.
+30. A calculator checks every sum while Gen writes, and a wrong result is corrected before anybody sees it.
+31. "Answer details" is a clear window: where the answer comes from, when, how long it took, how sure Gen is and what was corrected.
+32. Gen reads math signs aloud as words.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.

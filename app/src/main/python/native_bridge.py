@@ -524,7 +524,7 @@ def _native_history(limit=24,full=False):
                     d=json.loads(meta); provenance=d.get('native_label') or (_core.origin_reply210(d).split('\n')[0])
                     finish=d.get('native_finish','eos'); problem=str(d.get('native_problem',''))[:300]
                     if not isinstance(finish,str) or finish not in _FINISH_REASONS:finish='eos'
-                    more={k:d[n] for k,n in (('unsure','unsure78'),('checked','checked78'),('second','second78'),('looked','look78')) if d.get(n)}      # Update 78: how sure she was, and what came out when she looked it up or asked her team
+                    more={k:d[n] for k,n in (('unsure','unsure78'),('checked','checked78'),('second','second78'),('looked','look78'),('facts','facts78'),('model','model')) if d.get(n)}      # Update 78: how sure she was, and what came out when she looked it up or asked her team
                 except (ValueError,TypeError,AttributeError):pass
             if mode=='chat' and not problem:problem=evolution.math_claim_problem(a) or reasoning.question_problem(q,a)
             items.append({'id':ident,'question':q[:2000],'answer':a if full else a[:6000],'origin':str(provenance)[:200],'created':t,'excerpt':len(q)>2000 or len(a)>6000,'finish':finish,'incomplete':finish!='eos','reason':_FINISH_REASONS[finish],'problem':problem,**more})
@@ -1376,6 +1376,8 @@ def _command(command,payload):
                                 if kind=='model' and runtime.get('own_report') is True:meta['native_label']+=' · own earlier report used (named under the answer)'
                                 if kind=='model':
                                     meta['native_performance1800']=evolution.performance_sample(runtime)
+                                # Update 78: the same facts as numbers, for the window "Answer details"
+                                meta['facts78']={'ms':ms,**{k:runtime[n] for k,n in (('first','first_ms'),('sums','sums'),('keys','key_facts')) if type(runtime.get(n)) is int and 0<runtime[n]<=ms+100},**{k:True for k,n in (('think','reasoned'),('report','own_report')) if runtime.get(n) is True}}
                             if kind=='cloud' and type(ms) is int and 0<=ms<=900000:
                                 meta['native_label']+=f' · {ms/1000:.1f}s online'
                                 first=runtime.get('first_ms')

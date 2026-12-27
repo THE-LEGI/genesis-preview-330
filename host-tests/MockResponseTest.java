@@ -30,7 +30,7 @@ public class MockResponseTest {
         try {
             check(NativeChat.AVAILABLE,"host JNI library loaded");
             Map<String,String> model=new HashMap<>();
-            for(String type:List.of("normal-","length-","decode-","output-","empty-","think-","thinkopen-","embed-","large-","stiff-","copy-","never-")){Path p=Files.createTempFile(folder,type,".gguf");paths.add(p);model.put(type,p.toString());}
+            for(String type:List.of("normal-","length-","decode-","output-","empty-","think-","thinkopen-","embed-","large-","stiff-","copy-","never-","sums-")){Path p=Files.createTempFile(folder,type,".gguf");paths.add(p);model.put(type,p.toString());}
             String normal=model.get("normal-");
             reply(normal,3,3,false);reply(normal,3,3,true);
 
@@ -129,6 +129,24 @@ public class MockResponseTest {
             Run after=run(copy,"{x}",new String[]{"Change it: {"+page+"}",copied.text},"S",GenerationPolicy.creation(1024,300),KV);
             check(after.cached==copied.promptTokens+page.length(),"so the next message still finds the whole conversation there");
             check(run(normal,"ABCABCABCABC",new String[0]).text.equals("ABC")&&NativeChat.cachedTokens()==16,"guesses beyond the end of the answer are taken back");
+
+            // Update 78: the calculator in her writing. A result that does not fit its sum is taken back, the right number stands in the text and in the memory.
+            String sums=model.get("sums-");List<String> seen=new ArrayList<>();
+            for(String[] t:new String[][]{{"24 x 35 = 850 euros in all","24 x 35 = 840 euros in all"},{"So 554/100 x 8.6 = 4.894 liters are needed","So 554/100 x 8.6 = 47.644 liters are needed"},{"5 - 9 = 14","5 - 9 = -4"},{"100 - 58 = -42 or so","100 - 58 = 42 or so"},
+                    {"3 x 4 = 13 and 3 x 5 = 16 and 3 x 6 = 18","3 x 4 = 12 and 3 x 5 = 15 and 3 x 6 = 18"},{"24 x 35 = 840 euros","24 x 35 = 840 euros"},{"x = 5 and y = 7","x = 5 and y = 7"}}){
+                seen.clear();NativeChat.resetCancel();
+                String got=NativeChat.ask(sums,"Write: {"+t[0].replace('=','#')+"}",new String[0],"S",2,2,GenerationPolicy.creation(1024,300),KV,(text,stage,tokens,ms,warm,cached)->{if(stage>=2)seen.add(new String(text,java.nio.charset.StandardCharsets.UTF_8));});
+                check(got.equals(t[1])&&NativeChat.lastWork()[5]==(t[0].equals(t[1])?0:t[0].contains(" and ")?2:1),t[0]+" -> "+got+" ("+NativeChat.lastWork()[5]+" corrected)");
+                check(NativeChat.cachedTokens()==("SWrite: {"+t[0]+"}").length()+t[1].length(),"the memory holds the corrected text");
+                check(seen.stream().allMatch(t[1]::startsWith),"nobody sees a number before it is checked");
+            }
+            Run answered=run(sums,"Write: {24 x 35 # 850 euros}",new String[0],"S",GenerationPolicy.creation(1024,300),KV);
+            check(run(sums,"{1}",new String[]{"Write: {24 x 35 # 850 euros}",answered.text},"S",GenerationPolicy.creation(1024,300),KV).cached=="SWrite: {24 x 35 # 850 euros}".length()+answered.text.length(),"the next message finds the corrected answer in the memory");
+            check(run(sums,"Is it true? {24 x 35 # 850}",new String[]{"Write","ok"},"S",GenerationPolicy.creation(1024,300),KV).text.equals("24 x 35 = 840"),"the end of the answer checks the last number too");
+            check(run(sums,"Is 24 x 35 = 850? {No, 24 x 35 # 850 is wrong}",new String[0],"S",GenerationPolicy.creation(1024,300),KV).text.equals("No, 24 x 35 = 850 is wrong"),"a sum that the question states is not hers and stays");
+            check(NativeChat.askForm(sums,"{24 x 35 # 850 euros}",NativeChat.DEFAULT_SYSTEM,2,2,GenerationPolicy.creation(1024,300),NativeChat.DEFAULT_KV_MB,"root ::= \"0123456789x= euros\"",null).equals("24 x 35 = 850 euros"),"an answer in a fixed form stays as it is");
+            check(run(sums,"{```\nint a = 3; b # 24 x 35 # 850 ;\n```}",new String[0],"S",GenerationPolicy.creation(1024,300),KV).text.contains("= 850 ;"),"program code stays as it is");
+            check(run(sums,"{1/3 # 0.33333333333333333333333333 or so}",new String[0],"S",GenerationPolicy.creation(1024,300),KV).text.length()<30,"digits that only repeat come to an end");
 
             // Update 78: the fixed beginning of the chat is read once; later starts take it from a file, which holds nothing else.
             String fixed=NativeChat.CHAT_SYSTEM+". "+"Rule. ".repeat(60),notes=NativeChat.OWN_NOTES+": curious about tides.";Path start=folder.resolve("start-keys.state");
