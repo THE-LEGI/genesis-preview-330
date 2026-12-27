@@ -12,6 +12,7 @@ Diese Version ist nicht auf einem echten Handy getestet.
 **Neues Können**
 - Genaue Antworten: Rechnen, Schulmathe, Datum, Zeitzonen, Einheiten. Ein Rechner prüft ihre Summen, während sie schreibt.
 - Sie programmiert in 13 Sprachen und testet alles auf dem Handy.
+- Ihre kleinen Apps probiert sie selbst aus: Sie tippt jeden Knopf an und bessert nach, was nichts tut.
 - Sie liest PDF, Word, Excel und mehr: Antworten mit Seite, Fristen, Vergleich von zwei Fassungen.
 - Ohren, Bücher ohne Netz, genaue Live-Daten, Übersetzer: Einstellungen → Plugins. Große Teile lädt sie nur, wenn du tippst.
 
@@ -44,6 +45,7 @@ This version is not tested on a real phone.
 **New abilities**
 - Exact answers: sums, school math, dates, time zones, units. A calculator checks her sums while she writes.
 - She programs in 13 languages and tests everything on the phone.
+- She tries her small apps out herself: she taps every button and repairs what does nothing.
 - She reads PDF, Word, Excel and more: answers with the page, deadlines, comparing two versions.
 - Ears, books without a network, exact live data, a translator: Settings → Plugins. She loads large parts only when you tap.
 

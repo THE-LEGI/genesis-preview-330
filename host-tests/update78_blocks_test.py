@@ -137,6 +137,9 @@ ok(A.split(['x is not defined (line 3)', '\u2060Nothing happens', ' ', 'After pr
 text = '<canvas id="board"></canvas>\n<script>\nconst w = physics("game");\nlet a = document.getElementById("list").value;\nlet c = document.querySelector("#board");\n</script>'
 ok(A.hints(text, ["Uncaught TypeError: Cannot read properties of null (reading 'value') (line 4)"]) == 'Line 4 is: let a = document.getElementById("list").value;\nNo element of the page has the id "game", "list". The ids in the page are: board.', A.hints(text, ['null (line 4)']))
 ok(A.hints(text, ['Uncaught Error: physics needs a canvas element or its id']).startswith('Line 3 is: const w = physics("game");\nNo element of the page has the id "game"') and A.hints(text, ['x (line 99)', 'nothing']) == '', 'the line that calls it, and nothing when there is nothing')
+empty = 'The canvas “week” stays empty: nothing that can be seen is ever drawn in it.'; draws = 'chart("week", "bar", ["Mon", "Tue"], [3, 5]) draws a whole chart in it'
+ok(draws in A.hints('<canvas id="week"></canvas><h2>Chart</h2>', [empty]) and draws in A.hints('<canvas id="week"></canvas>\ndrawDiagram()', ['Die Zeichenfläche „week“ bleibt leer: Es wird nie etwas Sichtbares hineingezeichnet.']) and A.hints('<canvas id="week"></canvas>', [empty]) == '', 'how an empty chart is filled')
+ok(draws in W.app_repair_prompt('a water tracker with a chart', page('let a = 1', '<h2>Chart</h2><canvas id="week"></canvas>'), doubts=[empty]), 'it stands in the prompt')
 
 # her maker: an error is wrong, a doubt is worth two more rounds, and the best page stays
 SAVE = '<button onclick="save()">Save</button>'; DEAD = '\u2060Nothing happens after a press on “Save”, also not the second time.'

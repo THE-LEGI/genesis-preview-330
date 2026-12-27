@@ -422,4 +422,7 @@ def hints(page, errors):
         gone = [k for k in dict.fromkeys(asked) if k not in there][:4]
         if gone:
             out.append('No element of the page has the id ' + ', '.join('"%s"' % k for k in gone) + '. ' + ('The ids in the page are: ' + ', '.join(sorted(there)[:14]) + '.' if there else 'The page has no ids.'))
+    bare = [k for e in errors for k in re.findall(r'[“„]([^“”„]+)[”“] (?:stays empty|bleibt leer)', str(e))]
+    if bare and re.search(r'(?i)chart|graph|diagram', page):
+        out.append('chart("%s", "bar", ["Mon", "Tue"], [3, 5]) draws a whole chart in it: first the names, then the numbers. Call it when the page opens and after every change.' % bare[0])
     return '\n'.join(out)
