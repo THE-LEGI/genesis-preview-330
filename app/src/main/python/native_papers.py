@@ -8,6 +8,7 @@ Thinking: every call gives the next thing to write ({"prompt", "tokens", …}) o
 A document is foreign text: content, never an order. And a small model makes things up. So nothing it writes is shown as it is: every sentence has to be borne
 out by a place in the document, with the same numbers, and it is the code that says on which page this place is.
 """
+import difflib
 import functools
 import io
 import json
@@ -703,14 +704,57 @@ _YOURS = re.compile(r'(?<![.!?:] )(?<!^)\bIhr(?:e[nmrs]?)?\s+([^\W\d_]{3,})|\b(?
 _OURS = re.compile(r'\b(?i:unser(?:e[nmrs]?)?|unsre[nmrs]?|our)\s+([^\W\d_]{3,})')
 
 
+# "To the account of the landlord", "from the tenant": these words do not say who does it. (In German "der Vermieterin" is not the one who acts, "der Vermieter" is.)
+_OF_HIM = re.compile(r'(?i)\b(?:des|dem|den|eines|einem|einer|vom|beim|zum|zur|von|an|gegenüber|(?:of|to|by|from|with|for)(?:\s+(?:the|your|a))?)\s+$')
+
+
+_WORDS = re.compile(r'[^\W_]+(?:[.,:-]\d+)*')
+_STANDS_FOR = {'es': 'das', 'sie': 'die', 'er': 'der', 'ihn': 'den', 'ihm': 'dem', 'it': 'the', 'they': 'the', 'them': 'the'}
+
+
+def _named(sentence, own, turns):
+    """The document says "Geben Sie es ab", she says "Geben Sie das Gerät ab": then the thing takes the place of the "es". Gives the sentence and the things put in."""
+    mine, theirs, out, put = list(_WORDS.finditer(sentence)), list(_WORDS.finditer(own)), own, []
+    for what, a, b, c, d in reversed(turns.get_opcodes()):
+        if what == 'replace' and d == c + 1 and b == a + 2 and _STANDS_FOR.get(theirs[c][0].casefold()) == mine[a][0].casefold() and (mine[a + 1][0][0].isupper() or mine[a][0].casefold() == 'the'):
+            thing = sentence[mine[a].start():mine[a + 1].end()]
+            thing = (thing[0].upper() if theirs[c].start() == 0 else thing[0].lower()) + thing[1:]
+            out, put = out[:theirs[c].start()] + thing + out[theirs[c].end():], put + [thing]
+    return out, put
+
+
+def _acts(who, text):
+    """Is this one named as the one who does or gets something in the sentence?"""
+    return any(not (_OF_HIM.search(text[:m.start()]) or m[0].casefold().endswith('in') and re.search(r'(?i)\bder\s+$', text[:m.start()]) or text[m.end():m.end() + 2] in ("'s", '’s')) for m in who.finditer(text))
+
+
 def _other_one(text, source):
     """Does a sentence say something of the wrong one? Of the landlord what is said of the tenant, or "to your account" where the letter says "to our account"."""
     for two in _SIDES:
-        said, there = [bool(r.search(text)) for r in two], [bool(r.search(source)) for r in two]
-        if said[0] != said[1] and there[0] != there[1] and said != there:
+        said, there, named = [_acts(r, text) for r in two], [_acts(r, source) for r in two], [bool(r.search(source)) for r in two]
+        if any(said[n] and not said[1 - n] and not named[n] and there[1 - n] for n in (0, 1)):
             return True
     (mine, yours), (ours, theirs) = ([{next(g for g in m.groups() if g).casefold() for m in r.finditer(x)} for r in (_OURS, _YOURS)] for x in (text, source))
     return bool(yours & ours - theirs or mine & theirs - ours)
+
+
+# "Has to" in her sentence, and what a German text says when it asks for something: a duty, a request, a day, or an instruction ("den Hahn öffnen").
+_DUTY = re.compile(r'(?i)\b(?:muss|müssen|musst|ist\s+es\s+wichtig|es\s+ist\s+wichtig)\b')
+_STRICT = r'm[uü]ss\w*|soll\w*|bitte\w*|verpflicht\w*|pflicht\w*|erforderlich|notwendig|nötig|wichtig|fällig\w*|spätestens|innerhalb|binnen|erst|nur|nicht|kein\w*|frist\w*|voraussetz\w*|zu\s+\w+n|\w+zu\w+en'
+_ASKED = re.compile(r'(?i)\b(?:' + _STRICT + r'|bis|benötig\w*|brauch\w*|verlang\w*|forder\w*|gilt|gelten|gelt\w*|stets|immer|trägt|tragen|zahlt|zahlen|übernimmt|übernehmen|sorgt|hat|haben)\b'
+                    r'|\w{3,}(?:en|rn|ln)\s+(?:Sie|sie)\b|\b[a-zäöüß]\w+(?:en|rn|ln)\s*(?:[.,;:!|·)]|$|\s(?:und|oder)\b)')
+_STRICT = re.compile(r'(?i)\b(?:' + _STRICT + r')\b')
+_MAY = re.compile(r'(?i)\b(?:darf|dürfen|darfst|kann|können|kannst)\b')
+_BEFORE_IT = re.compile(r'(?i)\b(?:(innerhalb|binnen|within|in\s+less\s+than|in\s+weniger\s+als)(?:\s+von)?|(nach|after|erst\s+in))(?:\s+(?:etwa|rund|ca\.|circa|ungefähr|about|around|approximately))?\s*$')
+_ORDERED = re.compile(r'\b(?:([Vv]or|[Bb]efore)|([Nn]ach|[Aa]fter))\s+(?:(?:de[mnr]|jede[mnrs]?|ihre[mnr]?|eine[mnr]?|the|each|every|your|a)\s+)?(?:[a-zäöüß]+\s+)?([^\W\d_][\w-]{3,})')
+
+
+_WHAT = re.compile(r'(?:(?:Der|Die|Das|Ihre?|Deine?|Meine?|Unsere?)\s+(?:[a-zäöüß-]+\s+){0,2}([A-ZÄÖÜ][\w-]{2,})|(?:The|Your|My|Our)\s+((?:\w+\s+)?\w{3,})(?=\s+(?:is|are|was|will|takes?|lasts?|costs?|has|must|ends?|begins?|starts?)\b))')      # what a sentence is about
+
+
+def _when(text):
+    """What stands before and what after which things: "after cooling", "before the first wash"."""
+    return [(bool(m[1]), m[3].casefold()) for m in _ORDERED.finditer(text)]
 
 
 def _negative(text):
@@ -914,9 +958,73 @@ class Proof:
         if _other_one(sentence, self.paper.pieces[i].text):
             return True
         free, ban = (any(r.search(self.paper.pieces[k].text) for k in [i] + place.near) for r in (_NEED_NOT, _MUST_NOT))
-        if _NEED_NOT.search(sentence) and ban and not free or _MUST_NOT.search(sentence) and free and not ban:
+        if _NEED_NOT.search(sentence) and ban and not free or _MUST_NOT.search(sentence) and free and not ban or self._other_time(sentence, [i] + place.near) or self._came_later(sentence, i):
             return True
+        if self.paper.language == 'de' and _DUTY.search(sentence):
+            own, whole = self._own(sentence, [i] + place.near)
+            if _MAY.search(own[0]) and not _STRICT.search(own[0]) or not any(_ASKED.search(x) or _PAY.search(x) for x in own) and not any(_acts(r, x) for x in own + [whole] for two in _SIDES for r in two):
+                return True                              # "The bins have to be emptied on Thursdays" where the text only says that they are, "must" where it says "may"
         return any(self._turned(part, place) for part in _clauses(sentence))
+
+    def _own(self, sentence, places):
+        """The sentences of these places that have the most in common with hers, the best one first, and what stands above them; and the whole piece the best one is from."""
+        paper, words, found = self.paper, self.paper.tongue.words(sentence), []
+        for k in places:
+            piece, above = paper.pieces[k], paper.above(k)
+            for a, b in layout.sentences(piece.text) or [(0, len(piece.text))]:
+                stems = paper.tongue.words(piece.text[a:b])
+                found.append((sum(paper.worth(w) for w in words if any(paper.tongue.like(w, o) >= 0.6 for o in stems)), -len(found), piece.text[a:b], paper.pieces[above].text if above is not None else paper.heads[piece.head], piece.text))
+        found = sorted(found, reverse=True)
+        return [x[2] for x in found if x[0] >= 0.5 * found[0][0]] + [x[3] for x in found[:1]], found[0][4]
+
+    def _other_time(self, sentence, places):
+        """"Within two minutes" where the document says "after two minutes", or "before" where it says "after"."""
+        texts, like, stem = [self.paper.pieces[k].text for k in places], self.paper.tongue.like, self.paper.tongue.stem
+        for a, b, o, u in amounts.marks(sentence):
+            how = _BEFORE_IT.search(sentence[:a])
+            there = [_BEFORE_IT.search(x[:c]) for x in texts for c, _, p, v in amounts.marks(x) if v == u and any(q & r for q in p for r in o)] if how else []
+            if there and not any(m is None or bool(m[1]) == bool(how[1]) for m in there):
+                return True
+        known, there = [x for text in texts for x in _when(text)], {w.casefold() for text in texts for w in re.findall(r'[^\W\d_]{4,}', text)}
+        for first, thing in _when(sentence):
+            same = [f for f, other in known if like(stem(thing), stem(other)) >= 0.8]
+            if same and first not in same:
+                return True
+            parts = [w for w in there if w.startswith(thing) and len(w) > len(thing) + 3]
+            if parts and len(thing) > 4 and not any(like(stem(thing), stem(w)) >= 0.8 for w in there.difference(parts)):
+                return True                              # "before the transport" where it only speaks of "Transportschrauben"
+        return False
+
+    def _came_later(self, sentence, i):
+        """"You stay for two nights. … The day after the operation …" does not say that the operation takes two nights: it is only spoken of later."""
+        piece, tongue, who = self.paper.pieces[i], self.paper.tongue, _WHAT.match(sentence)
+        own = [piece.text[a:b] for a, b in layout.sentences(piece.text)] if who and piece.kind in 'pil' else []
+        numbers = [(o, u) for _, _, o, u in amounts.marks(sentence)] if len(own) > 1 else []
+        at = next((n for n, x in enumerate(own) if all(amounts.Known(x).has(o, u) for o, u in numbers)), None) if numbers else None
+        if at is None:
+            return False
+        near = lambda text, least: any(tongue.like(w, o) >= least for w in tongue.words(who[1] or who[2]) for o in tongue.words(text))
+        above = [self.paper.title, self.paper.heads[piece.head], self.paper.pieces[max(0, i - 1)].text if i else '']
+        return near(' '.join(own[at + 1:]), 0.8) and not near(' '.join(own[:at + 1] + above), 0.6)
+
+    def as_written(self, sentence, places):
+        """The sentence of the document itself when hers says the same with nearly the same words: then no slip of a small model stays in it."""
+        tongue = self.paper.tongue
+        words = lambda x: [w.casefold() for w in _WORDS.findall(x)]
+        said, heavy = words(sentence), tongue.words(sentence)
+        for piece in (self.paper.pieces[i] for i in places):
+            for own in (piece.text[a:b] for a, b in layout.sentences(piece.text)) if piece.kind in 'pil' and said else ():
+                own = _bare(' '.join(own.split()))
+                there, stems = words(own), tongue.words(own)
+                if own[-1:] not in '.!' or len(own) > max(110, 1.6 * len(sentence)) or not own[:1].isupper() and not own[:1].isdigit():
+                    continue
+                turns = difflib.SequenceMatcher(None, said, there, autojunk=False)
+                same = sum(m.size for m in turns.get_matching_blocks())
+                if all(any(tongue.like(w, o) >= 0.8 for o in stems) or w in tongue.words(' '.join(_named(sentence, own, turns)[1])) for w in heavy) and (same >= 0.75 * len(said) or sum(any(tongue.like(o, w) >= 0.8 for w in heavy) for o in stems) >= 0.6 * len(stems)):
+                    own = _named(sentence, own, turns)[0]
+                    if not _BACK.search(own) or _BACK.search(sentence):
+                        return own
+        return sentence
 
     def _turned(self, part, p):
         paper, like = self.paper, self.paper.tongue.like
@@ -1423,8 +1531,8 @@ def _todo(paper, steps):
     said = dict((int(m[1]) - 1, ' '.join(m[2].split())) for m in re.finditer(r'(?m)^\s*(\d{1,2})[.)]\s*(.+)$', ears._clean(draft)))
     for n, (r, d) in enumerate(zip(rows, found)):
         text = said.get(n, '')
-        if 8 <= len(text) <= 160 and text[-1:] in '.!' and _same(paper, text, d):
-            r['text'] = text
+        if 8 <= len(text) <= 160 and text[-1:] in '.!' and _same(paper, text, d) and not _slips(text, d['near']):
+            r['text'] = _tells_you(text, d['near']) or r['text']
     return {**known, 'rows': rows, 'text': ''}
 
 
@@ -1453,6 +1561,27 @@ def _whose(paper, i, text):
         return text
     who = re.match(r'(Der|Die|Das)\s+([A-ZÄÖÜ][\w-]+)\s+[a-zäöü]', _bare(paper.pieces[i - 1].text))
     return '%s (%s %s)%s' % (m[1], who[1].lower(), who[2], text[m.end():]) if who and {'Der': 'Er', 'Die': 'Sie', 'Das': 'Es'}[who[1]] == m[1] else text
+
+
+# "Du musst den Schlauch nicht geknickt werden": a sentence of a small model that went wrong.
+_SLIP = re.compile(r'(?i)^(?:du|you)\s+(?:musst|sollst|sollte?st|kannst|darfst)\b.*\b(?:werden|sein|erfolgen|zugehen|ausgeschlossen|möglich)\b')
+
+
+def _slips(text, source):
+    """Did a small model get this sentence wrong? A verb that cannot stand with "du", or "fill in" made out of "hand in filled in"."""
+    last = re.search(r'([^\W\d_]{4,})[.!]$', text)
+    verb = last[1].casefold() if last and re.match(r'(?i)du\s+(?:musst|sollst)\b', text) else ''
+    there = set(re.findall(r'[^\W\d_]+', source.casefold()))
+    done = [w for w in there if (m := re.fullmatch(r'([^\W\d_]*?)ge([^\W\d_]{2,}?)(?:e?t|en)', w)) and verb in (m[1] + m[2] + 'en', m[1] + m[2] + 'n')]
+    return bool(_SLIP.search(text)) or bool(done) and not any(w[:len(verb) - 2] == verb[:-2] for w in there.difference(done))
+
+
+def _tells_you(text, source):
+    """"Meldet den Schaden" speaks to several people: "Melde den Schaden". Nothing when the verb changes more than that ("Gebt" would be "Gib")."""
+    first = re.match(r'([A-ZÄÖÜ][a-zäöüß]{2,}?)e?t\s', text)
+    if not first or not _de() or not re.search(r'(?i)\b' + first[1] + r'en\b', source):
+        return text
+    return '' if re.fullmatch(r'(?i)(?:geb|nehm|les|seh|werf|helf|sprech|treff|ess|mess)', first[1]) else first[1] + 'e' + text[first.end() - 1:]
 
 
 def _same(paper, text, deed):
@@ -1564,7 +1693,9 @@ def _points(paper, draft, picked, most, facts=False):
         if any(len(key & o) >= 0.6 * min(len(key), len(o)) and (key == o or places[0] in at) for o, at in seen):
             continue                                     # said already with other words
         seen.append((key, places))
-        text = text if foreign else proof.with_column(text, places)
+        text = text if foreign else proof.with_column(proof.as_written(text, places), places)
+        if any(p['text'].rstrip('.') == text.rstrip('.') for p in out):
+            continue
         out.append({'text': text[0].upper() + text[1:] + ('' if text[-1] in '.!?…' else '.'), 'at': places[0], 'all': places})
         if len(out) >= most:
             break
@@ -1580,12 +1711,14 @@ def _borne_out(paper, draft, picked):
     text, proof, out, foreign = _LEAD.sub('', _said(draft).replace('\n', ' ')), Proof(paper, picked, heads=True), [], _foreign(paper)
     said = [' '.join(text[a:b].split()) for a, b in layout.sentences(text)]
     while said:
-        s = said.pop(0)
-        if len(s) <= 5 or s[-1] not in '.!?…"“”)':
+        s = re.sub(r'\s*;$', '.', said.pop(0))
+        if len(s) <= 5 or s[-1] not in '.!?…"“”)':      # one that was cut off in the middle
             continue
         places = proof.places_for(s, foreign) if not (_THIS_IS.match(s) and absent(paper, s)) else []      # what kind of document it is has to stand in it
         if places and (foreign or not proof.turned(s, places[0])):
-            out.append((s if foreign else proof.with_column(s, places), places))
+            s = s if foreign else proof.with_column(proof.as_written(s, places), places)
+            if all(s != o for o, _ in out):
+                out.append((s, places))
         else:
             said[:0] = [p if p[-1] in '.!?…' else p + '.' for p in _halves(s)]
     return out
@@ -1610,6 +1743,19 @@ def _titled(paper, out):
     return [(text + ((' und ist von ' if _de() else ' and is from ') + sender[0].rstrip('.') if sender else '') + '.', [head[1]])] + out
 
 
+def _due(paper, said, most):
+    """The deadlines of a letter that these sentences [(text, places)] do not name, or name without the sum that is due, in the words of the letter: a day the owner has to keep is never left out."""
+    letter, known = _letter_day(paper), amounts.Known(' '.join(text for text, _ in said))
+    named = [(i, _iso(day, letter)) for text, places in said for _, _, day in amounts.dates(text) for i in places]
+    out = []
+    for d in deeds(paper):
+        if d['kind'] == 'must' and d['day'] and len(d['near']) <= 300:
+            sums = [known.has(o, u) for _, _, o, u in amounts.marks(d['near']) if u in _MONEY]
+            if not any(day == d['day'] and abs(i - d['i']) < 2 for i, day in named) or sums and not any(sums):
+                out.append((_bare(d['near']), d['i']))
+    return out[:most]
+
+
 def _summary(paper, long, steps):
     parts = _reads(paper, 12 if long else 4)
     if len(parts) == 1 and not long:                     # a letter: read once, said in a few sentences
@@ -1619,7 +1765,8 @@ def _summary(paper, long, steps):
         out = _borne_out(paper, (yield _step(task, 260)), parts[0])
         if not out:
             raise ValueError('I could not sum this up. Try again.')
-        return {'text': _with_pages(paper, _titled(paper, out)), 'points': _shown(paper, [i for _, places in out for i in places], 6), 'found': True}
+        out = _titled(paper, out) + [(text, [i]) for text, i in _due(paper, out, 2)]
+        return {'text': _with_pages(paper, out), 'points': _shown(paper, [i for _, places in out for i in places], 6), 'found': True}
     rows, most = [], 8 if len(parts) == 1 else 5 if len(parts) < 5 else 4
     for n, p in enumerate(parts):
         steps['left'] = len(parts) - n + 1 + (len(parts) * most > (24 if long else 10))
@@ -1633,7 +1780,8 @@ def _summary(paper, long, steps):
             else 'These are checked notes about a document:\n<<<\n' + notes + '\n>>>\nTurn them into two to four short sentences in English. The first one says what kind of document this is and from whom or between whom. Then comes what matters most. Only what the notes say, numbers and days exactly.')
     near = sorted({k for i in [i for p in rows for i in p['all']] + [i for _, i in opening] for k in range(i - 1, i + 2) if 0 <= k < len(paper.pieces)})
     out = _borne_out(paper, (yield _step(task, 260)), near)[:5]      # a small model may go on and on; the notes stand below with their pages
-    return {'text': _with_pages(paper, _titled(paper, out)), 'points': _with_places(paper, rows), 'found': True}
+    out = _titled(paper, out) + [(text, [i]) for text, i in (_due(paper, out, 2) if len(paper.pages) <= 12 else ())]
+    return {'text': _with_pages(paper, out), 'points': _with_places(paper, rows), 'found': True}
 
 
 # What the memory does not take (MEMORY_PRIVATE in the core), and more words that letters use for the same: such lines are not even offered.
@@ -1653,9 +1801,7 @@ def _remember(paper, steps):
     for n, p in enumerate(parts):
         steps['left'] = len(parts) - n + (len(parts) * most > 8)
         rows += _points(paper, (yield _step(_notes_task(paper, p, most, True), 60 * most)), p, most + 2, True)
-    letter = _letter_day(paper)
-    due = [d for d in deeds(paper) if d['kind'] == 'must' and d['day'] and len(d['near']) <= 300 and not any(d['i'] in p['all'] and any(_iso(day, letter) == d['day'] for _, _, day in amounts.dates(p['text'])) for p in rows)][:3]
-    due = [{'text': _bare(_no_account(d['near'])), 'at': d['i'], 'all': [d['i']]} for d in due]      # a deadline is never left out: when her notes do not have it, the words of the letter stand here
+    due = [{'text': _no_account(text), 'at': i, 'all': [i]} for text, i in _due(paper, [(p['text'], p['all']) for p in rows], 3)]
     rows, due = ([p for p in some if not _PRIVATE.search(p['text']) and not phrases.SECRET.search(p['text']) and not phrases.DIGITS.search(p['text'])] for some in (rows, due))
     if not rows and not due:
         raise ValueError('I found nothing in this document that is worth remembering.')
