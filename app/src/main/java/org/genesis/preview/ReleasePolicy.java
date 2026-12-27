@@ -36,16 +36,16 @@ final class ReleasePolicy {
     }
     static String buildState(String status,String conclusion){
         if("completed".equals(status)){
-            if("success".equals(conclusion))return "Build passed. Check for the signed release.";
-            if("failure".equals(conclusion))return "Build failed. Inspect the failed step.";
-            if("cancelled".equals(conclusion))return "Build cancelled.";
-            if("timed_out".equals(conclusion))return "Build timed out.";
-            if("skipped".equals(conclusion))return "Build skipped.";
-            return "Build completed without confirmed success.";
+            if("success".equals(conclusion))return "The build passed. Now I can look for the new version.";
+            if("failure".equals(conclusion))return "The build failed. The step that failed stands below.";
+            if("cancelled".equals(conclusion))return "The build was cancelled.";
+            if("timed_out".equals(conclusion))return "The build timed out.";
+            if("skipped".equals(conclusion))return "GitHub skipped the build.";
+            return "The build ended, but GitHub does not say that it passed.";
         }
-        if("in_progress".equals(status))return "Build running.";
-        if("queued".equals(status)||"requested".equals(status)||"waiting".equals(status)||"pending".equals(status))return "Build waiting for GitHub.";
-        return "Build status not recognized. Check GitHub.";
+        if("in_progress".equals(status))return "The build is running.";
+        if("queued".equals(status)||"requested".equals(status)||"waiting".equals(status)||"pending".equals(status))return "The build is waiting for GitHub.";
+        return "I do not know this answer of GitHub. Please look there.";
     }
     static boolean buildFailed(String status,String conclusion){return "completed".equals(status)&&!"success".equals(conclusion);}
     private static boolean safe(URI u){return "https".equalsIgnoreCase(u.getScheme())&&u.getUserInfo()==null&&u.getFragment()==null&&(u.getPort()==-1||u.getPort()==443);}

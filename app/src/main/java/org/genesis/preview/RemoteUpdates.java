@@ -133,9 +133,9 @@ final class RemoteUpdates {
         JSONObject run=null;long best=-1;
         if(runs==null)throw new IOException("GitHub returned no workflow-run list.");
         for(int i=0;i<Math.min(5,runs.length());i++){JSONObject r=runs.optJSONObject(i);if(r!=null&&commit.equals(r.optString("head_sha"))&&"main".equals(r.optString("head_branch"))&&r.optLong("id")>best){run=r;best=r.optLong("id");}}
-        if(run==null)return new JSONObject().put("answer","No workflow run recorded for this submitted commit yet. Check releases or retry status later.").put("problem",false);
+        if(run==null)return new JSONObject().put("answer",Lang.t("GitHub has not begun with this build yet. Ask me again in a few minutes.","GitHub hat mit diesem Build noch nicht angefangen. Frag mich in ein paar Minuten noch einmal.")).put("problem",false);
         String state=run.optString("status"),conclusion=run.optString("conclusion");
-        String message=ReleasePolicy.buildState(state,conclusion)+"\nCommit: "+commit.substring(0,12)+"\nRun #"+best;
+        String message=ErrorsGerman.of(ReleasePolicy.buildState(state,conclusion))+Lang.t("\nSource text ","\nQuelltext ")+commit.substring(0,12)+Lang.t(" · run "," · Lauf ")+best;
         if("in_progress".equals(state)||ReleasePolicy.buildFailed(state,conclusion)){
             try{JSONArray jobs=actions(ReleasePolicy.buildJobs(best),t,cancelled).optJSONArray("jobs");
                 int shown=0;boolean failed=ReleasePolicy.buildFailed(state,conclusion);
@@ -143,9 +143,9 @@ final class RemoteUpdates {
                     JSONObject job=jobs.optJSONObject(j);JSONArray steps=job==null?null:job.optJSONArray("steps");if(steps==null)continue;
                     for(int i=0;i<Math.min(steps.length(),50)&&shown<5;i++){JSONObject step=steps.optJSONObject(i);if(step==null)continue;
                         String st=step.optString("status"),co=step.optString("conclusion");
-                        if((!failed&&"in_progress".equals(st))||(failed&&("failure".equals(co)||"timed_out".equals(co)||"cancelled".equals(co)))){message+="\n"+(failed?"Stopped step: ":"Running step: ")+safeStep(step.optString("name"));shown++;}}
+                        if((!failed&&"in_progress".equals(st))||(failed&&("failure".equals(co)||"timed_out".equals(co)||"cancelled".equals(co)))){message+="\n"+(failed?Lang.t("Failed step: ","Fehlgeschlagener Schritt: "):Lang.t("Now: ","Jetzt: "))+safeStep(step.optString("name"));shown++;}}
                 }
-            }catch(Exception e){if(cancelled.getAsBoolean())throw e;message+="\nStep details unavailable. Check GitHub Actions for the log.";}
+            }catch(Exception e){if(cancelled.getAsBoolean())throw e;message+=Lang.t("\nGitHub did not tell me the single steps.","\nDie einzelnen Schritte hat GitHub mir nicht genannt.");}
         }
         if(cancelled.getAsBoolean())throw new IOException("Build status cancelled.");
         return new JSONObject().put("answer",message).put("problem",ReleasePolicy.buildFailed(state,conclusion)).put("state",state).put("conclusion",conclusion).put("run",best).put("attempt",run.optInt("run_attempt",1));

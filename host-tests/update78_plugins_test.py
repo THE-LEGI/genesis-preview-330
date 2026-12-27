@@ -22,7 +22,7 @@ first=body(PLUG,'void open() {')
 names=re.findall(r'part\(s, R\.drawable\.\w+, (?:Lang\.t\("([^"]+)", "([^"]+)"\)|Loads\.name\(Loads\.Kind\.(\w+)\))',first)
 rows=[(a,b) if a else re.search(r'case '+k+r': return Lang\.t\("([^"]+)", "([^"]+)"\);',body(LOADS,'static String name(Kind k)')).groups() for a,b,k in names]
 ok(len(rows)==10,'ten things can be loaded: '+str(rows))
-ok(re.search(r'group\(Lang\.t\("My mind", "Mein Kopf"\)\)',first) and first.count('s.group(')==3,'three short groups')
+ok(first.count('gap(s);')==2 and '.tight()' in body(PLUG,'private void part(final Sheet s') and 'R.drawable.ic_check_circle : R.drawable.ic_download_simple' in PLUG,'three groups on one screen, and a sign that says what is loaded')
 # ---- every text that names a place in this window names a row that is there ----
 texts=[(os.path.basename(f),open(f,encoding='utf-8').read()) for f in glob.glob(os.path.join(J,'*.java'))+glob.glob(os.path.join(ROOT,'app','src','main','python','*.py'))]
 seen=0

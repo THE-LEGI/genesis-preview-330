@@ -149,7 +149,7 @@ final class Papers {
         private static final int SIDE = 3200; private Bitmap b;
         PhotoSheet(Source s) throws IOException {
             if (s.size > VisionPolicy.MAX_FILE_BYTES) throw new IOException(Lang.t("The picture file is too large (24 MB at most).", "Die Bilddatei ist zu groß (höchstens 24 MB)."));
-            b = photo(s.all(), SIDE); if (b == null) throw new IOException(Lang.t("This file is not a picture GENESIS can read.", "Diese Datei ist kein Bild, das GENESIS lesen kann."));
+            b = photo(s.all(), SIDE); if (b == null) throw new IOException(Lang.t("I cannot read this file as a picture.", "Diese Datei kann ich nicht als Bild lesen."));
         }
         @Override public int count() { return 1; }
         @Override public float shape(int page) { return b.getHeight() / (float) b.getWidth(); }

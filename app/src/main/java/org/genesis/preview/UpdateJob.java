@@ -33,10 +33,10 @@ public final class UpdateJob extends JobService {
     private void notice(RemoteUpdates.Info i){
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
         NotificationManager nm=getSystemService(NotificationManager.class);if(nm==null)return;
-        String channel="genesis_updates";if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(channel,Lang.t("GENESIS updates","GENESIS-Updates"),NotificationManager.IMPORTANCE_DEFAULT));
+        String channel="genesis_updates";if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel(channel,Lang.t("Gen updates","Gen-Updates"),NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent pi=Places.update(this,i.ready);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,channel):new Notification.Builder(this);OneNotice.join(this,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
         android.content.SharedPreferences prefs=getSharedPreferences("release_center",MODE_PRIVATE);String marker=i.version+":"+i.ready;if(marker.equals(prefs.getString("notified","")))return;
-        nm.notify(NOTICE,b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("GENESIS update available","GENESIS-Update verfügbar")).setContentText(i.ready?Lang.t("Tap to install the verified update.","Tippe, um das geprüfte Update zu installieren."):Lang.t("Tap to see what is new and to load it.","Tippe, um zu sehen, was neu ist, und es zu laden.")).setContentIntent(pi).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());prefs.edit().putString("notified",marker).apply();
+        nm.notify(NOTICE,b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle(Lang.t("Gen update available","Gen-Update verfügbar")).setContentText(i.ready?Lang.t("Tap to install the verified update.","Tippe, um das geprüfte Update zu installieren."):Lang.t("Tap to see what is new and to load it.","Tippe, um zu sehen, was neu ist, und es zu laden.")).setContentIntent(pi).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build());prefs.edit().putString("notified",marker).apply();
     }
 }

@@ -133,8 +133,55 @@ def belongs(own, kinds, figure, places, rows, said=''):
     return wrong is None, wrong
 
 
-def clash(sentence, figure, places, figures):
-    """The page has this figure, but for something else: '2,275 trees' became '2275 hectares'. (page number, page sentence) or None. Only units that are written out are compared."""
+# What a figure in metres measures. A small model likes to take the length when the height was asked: both are metres, and both belong to the right thing.
+_SIDE = {w: d for d, words in {'length': 'long lang lange langen', 'height': 'high tall above hoch hohe hohen über', 'depth': 'deep below tief tiefe tiefen', 'width': 'wide broad across breit breite breiten', 'thickness': 'thick dick dicke dicken', 'distance': 'away entfernt'}.items() for w in words.split()}
+_SIDE_NOUN = {w: d for d, words in {'length': 'length länge gesamtlänge', 'height': 'height altitude elevation höhe gesamthöhe', 'depth': 'depth tiefe', 'width': 'width breadth breite', 'thickness': 'thickness dicke', 'distance': 'distance entfernung'}.items() for w in words.split()}
+_ASKS = {w: d for d, words in {'length': 'longest longer länger längste längsten', 'height': 'highest higher tallest taller höher höchste höchsten', 'depth': 'deepest deeper tiefer tiefste tiefsten', 'width': 'widest wider breiter breiteste breitesten'}.items() for w in words.split()}
+_HOW = re.compile(r'(?i)\b(?:how|wie)\s+(' + '|'.join(sorted(set(_SIDE) - set('above below across away über entfernt'.split()))) + r')\b')
+_NEAR = re.compile(r'([^\W\d_]+)\W*(?:(?:of|is|was|von|ist|war|beträgt|betrug|about|around|approximately|nearly|almost|over|some|etwa|rund|ca|circa|fast|gut|knapp|über|up|to|bis|zu|maximal|maximum)\W+)*$', re.I)
+
+
+def measures(text, figure, figures):
+    """What this figure measures here, by the words right beside it: {'length'}, {'height'} …; empty when nothing says so."""
+    out = set()
+    for m in _VALUE.finditer(text):
+        if figure not in figures(m.group(2)) or _UNITS.get((m.group(4) or '').lower(), ('',))[0] != 'length':
+            continue
+        after = re.match(r'\s*(?:\([^()]{0,40}\)\s*)?(?:(in)\s+)?([^\W\d_]+)', text[m.end():]); word = after.group(2).lower() if after else ''
+        side = _SIDE_NOUN.get(word) if after and after.group(1) else _SIDE.get(word)
+        if not side:
+            before = _NEAR.search(text[max(0, m.start(2) - 60):m.start(2)]); side = _SIDE_NOUN.get(before.group(1).lower()) if before else None
+        if side:
+            out.add(side)
+    return out
+
+
+def _other_side(sides, figure, places, figures):
+    """Every page that gives this figure says that it measures something else."""
+    there = [measures(s, figure, figures) for _n, s in places.get(figure, ())]
+    return bool(there) and all(there) and not any(sides & t for t in there)
+
+
+def _look_up(side, own, near, places, rows, figures):
+    """The one figure that the pages give for this side of the thing, as _value gives it and with its page, or None."""
+    found = {}
+    for f, where in places.items():
+        for n, s in where:
+            if side in measures(s, f, figures) and belongs(own, near, f, {f: [(n, s)]}, rows)[0]:
+                for m in _VALUE.finditer(s):
+                    if f in figures(m.group(2)) and side in measures(m.group(0) + s[m.end():], f, figures) | measures(s[:m.end()], f, figures):
+                        v = _value(m.group(0)); found[round(v[0], 3)] = v + (n,)
+    return next(iter(found.values())) if len(found) == 1 else None
+
+
+def clash(sentence, figure, places, figures, asked=None):
+    """The page has this figure, but for something else: '2,275 trees' became '2275 hectares', or a length became a height. (page number, page sentence) or None. Only units that are written out are compared.
+    asked: what the question wants to know. It counts when her sentence is no more than the figure."""
+    sides = measures(sentence, figure, figures)
+    if not sides and asked and re.search(r'(?i)(?:^|\b(?:is|are|was|ist|sind|war|beträgt|misst|measures)\b)\W*(?:about |around |etwa |rund |ca\. )?[\d.,\s]*\d\s*[^\W\d_]+\W*$', sentence):
+        sides = {asked}
+    if sides and _other_side(sides, figure, places, figures):
+        return places[figure][0]
     after = lambda text: [m.group(4) or m.group(1) or '' for m in _VALUE.finditer(text) if figure in figures(m.group(2)) and not m.group(3)]
     mine = [u.lower() for u in after(sentence) if u.lower() in _UNITS]
     if not mine or not places.get(figure):
@@ -149,7 +196,7 @@ def clash(sentence, figure, places, figures):
     return places[figure][0]
 
 
-_ABOUT_IT = re.compile(r"^\W*(?:It|Its|They|Their|He|His|She|Her|This|That|There|The (?:direct |short |right |correct )?answer|Es|Er|Sie|Sein\w*|Ihr\w*|Das|Dies\w*|Dort|Die (?:direkte |kurze |richtige )?Antwort|\d)\b", re.I)
+_ABOUT_IT = re.compile(r"^\W*(?:It|Its|They|Their|He|His|She|Her|This|That|There|The (?:direct |short |right |correct )?answer|Es|Er|Sie|Sein\w*|Ihr\w*|Das|Dies\w*|Dort|Die (?:direkte |kurze |richtige )?Antwort|\d[\d.,]*)\b", re.I)
 
 
 _ASKING = set('what when where which does have many much there about from with that this these those will would could should were been wie viele viel wann welche welcher welches haben sind wird wurde wurden gibt dort über'.split())
@@ -162,6 +209,7 @@ def subjects(summary, rows, question, figures, pieces, german=False, report=Fals
     if not own or not summary:
         return summary, 0, None
     kinds = _kinds(question, own); places = _places(rows, figures); asked = figures(question); out = []; gone = 0; first = None; told = False
+    how = _HOW.search(question); side = _SIDE[how.group(1).lower()] if how else None
     topic = {t.lower()[:5] for t in _tokens(question) if len(t) > 3 and t not in own and t.lower() not in kinds | _KINDS | _ASKING}
     for line in str(summary).split('\n'):
         head, parts = pieces(line); kept = ''
@@ -170,7 +218,7 @@ def subjects(summary, rows, question, figures, pieces, german=False, report=Fals
             if not about and not report and not rival(plain, own, kinds):
                 about = bool(_ABOUT_IT.search(plain)) or any(re.search(r'(?i)^\W*(?:the|der|die|das)\s+' + re.escape(k), plain) for k in kinds)
             for f in sorted({f for f in figures(plain) if len(f) > 1} - asked) if about else ():
-                fine, wrong = belongs(own, kinds, f, places, rows, plain); wrong = clash(plain, f, places, figures) if fine else wrong
+                fine, wrong = belongs(own, kinds, f, places, rows, plain); wrong = clash(plain, f, places, figures, side) if fine else wrong
                 if wrong:
                     bad = wrong; break
             if not bad:
@@ -331,6 +379,13 @@ def compared(text, c, rows, figures, german=False):
             break
     if not form and len(got) < len(c['names']):
         return None                                               # whole sentences: they are checked like any other answer
+    side = _ASKS.get(c['word'])
+    for name in c['names'] if side else ():                       # the length where the height was asked, or a figure she did not see: the pages decide
+        if name in got and (got[name][1] != 'length' or not any(_other_side({side}, f, places, figures) for f in figures(got[name][2]))):
+            continue
+        own = _own_words(name, [n for n in c['names'] if n != name]); better = _look_up(side, own, _beside(own, mention), places, rows, figures); got.pop(name, None)
+        if better:
+            got[name] = better
     show = lambda n: '%s: %s [%d]' % (n, got[n][2], got[n][3]); missing = [n for n in c['names'] if n not in got]
     if len(got) < 2:
         if not got:

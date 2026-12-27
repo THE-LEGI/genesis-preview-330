@@ -58,8 +58,8 @@ public final class StudioService extends Service {
             Intent i = new Intent(c, StudioService.class).setAction(RUN);
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
         } catch (RuntimeException e) {
-            JOBS.fail(j, Lang.t("Android did not allow the background studio to start. Open GENESIS and try again.",
-                "Android hat das Hintergrund-Studio nicht starten lassen. Öffne GENESIS und versuche es erneut."), System.currentTimeMillis());
+            JOBS.fail(j, Lang.t("Android did not allow the background studio to start. Open Gen and try again.",
+                "Android hat das Hintergrund-Studio nicht starten lassen. Öffne Gen und versuche es erneut."), System.currentTimeMillis());
         }
         return j;
     }
@@ -78,8 +78,8 @@ public final class StudioService extends Service {
         super.onCreate();
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL, Lang.t("GENESIS creation studio", "GENESIS Kreativstudio"), NotificationManager.IMPORTANCE_LOW));
-            nm.createNotificationChannel(new NotificationChannel(DONE_CHANNEL, Lang.t("GENESIS creations ready", "GENESIS Werke fertig"), NotificationManager.IMPORTANCE_DEFAULT));
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL, Lang.t("Creation studio", "Kreativstudio"), NotificationManager.IMPORTANCE_LOW));
+            nm.createNotificationChannel(new NotificationChannel(DONE_CHANNEL, Lang.t("Creations ready", "Werke fertig"), NotificationManager.IMPORTANCE_DEFAULT));
         }
         JOBS.listen(listener);
     }
@@ -452,7 +452,7 @@ public final class StudioService extends Service {
         if (beside != null) detail += " · " + Loads.name(Loads.kind(Loads.id(beside))) + (beside.progress >= 0 ? " " + Math.round(beside.progress * 100) + " %" : "…");
         int waiting = JOBS.waiting();
         if (waiting > 0) detail += Lang.t(" · " + waiting + " waiting", " · " + waiting + " wartend");
-        b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("GENESIS · " + what).setContentText(detail)
+        b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("Gen · " + what).setContentText(detail)
             .setContentIntent(show).setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .addAction(R.drawable.ic_x, Lang.t("Cancel", "Abbrechen"), stop);
         if (r != null) { if (r.progress >= 0) b.setProgress(1000, Math.round(r.progress * 1000), false); else b.setProgress(0, 0, true); }
@@ -484,7 +484,7 @@ public final class StudioService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, DONE_CHANNEL) : new Notification.Builder(this);OneNotice.join(this,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
         String text = failed ? unfinished(j) + (j.error.isEmpty() ? "" : " " + j.error) : j.loads() ? Loads.ready(Loads.kind(Loads.id(j)))
             : Lang.t("Your creation is ready in the gallery.", "Dein Werk ist in der Galerie bereit.");
-        b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("GENESIS").setContentText(text).setContentIntent(show).setAutoCancel(true)
+        b.setSmallIcon(R.drawable.ic_stat_gen).setContentTitle("Gen").setContentText(text).setContentIntent(show).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE); if (failed) b.setStyle(new Notification.BigTextStyle().bigText(text));
         try { getSystemService(NotificationManager.class).notify(failed ? FAILED_NOTICE : DONE_NOTICE, b.build()); } catch (RuntimeException ignored) {}
     }

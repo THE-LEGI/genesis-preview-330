@@ -125,7 +125,7 @@ public final class DiscordBot extends Service {
     }
     /** The owner's switch. Starting is only possible while Gen is open (Android's rule for services with a notice). */
     static boolean start(Context c) {
-        if (!hasToken(c)) return false; prefs(c).edit().putBoolean("on", true).apply();
+        if (!hasToken(c)) return false; prefs(c).edit().putBoolean("on", true).apply(); state("", "");
         try { Intent i = new Intent(c.getApplicationContext(), DiscordBot.class).setAction(START); if (Build.VERSION.SDK_INT >= 26) c.getApplicationContext().startForegroundService(i); else c.getApplicationContext().startService(i); return true; }
         catch (RuntimeException e) { DiagLog.add("discord", "not started: " + e.getClass().getSimpleName()); return false; }
     }

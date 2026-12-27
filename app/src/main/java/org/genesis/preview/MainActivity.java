@@ -566,10 +566,10 @@ public class MainActivity extends Activity {
         LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
         TextView title=label("GENESIS",20);title.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));title.setPadding(dp(10),0,0,0);title.setSingleLine(true);brand.addView(title);title.setOnClickListener(v->{if(!busy)versionInfo();});
         version=label("v"+installedVersion(),12);version.setPadding(dp(10),0,0,dp(4));version.setSingleLine(true);version.setMinHeight(dp(24));version.setContentDescription(Lang.t("Updates and installed version","Updates und installierte Version"));version.setOnClickListener(v->{if(!busy)versionInfo();});brand.addView(version);
-        internet=label("Web off",12);internet.setPadding(dp(8),dp(12),dp(8),dp(12));internet.setOnClickListener(v->{if(unlocked)net.web();});header.addView(internet);
+        internet=label("",12);internet.setPadding(dp(8),dp(12),dp(8),dp(12));internet.setMinWidth(dp(48));internet.setMinHeight(dp(48));internet.setGravity(android.view.Gravity.CENTER);internet.setOnClickListener(v->{if(unlocked)net.web();});webLine();header.addView(internet);
         bell=button("🔔",v->bellTapped());bell.setOnClickListener(v->bellTapped());/* what she wrote can be read while she works */bell.setContentDescription(Lang.t("What is new","Was es Neues gibt"));header.addView(bell,new LinearLayout.LayoutParams(dp(48),dp(48)));bell.setEnabled(false);
         chats=button("☰",v->conversations());chats.setContentDescription(Lang.t("Conversations","Unterhaltungen"));header.addView(chats,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        fresh=button("✒️",v->newChat());fresh.setContentDescription("New chat");header.addView(fresh,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        fresh=button("✒️",v->newChat());fresh.setContentDescription(Lang.t("New chat","Neuer Chat"));header.addView(fresh,new LinearLayout.LayoutParams(dp(48),dp(48)));
         for(Button b:new Button[]{bell,chats,fresh}){b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(0,0,0,0);b.setTextSize(15);b.setBackground(actionBackground(Color.TRANSPARENT,24));}
         bell.setText(Icons.sign(this,R.drawable.ic_bell,Icons.BIG));chats.setText(Icons.sign(this,R.drawable.ic_list,Icons.BIG));fresh.setTextSize(20);// the pen is the owner's choice and stays, as large as the signs beside it
         pages=new android.widget.FrameLayout(this);root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
@@ -1680,9 +1680,9 @@ public class MainActivity extends Activity {
         // Update 78: rating and redraw are one job, so the words below are not wiped by a second one.
         submit(()->{JSONObject saved=call("answer_rate",new JSONObject().put("id",t.optInt("id")).put("rating",rating).put("reason",reason));return saved.has("error")?saved:call(deviceLocked()?"status":"resume",new JSONObject());},r->{
             render(r);status.setVisibility(View.VISIBLE);status.setTextColor(secondary());
-            if(rating>0)status.setText(Lang.t("Thanks – GENESIS keeps learning what you like.","Danke – GENESIS lernt, was dir gefällt."));
+            if(rating>0)status.setText(Lang.t("Thanks. I noted it.","Danke. Ist notiert."));
             else if(rating<0&&"wrong".equals(reason)&&latest){question.setText(Lang.t("Correct last answer: ","Korrigiere letzte Antwort: "));question.setSelection(question.length());question.requestFocus();
-                status.setText(Lang.t("Marked as wrong. Write the right answer after the colon so GENESIS remembers it.","Als falsch markiert. Schreib die richtige Antwort nach dem Doppelpunkt, damit GENESIS sie sich merkt."));}
+                status.setText(Lang.t("Marked as wrong. Write the right answer after the colon, then I remember it.","Als falsch markiert. Schreib die richtige Antwort nach dem Doppelpunkt, dann merke ich sie mir."));}
             else if(rating<0)status.setText(Lang.t("Noted. Ratings do not change how I write. To teach me, correct me in words.","Notiert. Bewertungen ändern nicht, wie ich schreibe. Um mir etwas beizubringen, korrigiere mich in Worten."));
         });
     }
@@ -1788,7 +1788,7 @@ public class MainActivity extends Activity {
     }
     private void renderInner(JSONObject s){
         retryStartup.setVisibility(View.GONE);
-        body.removeAllViews();chatLink=null;unlocked=s.optBoolean("unlocked");hasData=s.optBoolean("has_data",unlocked);if(!unlocked&&taskPaused){taskList=null;taskAt=-1;taskPaused=false;taskPass="";}if(!unlocked)jobChecked=false;pausedLines.clear();appPasswordRequired=s.optBoolean("app_password_required",true);actionPasswordRequired=s.optBoolean("action_password_required",true);online=s.optBoolean("research_online");fresh.setEnabled(unlocked);chats.setEnabled(unlocked);door=null;for(View v:new View[]{bell,internet})v.setVisibility(unlocked?View.VISIBLE:View.GONE);for(View v:new View[]{fresh,chats})v.setVisibility(unlocked&&currentTab==CHAT?View.VISIBLE:View.GONE);tabBar.setVisibility(unlocked?View.VISIBLE:View.GONE);if(!unlocked)showTab(0);bell.setEnabled(unlocked);updateBell();internet.setText(Lang.ui(online?"Web allowed":"Web off"));version.setText("v"+s.optString("version",installedVersion()));composer.setVisibility(unlocked?View.VISIBLE:View.GONE);updateVoicePanelVisibility();
+        body.removeAllViews();chatLink=null;unlocked=s.optBoolean("unlocked");hasData=s.optBoolean("has_data",unlocked);if(!unlocked&&taskPaused){taskList=null;taskAt=-1;taskPaused=false;taskPass="";}if(!unlocked)jobChecked=false;pausedLines.clear();appPasswordRequired=s.optBoolean("app_password_required",true);actionPasswordRequired=s.optBoolean("action_password_required",true);online=s.optBoolean("research_online");fresh.setEnabled(unlocked);chats.setEnabled(unlocked);door=null;for(View v:new View[]{bell,internet})v.setVisibility(unlocked?View.VISIBLE:View.GONE);for(View v:new View[]{fresh,chats})v.setVisibility(unlocked&&currentTab==CHAT?View.VISIBLE:View.GONE);tabBar.setVisibility(unlocked?View.VISIBLE:View.GONE);if(!unlocked)showTab(0);bell.setEnabled(unlocked);updateBell();webLine();version.setText("v"+s.optString("version",installedVersion()));composer.setVisibility(unlocked?View.VISIBLE:View.GONE);updateVoicePanelVisibility();
         if(!unlocked){waiting.clear();cloudOff();dropPages();discardCloudRecording();question.setText("");voiceAuto=false;micApproved=false;stopSpeech();semIndex=null;sessionHandler.removeCallbacks(semanticStep);}
         if(unlocked)biometricAsked=false;
         if(renewed){renewed=false;final int page=renewTab;renewTab=-1;if(unlocked&&page>CHAT)showTab(page);pages.animate().alpha(1f).setDuration(160);}
@@ -2570,7 +2570,7 @@ public class MainActivity extends Activity {
     /** The owner's standing yes or no to public pages. */
     private void setWeb(final boolean on,String pass){
         side.ask("research_online",GenWindows.data("enabled",on,"password",pass,"confirmed",true),r->{
-            online=r.optBoolean("research_online",on);if(!online){FreeWorker.disable(this);cloudOff();}internet.setText(Lang.ui(online?"Web allowed":"Web off"));Rows.all();side.news();refreshStatusCard();
+            online=r.optBoolean("research_online",on);if(!online){FreeWorker.disable(this);cloudOff();}webLine();Rows.all();side.news();refreshStatusCard();
         });
     }
     private void liveScreen(){
@@ -3007,7 +3007,7 @@ public class MainActivity extends Activity {
         // Update 78: reading and decoding happen beside the screen; a picture from a cloud app can take a while.
         new Thread(()->{
             android.graphics.Bitmap read=null;String problem=null;
-            try{read=Eyes.decode(Eyes.read(getApplicationContext(),uri));if(read==null)problem=Lang.t("This file is not a picture GENESIS can read.","Diese Datei ist kein Bild, das GENESIS lesen kann.");}
+            try{read=Eyes.decode(Eyes.read(getApplicationContext(),uri));if(read==null)problem=Lang.t("I cannot read this file as a picture.","Diese Datei kann ich nicht als Bild lesen.");}
             catch(IOException|RuntimeException|OutOfMemoryError e){problem=e instanceof IOException&&e.getMessage()!=null?e.getMessage():Lang.t("The picture could not be opened.","Das Bild konnte nicht geöffnet werden.");}
             final android.graphics.Bitmap picture=read;final String why=problem;
             final boolean shot=uri.toString().equals(getPreferences(MODE_PRIVATE).getString(PHOTO,""));      // a photo that was just taken: it stays until the owner has decided what Gen shall do with it
@@ -3691,38 +3691,13 @@ public class MainActivity extends Activity {
     /** Android's own question whether she may work for hours without a break. */
     private void askUnrestricted(){if(!unrestrictedNext||closed||!resumed)return;unrestrictedNext=false;try{startActivity(SelfWork.unrestrictedAsk(getApplicationContext()));}catch(RuntimeException ignored){}}
     /** Update 73: Gen as a Discord bot. The owner's own bot token, sealed in the Android Keystore; on only while this switch is on; always with a notice. */
-    private String discordLine(){
-        if(!DiscordBot.hasToken(this))return Lang.t("Off · no bot token yet","Aus · noch kein Bot-Token");
-        if(!DiscordBot.problem.isEmpty())return DiscordBot.problem;
-        return DiscordBot.live!=null?(DiscordBot.state.isEmpty()?Lang.t("Starting…","Startet…"):DiscordBot.state):Lang.t("Off","Aus");
+    private String discordLine(){return SmallWindows.bot(this);}
+    /** The internet switch in the header. On a narrow screen a sign takes the place of the words, so the name beside it stays whole. */
+    private void webLine(){
+        String words=Lang.ui(online?"Web allowed":"Web off");boolean narrow=getResources().getConfiguration().screenWidthDp<360;
+        internet.setText(narrow?Icons.sign(this,online?R.drawable.ic_globe_simple:R.drawable.ic_globe_simple_x,Icons.BIG):words);internet.setContentDescription(words);
     }
-    private void discordMenu(){
-        if(!unlocked||busy)return;
-        final boolean has=DiscordBot.hasToken(this),running=DiscordBot.live!=null;final String app=DiscordBot.application(this);
-        StringBuilder m=new StringBuilder(discordLine()).append("\n\n");
-        m.append(Lang.t("I answer slash commands on your servers while this is on and the phone is running: /music, /chess, /tictactoe, /gen. I read no other messages. The bot is part of this app, so a new version of me brings its new commands by itself.","Ich beantworte Slash-Befehle auf deinen Servern, solange das hier an ist und das Handy läuft: /music, /chess, /tictactoe, /gen. Andere Nachrichten lese ich nicht. Der Bot ist Teil dieser App: Eine neue Version von mir bringt seine neuen Befehle von selbst mit."));
-        if(has)m.append("\n\n").append(DiscordBot.claimed(this)?Lang.t("Music control: you claimed the bot.","Musiksteuerung: Du hast den Bot für dich bestätigt."):Lang.t("Music control: nobody yet. Use \"Owner code\" and type /gen claim on Discord.","Musiksteuerung: noch niemand. Nimm „Besitzer-Code“ und tippe auf Discord /gen claim."));
-        final java.util.List<String> names=new java.util.ArrayList<>();final java.util.List<Runnable> runs=new java.util.ArrayList<>();
-        if(has){names.add(running?Lang.t("Turn the bot off","Bot ausschalten"):Lang.t("Turn the bot on","Bot einschalten"));runs.add(()->{if(running)DiscordBot.stop(this);else if(!DiscordBot.start(this))error(Lang.t("The bot could not start.","Der Bot konnte nicht starten."));root.postDelayed(()->showTab(currentTab),600);});}
-        if(has&&running){names.add(Lang.t("Owner code for /gen claim","Besitzer-Code für /gen claim"));runs.add(()->{String code=DiscordBot.claimCode();
-            new PrivateDialogBuilder(this).setTitle(Lang.t("Owner code","Besitzer-Code")).setMessage(code.isEmpty()?Lang.t("The bot is not running.","Der Bot läuft nicht."):code+"\n\n"+Lang.t("Type on Discord: /gen claim code:"+code+"\nThe code works once. After that only you can control the music.","Tippe auf Discord: /gen claim code:"+code+"\nDer Code gilt einmal. Danach kannst nur du die Musik steuern.")).setPositiveButton(Lang.t("Close","Schließen"),null).show();});}
-        if(has&&!app.isEmpty()){names.add(Lang.t("Invite the bot to a server","Bot auf einen Server einladen"));runs.add(()->{final String link=DiscordRules.invite(app);
-            new PrivateDialogBuilder(this).setTitle(Lang.t("Invite link","Einladungslink")).setMessage(link+"\n\n"+Lang.t("It asks only for: send messages, embed links, slash commands.","Er verlangt nur: Nachrichten senden, Links einbetten, Slash-Befehle.")).setNegativeButton(Lang.t("Copy","Kopieren"),(d,w)->{android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cm!=null)cm.setPrimaryClip(android.content.ClipData.newPlainText("Discord",link));})
-                .setPositiveButton(Lang.t("Open","Öffnen"),(d,w)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(RuntimeException e){error(Lang.t("No app can open the link.","Keine App kann den Link öffnen."));}}).show();});}
-        names.add(has?Lang.t("Enter a new bot token","Neues Bot-Token eingeben"):Lang.t("Enter the bot token","Bot-Token eingeben"));runs.add(()->{
-            final EditText field=new EditText(this);field.setTextColor(textColor());field.setHint(Lang.t("Bot token","Bot-Token"));field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);if(android.os.Build.VERSION.SDK_INT>=26)field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-            FrameLayout pad=new FrameLayout(this);pad.setPadding(dp(20),dp(8),dp(20),0);pad.addView(field);
-            new PrivateDialogBuilder(this).setTitle(Lang.t("Bot token","Bot-Token")).setMessage(Lang.t("From the Bot page of your application in Discord's developer portal. I seal it with the Android Keystore and send it only to Discord.","Von der Seite „Bot“ deiner Anwendung im Discord-Entwicklerportal. Ich versiegle es mit dem Android-Keystore und sende es nur an Discord.")).setView(pad)
-                .setNegativeButton(Lang.t("Cancel","Abbrechen"),(d,w)->field.setText("")).setPositiveButton(Lang.t("Save and turn on","Speichern und einschalten"),(d,w)->{final String typed=field.getText().toString();field.setText("");
-                    try{DiscordBot.stop(this);DiscordBot.saveToken(this,typed);}catch(Exception e){error(e.getMessage()==null?Lang.t("The token could not be saved.","Das Token konnte nicht gespeichert werden."):e.getMessage());return;}
-                    root.postDelayed(()->{if(!DiscordBot.start(this))error(Lang.t("The bot could not start.","Der Bot konnte nicht starten."));root.postDelayed(()->showTab(currentTab),1500);},700);}).show();});
-        names.add(Lang.t("How to set it up","So richtest du es ein"));runs.add(()->new PrivateDialogBuilder(this).setTitle(Lang.t("Set up the bot","Bot einrichten")).setMessage(Lang.t(
-            "1. Open discord.com/developers/applications in a browser and sign in.\n2. New Application → give it a name.\n3. Left: Bot → Reset Token → copy the token.\n4. Here: Enter the bot token.\n5. Here: Invite the bot to a server.\n6. Here: Owner code, then type /gen claim on Discord.\n\nNo special switches are needed on the Bot page. New commands can take a few minutes to appear the first time.",
-            "1. Öffne discord.com/developers/applications im Browser und melde dich an.\n2. New Application → gib einen Namen ein.\n3. Links: Bot → Reset Token → Token kopieren.\n4. Hier: Bot-Token eingeben.\n5. Hier: Bot auf einen Server einladen.\n6. Hier: Besitzer-Code, dann auf Discord /gen claim tippen.\n\nAuf der Bot-Seite sind keine besonderen Schalter nötig. Neue Befehle brauchen beim ersten Mal ein paar Minuten, bis sie erscheinen.")).setPositiveButton(Lang.t("Close","Schließen"),null).show());
-        if(has){names.add(Lang.t("Forget the token","Token vergessen"));runs.add(()->new PrivateDialogBuilder(this).setTitle(Lang.t("Forget the token?","Token vergessen?")).setMessage(Lang.t("The bot stops. The token and its key are deleted from this phone.","Der Bot stoppt. Das Token und sein Schlüssel werden von diesem Handy gelöscht.")).setNegativeButton(Lang.t("Cancel","Abbrechen"),null).setPositiveButton(Lang.t("Forget","Vergessen"),(d,w)->{DiscordBot.forget(this);showTab(currentTab);}).show());}
-        TextView text=label(m.toString(),15);text.setLineSpacing(dp(3),1f);text.setPadding(dp(20),dp(8),dp(20),dp(8));
-        new PrivateDialogBuilder(this).setTitle(Lang.t("Discord bot","Discord-Bot")).setItems(names.toArray(new String[0]),(d,i)->runs.get(i).run()).setNeutralButton(Lang.t("About","Info"),(d,w)->new PrivateDialogBuilder(this).setTitle(Lang.t("Discord bot","Discord-Bot")).setView(wrapScroll(text)).setPositiveButton(Lang.t("Close","Schließen"),null).show()).setNegativeButton(Lang.t("Close","Schließen"),null).show();
-    }
+    private void discordMenu(){if(unlocked&&hostReady&&!closed)net.discord();}
     private ScrollView wrapScroll(View v){ScrollView s=new ScrollView(this);s.addView(v);return s;}
     /** Update 76: everything she does without being asked, in one window: switches, her project, her daily reports, her ideas. */
     private void ownWork(){if(!unlocked||closed||!hostReady)return;life.projects();}

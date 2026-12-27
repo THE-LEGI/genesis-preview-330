@@ -73,7 +73,7 @@ public final class ScreenLearnService extends AccessibilityService {
             PendingIntent toggle = PendingIntent.getService(this, NOTICE + 1, new Intent(this, ScreenLearnService.class).setAction(TOGGLE), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);OneNotice.join(this,b);b.setLargeIcon(android.graphics.drawable.Icon.createWithResource(this,R.drawable.genesis_face));
             nm.notify(NOTICE, b.setSmallIcon(R.drawable.ic_stat_gen)
-                .setContentTitle(paused ? Lang.t("GENESIS is not reading (paused)", "GENESIS liest nicht mit (pausiert)") : Lang.t("GENESIS is reading along", "GENESIS liest mit"))
+                .setContentTitle(paused ? Lang.t("Gen is not reading (paused)", "Gen liest nicht mit (pausiert)") : Lang.t("Gen is reading along", "Gen liest mit"))
                 .setContentText(paused ? Lang.t("Tap Continue to let her learn from the screen again.", "Tippe auf Weiter, damit sie wieder vom Bildschirm lernt.")
                     : Lang.t("Visible text in allowed apps. Never passwords. Stays on this phone.", "Sichtbarer Text in erlaubten Apps. Nie Passwörter. Bleibt auf diesem Handy."))
                 .setContentIntent(open).setOngoing(!paused).setOnlyAlertOnce(true)

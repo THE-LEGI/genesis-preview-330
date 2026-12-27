@@ -71,6 +71,15 @@ final class ErrorsGerman {
         m.put("No folder for the file.", "Kein Ordner für die Datei.");
         m.put("The memory card has too little room for this file.", "Auf der Speicherkarte ist zu wenig Platz für diese Datei.");
         m.put("The collection refused the file.", "Die Sammlung hat die Datei abgelehnt.");
+        m.put("The build passed. Now I can look for the new version.", "Der Build ist fertig. Jetzt kann ich nach der neuen Version suchen.");
+        m.put("The build failed. The step that failed stands below.", "Der Build ist fehlgeschlagen. Der Schritt steht darunter.");
+        m.put("The build was cancelled.", "Der Build wurde abgebrochen.");
+        m.put("The build timed out.", "Der Build hat zu lange gedauert.");
+        m.put("GitHub skipped the build.", "GitHub hat den Build ausgelassen.");
+        m.put("The build ended, but GitHub does not say that it passed.", "Der Build ist zu Ende, aber GitHub sagt nicht, dass er geklappt hat.");
+        m.put("The build is running.", "Der Build läuft.");
+        m.put("The build is waiting for GitHub.", "Der Build wartet auf GitHub.");
+        m.put("I do not know this answer of GitHub. Please look there.", "Diese Antwort von GitHub kenne ich nicht. Sieh bitte dort nach.");
         m.put("The file could not be saved.", "Die Datei konnte nicht gespeichert werden.");
         m.put("Cannot open update file.", "Die Update-Datei lässt sich nicht öffnen.");
         m.put("Update stream made no progress.", "Die Update-Übertragung kam nicht voran.");
