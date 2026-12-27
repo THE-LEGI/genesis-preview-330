@@ -26,6 +26,7 @@ import native_numbers as numbers
 import native_record as record
 import native_remember as remember
 import native_team_tasks as closed
+import native_translate as translate
 
 SETTING = 'team78'
 MEMBERS_MAX = 12
@@ -110,7 +111,7 @@ def promote(core, data, now=None):
     if data.get('confirmed') is not True:
         raise ValueError('Confirm this action first.')
     m = known(data.get('facts')); now = int(now if now is not None else time.time())
-    if m is None or m['id'] != data.get('id') or not m['size'] or not m['arch']:
+    if m is None or m['id'] != data.get('id') or not m['size'] or not m['arch'] or translate.fits(m):
         raise ValueError('This model does not belong to the team.')
     s = load(core)
     before = known(data.get('from')) or {}
@@ -343,7 +344,7 @@ def _moment(question):
 
 def choose(core, able, leader, kind=''):
     """The guest that is asked: another root than hers, the best one for this kind of question so far, else the one that was there first."""
-    s = load(core); hers = (leader or {}).get('family') or 'qwen'; others = [g for g in able if g['family'] != hers]
+    s = load(core); hers = (leader or {}).get('family') or 'qwen'; others = [g for g in able if g['family'] != hers and not translate.fits(g)]
     def rank(g):
         right, n = _score(s, g['id'], kind)
         return -(right + 1) / (n + 2)
@@ -378,6 +379,8 @@ ALONE = 'root ::= [^\\n]{6,300}'
 
 def step(o):
     """What has to be done next: a question to her or to the guest. None: everything is there. Her own answers never stand in what the guest reads, and the other way round."""
+    if o.get('job') == 'translate':
+        return translate.step(o)
     while True:
         if o['stage'] == 'alone':
             talk = '\n'.join(('Person: %s\nYou: %s') % (q, a) for q, a in o['talk'])
@@ -409,6 +412,8 @@ def _task(o):
 
 def take(core, o, data):
     """What came out of a step. Text of a guest is data: only a short answer of it is kept, never an instruction."""
+    if o.get('job') == 'translate':
+        return translate.take(o, data)
     text = str(data.get('text') or '')
     for key, name in (('ms', 'millis'), ('tokens', 'tokens')):
         v = data.get(name); o[key] += v if type(v) is int and 0 <= v < 3600000 else 0
@@ -732,14 +737,14 @@ def offers(w):
 
 def _exam(w):
     """The exam as a thought for her attention. Without a guest there is nobody to be measured against, and then she does not take it either."""
-    first = w.s['leader']
-    if not first or not w.s['guests'] or not w.able('ask') or w.resting('team:exam') or any(p['kind'] == 'team' for p in w.s['parked']):
+    first = w.s['leader']; others = [g for g in w.s['guests'] if not translate.fits(g)]                 # a translator is no judge and never leads, so it takes no exam
+    if not first or not others or not w.able('ask') or w.resting('team:exam') or any(p['kind'] == 'team' for p in w.s['parked']):
         return []
-    s = load(w.core); notice(s, [first] + w.s['guests'], w.now); store(w.core, s)
+    s = load(w.core); notice(s, [first] + others, w.now); store(w.core, s)
     if s['scout'].get('stop') == 'judge':
         return []
-    wanted = s['scout'].get('test') or ''; wanted = wanted if wanted in [m['id'] for m in [first] + w.s['guests']] else ''; todo = []
-    for m in [first] + w.s['guests']:
+    wanted = s['scout'].get('test') or ''; wanted = wanted if wanted in [m['id'] for m in [first] + others] else ''; todo = []
+    for m in [first] + others:
         if m is not first and not w.able('guest:' + m['id']):
             continue
         x = sheet(s, m); n = len(left(x, w.lang, w.able('run')))
@@ -894,6 +899,9 @@ def words(s, new, old, german=False, page=False):
 def _out(core, s, o):
     """The next step of the open opinion for the app, or its end. Saved before the app gets it."""
     x = step(o); k = 1 if o['de'] else 0
+    if x is None and o.get('job') == 'translate':
+        s['opinion'] = {}; store(core, s); end = translate.outcome(o)
+        return {'op': 'no'} if end.get('no') else end                  # then her own model translates, as it does without a translator
     if x is None:
         end = outcome(core, o, o.get('leader'), o.get('look') is True); s['opinion'] = {}; store(core, s); end['n'] = keep(core, o, end); end['ms'] = o['ms']
         if end['look']:                                          # the window looks it up like every answer she is not sure of (native_look.py)
@@ -921,6 +929,9 @@ def lay(core, text='', question='', answer='', able=(), leader=None, by='owner',
     """Begins an opinion. {'no': True}: this message asks for none, or there is nothing to check; {'said': …}: the answer at once; {'o': …}: the state of the new one."""
     wants, before = 'team', []
     if text.strip():
+        o = translate.lay(core, text, able)
+        if o:
+            return {'o': o}
         wants, question = asked(text); answer = ''
         if not wants:
             return {'no': True}
@@ -963,18 +974,24 @@ def opinion(core, data, model=''):
         can = data.get('can') if isinstance(data.get('can'), dict) else {}; on_phone(core, data.get('can'))
         r = lay(core, text_('text', 4000), text_('question', 8000), text_('answer', 20000), guests(can.get('guests')), known(can.get('leader')), 'doubt' if data.get('by') == 'doubt' else 'owner', can.get('web') is True and core.online_enabled())
         if 'o' in r:
-            r['o']['look'] = r['o']['look'] and _may_look(core, r['o'])
+            if r['o'].get('look'):
+                r['o']['look'] = _may_look(core, r['o'])
             return _out(core, load(core), r['o'])
         return {'op': 'no'} if 'no' in r else {'op': 'done', 'end': 'none', 'text': r['said'], 'answer': r['said'], 'origin': 'Team', 'sent': '', 'look': ''}
     if op == 'asked':                                         # a look at the words only, before the app asks about guests and the network
-        return {'wants': asked(text_('text', 4000))[0]}
+        t = text_('text', 4000)
+        return {'wants': asked(t)[0] or ('translate' if translate.asked(t) else '')}
     if op == 'later':                                         # a new message of the owner goes first: she gets the rest by herself, if she may
         s = load(core); o = s['opinion']; s['opinion'] = {}; may = core.setting('self_study', '0') == '1' and bool(o)
         if may and data.get('id') == o.get('id') and str(data.get('text') or '').strip():
             take(core, o, data)
         if may:
             o['t'] = int(time.time()); s['waits'] = o
-        store(core, s); text = _say('Your new message goes first. ', 'Deine neue Nachricht geht vor. ') + (_say('I get the second opinion afterwards by myself and tell you what comes out.', 'Die zweite Meinung hole ich danach allein ein und sage dir, was herauskommt.') if may else _say('So I stopped the second opinion. Say "ask the others" once more if you still want it.', 'Darum habe ich die zweite Meinung abgebrochen. Sag noch einmal „frag die anderen“, wenn du sie noch willst.'))
+        store(core, s); first = _say('Your new message goes first. ', 'Deine neue Nachricht geht vor. ')
+        if (o or {}).get('job') == 'translate':
+            text = first + (_say('I finish the translation afterwards by myself and send it to you.', 'Die Übersetzung mache ich danach allein fertig und schicke sie dir.') if may else _say('So I stopped the translation. Ask me for it once more if you still want it.', 'Darum habe ich die Übersetzung abgebrochen. Bitte mich noch einmal darum, wenn du sie noch willst.'))
+        else:
+            text = first + (_say('I get the second opinion afterwards by myself and tell you what comes out.', 'Die zweite Meinung hole ich danach allein ein und sage dir, was herauskommt.') if may else _say('So I stopped the second opinion. Say "ask the others" once more if you still want it.', 'Darum habe ich die zweite Meinung abgebrochen. Sag noch einmal „frag die anderen“, wenn du sie noch willst.'))
         return {'op': 'done', 'end': 'later', 'later': may, 'text': text, 'answer': text, 'origin': 'Team', 'sent': '', 'look': ''}
     if op == 'took':
         s = load(core); o = s['opinion']
@@ -1040,10 +1057,10 @@ def _waiting(w):
     if not w.now - WAITS < o.get('t', 0) <= w.now + 600 or _settled(w.core, o):
         s['waits'] = {}; store(w.core, s)
         return []
-    if o['guest'] and not o['theirs'] and not w.able('guest:' + o['guest']['id']):
+    if o['guest'] and not o.get('theirs') and not w.able('guest:' + o['guest']['id']):
         return []
-    q = ' '.join(o['q'].split()); q = q if len(q) <= 70 else q[:67] + '…'; mine = o['by'] == 'doubt'
-    return [{'key': 'team:opinion', 'en': 'get a second opinion on "%s"' % q, 'de': 'eine zweite Meinung zu „%s“ holen' % q, 'be': ('I was not sure about my answer', 'ich war mir bei meiner Antwort nicht sicher') if mine else ('you asked me for it', 'du hast mich darum gebeten'),
+    q = ' '.join(o['q'].split()); q = q if len(q) <= 70 else q[:67] + '…'; mine = o['by'] == 'doubt'; job = o.get('job') == 'translate'
+    return [{'key': 'team:opinion', 'en': ('finish the translation of "%s"' if job else 'get a second opinion on "%s"') % q, 'de': ('die Übersetzung von „%s“ fertig machen' if job else 'eine zweite Meinung zu „%s“ holen') % q, 'be': ('I was not sure about my answer', 'ich war mir bei meiner Antwort nicht sicher') if mine else ('you asked me for it', 'du hast mich darum gebeten'),
              'urgency': 0.9 if mine else 1.0, 'relevance': 1.0, 'drive': 'certainty', 'novelty': 0.5, 'cost': 0.2, 'data': {'kind': 'opinion', 'stage': 'go', 'd': {}}}]
 
 
@@ -1060,6 +1077,12 @@ def ask_go(w, j):
     if x:
         return x
     o = d['o']
+    if o.get('job') == 'translate':
+        end = translate.outcome(o); q = work._short(o['q'], 120)
+        work.tell(w, 'opinion', w.words('Your translation', 'Deine Übersetzung'), end.get('text') or w.words('My translator gave no usable answer for this: %s\n\nAsk me once more, then I do it with my own model.', 'Mein Übersetzer hat hierfür keine brauchbare Antwort gegeben: %s\n\nBitte mich noch einmal darum, dann mache ich es mit meinem eigenen Modell.') % q,
+                  w.words('You asked me for it.', 'Du hast mich darum gebeten.'), key='opinion:%d:%s' % (o['t'], work._hash(o['q'])), full=end.get('text', ''))
+        w.finish(j, en='Translated "%s"' % q if end.get('text') else '', de='„%s“ übersetzt' % q if end.get('text') else '', count=False)
+        return None
     if _settled(w.core, o):
         w.finish(j, count=False)
         return None
@@ -1091,16 +1114,19 @@ def ask_ends(w, j, why):
     if why != 'nothing':
         return False
     if o.get('by') == 'owner':
-        work.tell(w, 'opinion', w.words('Second opinion', 'Zweite Meinung'), w.words('I could not get it for your question: ', 'Ich konnte sie nicht einholen, zu deiner Frage: ') + work._short(o['q'], 200), w.words('You wanted to know what the others say.', 'Du wolltest wissen, was die anderen sagen.'), key='opinion:%d:%s' % (o['t'], work._hash(o['q'])))
+        work.tell(w, 'opinion', w.words('Your translation', 'Deine Übersetzung') if o.get('job') == 'translate' else w.words('Second opinion', 'Zweite Meinung'), (w.words('I could not finish the translation of: ', 'Ich konnte die Übersetzung nicht fertig machen von: ') if o.get('job') == 'translate' else w.words('I could not get it for your question: ', 'Ich konnte sie nicht einholen, zu deiner Frage: ')) + work._short(o['q'], 200), w.words('You wanted to know what the others say.', 'Du wolltest wissen, was die anderen sagen.'), key='opinion:%d:%s' % (o['t'], work._hash(o['q'])))
     return True
 
 
 # ---- in the notice: the same opinion as a part of her reply ---------------------------------------------------------
 
 def here(w, j):
-    """The owner writes "are you sure?" or "ask the others" while Gen is closed. True: her reply goes on from here."""
+    """The owner writes "are you sure?", "ask the others" or "translate …" while Gen is closed. True: her reply goes on from here."""
     import native_work as work
-    d = j['d']; r = lay(w.core, text=d['text'], able=[g for g in w.s['guests'] if w.able('guest:' + g['id'])], leader=w.s['leader'] or None, web=w.able('web'))
+    d = j['d']
+    if d.get('plain'):
+        return False                                             # the translator could not do it, so her own model answers this message
+    r = lay(w.core, text=d['text'], able=[g for g in w.s['guests'] if w.able('guest:' + g['id'])], leader=w.s['leader'] or None, web=w.able('web'))
     if 'no' in r:
         return False
     if 'said' in r:
@@ -1140,7 +1166,15 @@ def quiet(w, j):
     x = _quiet(w, j)
     if x:
         return x
-    d = j['d']; o = d.pop('o'); first = d.get('first', ''); end = outcome(w.core, o, o.get('leader'), o.get('look') is True and w.able('web') and not look.personal(w.core, o['q']), shown=not first); keep(w.core, o, end, w.now)
+    d = j['d']; o = d.pop('o'); first = d.get('first', '')
+    if o.get('job') == 'translate':
+        end = translate.outcome(o)
+        if end.get('no'):
+            d['plain'] = True; j['stage'] = 'think'
+        else:
+            work._answer(w, j, end['text'], 'tool', end['origin'])
+        return None
+    end = outcome(w.core, o, o.get('leader'), o.get('look') is True and w.able('web') and not look.personal(w.core, o['q']), shown=not first); keep(w.core, o, end, w.now)
     if end['look']:
         d['queries'] = [end['look']]; d['question'] = o['q']; d['first'] = end['text']; j['stage'] = 'read'
         return None
@@ -1170,6 +1204,8 @@ def _say(en, de):
 
 def _card(s, m, first, language):
     """One model on the page: what it is, how far its exam is, and what came out of it."""
+    if translate.fits(m):
+        return {**{k: m[k] for k in ('id', 'label', 'family', 'size', 'load_ms', 'speed')}, 'job': 'translate', 'languages': len(translate.LANGUAGES)}
     x = sheet(s, m); open_ = len(left(x, language)); done = len(x['got']) + len(x['talk'].get(language) or {}); a, b = _count(x, ''), _count(x, 'program')
     out = {**{k: m[k] for k in ('id', 'label', 'family', 'size', 'load_ms')}, 'speed': m['speed'] or (s['members'].get(m['id']) or {}).get('speed', 0.0), 'done': done, 'all': done + open_, 'over': not open_, 'short': list(a), 'programs': list(b), 'word': '', 'says': '', 'blind': None, 'may': False}
     if first and m['id'] != first['id']:
@@ -1185,7 +1221,7 @@ def show(core, data, now=None):
     import native_scout as scout
     import native_work as work
     can = data.get('can') if isinstance(data.get('can'), dict) else {}; first = known(can.get('leader')); able = [g for g in guests(can.get('guests')) if not first or g['id'] != first['id']]; now = int(now if now is not None else time.time())
-    s = load(core); lang = native_english.language(); de = lang == 'de'; all_ = ([first] if first else []) + able; notice(s, all_, now); cards = [_card(s, m, first, lang) for m in all_]; kinds = []
+    s = load(core); lang = native_english.language(); de = lang == 'de'; all_ = ([first] if first else []) + able; cards = [_card(s, m, first, lang) for m in all_]; all_ = [m for m in all_ if not translate.fits(m)]; notice(s, all_, now); kinds = []
     for part in PARTS:
         rows = [{'id': m['id'], 'right': r, 'n': n} for m in all_ for r, n in [_count(s['exam'].get(m['id']), part)] if n]
         if rows:
@@ -1209,10 +1245,11 @@ def told(core, german=False):
     """The answer in the chat, only from what is on this phone and what was counted."""
     import native_work as work
     say = (lambda en, de: de) if german else (lambda en, de: en); w = work.load(core); d = show(core, {'can': {'guests': w['guests'], 'leader': w['leader']}}); first = d['leader']; out = []
+    helper = ''.join(say(' %s translates for me.', ' %s übersetzt für mich.') % g['label'] for g in d['guests'] if g.get('job')); d['guests'] = [g for g in d['guests'] if not g.get('job')]
     if not d['guests']:
-        return say('I work alone at the moment%s. When you add a second model under Gen → "My team", I can let it check me.', 'Ich arbeite gerade allein%s. Wenn du unter Gen → „Mein Team“ ein zweites Modell dazuholst, kann es mich prüfen.') % (say(' and think with ', ' und denke mit ') + first['label'] if first else '')
+        return say('I work alone at the moment%s. When you add a second model under Gen → "My team", I can let it check me.', 'Ich arbeite gerade allein%s. Wenn du unter Gen → „Mein Team“ ein zweites Modell dazuholst, kann es mich prüfen.') % (say(' and think with ', ' und denke mit ') + first['label'] if first else '') + helper
     names = {m['id']: m['label'] for m in ([first] if first else []) + d['guests']}
-    out.append(say('I lead the team and think with %s. My guests: %s.', 'Ich führe das Team und denke mit %s. Meine Gäste: %s.') % (first['label'] if first else '?', ', '.join(g['label'] for g in d['guests'])))
+    out.append(say('I lead the team and think with %s. My guests: %s.', 'Ich führe das Team und denke mit %s. Meine Gäste: %s.') % (first['label'] if first else '?', ', '.join(g['label'] for g in d['guests'])) + helper)
     for k in d['kinds']:
         if len(k['rows']) > 1:
             out.append('- %s: %s' % (_capital(k['name']), ', '.join(say('%s %d of %d', '%s %d von %d') % (names[r['id']], r['right'], r['n']) for r in k['rows'])))

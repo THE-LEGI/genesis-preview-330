@@ -11,6 +11,7 @@ Qwen3 Embedding 0.6B, her memory model (Alibaba Cloud): Apache License 2.0
 Guests, who answer when she asks them
 Granite 4.2 3B (IBM): Apache License 2.0
 Ministral 3 3B (Mistral AI): Apache License 2.0
+Hy-MT3 1.8B, her translator (Tencent): Apache License 2.0
 
 Eyes
 Qwen3-VL 2B (Alibaba Cloud): Apache License 2.0

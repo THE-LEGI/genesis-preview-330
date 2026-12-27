@@ -48,13 +48,17 @@ final class ModelCatalog {
             "Qwen3-Embedding-0.6B-Q8_0.gguf", 639150592L, "06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439", 3000, false, "Apache-2.0",
             "Memory model: finds notes by meaning, in German and English.", "Gedächtnismodell: findet Notizen nach Bedeutung, auf Deutsch und Englisch."),
         // Update 78: guests (GuestStore). They answer when she asks them; none of them becomes the leader without the exam and the owner's tap.
-        // Revision, size and SHA-256 were read from Hugging Face on 26 Dec 2026, and both files were loaded, checked and run with the engine of the app on a computer.
+        // Revision, size and SHA-256 were read from Hugging Face on 26 Dec 2026, and all three files were loaded, checked and run with the engine of the app on a computer.
         new Entry("granite-4.2-3b-q4km", ModelStore.GUEST, "Granite 4.2 3B · Q4_K_M", "ibm-granite/granite-4.2-3b-GGUF", "c40945d71cd90f249a56985e8155551a9188dc30",
             "granite-4.2-3b-Q4_K_M.gguf", 2244011552L, "e0406663965846ae22a403456eb826ccce5f450840491f71952f18a7cb78e7d5", 7000, true, "Apache-2.0",
             "By IBM.", "Von IBM."),
         new Entry("ministral-3-3b-q4km", ModelStore.GUEST, "Ministral 3 3B · Q4_K_M", "mistralai/Ministral-3-3B-Instruct-2512-GGUF", "eb599d408350ea2bb60452cb86be7c7b2fc28227",
             "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf", 2147023008L, "9ed150d4367e68df0ac8e1540f6ddc65b42d0ee26378329d1ecbca60f93fc5f8", 7000, false, "Apache-2.0",
-            "By Mistral AI.", "Von Mistral AI."));
+            "By Mistral AI.", "Von Mistral AI."),
+        // A helper for translations only (native_translate.py): it takes no exam and never leads.
+        new Entry("hy-mt3-1.8b-q4km", ModelStore.GUEST, "Hy-MT3 1.8B · Q4_K_M", "tencent/Hy-MT3-1.8B-GGUF", "02969629feae5b30a9c084179517a5de188f8862",
+            "Hy-MT3-1.8B-Q4_K_M.gguf", 1348432160L, "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942", 5500, false, "Apache-2.0",
+            "A translator by Tencent.", "Ein Übersetzer von Tencent."));
 
     static List<Entry> forSlot(List<Entry> all, String slot) {
         List<Entry> out = new ArrayList<>();
