@@ -27,6 +27,15 @@ ok('0xFFD7263D' in face and '0xFFFF4D63' in face and 'MotionMath.mixColor(mouthC
 ok('static final float SMALL = 0.8f, THIN = 0.85f, BROW = 0.03f;' in face and 'v[Machine.MOUTH].at * s * Machine.SMALL' in face, 'the mouth line is smaller and thinner')
 done = re.search(r'\{([^}]*)\}, // DONE', face).group(1).split(',')
 ok(len(done) == 20 and float(done[13].strip().rstrip('f')) == 1 and float(done[14].strip().rstrip('f')) > 0.5 and float(done[10].strip().rstrip('f')) == 0, 'happy: the eyes close into two soft arches')
+ok('float k = v[SIZE].at, shut = v[SHUT].at;' in face, 'no eye grows when she looks aside')
+sizes = [float(m.group(1).rstrip('f')) for m in re.finditer(r'\{([^,{}]+),[^{}]*\}, // [A-Z]+', face)]
+ok(len(sizes) == 17 and all(x == 1 for x in sizes[:12]) and max(sizes) <= 1.1 and min(sizes) == 1, 'her eyes keep one size, only surprise opens them a little wider')
+unsure = re.search(r'\{([^}]*)\}, // UNSURE', face).group(1).split(',')
+ok(unsure[6].strip() == unsure[7].strip() and unsure[8].strip() == unsure[9].strip(), 'unsure: both eyes alike')
+for st, sg in (('THINKING', 'HOURGLASS'), ('UNSURE', 'ASK'), ('CURIOUS', 'LOOK'), ('RESTING', 'SLEEP'), ('TIRED', 'ZED'), ('SURPRISED', 'BANG'), ('WARNING', 'ALERT'), ('ERROR', 'DROP'), ('LISTENING', 'SOUND'), ('DONE', 'SPARKS')):
+    ok('case %s: return %s;' % (st, sg) in face, 'a sign for ' + st)
+ok('private void flipNow() { if (face.state() != THINKING || !alive()) return;' in face and 'removeCallbacks(flip); loop.stop();' in face, 'the hourglass turns only while she thinks and is seen')
+ok('v.wanted = v.shown = sign(state);' in face, 'still pictures show the sign too')
 ok(face.count('c.drawPath(path, lash)') == 1 and face.count('c.drawPath(path, brow)') == 1, 'lashes and brows are drawn once per eye')
 
 # requests to change herself are recognised, work for the owner is not

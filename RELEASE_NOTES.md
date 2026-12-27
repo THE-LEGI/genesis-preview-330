@@ -7,6 +7,7 @@ This version is not tested on a real phone.
 - Her face looks more feminine: two lashes at the outer corner of each eye, thin arched brows and a smaller red mouth line.
 - When she is happy, her eyes close into two soft arches.
 - All 17 moods stay. Lashes and brows move with every mood and every blink.
+- Her eyes keep one size. A small sign at the top right shows her mood: an hourglass while she thinks, a question mark when she is unsure, z when she rests.
 - Warnings and errors still colour her whole face.
 
 **Honest about herself**
@@ -26,6 +27,7 @@ Diese Version ist nicht auf einem echten Handy getestet.
 - Ihr Gesicht sieht weiblicher aus: zwei Wimpern außen an jedem Auge, schmale geschwungene Brauen und eine kleinere rote Mundlinie.
 - Wenn sie sich freut, schließen sich ihre Augen zu zwei weichen Bögen.
 - Alle 17 Stimmungen bleiben. Wimpern und Brauen bewegen sich bei jeder Stimmung und jedem Blinzeln mit.
+- Ihre Augen behalten eine Größe. Ein kleines Zeichen oben rechts zeigt ihre Stimmung: eine Sanduhr beim Nachdenken, ein Fragezeichen, wenn sie unsicher ist, z, wenn sie ruht.
 - Warnungen und Fehler färben weiter ihr ganzes Gesicht.
 
 **Ehrlich über sich selbst**

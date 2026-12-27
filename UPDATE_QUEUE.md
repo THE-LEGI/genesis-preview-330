@@ -265,8 +265,10 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 ## Update 79 — built, not released (Gen79)
 1. Her face is more feminine (the owner's design 12): two lashes at the outer corner of each eye, thin arched brows and a smaller red mouth line.
 2. When she is happy, her eyes close into two soft arches; lashes and brows move with every mood and blink without a jump.
-3. She can no longer claim that she changed her own face, look or app: such a reply is replaced by the true answer, and a request to change herself carries the true facts.
-4. A link to a picture or file host that nobody gave her is taken out of her reply, and she says so.
+3. Her eyes keep one size in every mood (no eye grows when she looks aside), and "unsure" has two alike eyes.
+4. A small sign on a badge at the top right shows her mood: hourglass (thinking), question mark (unsure), magnifier (curious), z (tired, resting), and more.
+5. She can no longer claim that she changed her own face, look or app: such a reply is replaced by the true answer, and a request to change herself carries the true facts.
+6. A link to a picture or file host that nobody gave her is taken out of her reply, and she says so.
 
 ## Update 78 — released (Gen78)
 1. Fixed answer form (llama.cpp grammar): the engine holds her to name, code and three tests, so an answer can no longer break off or run without end.

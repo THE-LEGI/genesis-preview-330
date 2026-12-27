@@ -9,6 +9,7 @@ import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.PowerManager;
 import android.os.SystemClock;
@@ -19,7 +20,9 @@ import java.util.Random;
 /**
  * Update 78: her living face, all in this one class: 17 states, her inner state, every movement, both themes.
  * Update 79: a feminine look (design 12 of the owner): two lashes at the outer corner of each eye, thin arched brows, a smaller red mouth line,
- * and happy eyes that close into two soft arches. Lashes and brows are numbers of the same pose, so they move with every state and never jump. It needs only {@link Motion} and {@link MotionMath}.
+ * and happy eyes that close into two soft arches. Lashes and brows are numbers of the same pose, so they move with every state and never jump.
+ * Her eyes keep their size (no eye grows when she looks aside), and a small sign on a badge at the top right says what she does: an hourglass
+ * while she thinks, a question mark when she is unsure, a magnifier when she is curious, z when she rests. See {@link #sign}. It needs only {@link Motion} and {@link MotionMath}.
  * At most one living face on a screen, all others are still pictures from {@link #still}.
  * No frame is drawn while nothing moves: blinks and glances are single timers, and a minute after the last event she keeps still.
  */
@@ -41,9 +44,14 @@ final class FaceView extends View {
     private final Path path = new Path(); private final RectF box = new RectF(); private final float[] o = new float[Machine.EYE], leaves = new float[Machine.LEAVES], arch = new float[6]; private final Random random = new Random();
     private final Runnable blink = this::blinkNow, glance = this::glanceNow, back = this::backNow, talk = this::talkNow;
     private int signal, base = READY; private boolean counting, visible, away; private long news, heard; private float size;
+    /** Update 79: the sign on the badge, its size (it pops in and out) and the turn of the hourglass. */
+    static final int NO_SIGN = 0, SOUND = 1, HOURGLASS = 2, LOOK = 3, ASK = 4, SPARKS = 5, STAR = 6, ZED = 7, SLEEP = 8, BANG = 9, ALERT = 10, DROP = 11, PAGE = 12, TICK = 13;
+    private final MotionMath.Spring mark = new MotionMath.Spring(0f, 18f, 0.62f, 0.004f), turn = new MotionMath.Spring(0f, 11f, 0.82f, 0.5f);
+    private final Paint badge = Motion.paint(), ink = Motion.stroke(1f), fill = Motion.paint(), glyph = Motion.paint(); private final Runnable flip = this::flipNow; private int shown = NO_SIGN, wanted = NO_SIGN;
 
     FaceView(Context c, Motion.Look look) {
-        super(c); this.look = look; head.setDither(true); eye.setDither(true);
+        super(c); this.look = look; head.setDither(true); eye.setDither(true); glyph.setTypeface(Typeface.DEFAULT_BOLD); glyph.setTextAlign(Paint.Align.CENTER);
+        badge.setColor(look.light ? 0xFFFFFFFF : 0xFF312E3D);
         if (Build.VERSION.SDK_INT >= 35) setRequestedFrameRate(REQUESTED_FRAME_RATE_CATEGORY_NORMAL);
     }
 
@@ -64,7 +72,30 @@ final class FaceView extends View {
         boolean live = alive(); face.state(state, live); float to = colour != 0 ? 1f : 0f;
         if (live) { tint.go(to); loop.start(); news(); } else { tint.jump(to); invalidate(); }
         removeCallbacks(talk); if (state == SPEAKING) postDelayed(talk, 90);
+        wanted = sign(state); removeCallbacks(flip); if (wanted == HOURGLASS && live) postDelayed(flip, 1400);
+        if (!live) { shown = wanted; mark.jump(wanted != NO_SIGN ? 1f : 0f); } else if (shown == NO_SIGN) { shown = wanted; mark.jump(0f); mark.go(wanted != NO_SIGN ? 1f : 0f); } else if (shown != wanted) mark.go(0f);
     }
+    /** Update 79: the sign that goes with a state; most states need none, her eyes and mouth say enough. */
+    static int sign(int state) {
+        switch (state) {
+            case LISTENING: return SOUND;
+            case THINKING: return HOURGLASS;
+            case READING: return PAGE;
+            case CURIOUS: return LOOK;
+            case SURE: return TICK;
+            case DONE: return SPARKS;
+            case PROUD: return STAR;
+            case UNSURE: return ASK;
+            case TIRED: return ZED;
+            case RESTING: return SLEEP;
+            case SURPRISED: return BANG;
+            case WARNING: return ALERT;
+            case ERROR: return DROP;
+            default: return NO_SIGN;
+        }
+    }
+    /** The hourglass turns over now and then while she thinks; between two turns nothing is drawn. */
+    private void flipNow() { if (face.state() != THINKING || !alive()) return; turn.go(turn.to + 180f); loop.start(); postDelayed(flip, 2200); }
     /** Her inner state, each 0..1. */
     void mood(float energy, float curiosity, float confidence) {
         face.mood(energy, curiosity, confidence);
@@ -92,7 +123,11 @@ final class FaceView extends View {
     static int signal(Motion.Look look, int state) {
         return state == WARNING ? (look.light ? 0xFF9A5B00 : 0xFFFFA83D) : state == ERROR ? (look.light ? look.danger : look.dangerText) : state == RESTING ? look.soft : 0;
     }
-    private boolean advance(float s) { return face.step(s) | tint.step(s) | ring.step(s); }
+    private boolean advance(float s) {
+        boolean more = face.step(s) | tint.step(s) | ring.step(s) | mark.step(s) | turn.step(s);
+        if (shown != wanted && mark.to == 0f && mark.at < 0.05f) { shown = wanted; if (wanted != NO_SIGN) mark.go(1f); more = true; }
+        return more;
+    }
     private boolean alive() {
         if (!visible || !isAttachedToWindow() || Motion.off(getContext())) return false;
         PowerManager p = getContext().getSystemService(PowerManager.class); return p == null || !p.isPowerSaveMode();
@@ -109,8 +144,8 @@ final class FaceView extends View {
     }
     @Override public void onVisibilityAggregated(boolean on) {
         super.onVisibilityAggregated(on); visible = on;
-        if (on) { news(); if (face.state() == SPEAKING) postDelayed(talk, 90); return; }
-        removeCallbacks(blink); removeCallbacks(glance); removeCallbacks(back); removeCallbacks(talk); loop.stop(); away = false; int colour = signal(look, base); if (colour != 0) signal = colour;
+        if (on) { news(); if (face.state() == SPEAKING) postDelayed(talk, 90); if (wanted == HOURGLASS) postDelayed(flip, 1400); return; }
+        removeCallbacks(blink); removeCallbacks(glance); removeCallbacks(back); removeCallbacks(talk); removeCallbacks(flip); loop.stop(); shown = wanted; mark.jump(wanted != NO_SIGN ? 1f : 0f); turn.jump(Math.round(turn.to / 360f) * 360f); away = false; int colour = signal(look, base); if (colour != 0) signal = colour;
         face.state(base, false); tint.jump(colour != 0 ? 1f : 0f); ring.jump(ring.to);
     }
 
@@ -126,7 +161,7 @@ final class FaceView extends View {
         c.save(); c.translate(getPaddingLeft() + (getWidth() - getPaddingLeft() - getPaddingRight()) / 2f, getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom()) / 2f);
         c.drawCircle(0f, 0f, r, head); rim.setColor(look.edge); rim.setStrokeWidth(edge); c.drawCircle(0f, 0f, r, rim);
         if (counting) { line.setColor(colour); line.setStrokeWidth(0.052f * s); float a = 0.474f * s; box.set(-a, -a, a, a); c.drawArc(box, -90f, 360f * MotionMath.clamp(ring.at, 0f, 1f), false, line); }
-        c.rotate(v[Machine.TILT].at);
+        c.save(); c.rotate(v[Machine.TILT].at);
         plain.setColor(signal); plain.setAlpha(Math.round(255f * t));
         lash.setColor(MotionMath.mixColor(lashColour(look), signal, t)); brow.setColor(MotionMath.mixColor(browColour(look), signal, t)); brow.setStrokeWidth(Machine.BROW * s);
         for (int i = -1; i <= 1; i += 2) {
@@ -141,6 +176,60 @@ final class FaceView extends View {
             c.save(); c.translate(o[0], o[1]); if (t < 1f) c.drawPath(path, eye); if (t > 0f) c.drawPath(path, plain); c.restore();
         }
         mouth(c, s, v, MotionMath.mixColor(mouthColour(look), signal, t)); c.restore();
+        badge(c, s, edge, colour); c.restore();
+    }
+    /** Update 79: the small badge at the top right with her sign. u is its radius; every sign fits into it. */
+    private void badge(Canvas c, float s, float edge, int colour) {
+        float m = mark.at; if (shown == NO_SIGN || m < 0.02f) return;
+        float u = 0.122f * s, x = 0.372f * s, y = -0.372f * s;
+        c.save(); c.translate(x, y); c.scale(m, m);
+        c.drawCircle(0f, 0f, u, badge); rim.setStrokeWidth(edge); c.drawCircle(0f, 0f, u, rim);
+        ink.setColor(colour); ink.setStrokeWidth(0.15f * u); fill.setColor(colour); glyph.setColor(colour);
+        switch (shown) {
+            case HOURGLASS: {
+                float a = turn.at % 180f; c.save(); c.rotate(turn.at);
+                path.rewind(); path.moveTo(-0.36f * u, -0.56f * u); path.lineTo(0.36f * u, -0.56f * u); path.lineTo(0.05f * u, -0.02f * u); path.lineTo(0.36f * u, 0.56f * u); path.lineTo(-0.36f * u, 0.56f * u); path.lineTo(-0.05f * u, -0.02f * u); path.close(); c.drawPath(path, ink);
+                c.drawLine(-0.5f * u, -0.62f * u, 0.5f * u, -0.62f * u, ink); c.drawLine(-0.5f * u, 0.62f * u, 0.5f * u, 0.62f * u, ink);
+                if (a < 25f || a > 155f) { float g = turn.at % 360f > 90f && turn.at % 360f < 270f ? -1f : 1f;   // the sand lies at the bottom, whichever end is down
+                    path.rewind(); path.moveTo(-0.24f * u, 0.5f * u * g); path.lineTo(0.24f * u, 0.5f * u * g); path.lineTo(0f, 0.2f * u * g); path.close(); c.drawPath(path, fill);
+                    path.rewind(); path.moveTo(-0.13f * u, -0.3f * u * g); path.lineTo(0.13f * u, -0.3f * u * g); path.lineTo(0f, -0.1f * u * g); path.close(); c.drawPath(path, fill); }
+                c.restore(); break;
+            }
+            case ASK: text(c, "?", 1.35f * u, 0.47f * u); break;
+            case BANG: text(c, "!", 1.35f * u, 0.47f * u); break;
+            case ZED: text(c, "z", 1.25f * u, 0.36f * u); break;
+            case SLEEP: { c.save(); c.translate(-0.26f * u, 0.18f * u); text(c, "z", 0.85f * u, 0.25f * u); c.restore(); c.save(); c.translate(0.22f * u, -0.18f * u); text(c, "z", 1.05f * u, 0.3f * u); c.restore(); break; }
+            case LOOK: Motion.magnifier(c, 0f, 0f, 1.35f * u, ink); break;
+            case TICK: Motion.tick(c, 0f, 0f, 1.6f * u, ink, path); break;
+            case SPARKS: star4(c, -0.12f * u, 0.08f * u, 0.6f * u); star4(c, 0.42f * u, -0.4f * u, 0.3f * u); break;
+            case STAR: {
+                path.rewind(); for (int k = 0; k < 10; k++) { double a = Math.PI * k / 5 - Math.PI / 2; float r = (k % 2 == 0 ? 0.68f : 0.3f) * u; if (k == 0) path.moveTo((float) Math.cos(a) * r, (float) Math.sin(a) * r + 0.05f * u); else path.lineTo((float) Math.cos(a) * r, (float) Math.sin(a) * r + 0.05f * u); }
+                path.close(); c.drawPath(path, fill); break;
+            }
+            case SOUND: {
+                c.drawCircle(-0.36f * u, 0f, 0.11f * u, fill);
+                box.set(-0.36f * u - 0.42f * u, -0.42f * u, -0.36f * u + 0.42f * u, 0.42f * u); c.drawArc(box, -45f, 90f, false, ink);
+                box.set(-0.36f * u - 0.78f * u, -0.78f * u, -0.36f * u + 0.78f * u, 0.78f * u); c.drawArc(box, -42f, 84f, false, ink); break;
+            }
+            case PAGE: {
+                box.set(-0.42f * u, -0.56f * u, 0.42f * u, 0.56f * u); c.drawRoundRect(box, 0.12f * u, 0.12f * u, ink);
+                for (int k = 0; k < 3; k++) { float ly = (-0.24f + 0.24f * k) * u; c.drawLine(-0.2f * u, ly, (k == 2 ? 0.06f : 0.2f) * u, ly, ink); } break;
+            }
+            case ALERT: {
+                path.rewind(); path.moveTo(0f, -0.6f * u); path.lineTo(0.62f * u, 0.5f * u); path.lineTo(-0.62f * u, 0.5f * u); path.close(); c.drawPath(path, ink);
+                c.drawLine(0f, -0.16f * u, 0f, 0.13f * u, ink); c.drawCircle(0f, 0.32f * u, 0.08f * u, fill); break;
+            }
+            case DROP: {
+                path.rewind(); path.moveTo(0f, -0.62f * u); path.cubicTo(0.18f * u, -0.3f * u, 0.46f * u, -0.02f * u, 0.46f * u, 0.22f * u); path.cubicTo(0.46f * u, 0.48f * u, 0.25f * u, 0.64f * u, 0f, 0.64f * u);
+                path.cubicTo(-0.25f * u, 0.64f * u, -0.46f * u, 0.48f * u, -0.46f * u, 0.22f * u); path.cubicTo(-0.46f * u, -0.02f * u, -0.18f * u, -0.3f * u, 0f, -0.62f * u); path.close(); c.drawPath(path, fill); break;
+            }
+            default: break;
+        }
+        c.restore();
+    }
+    private void text(Canvas c, String t, float size, float base) { glyph.setTextSize(size); c.drawText(t, 0f, base, glyph); }
+    private void star4(Canvas c, float x, float y, float r) {
+        float k = 0.18f * r; path.rewind(); path.moveTo(x, y - r); path.quadTo(x + k, y - k, x + r, y); path.quadTo(x + k, y + k, x, y + r); path.quadTo(x - k, y + k, x - r, y); path.quadTo(x - k, y - k, x, y - r); path.close(); c.drawPath(path, fill);
     }
     private void mouth(Canvas c, float s, MotionMath.Spring[] v, int colour) {
         float w = v[Machine.MOUTH].at * s * Machine.SMALL, thick = Machine.LINE * s * Machine.THIN, open = v[Machine.SPEAK].at, h = (w - thick) / 2f;
@@ -156,7 +245,7 @@ final class FaceView extends View {
 
     /** The same face as a still picture, for notifications, old messages and lists. Main thread only. */
     static Bitmap still(Context c, Motion.Look look, int state, int px) {
-        FaceView v = new FaceView(c, look); v.face.state(state, false); v.signal = signal(look, state); v.tint.jump(v.signal != 0 ? 1f : 0f); v.layout(0, 0, px, px);
+        FaceView v = new FaceView(c, look); v.face.state(state, false); v.wanted = v.shown = sign(state); v.mark.jump(v.shown != NO_SIGN ? 1f : 0f); v.signal = signal(look, state); v.tint.jump(v.signal != 0 ? 1f : 0f); v.layout(0, 0, px, px);
         Bitmap b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888); v.draw(new Canvas(b)); return b;
     }
 
@@ -195,22 +284,22 @@ final class FaceView extends View {
 
         private static final float[][] POSE = {
             {1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .23f, .35f, 0, 0, 0}, // READY: ready
-            {1.06f, 1, 0, .55f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .15f, .25f, 0, 0, 0}, // LISTENING: listening
-            {.97f, 1, .7f, -.8f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .12f, 0, 0, .015f, 0}, // THINKING: thinking
+            {1, 1, 0, .55f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .15f, .25f, 0, 0, 0}, // LISTENING: listening
+            {1, 1, -.6f, -.75f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .12f, 0, 0, -.015f, 0}, // THINKING: thinking
             {1, .74f, -.65f, .35f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .13f, 0, 0, 0, 0}, // READING: reading
             {1, .92f, 0, .2f, 0, 0, .16f, .16f, 4, 4, .12f, .12f, 0, 0, -.6f, .14f, 0, 0, 0, 0}, // FOCUSED: focused
-            {1.12f, 1, .55f, -.15f, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .16f, .45f, 0, 0, 0}, // CURIOUS: curious
-            {1.02f, 1, 0, 0, 0, -.02f, 0, 0, 0, 0, .13f, .13f, .5f, 0, -.6f, .25f, .55f, 0, 0, 0}, // SURE: sure
+            {1, 1, .35f, -.15f, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .16f, .45f, 0, 0, 0}, // CURIOUS: curious
+            {1, 1, 0, 0, 0, -.02f, 0, 0, 0, 0, .13f, .13f, .5f, 0, -.6f, .25f, .55f, 0, 0, 0}, // SURE: sure
             {1, 1, 0, 0, 0, -.015f, 0, 0, 0, 0, 0, 0, 0, 1, .95f, .28f, .95f, 0, 0, 0}, // DONE: happy, done: two soft arches (Update 79)
             {1, 1, 0, 0, 0, -.055f, 0, 0, 0, 0, 0, 0, 0, 1, .85f, .25f, .75f, 0, 0, 0}, // PROUD: proud
-            {1, 1, -.4f, .3f, -6, 0, .04f, .32f, -6, 7, 0, 0, 0, 0, -.6f, .16f, 0, 0, 0, .75f}, // UNSURE: unsure
+            {1, 1, -.4f, .3f, -6, 0, .14f, .14f, -7, -7, 0, 0, 0, 0, -.6f, .16f, 0, 0, 0, .75f}, // UNSURE: both eyes alike (Update 79): unsure
             {1, 1, 0, .3f, 0, .03f, .44f, .44f, -8, -8, 0, 0, 0, 0, -.6f, .15f, -.15f, 0, 0, 0}, // TIRED: tired
             {1, 1, 0, 0, 0, .035f, 0, 0, 0, 0, 0, 0, 0, 1, -.7f, .11f, 0, 0, 0, 0}, // RESTING: resting
-            {1.17f, 1, 0, 0, 0, -.02f, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .1f, .35f, .72f, 0, 0}, // SURPRISED: surprised
-            {.9f, 1, .35f, -.6f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .14f, .3f, 0, 0, 0}, // UPDATING: updating 64 %
+            {1.1f, 1, 0, 0, 0, -.02f, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .1f, .35f, .72f, 0, 0}, // SURPRISED: surprised
+            {1, 1, .35f, -.6f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .14f, .3f, 0, 0, 0}, // UPDATING: updating 64 %
             {1, 1, 0, .05f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -.6f, .19f, .35f, .62f, 0, 0}, // SPEAKING: speaking
             {1, 1, 0, .1f, 0, 0, .2f, .2f, -15, -15, 0, 0, 0, 0, -.6f, .17f, -.45f, 0, 0, 0}, // WARNING: warning
-            {.95f, 1, 0, .6f, -5, 0, .28f, .28f, -20, -20, 0, 0, 0, 0, -.6f, .17f, -.6f, 0, 0, 0}, // ERROR: error, sorry
+            {1, 1, 0, .6f, -5, 0, .28f, .28f, -20, -20, 0, 0, 0, 0, -.6f, .17f, -.6f, 0, 0, 0}, // ERROR: error, sorry
         };
         /** For every number: pace in rad/s, damping, delay in seconds when the change is seen. Eyes first, then head, then mouth. */
         private static final float[][] FEEL = {
@@ -231,7 +320,7 @@ final class FaceView extends View {
          */
         static void eye(MotionMath.Spring[] v, int i, float s, float[] o) {
             int r = i > 0 ? 1 : 0;
-            float out = i * v[GAZE_X].at, k = v[SIZE].at * (1f + 0.20f * Math.max(0f, out) - 0.10f * Math.max(0f, -out)), shut = v[SHUT].at;
+            float k = v[SIZE].at, shut = v[SHUT].at;   // Update 79: both eyes keep one size; an eye that grew when she looked aside looked odd
             float w = EYE_W * s * k * (1f + 0.18f * shut), h = EYE_H * s * k * v[OPEN].at, line = LINE * s;
             o[0] = (i * EYE_X + v[GAZE_X].at * 0.085f) * s;
             o[1] = (EYE_Y + v[RISE].at + v[GAZE_Y].at * 0.075f) * s;
@@ -349,8 +438,8 @@ final class FaceView extends View {
             goal[GAZE_X] = MotionMath.clamp(goal[GAZE_X] + glanceX, -1f, 1f); goal[GAZE_Y] = MotionMath.clamp(goal[GAZE_Y] + glanceY, -1f, 1f);
             if (state >= DONE && state != SPEAKING) return;   // clear signals stay clear
             float droop = Math.max(0f, 0.5f - energy) * 2f, lift = Math.max(0f, energy - 0.5f) * 2f, ask = Math.max(0f, curiosity - 0.5f) * 2f, doubt = Math.max(0f, 0.5f - confidence) * 2f, sure = Math.max(0f, confidence - 0.5f) * 2f;
-            goal[UP_L] += 0.36f * droop; goal[UP_R] += 0.36f * droop + 0.20f * doubt; goal[ANGLE_L] -= 6f * droop; goal[ANGLE_R] += 5f * doubt - 6f * droop;
-            goal[RISE] += 0.025f * droop - 0.015f * sure; goal[SIZE] += 0.03f * lift + 0.08f * ask; goal[TILT] += 6f * ask; goal[GAZE_X] = MotionMath.clamp(goal[GAZE_X] + 0.22f * ask, -1f, 1f);
+            goal[UP_L] += 0.36f * droop; goal[UP_L] += 0.10f * doubt; goal[UP_R] += 0.36f * droop + 0.10f * doubt; goal[ANGLE_L] -= 6f * droop + 4f * doubt; goal[ANGLE_R] -= 6f * droop + 4f * doubt;
+            goal[RISE] += 0.025f * droop - 0.015f * sure; goal[TILT] += 6f * ask; goal[GAZE_X] = MotionMath.clamp(goal[GAZE_X] + 0.22f * ask, -1f, 1f);
             goal[LOW_L] += 0.11f * sure; goal[LOW_R] += 0.11f * sure; goal[ARCH] += 0.4f * sure; goal[SKEW] += 0.55f * doubt; goal[SMILE] += 0.22f * sure - 0.30f * doubt - 0.25f * droop;
         }
         /** Moves on by s seconds; true while something still moves. */
