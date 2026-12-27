@@ -64,14 +64,14 @@ final class Eyes {
         ImageModels models = new ImageModels(StudioService.modelDir(c));
         android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
         ((android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(info);
-        SelfWork.handOver(20_000); NativeChat.release();                  // her own step ends first; both models together are too much for the phone
+        PaperEyes.aside(); SelfWork.handOver(20_000); NativeChat.release();                  // her own step ends first; both models together are too much for the phone
         try {
             return VisionPolicy.clean(NativeVision.describe(models.file(pack.file(ImageCatalog.VISION)).getAbsolutePath(),
                 models.file(pack.file(ImageCatalog.PROJECTOR)).getAbsolutePath(), rgb, size[0], size[1], question, ImageEngine.threads(),
                 VisionPolicy.answerTokens(brief), VisionPolicy.SECONDS, VisionPolicy.imageTokens(info.totalMem / (1024 * 1024)), progress));
         } catch (IllegalStateException e) {
             throw new IOException(e.getMessage() == null ? "Picture understanding failed." : e.getMessage());
-        }
+        } finally { PaperEyes.back(); }
     }
 
     static String modelName(Context c) { ImageCatalog.Pack p = installed(c); return p == null ? "" : p.label.replace("Eyes: ", "") + " (picture)"; }

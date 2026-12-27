@@ -230,6 +230,7 @@ final class CreateStudio {
         if (MediaVault.GAME.equals(it.kind)) { first = 1; names.add(app ? Lang.t("Open", "Öffnen") : Lang.t("Play", "Spielen")); does.add(() -> h.openGame(it)); }
         if (tool) { first = 1; names.add(Lang.t("Use", "Benutzen")); does.add(() -> h.runTool(it)); }
         if (MediaVault.VIDEO.equals(it.kind)) box.addView(player(d, v, it), line(0, 0));
+        if (MediaVault.DOCUMENT.equals(it.kind)) { first = 1; names.add(Lang.t("Read and ask", "Lesen und fragen")); does.add(() -> paper(v, it)); }
         if (tool || app) {
             names.add(Lang.t("Change it…", "Ändern…")); does.add(() -> h.improve(it));
             names.add(Lang.t("Show the code", "Code zeigen")); does.add(() -> h.showCode(it));
@@ -289,6 +290,13 @@ final class CreateStudio {
 
     /** The player needs a plain file, so a copy is decrypted for as long as the player is open. */
     private File copies() { return new File(a.getCacheDir(), "studio-play"); }
+    private void paper(final MediaVault v, final MediaVault.Item it) {
+        final String ending = MediaNames.extension(it.mime); final File copy = new File(copies(), it.id + (ending == null ? "" : ending));
+        WORK.execute(() -> {
+            boolean good = copies().isDirectory() || copies().mkdirs(); if (good) try (OutputStream out = new FileOutputStream(copy)) { v.read(it.id, out); } catch (IOException | RuntimeException e) { good = false; }
+            final boolean ok = good; main.post(() -> { if (ok) PaperScreen.open(a, null, copy, it.title, copy::delete); else { copy.delete(); h.problem(Lang.t("The document could not be opened.", "Das Dokument konnte nicht geöffnet werden.")); } });
+        });
+    }
     private View player(final AlertDialog d, final MediaVault v, final MediaVault.Item it) {
         final ProgressButton b = new ProgressButton(a, WINDOW, Lang.t("Play", "Abspielen"), true);
         b.setOnClickListener(w -> {

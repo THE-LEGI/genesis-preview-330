@@ -16,7 +16,7 @@ final class StorageHome {
     private StorageHome() {}
     static final String PREF = "genesis-storage-home", KEY = "card";
     /** Folders that may live on the card. */
-    static final String[] BIG = {"picture-models", "genesis-media", "languages"};
+    static final String[] BIG = {"picture-models", "genesis-media", "languages", "guests"};
     static final String COPIES = "memory-copies", SCREEN = "screen-inbox";
 
     /** Update 78: a copy of her memory on the card every day. As long as nobody has chosen, it goes with the choice for the files. */
@@ -55,6 +55,7 @@ final class StorageHome {
     static long move(Context c, boolean toCard, BooleanSupplier cancelled, Progress progress) throws IOException {
         File card = card(c);
         if (card == null) throw new IOException(Lang.t("No memory card found. Insert the card and try again.", "Keine Speicherkarte gefunden. Karte einlegen und erneut versuchen."));
+        if (Guests.working()) throw new IOException(Lang.t("A model for my team is being loaded. Try again when it is there.", "Gerade wird ein Modell für mein Team geladen. Versuch es noch einmal, wenn es da ist."));
         File from = toCard ? c.getFilesDir() : card, to = toCard ? card : c.getFilesDir();
         if (!LangPacks.moving()) throw new IOException(Lang.t("A programming language is being loaded. Try again when it is there.", "Gerade wird eine Programmiersprache geladen. Versuch es noch einmal, wenn sie da ist."));
         try {
@@ -70,7 +71,7 @@ final class StorageHome {
         File card = card(c);
         if (card == null) return 0;
         // Only small leftovers are tidied silently; a large amount is moved by the owner, with progress and Stop.
-        if (leftOnPhone(c) > QUIET_LIMIT || !LangPacks.moving()) return 0;
+        if (leftOnPhone(c) > QUIET_LIMIT || Guests.working() || !LangPacks.moving()) return 0;
         try { return moveAll(c.getFilesDir(), card, BIG, cancelled, null); } catch (IOException e) { return 0; } finally { LangPacks.moved(); }
     }
 

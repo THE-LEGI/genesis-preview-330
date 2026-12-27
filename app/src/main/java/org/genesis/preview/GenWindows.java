@@ -201,6 +201,7 @@ final class GenWindows extends Windows {
         if (low.contains("live data")) return new String[]{"web", Lang.t("Live data from the web", "Live-Daten aus dem Netz") + after(origin, "live data")};
         if (low.contains("offline knowledge")) return new String[]{"rules", Lang.t("A book on this phone", "Ein Buch auf diesem Handy") + after(origin, "offline knowledge")};
         if (origin.startsWith("Public ") || low.contains("web search") || low.contains("genesis browser") || low.contains("research · ")) return new String[]{"web", Lang.t("Pages from the web", "Seiten aus dem Netz")};
+        if (origin.startsWith("Local tool · Team")) return new String[]{"me", Lang.t("My team on this phone", "Mein Team auf diesem Handy") + after(origin, "team")};
         if (origin.equals("GENESIS wrote first")) return new String[]{"me", Lang.t("I wrote this by myself", "Das habe ich von selbst geschrieben")};
         return new String[]{"", Lang.t("A function of the app, without a language model", "Eine Funktion der App, ohne Sprachmodell")};
     }

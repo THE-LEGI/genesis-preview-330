@@ -36,8 +36,12 @@ final class PluginWindows extends Windows {
         void see();
         /** The owner chooses a recording, and she listens to it. */
         void hear();
+        /** The owner chooses a document, and she reads it. */
+        void paper();
         void books();
         void languages();
+        /** Her team: other models that check her. */
+        void team();
     }
     /** What the last measurement brought; see {@link #speed}. */
     static final String SPEED = "speed78";
@@ -65,7 +69,7 @@ final class PluginWindows extends Windows {
         ImageModels m = models(); List<String> eyes = new ArrayList<>(), painters = new ArrayList<>(), sharp = new ArrayList<>();
         for (ImageCatalog.Pack p : ImageCatalog.PACKS) {
             Loads.Kind k = Loads.kind(p.id); if (!m.installed(p)) { String s = half(m, p); if (!s.isEmpty()) o.put("half" + k, s); continue; }
-            if (k == Loads.Kind.EARS) o.put("ears", true); else (k == Loads.Kind.EYES ? eyes : k == Loads.Kind.PAINTER ? painters : sharp).add(Loads.name(null, p));
+            if (k == Loads.Kind.EARS) o.put("ears", true); else if (k == Loads.Kind.GLASSES) o.put("glasses", true); else (k == Loads.Kind.EYES ? eyes : k == Loads.Kind.PAINTER ? painters : sharp).add(Loads.name(null, p));
         }
         for (ImageModels.Custom own : m.list()) painters.add(own.label);
         File[] books = BookService.folder(a).listFiles((d, n) -> n.endsWith(".zim")); if (books != null) for (File f : books) sum += f.length();
@@ -88,6 +92,7 @@ final class PluginWindows extends Windows {
         for (BookPacks.Pack p : BookPacks.ALL) { BookService.Job j = BookService.job(p.id); if (j != null && j.running) return new Move(j.waiting ? j.words() : p.title() + " · " + loading(j.part()), j.part()); } return null;
     }
     private static Move language() { LangPacks.Load l = LangPacks.loading(); if (l == null) return null; float part = l.all <= 0 ? -1f : Math.min(1f, l.done() / (float) l.all); return new Move(LangPacks.name(l.id) + " · " + loading(part), part); }
+    private static Move guest() { Guests.Job j = Guests.job(); if (j == null) return null; float part = j.all <= 0 ? -1f : Math.min(1f, j.done / (float) j.all); return new Move(j.label + " · " + (j.waits ? Lang.t("Waits for Wi-Fi", "Wartet auf WLAN") : loading(part)), part); }
     private interface Moving { Move now(); }
 
     /** A window that lives: it moves with every load, also with one that was begun somewhere else, and reads itself again when something is there or gone. */
@@ -98,8 +103,8 @@ final class PluginWindows extends Windows {
         final Runnable books = () -> { boolean now = BookService.busy(); if (busy[0] && !now) again.set(true); busy[0] = now; look.run(); };
         final Runnable tick = new Runnable() { private boolean ran; @Override public void run() { if (!here[0]) return; boolean now = LangPacks.loading() != null; if (now || ran) { if (ran && !now) again.set(true); ran = now; look.run(); } s.page.postDelayed(this, 900); } };
         s.page.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            @Override public void onViewAttachedToWindow(View v) { here[0] = true; StudioService.JOBS.listen(jobs); BookService.WATCHERS.add(books); s.page.removeCallbacks(tick); s.page.post(tick); }
-            @Override public void onViewDetachedFromWindow(View v) { here[0] = false; StudioService.JOBS.unlisten(jobs); BookService.WATCHERS.remove(books); s.page.removeCallbacks(tick); }
+            @Override public void onViewAttachedToWindow(View v) { here[0] = true; StudioService.JOBS.listen(jobs); BookService.WATCHERS.add(books); Guests.watch(look, true); s.page.removeCallbacks(tick); s.page.post(tick); }
+            @Override public void onViewDetachedFromWindow(View v) { here[0] = false; StudioService.JOBS.unlisten(jobs); BookService.WATCHERS.remove(books); Guests.watch(look, false); s.page.removeCallbacks(tick); }
         });
     }
 
@@ -124,10 +129,12 @@ final class PluginWindows extends Windows {
         s.says(Cards.DETAIL, LOOK.soft, () -> { long b = s.now.optLong("bytes"); return Lang.t("All of this works on your phone, without the internet. ", "All das arbeitet auf deinem Handy, ohne Internet. ") + (b == 0 ? Lang.t("Nothing is loaded yet.", "Noch ist nichts geladen.") : Lang.t("It takes ", "Es belegt ") + Lang.size(b) + "."); });
         s.group(Lang.t("My mind", "Mein Kopf"));
         part(s, R.drawable.ic_brain, Loads.name(Loads.Kind.BRAIN), Loads.Kind.BRAIN, () -> { String n = s.now.optString("brain"); return n.isEmpty() ? none(Lang.t("I need it to talk with you", "damit rede ich mit dir")) : n; }, () -> brain(""));
+        part(s, R.drawable.ic_users_three, Lang.t("My team", "Mein Team"), "", PluginWindows::guest, () -> Lang.t("Other models that check my answers", "Andere Modelle, die meine Antworten prüfen"), h::team);
         part(s, R.drawable.ic_magnifying_glass, Lang.t("Find by meaning", "Nach Bedeutung finden"), Loads.Kind.MEANING, () -> s.now.optString("meaning").isEmpty() ? none(Lang.t("I find more notes with it", "damit finde ich mehr Notizen")) : Lang.t("On · I find notes by their meaning", "An · ich finde Notizen nach Bedeutung"), this::meaning);
         part(s, R.drawable.ic_books, Lang.t("Books", "Bücher"), "", PluginWindows::book, () -> { int n = s.now.optInt("books"); return n == 0 ? none(Lang.t("Wikipedia and more", "Wikipedia und mehr")) : n == 1 ? Lang.t("One book, for answers without a network", "Ein Buch, für Antworten ohne Netz") : n + Lang.t(" books, for answers without a network", " Bücher, für Antworten ohne Netz"); }, h::books);
         s.group(Lang.t("My senses", "Meine Sinne"));
         part(s, R.drawable.ic_eye, Lang.t("Eyes", "Augen"), Loads.Kind.EYES, () -> { String n = s.now.optString("eyes"); return n.isEmpty() ? none(Lang.t("I see pictures with them", "damit sehe ich Bilder")) : Lang.t("I see pictures · ", "Ich sehe Bilder · ") + n; }, () -> eyes(""));
+        part(s, R.drawable.ic_eyeglasses, Lang.t("Reading glasses", "Lesebrille"), Loads.Kind.GLASSES, () -> s.now.optBoolean("glasses") ? Lang.t("I read letters and scans", "Ich lese Briefe und Scans") : none(Lang.t("I read letters and scans with them", "damit lese ich Briefe und Scans")), () -> glasses(""));
         part(s, R.drawable.ic_ear, Lang.t("Ears", "Ohren"), Loads.Kind.EARS, () -> s.now.optBoolean("ears") ? Lang.t("I hear speech in sounds and videos", "Ich höre Sprache in Tönen und Videos") : none(Lang.t("I hear speech with them", "damit höre ich Sprache")), () -> ears(""));
         s.group(Lang.t("My hands", "Meine Hände"));
         part(s, R.drawable.ic_image, Lang.t("Picture models", "Bildmodelle"), Loads.Kind.PAINTER, () -> { int n = s.now.optInt("painters"); return n == 0 ? none(Lang.t("I create pictures with them", "damit erstelle ich Bilder")) : n == 1 ? s.now.optString("painter") : n + Lang.t(" loaded", " geladen"); }, () -> painters(""));
@@ -247,6 +254,13 @@ final class PluginWindows extends Windows {
         for (final ImageCatalog.Pack p : ImageCatalog.eyes()) w.card(new Pack(m, p, p == best) { @Override String next() { return Lang.t("Look at a picture", "Ein Bild ansehen"); } @Override void open() { h.see(); } });
         w.s.add(w.s.rows.when(w.s.rows.tap(R.drawable.ic_image, Lang.t("Look at a picture", "Ein Bild ansehen"), () -> Lang.t("Choose one, and ask me about it", "Wähle eines aus und frag mich dazu"), h::see), () -> Eyes.ready(a)));
         w.open(Lang.t("Eyes", "Augen"));
+    }
+    void glasses(String why) {
+        final ImageModels m = models(); final Shelf w = shelf(why, () -> m.installed(ImageCatalog.reader()));
+        w.says(Lang.t("Some pages are only a picture: a scan, a photo of a letter. With my reading glasses I can read them too. Then you can search in them and ask about them. No page leaves the phone.", "Manche Seiten sind nur ein Bild: ein Scan, ein Foto von einem Brief. Mit der Lesebrille kann ich auch sie lesen. Danach kannst du darin suchen und danach fragen. Keine Seite verlässt das Handy."));
+        w.card(new Pack(m, ImageCatalog.reader(), false) { @Override boolean main() { return true; } @Override String next() { return Lang.t("Choose a document", "Ein Dokument wählen"); } @Override void open() { h.paper(); } });
+        w.s.add(w.s.rows.when(w.s.rows.tap(R.drawable.ic_file_text, Lang.t("Choose a document", "Ein Dokument wählen"), () -> Lang.t("A PDF, a scan or a photo of a letter", "Eine PDF, ein Scan oder ein Foto von einem Brief"), h::paper), () -> m.installed(ImageCatalog.reader())));
+        w.open(Lang.t("Reading glasses", "Lesebrille"));
     }
     void ears(String why) {
         final Shelf w = shelf(why, () -> Ears.ready(a));

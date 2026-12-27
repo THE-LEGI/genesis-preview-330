@@ -20,11 +20,11 @@ interface Hands {
 
     /** The name of the chat model that is or would be used, the same as in the chat; empty without one. What she learns about herself is kept per model. */
     default String model() { return ""; }
-    /** Which kinds of steps are possible right now: {"ask":…,"web":…,"run":…,"langs":[…]}. langs: the languages besides JavaScript that are on the phone or that she may load by herself now. */
+    /** Which kinds of steps are possible right now: {"ask":…,"web":…,"run":…,"langs":[…],"guests":[…],"leader":{…}}. langs: the languages besides JavaScript that are on the phone or that she may load by herself now. guests, leader: the models of her team, see Guests.facts. */
     JSONObject can();
-    /** One answer of the local model. step: prompt, system, history (question, answer, …, the oldest first), grammar, tokens, seconds, temperature, seed, think. */
+    /** One answer of the local model. step: prompt, system, history (question, answer, …, the oldest first), grammar, tokens, seconds, temperature, seed, think. With "who":"guest" and "guest":id a guest of her team answers; Failed("no_model"): it is not here, or its file is damaged. */
     Answer ask(JSONObject step) throws Failed;
-    /** Searches and reads public pages as text: [{title, url, text, query}, …]. */
+    /** Searches and reads public pages as text: [{title, url, text, query}, …]. perQuery 0: the queries are calls to the library of open models, see Hub.read. */
     JSONArray web(List<String> queries, int perQuery) throws Failed;
     /** Sends each input once through a program of hers in a sealed page: [[input, "ok" or "error", output], …]. */
     JSONArray run(String html, List<String> inputs) throws Failed;
