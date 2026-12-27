@@ -35,10 +35,7 @@ def fresh(language='en'):
     return b._core
 
 
-def box(html, inputs):
-    s = re.findall(r'<script>(.*?)</script>', html, flags=re.S)
-    js = 'var window=globalThis;try{(0,eval)(%s)}catch(e){}\ntry{(0,eval)(%s)}catch(e){if(window.onerror)window.onerror(e.message,"",0)}\nvar O=[];%s.forEach(function(i){var r=JSON.parse(window.__genesisRun(i));O.push([i,r.ok?"ok":"error",r.out])});console.log(JSON.stringify(O))' % (json.dumps(s[0]), json.dumps('\n'.join(s[1:])), json.dumps(inputs))
-    return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, timeout=20, encoding='utf-8').stdout.strip().split('\n')[-1])
+from fakebox import box                      # noqa: E402  node stands in for the sealed page
 
 
 def draft(code, tests, name='Try'):

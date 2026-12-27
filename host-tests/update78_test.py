@@ -9,10 +9,8 @@ def ok(c,name):
     if not c:raise SystemExit('FAIL '+name)
     n+=1
 import native_workshop as W
-def box(spec,inputs):
-    html=W.program_html(spec);sc=re.findall(r'<script>(.*?)</script>',html,flags=re.S)
-    js='var window=globalThis;try{(0,eval)(%s);}catch(e){}\ntry{(0,eval)(%s);}catch(e){if(window.onerror)window.onerror(e.message,"",0);}\nconsole.log(JSON.stringify(%s.map(function(i){var r=JSON.parse(window.__genesisRun(i));return [i,r.ok?"ok":"error",r.out];})));'%(json.dumps(sc[0].replace('"use strict";','')),json.dumps(sc[1]),json.dumps(inputs))
-    return json.loads(subprocess.run(['node','-e',js],capture_output=True,text=True,timeout=30).stdout.strip().split('\n')[-1])
+from fakebox import box as _box
+def box(spec,inputs):return _box(W.program_html(spec),inputs)
 # Answers as a real small model wrote them (Qwen2.5-Coder 1.5B, measured on a computer)
 real='NAME: countWords\nABOUT: counts\n```js\nfunction countWords(input) {\n  const words = input.split(" ");\n  return words.length;\n}\n```\nTESTS:\n"Hello world" => 2\n"Hello  world" => 2\n'+'"Hello world  " => 2\n'*60
 s=W.program_parse(real)
@@ -73,7 +71,7 @@ import shutil;shutil.rmtree(_d,ignore_errors=True)
 # The app and the engine
 J=('app','src','main','java','org','genesis','preview')
 MAIN=src(*J,'MainActivity.java');NC=src(*J,'NativeChat.java');CPP=src('app','src','main','cpp','native_chat.cpp');MOCK=src('host-tests','mock-llama','llama.h');MT=src('host-tests','MockResponseTest.java');CI=src('.github','workflows','android-build.yml');CAT=src(*J,'ModelCatalog.java')
-_c=CPP[CPP.index('llama_token choose('):];_c=_c[:_c.index('llama_sampler_accept(chain.get(), word);')]
+_c=CPP[CPP.index('llama_token choose('):];_c=_c[:_c.index('\n};')]
 ok('llama_sampler_init_grammar(vocab, active_grammar.c_str(), "root")' in CPP and _c.index('llama_sampler_apply(form.get(), &alone)')<_c.index('if (one.logit < 0.0f)')<_c.index('llama_sampler_apply(form.get(), &p)')<_c.index('llama_sampler_accept(form.get(), word)'),'every chosen word is checked against the grammar; when it does not fit, all words are filtered before the choice is made again')
 ok('active_grammar.clear(); active_grammar.swap(pending_grammar); active_once = pending_once; pending_once = Once{};' in CPP and 'struct Clear { ~Clear() { active_grammar.clear(); active_once = Once{}; } } clear_grammar;' in CPP,'a grammar, a seed and the gentle mode hold for one answer only, also after an error')
 ok('if (n > 0 && n <= 4096)' in CPP,'an oversized grammar is not taken')

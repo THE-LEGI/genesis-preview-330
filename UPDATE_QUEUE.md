@@ -290,6 +290,13 @@ Block 3 (browser window), result so far: opening a website works. Wishes of the 
 26. Licence pages for the models, icons, books and languages.
 27. The + button opens a sheet with 15 tiles in three groups, all seen without scrolling; new is the camera: Gen looks at a photo you take now.
 28. Every field in a window has a clear frame, and nothing touches the edge.
+29. Exact answers without a model and without the internet: days, dates, feasts, ages, birthdays from the owner's notes, time zones, units, money, number systems, text tools and school math with a check line.
+30. A calculator checks every sum while Gen writes, and a wrong result is corrected before anybody sees it.
+31. "Answer details" is a clear window: where the answer comes from, when, how long it took, how sure Gen is and what was corrected.
+32. Gen reads math signs aloud as words.
+33. Her programs in JavaScript are read before they run (parser acorn): a loop that never ends stops after 4 seconds and names its line instead of blocking the test for minutes, an error names its line and shows it, and before she corrects a wrong program she looks at the value that every line really gave.
+34. Ready building blocks for her apps: sounds and tones (ZzFX), confetti (canvas-confetti), falling and bouncing things (matter-js) and charts. She is told only what fits the request, and the app holds only what it calls. A page that nobody sees makes no sound while she tests it.
+35. Programs are shown in colours, in the chat and in every window, for all the languages she writes.
 
 ## Update 77 — released (Gen77)
 1. Programming workshop: she writes a program, runs its tests in the sealed box, reads what failed and fixes it herself, up to four rounds; saved only when every test passes.

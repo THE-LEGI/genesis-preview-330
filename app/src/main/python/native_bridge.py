@@ -221,7 +221,7 @@ def _prompt_hint(query=""):
     # Update 78: a question about herself carries her measured state; the model only words it.
     try:own=_talk().hint(_core,query,_de(query),_model_name()) if research is not None else ''
     except Exception:own=''
-    return (evolution.charter_extra(query)+reasoning.prompt_hint(query)+fresh+_wish_hint(query)+own).strip()
+    return (evolution.charter_extra(query)+reasoning.prompt_hint(query)+fresh+_wish_hint(query)+own+_clock_hint(query)).strip()
 
 _last_research={}     # evidence of the last chat research, for a cited local summary
 _last_read={}
@@ -438,8 +438,36 @@ def _self_report(kind,c,de):
 
 def _calculated(text,german=None):
     """Exact answers of the small calculators. Update 78: first the one that knows the words and the numbers of both languages; the older ones get every number as 1234.5."""
+    if not isinstance(text,str):return None
     app=native_english.language()=='de' if german is None else german
-    return numbers.reply(text,app) or numbers.both(text,numbers.is_german(text,app),app,lambda t:reasoning.reply(t) or evolution.exact_numeric_reply(t) or evolution.compound_numeric_reply(t))
+    import native_exact,native_algebra
+    def older(t):
+        r=reasoning.reply(t);return r if r and not r.get('problem') else evolution.exact_numeric_reply(t) or evolution.compound_numeric_reply(t)
+    try:exact=numbers.reply(text,app) or native_exact.reply(text,app,born=_born) or native_algebra.reply(text,app)
+    except Exception:
+        if native_exact.STRICT:raise
+        exact=None                       # a fault in a rule must never cost the owner the answer: the model takes over
+    return exact or numbers.both(text,numbers.is_german(text,app),app,older)
+
+def _born(who):
+    """A birthday the owner told her, or None. Only read when a question really asks for one."""
+    import datetime,native_exactdays
+    try:notes=[n['text'] for n in remember.owner_notes(_core) if re.search(r'(?i)geburtstag|geboren|birthday|born',n['text'])]
+    except Exception:return None         # locked, or no memory yet
+    return native_exactdays.births(notes,who,datetime.date.today())
+
+# Update 78: she has a clock. The model gets the moment only when the message touches it, so that nothing else changes for other questions.
+_DAY='monday|tuesday|wednesday|thursday|friday|saturday|sunday|montags?|dienstags?|mittwochs?|donnerstags?|freitags?|samstags?|sonntags?'
+_TIME=re.compile(r"(?i)\b(?:today|tonight|tomorrow|yesterday|nowadays|(?:right|by|until|from|as of) now|now(?=\W*$)|current(?:ly)?|latest|newest|recent(?:ly)?|this (?:week|month|year|morning|evening|afternoon|weekend|summer|winter|spring|autumn|fall|season)"
+    r"|(?:next|last|past|coming) (?:week|month|year|weekend|summer|winter|spring|autumn|fall|\d+|few)|ago|date|what time|what day|how old|birthdays?|anniversary|deadline|calendar|season|heute|morgen|gestern|vorgestern|übermorgen|heutzutage|(?:bis|ab|genau) jetzt|jetzt(?=\W*$)|aktuell\w*|derzeit|momentan|zurzeit"
+    r"|neueste\w*|kürzlich|neulich|diese[rnsm]? (?:woche|monat|jahr|morgen|abend|wochenende|sommer|winter|frühling|herbst)|(?:nächste|letzte|vergangene|kommende)[nrsm]? (?:woche|monat|jahre?|wochenende|sommer|winter|frühling|herbst|tage|\d+)|vor \d+|vor (?:zwei|drei|vier|fünf|zehn)|datum|uhrzeit|welcher tag|wie (?:alt|spät)"
+    r"|geburtstag\w*|jahrestag|frist|termin\w*|kalender|jahreszeit|20[2-9]\d|"+_DAY+r")\b")
+
+def _clock_hint(query):
+    if not _TIME.search(query or ''):return ''
+    import datetime,native_exact
+    n=datetime.datetime.now();de=_de(query);day,at=native_exact.day_text(n.date(),de),native_exact.clock(n.hour*60+n.minute,de)
+    return ' '+('Heute ist %s. Es ist %s.' if de else 'Today is %s. The time is %s.')%(day,at)
 
 def _quick_reply(text):
     k=intents.key(text);kind=intents.self_intent(text)
@@ -494,7 +522,7 @@ def _native_history(limit=24,full=False):
                     d=json.loads(meta); provenance=d.get('native_label') or (_core.origin_reply210(d).split('\n')[0])
                     finish=d.get('native_finish','eos'); problem=str(d.get('native_problem',''))[:300]
                     if not isinstance(finish,str) or finish not in _FINISH_REASONS:finish='eos'
-                    more={k:d[n] for k,n in (('unsure','unsure78'),('checked','checked78'),('looked','look78')) if d.get(n)}      # Update 78: how sure she was, and what came out when she looked it up
+                    more={k:d[n] for k,n in (('unsure','unsure78'),('checked','checked78'),('looked','look78'),('facts','facts78'),('model','model')) if d.get(n)}      # Update 78: how sure she was, and what came out when she looked it up
                 except (ValueError,TypeError,AttributeError):pass
             if mode=='chat' and not problem:problem=evolution.math_claim_problem(a) or reasoning.question_problem(q,a)
             items.append({'id':ident,'question':q[:2000],'answer':a if full else a[:6000],'origin':str(provenance)[:200],'created':t,'excerpt':len(q)>2000 or len(a)>6000,'finish':finish,'incomplete':finish!='eos','reason':_FINISH_REASONS[finish],'problem':problem,**more})
@@ -712,7 +740,7 @@ def cloud_chat_json(payload,progress=None):
             data=json.loads(payload);key,mode=cloud_check();text=data.get('text')
             own=_identity_reply(text) or (_quick_reply(text) if isinstance(text,str) and intents.self_intent(text)=='identity' else None)
             if own:return json.dumps(own)
-            exact=reasoning.reply(text)
+            exact=_calculated(text)
             if exact:return json.dumps(exact)
             system=(identity.model_prompt()+'You are using an external reasoning model for this answer. '
                     'Never claim access to private memories or that a tool ran without evidence. Be accurate, concise, candid about uncertainty and explain actionable limitations. '
@@ -896,7 +924,7 @@ def _command(command,payload):
                     text=data.get('text');mode=workspace.route(text)
                     own=_identity_reply(text) or (_quick_reply(text) if isinstance(text,str) and intents.self_intent(text)=='identity' else None)
                     if own:return json.dumps(own)
-                    exact=reasoning.reply(text)
+                    exact=_calculated(text)
                     if exact:return json.dumps(exact)
                     research_action=_research_route(text)
                     if research_action and research_action.get('self_research_reason'):return json.dumps(research_action)
@@ -932,7 +960,7 @@ def _command(command,payload):
                         if research_action and research_action.get('research_action') in ('search','deep'):mode='research'
                     own=_identity_reply(data.get('text','')) or (_quick_reply(data.get('text','')) if intents.self_intent(data.get('text',''))=='identity' else None)
                     if own:return json.dumps(own)
-                    exact=reasoning.reply(data.get('text'))
+                    exact=_calculated(data.get('text'))
                     if exact:return json.dumps(exact)
                     _restore_nexus(epoch)
                     result=nexus.SESSION.ask_workspace(data.get('text'),mode,epoch)
@@ -1165,7 +1193,7 @@ def _command(command,payload):
                     if kind not in ('program','app'):raise ValueError('Unknown creation.')
                     own=(w.proven(data.get('fixed')) or w.examples(data.get('examples'))) if kind=='program' else []
                     spec=data.get('spec') if isinstance(data.get('spec'),dict) else None
-                    page=data.get('html') if isinstance(data.get('html'),str) and len(data.get('html'))<=40000 else ''
+                    page=data.get('html') if isinstance(data.get('html'),str) and len(data.get('html'))<=200000 else ''
                     if spec is not None and (not isinstance(spec.get('code'),str) or len(spec['code'])>12000 or not isinstance(spec.get('tests'),list)):raise ValueError('The tool has no usable code.')
                     # The language of the program: the one the app names, else the one of the program that is there, else JavaScript. JavaScript answers stay exactly as they were.
                     speech=langs.checked(data.get('lang') or (spec or {}).get('lang')) if kind=='program' else 'js';also={} if speech=='js' else {'lang':speech}
@@ -1344,6 +1372,8 @@ def _command(command,payload):
                                 if kind=='model' and runtime.get('own_report') is True:meta['native_label']+=' · own earlier report used (named under the answer)'
                                 if kind=='model':
                                     meta['native_performance1800']=evolution.performance_sample(runtime)
+                                # Update 78: the same facts as numbers, for the window "Answer details"
+                                meta['facts78']={'ms':ms,**{k:runtime[n] for k,n in (('first','first_ms'),('sums','sums'),('keys','key_facts')) if type(runtime.get(n)) is int and 0<runtime[n]<=ms+100},**{k:True for k,n in (('think','reasoned'),('report','own_report')) if runtime.get(n) is True}}
                             if kind=='cloud' and type(ms) is int and 0<=ms<=900000:
                                 meta['native_label']+=f' · {ms/1000:.1f}s online'
                                 first=runtime.get('first_ms')
@@ -2160,7 +2190,7 @@ def _command(command,payload):
                         if mode in ('local workflow','run saved workflow'):
                             def local_only(part):
                                 if intents.research_intent(part) or evolution.explicit_note(part) or lab.command(part):return None
-                                return reasoning.reply(part) or _core.memory_search240(intents.memory_intent(part) or part) or evolution.prime_reply(part) or tools.chat(part) or _core.deterministic_math(part) or _core.reasoning_help230(part)
+                                return _calculated(part) or _core.memory_search240(intents.memory_intent(part) or part) or evolution.prime_reply(part) or tools.chat(part) or _core.deterministic_math(part) or _core.reasoning_help230(part)
                             if mode=='run saved workflow':return json.dumps(lab.run_workflow(_core,lab._workspace_id(value),local_only,research.CANCEL.is_set))
                             return json.dumps(lab.workflow(value,local_only,research.CANCEL.is_set))
                         return json.dumps(lab.document(value,mode))
@@ -2171,7 +2201,7 @@ def _command(command,payload):
                             if intents.research_intent(part) or evolution.explicit_note(part):return None
                             lookup=_core.memory_search240(intents.memory_intent(part) or part)
                             if lookup:return lookup
-                            return reasoning.reply(part) or evolution.prime_reply(part) or tools.chat(part) or _core.deterministic_math(part) or _core.reasoning_help230(part)
+                            return _calculated(part) or evolution.prime_reply(part) or tools.chat(part) or _core.deterministic_math(part) or _core.reasoning_help230(part)
                         return json.dumps(evolution.execute_plan(plan,local_step))
                     review=evolution.topic_command(text)
                     if review:return json.dumps(evolution.review(_core,review[1],review[0]))

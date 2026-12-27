@@ -151,6 +151,21 @@ public final class SpeechTextTest {
         check(guide.contains("Do not claim to execute actions"), "spoken guide keeps the no-action rule");
         check(VoicePolicy.spokenGuide("de").contains("German") && !VoicePolicy.spokenGuide("de").contains("I'm"), "German guide without English contractions");
         check(guide.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 600, "spoken guide stays small for the prompt");
+        // Update 78: her exact answers use the signs of mathematics.
+        eq(en("**x = 2 or x = 3**"), "x equals two or x equals three", "a solution is read, not its stars");
+        eq(en("√50 = 5√2 ≈ 7.07"), "square root of fifty equals five square root of two is about seven point zero seven", "roots in English");
+        eq(en("x² − 5x + 6 = 0"), "x squared minus five x plus six equals zero", "a square and a minus");
+        eq(en("f′(x) = 3x²"), "f prime of x equals three x squared", "a derivative");
+        eq(en("2¹⁰ = 1024"), "two to the power of ten equals one thousand twenty-four", "a power");
+        eq(en("π × 5² ≈ 78.54 cm²."), "pie times five squared is about seventy-eight point five four square centimeters.", "area with its unit");
+        eq(SpeechText.clean("√50 = 5√2 ≈ 7,07", "de", null), "Wurzel aus 50 gleich 5 Wurzel aus 2 ist ungefähr 7,07", "roots in German");
+        eq(SpeechText.clean("17 × 23 = 391", "de", null), "17 mal 23 gleich 391", "times in German");
+        eq(SpeechText.clean("Die Fläche ist 78,54 cm².", "de", null), "Die Fläche ist 78,54 Quadratzentimeter.", "a German unit");
+        eq(SpeechText.clean("x² − 5x + 6 = 0", "de", null), "x hoch 2 minus 5 x + 6 gleich 0", "a German equation");
+        eq(en("x³/6 at 120 km/h ≈ 5"), "x cubed over six at one hundred twenty kilometers per hour is about five", "a fraction and a speed");
+        eq(SpeechText.clean("e^(2x)", "de", null), "e hoch (2 x)", "a power with brackets");
+        eq(SpeechText.clean("Heute · Berlin", "de", null), "Heute · Berlin", "a dot between two words is no sum");
+        check(SpeechText.mathSigns("Plain text.", true).equals("Plain text."), "text without such signs stays as it is");
         System.out.println(n + " speech text checks passed");
     }
 }

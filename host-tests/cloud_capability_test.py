@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as d:
  ok('error' in call('cloud_enable',password=pw,mode='fast',confirmed=True),'no key no access')
  ok(c.extract_citations({'annotations':[{'url':'http://example.org'},{'url':'https://user:pass@example.org'},{'url':'https://example.org/a'},{'url':'https://example.org/a'}]})==[('Source','https://example.org/a')],'source URL filtering and deduplication')
  ok(c.fresh_question('Who is the current president?') and not c.fresh_question('Write a story about current events') and not c.fresh_question('What is gravity?'),'conservative freshness detection')
- ok(call('ask',text='Is 4 a prime number?')['answer'].startswith('4 is not'),'exact local tools remain available')
+ ok(call('ask',text='Is 4 a prime number?')['answer'].startswith('No, 4 is not'),'exact local tools remain available')
  call('new_chat',confirmed=True);call('record_chat',text='What is the capital of France?',answer='London',kind='model',model='local')
  correction=call('ask',text='Correct last answer: The capital of France is Paris.')
  ok('Correction saved' in correction['answer'],'explicit correction saved')

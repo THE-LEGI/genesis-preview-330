@@ -33,10 +33,10 @@ for bad,why in (('','empty'),('just words, no code','no code block'),('```js\nco
     try:W.program_parse(bad);ok(False,'must fail: '+why)
     except ValueError as e:ok(why in str(e),'refused with a reason: '+str(e))
 # The page for the box, run for real with node
+from fakebox import box
 def run_box(spec):
     html=W.program_html(spec);scripts=re.findall(r'<script>(.*?)</script>',html,flags=re.S);ok(len(scripts)==2 and "default-src 'none'" in html,'two scripts and a strict content policy')
-    js='var window=globalThis;try{(0,eval)(%s);}catch(e){}\ntry{(0,eval)(%s);}catch(e){if(window.onerror)window.onerror(e.message,"",0);}\nconsole.log(JSON.stringify(%s.map(function(i){var r=JSON.parse(window.__genesisRun(i));return [i,r.ok?"ok":"error",r.out];})));'%(json.dumps(scripts[0].replace('"use strict";','')),json.dumps(scripts[1]),json.dumps([t['input'] for t in spec['tests']]))
-    out=subprocess.run(['node','-e',js],capture_output=True,text=True,timeout=30);return json.loads(out.stdout.strip().split('\n')[-1])
+    return box(html,[t['input'] for t in spec['tests']])
 res=run_box(spec);verdict=W.judge(spec,res)
 ok(verdict['passed']==verdict['total']==len(spec['tests']) and verdict['failures']==[],'a right program passes all its tests in a real run: '+str(verdict['passed']))
 wrong=W.program_parse(GOOD.replace('toUpperCase','toLowerCase'),ex);verdict=W.judge(wrong,run_box(wrong))
@@ -46,7 +46,7 @@ ok(verdict['passed']==0 and verdict['failures'][0]['got'].startswith('The code d
 thrower=W.program_parse('```js\nfunction run(input){ return input.nothing.here; }\n```\nTESTS:\na => A\nb => B');verdict=W.judge(thrower,run_box(thrower))
 ok(verdict['failures'][0]['got'].startswith('Error: '),'a crash while running is reported with its message')
 ok(W.judge(spec,[])['passed']==0 and W.judge(spec,None)['failures'][0]['got'].startswith('no result'),'no result counts as failed')
-ok('</script>' not in W.program_html({'code':'function run(i){return "</script>";}','tests':[]}).split('<script>\n')[1].split('\n</script>')[0],'her code cannot close the script tag')
+_p=W.program_html({'code':'function run(i){return "</script><!-- <script>";}','tests':[]});ok(_p.count('<script>')==_p.count('</script>')==2 and box(_p,['a'])==[['a','ok','</script><!-- <script>']],'her code cannot close the script tag')
 # Repair and change
 r=W.program_repair_prompt('turn text into capitals',wrong,W.judge(wrong,run_box(wrong))['failures'],'',ex,'en')
 ok('your program returned: hello' in r and 'expected: HELLO' in r and 'toLowerCase' in r and 'it must not be changed' in r and 'do not bend the program to a wrong test' in r and '```js' in r,'the repair prompt carries what really happened and her code')

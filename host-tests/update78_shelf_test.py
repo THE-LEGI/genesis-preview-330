@@ -8,17 +8,7 @@ def ok(c,name):
     assert c,name
     n+=1
 P=starter.programs()
-def box(jobs):
-    """Runs many programs in one go: [[code page, [inputs]], …] -> [[[input,'ok'|'error',output],…],…]"""
-    js='const vm=require("vm");const J=%s;const out=[];for(const [a,b,ins] of J){const c=vm.createContext({});c.window=c;try{vm.runInContext(a,c)}catch(e){};try{vm.runInContext(b,c)}catch(e){if(c.onerror)c.onerror(e.message,"",0)};out.push(ins.map(i=>{c.__i=i;try{const r=JSON.parse(vm.runInContext("window.__genesisRun(__i)",c,{timeout:4000}));return [i,r.ok?"ok":"error",r.out]}catch(e){return [i,"error",String(e.message)]}}))}console.log(JSON.stringify(out))'
-    parts=[]
-    for html,inputs in jobs:
-        s=re.findall(r'<script>(.*?)</script>',html,flags=re.S);parts.append([s[0],'\n'.join(s[1:]),inputs])
-    with tempfile.NamedTemporaryFile('w',suffix='.js',delete=False,encoding='utf-8') as f:f.write(js%json.dumps(parts))
-    try:r=subprocess.run(['node',f.name],capture_output=True,text=True,timeout=100,encoding='utf-8')
-    finally:os.unlink(f.name)
-    assert r.returncode==0,r.stderr[-800:]
-    return json.loads(r.stdout)
+from fakebox import boxes as box
 if __name__=='__main__':
     ok(len(P)>=100 and len({p['name'] for p in P})==len(P),'at least a hundred different programs')
     runs=box([[W.program_html(p),[t['input'] for t in p['tests']]] for p in P]);bad=[]
